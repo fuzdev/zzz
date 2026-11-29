@@ -575,8 +575,7 @@ pub async fn diskfile_rename(
     let old_name = prepared
         .from()
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|n| n.to_string_lossy().into_owned());
     let new_name = input.name;
     let jobs = app.job_manager.clone();
     let renamed = tokio::task::spawn_blocking(move || {

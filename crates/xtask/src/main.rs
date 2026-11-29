@@ -615,7 +615,7 @@ fn run_dev() -> Result<()> {
     }
     // `npx` put `node_modules/.bin` on the PATH; keep that for tools vite's
     // plugins may spawn
-    let bin_dir = vite_bin.parent().map(Path::to_path_buf).unwrap_or_default();
+    let bin_dir = vite_bin.parent().map_or_default(Path::to_path_buf);
     let path = std::env::var_os("PATH").unwrap_or_default();
     let joined =
         std::env::join_paths(std::iter::once(bin_dir).chain(std::env::split_paths(&path)))?;

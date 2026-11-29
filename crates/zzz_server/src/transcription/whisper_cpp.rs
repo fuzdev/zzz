@@ -57,8 +57,7 @@ pub struct WhisperCpp {
 pub fn model_slug(model: &Path) -> String {
     let name = model
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|name| name.to_string_lossy().into_owned());
     let name = name.strip_suffix(".bin").unwrap_or(&name);
     let name = name.strip_prefix("ggml-").unwrap_or(name);
     let slug: String = name
