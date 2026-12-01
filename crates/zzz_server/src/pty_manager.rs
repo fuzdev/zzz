@@ -505,6 +505,25 @@ impl Drop for PtyHandle {
     }
 }
 
+/// Register `handle`'s master fd with the reactor.
+///
+/// Sound without the unsafe `AsyncFd::register`: the handle owns the fd, and
+/// nothing closes it while registered — `into_inner` deregisters first, and a
+/// dropped `AsyncFd` deregisters before it drops the handle.
+///
+/// # Errors
+///
+/// As `AsyncFd::try_new`, which hands the handle back.
+#[expect(
+    deprecated,
+    reason = "the replacement is unsafe, which the workspace forbids"
+)]
+fn register_master(
+    handle: PtyHandle,
+) -> Result<AsyncFd<PtyHandle>, tokio::io::unix::AsyncFdTryNewError<PtyHandle>> {
+    AsyncFd::try_new(handle)
+}
+
 // -- PtyManager ---------------------------------------------------------------
 
 /// Manages spawned PTY processes keyed by `terminal_id` (UUID string).
@@ -800,7 +819,7 @@ async fn spawn_terminal(
     .await
     .map_err(|e| TerminalSpawnError::Failed(format!("spawn task failed: {e}")))??;
 
-    let master = match AsyncFd::try_new(PtyHandle::new(pty)) {
+    let master = match register_master(PtyHandle::new(pty)) {
         Ok(master) => master,
         Err(e) => {
             let (mut handle, error) = e.into_parts();
@@ -1682,7 +1701,7 @@ mod tests {
             let app = test_app();
             let owner = Uuid::new_v4();
             let (connection, frames) = connect(&app.realtime, owner);
-            let master = AsyncFd::try_new(PtyHandle::new(spawn_pty(script))).expect("async fd");
+            let master = register_master(PtyHandle::new(spawn_pty(script))).expect("async fd");
             let (input, input_rx) = mpsc::channel(INPUT_QUEUE_CAPACITY);
             let (size, size_rx) = watch::channel((DEFAULT_COLS, DEFAULT_ROWS));
             let (close, close_rx) = oneshot::channel();
