@@ -44,7 +44,6 @@
 //! year as `immutable`; everything else is `no-cache` (revalidated through
 //! `Last-Modified`), so a rebuild is picked up on the next load.
 
-use std::convert::Infallible;
 use std::path::Path;
 
 use axum::Router;
@@ -164,7 +163,7 @@ fn prerendered_page_uri(path: &str) -> Option<Uri> {
 /// `Accept-Encoding`) carry over.
 async fn serve<S>(service: S, parts: &Parts, uri: Uri) -> Response
 where
-    S: Service<Request<Body>, Response = Response<ServeFileSystemResponseBody>, Error = Infallible>,
+    S: Service<Request<Body>, Response = Response<ServeFileSystemResponseBody>, Error = !>,
 {
     let mut request = Request::new(Body::empty());
     request.method_mut().clone_from(&parts.method);
