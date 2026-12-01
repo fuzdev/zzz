@@ -4,7 +4,8 @@
 //! The per-domain handler modules (`core`, `filesystem`, `job`, `media`,
 //! `provider`, `terminal`, `project`) hold the zzz-specific RPC handlers in the spine
 //! signature `(params: Value, ctx: ActionContext<'_>, app: Arc<App>) ->
-//! Result<Value, JsonrpcError>`. They are registered into
+//! Result<Value, JsonrpcError>`, or with a `NoDbActionContext` for a no-db spec.
+//! They are registered into
 //! `App.action_registry` via `crate::zzz_action_specs::build_*_specs`, which
 //! own the `Arc<App>` and clone it into each per-spec handler closure — the
 //! source of the zzz-specific deps (`PtyManager`, `FilerManager`,
@@ -42,8 +43,8 @@ use crate::root_policy::RootPolicy;
 use crate::scoped_fs::ScopedFs;
 use crate::tool::Tools;
 
-use fuz_actions::{ActionContext, ActionRegistry};
-use fuz_auth::AuditEmitter;
+use fuz_actions::ActionRegistry;
+use fuz_auth::{AuditEmitter, ResolvedAuthContext};
 use fuz_http::{JsonrpcError, unauthenticated};
 use fuz_realtime::ConnectionRegistry;
 use uuid::Uuid;
@@ -188,9 +189,8 @@ impl App {
 /// # Errors
 ///
 /// `unauthenticated` when the request carries no account.
-pub fn caller_account_id(ctx: &ActionContext<'_>) -> Result<Uuid, JsonrpcError> {
-    ctx.auth
-        .account()
+pub fn caller_account_id(auth: &ResolvedAuthContext<'_>) -> Result<Uuid, JsonrpcError> {
+    auth.account()
         .map(|account| account.id)
         .ok_or_else(unauthenticated)
 }

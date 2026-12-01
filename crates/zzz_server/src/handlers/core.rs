@@ -113,7 +113,7 @@ pub async fn session_load(
     ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<ActionOutput, JsonrpcError> {
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     // the projects and the filers they keep, as one commit left them: a
     // filer an open or focus in flight started isn't listed before its
     // project's change is

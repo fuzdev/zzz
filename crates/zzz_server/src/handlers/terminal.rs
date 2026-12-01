@@ -222,7 +222,7 @@ pub async fn terminal_create(
     ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     let TerminalCreateInput {
         command, args, cwd, ..
     } = parse_strict_params(params)?;
@@ -250,7 +250,7 @@ pub async fn terminal_data_send(
     ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     let input: TerminalDataSendInput = parse_strict_params(params)?;
 
     app.pty_manager
@@ -276,7 +276,7 @@ pub async fn terminal_resize(
     ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     let input: TerminalResizeInput = parse_strict_params(params)?;
     let cols = terminal_dimension(input.cols, "cols")?;
     let rows = terminal_dimension(input.rows, "rows")?;
@@ -306,7 +306,7 @@ pub async fn terminal_ack(
     ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     let input = parse_terminal_ack_params(params)?;
 
     app.pty_manager
@@ -336,7 +336,7 @@ pub async fn terminal_close(
     ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     let input: TerminalCloseInput = parse_strict_params(params)?;
     let signal = close_signal(input.signal.as_deref())?;
 

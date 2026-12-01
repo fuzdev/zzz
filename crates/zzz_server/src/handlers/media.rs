@@ -1,6 +1,6 @@
 //! Media handlers.
 //!
-//! Spine signature `(Value, ActionContext<'_>, Arc<App>)`. Inputs decode
+//! Spine signature `(Value, NoDbActionContext<'_>, Arc<App>)`. Inputs decode
 //! strictly, matching the strict object schemas in
 //! `src/lib/action_specs.ts`. The `ffmpeg` runs are [`crate::media`]'s, which
 //! confines them to file handles opened here.
@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use fuz_actions::ActionContext;
+use fuz_actions::NoDbActionContext;
 use fuz_http::{
     JsonrpcError, JsonrpcErrorCode, conflict, internal_error, invalid_params, parse_strict_params,
 };
@@ -123,7 +123,7 @@ struct MediaFinalizeOutput {
 /// [`scoped_fs_error`] / [`tool_error`].
 pub async fn media_finalize(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     const ACTION: &str = "failed to finalize media";
@@ -245,13 +245,13 @@ struct TranscriptionCreateOutput {
 /// otherwise [`scoped_fs_error`] for the file.
 pub async fn transcription_create(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     const ACTION: &str = "failed to start a transcription";
 
     let input: TranscriptionCreateInput = parse_strict_params(params)?;
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     if !input.path.starts_with('/') {
         return Err(invalid_params(
             "path must be absolute",

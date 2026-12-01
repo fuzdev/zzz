@@ -1477,6 +1477,7 @@ commands):
   `Ok`, rollback on `Err`) and drains post-commit pending effects, so paired
   writes commit atomically; read-only actions get a pooled client with no
   transaction. Either way the handler holds a pooled connection for its whole
-  run — a long streaming `completion_create` included.
+  run. A no-db spec (`ActionSpec::no_db`) holds none: `completion_create`,
+  `media_finalize`, `transcription_create`.
   zzz's `handlers` functions receive the `ActionContext` DB handle and
   stay transaction-agnostic — the wrap is the spine's concern.

@@ -46,7 +46,7 @@ pub async fn job_cancel(
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: JobCancelInput = parse_strict_params(params)?;
-    let owner = caller_account_id(&ctx)?;
+    let owner = caller_account_id(&ctx.auth)?;
     app.job_manager
         .cancel(&app, owner, input.job_id)
         .map_err(|JobNotFound| not_found_error("job not found", ERROR_JOB_NOT_FOUND))?;

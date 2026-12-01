@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use fuz_actions::ActionContext;
+use fuz_actions::{ActionContext, NoDbActionContext};
 use fuz_http::{
     JsonrpcError, internal_error_with_source, invalid_params, notification, parse_strict_params,
 };
@@ -130,7 +130,7 @@ pub async fn provider_load_status(
 /// already streamed and shows the error alongside it).
 pub async fn completion_create(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let CompletionCreateInput {
