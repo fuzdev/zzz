@@ -118,8 +118,8 @@ pub const RPC_MESSAGE_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// that with `diskfile_read`, a response), and `terminal_data` is at most
 /// one 8 KiB read, escaped. So the budget is how far a burst of frames can
 /// get ahead of a client — a change across a tree (a `git checkout`) queues
-/// one `filer_change` per file. Responses are written by the connection's
-/// own loop, not queued.
+/// one `filer_change` per file. Responses share the queue: several of the
+/// largest text reads (4 MiB, more once escaped) waiting at once fit.
 ///
 /// It bounds a burst, it does not absorb one of any size: a batch of changes
 /// larger than this still closes a socket whose client takes nothing while
