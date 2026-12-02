@@ -431,7 +431,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     // their own: `router::compose_router` puts each in a
     // `fuz_http::compose_stack` group — see `router`.
     let gate = backend.auth_gate();
-    let dispatch = backend.action_dispatch(gate.clone(), action_registry, &limits);
+    let dispatch = backend.action_dispatch(gate.clone(), action_registry, &limits)?;
     let surfaces = router::SurfaceRouters {
         rpc: fuz_actions::create_rpc_router(dispatch.clone()),
         // `WS_OPTIONS`: the `/api/rpc` body's inbound cap, and an outbound

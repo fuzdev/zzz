@@ -229,7 +229,9 @@ mod tests {
             Arc::clone(&backend.realtime),
             Arc::clone(&backend.audit_emitter),
         ));
-        let dispatch = backend.action_dispatch(gate.clone(), registry, &limits);
+        let dispatch = backend
+            .action_dispatch(gate.clone(), registry, &limits)
+            .expect("the dispatcher assembles");
         SurfaceRouters {
             rpc: fuz_actions::create_rpc_router(dispatch.clone()),
             ws: fuz_actions::register_action_ws_with_options(
