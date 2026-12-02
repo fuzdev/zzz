@@ -41,7 +41,10 @@ async fn main() -> ExitCode {
     match zzz_server::run_app(zzz_server::RunAppOptions {
         spine: SpineRunOptions::production(
             password_hasher,
-            fuz_auth::AuthCleanupSchedule::Every(fuz_auth::DEFAULT_AUTH_CLEANUP_INTERVAL),
+            fuz_auth::AuthCleanupSchedule::Every {
+                interval: fuz_auth::DEFAULT_AUTH_CLEANUP_INTERVAL,
+                audit_retention: fuz_auth::DEFAULT_AUDIT_RETENTION,
+            },
             zzz_server::DEFAULT_ADDR,
         ),
         args,
