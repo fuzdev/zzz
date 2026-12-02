@@ -545,8 +545,7 @@ export const TerminalCreateInput = object({
 	command: string,
 	args: with_default_fn(array(string), () => []),
 	/** The working directory — absolute, never resolved against the daemon's own. */
-	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path'))),
-	preset_id: optional(Uuid)
+	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path')))
 });
 export type TerminalCreateInput = Infer<typeof TerminalCreateInput>;
 

@@ -9,9 +9,8 @@ use std::sync::Arc;
 use fuz_actions::ActionContext;
 use fuz_auth::{AuditEmitter, AuditEventType, AuditLogEvent};
 use fuz_http::{
-    JsonrpcError, deserialize_optional_wire_uuid, deserialize_wire_int, deserialize_wire_uuid,
-    internal_error, internal_error_with_source, invalid_params, not_found, parse_strict_params,
-    queue_overflow,
+    JsonrpcError, deserialize_wire_int, deserialize_wire_uuid, internal_error,
+    internal_error_with_source, invalid_params, not_found, parse_strict_params, queue_overflow,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -46,10 +45,6 @@ struct TerminalCreateInput {
     args: Vec<String>,
     #[serde(default)]
     cwd: Option<String>,
-    /// Accepted for parity with the TS input; the backend doesn't use it.
-    #[serde(default, deserialize_with = "deserialize_optional_wire_uuid")]
-    #[expect(dead_code, reason = "decoded for input validation only")]
-    preset_id: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -552,7 +547,7 @@ mod tests {
         let create: TerminalCreateInput = parse_strict_params(json!({"command": "sh"})).unwrap();
         assert!(create.args.is_empty() && create.cwd.is_none());
         let create: TerminalCreateInput = parse_strict_params(json!({
-            "command": "sh", "args": ["-c", "true"], "cwd": "/tmp", "preset_id": NIL_UUID
+            "command": "sh", "args": ["-c", "true"], "cwd": "/tmp"
         }))
         .unwrap();
         assert_eq!(create.args, ["-c", "true"]);
@@ -561,7 +556,7 @@ mod tests {
             json!({"command": "sh", "extra": 1}),
             json!({"command": "sh", "args": null}),
             json!({"command": "sh", "cwd": null}),
-            json!({"command": "sh", "preset_id": "not-a-uuid"}),
+            json!({"command": "sh", "preset_id": NIL_UUID}),
             json!({"command": "sh", "args": [1]}),
         ] {
             assert!(
