@@ -79,10 +79,10 @@ import { TEST_ORIGIN } from '@fuzdev/fuz_app/testing/test_origin.ts';
 
 /**
  * The session cookie name `zzz_server` issues on `port` — twin of the Rust
- * `session_cookie_name_for_port` (`zzz_session_<port>`, so zzz daemons on
+ * `session_cookie_name_for_port` (`__Host-zzz_session_<port>`, so zzz daemons on
  * one host don't share a session cookie).
  */
-export const zzz_session_cookie_name = (port: number): string => `zzz_session_${port}`;
+export const zzz_session_cookie_name = (port: number): string => `__Host-zzz_session_${port}`;
 
 /** The dev env template `cargo xtask dev-setup` copies to `.env.development`. */
 const DEV_ENV_TEMPLATE_PATH = '.env.development.example';

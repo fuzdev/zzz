@@ -31,7 +31,7 @@ import { RPC_MESSAGE_MAX_BYTES } from '#lib/rpc_message_limit.ts';
 
 const handle = inject_backend_handle();
 
-// zzz's per-port cookie name (`zzz_session_<port>`)
+// zzz's per-port cookie name (`__Host-zzz_session_<port>`)
 const session_cookie_name = handle.config.cookie_name;
 
 const surface_options = {

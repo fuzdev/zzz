@@ -62,10 +62,10 @@ pub const DEFAULT_ADDR: SocketAddr =
 
 /// Prefix of zzz's session cookie name; the daemon's port completes it (see
 /// [`session_cookie_name_for_port`]).
-pub const SESSION_COOKIE_NAME_PREFIX: &str = "zzz_session_";
+pub const SESSION_COOKIE_NAME_PREFIX: &str = "__Host-zzz_session_";
 
 /// The session cookie name for a daemon listening on `port`:
-/// `zzz_session_<port>`.
+/// `__Host-zzz_session_<port>`.
 ///
 /// Browsers scope cookies by host, not port, so with one fixed name every zzz
 /// daemon on `localhost` — the installed one, `cargo xtask dev`, a test
@@ -1273,7 +1273,7 @@ mod config_paths {
 
     #[test]
     fn session_cookie_name_is_per_port() {
-        assert_eq!(session_cookie_name_for_port(4460), "zzz_session_4460");
+        assert_eq!(session_cookie_name_for_port(4460), "__Host-zzz_session_4460");
         assert_ne!(
             session_cookie_name_for_port(4460),
             session_cookie_name_for_port(4461)

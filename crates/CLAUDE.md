@@ -333,7 +333,7 @@ zzz is single-operator: every session and every full-scope API token
 effectively has the daemon OS user's powers — see
 ../docs/architecture.md § Security posture.
 
-Cookie sessions (`zzz_session_<port>`, HMAC-signed with
+Cookie sessions (`__Host-zzz_session_<port>`, HMAC-signed with
 `SECRET_FUZ_COOKIE_KEYS`), bearer API tokens, and bootstrap are spine
 behaviors (`fuz_auth` / `fuz_http` / `fuz_realtime`) that `run_app`
 composes — `zzz_server` owns none of that code. Per-action auth is checked

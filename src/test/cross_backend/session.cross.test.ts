@@ -2,7 +2,7 @@
  * Cross-backend tests for zzz's session cookie and for what a tab's socket
  * sees when a revocation elsewhere leaves its own session valid.
  *
- * - The cookie is per port (`zzz_session_<port>`), so zzz daemons on one host
+ * - The cookie is per port (`__Host-zzz_session_<port>`), so zzz daemons on one host
  *   (the installed daemon, `cargo xtask dev`, test binaries) don't share a
  *   session (fuz_app's hardened-attribute suite runs under that name in
  *   `spine_suites.cross.test.ts`).
@@ -88,8 +88,8 @@ describe('session cookie name', () => {
 		const probe = (cookie_header: string) =>
 			fixture.fresh_transport()(STATUS_PATH, { method: 'GET', headers: { cookie: cookie_header } });
 		assert.strictEqual((await probe(`${cookie_name}=${value}`)).status, 200);
-		// another daemon's cookie (the old shared `fuz_session`) is not this daemon's session
-		assert.strictEqual((await probe(`fuz_session=${value}`)).status, 401);
+		// another daemon's cookie (the spine default `__Host-fuz_session`) is not this daemon's session
+		assert.strictEqual((await probe(`__Host-fuz_session=${value}`)).status, 401);
 	});
 });
 

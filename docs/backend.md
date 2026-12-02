@@ -222,7 +222,7 @@ orientation; the spine crates are authoritative:
    Keys from `SECRET_FUZ_COOKIE_KEYS` env, separated by `__`. First key signs,
    all keys verify.
 
-2. **Cookie format** — `zzz_session_<port>` cookie (per port —
+2. **Cookie format** — `__Host-zzz_session_<port>` cookie (per port —
    `session_cookie_name_for_port` — since browsers scope cookies by host, not
    port, so zzz daemons on one host would otherwise share, and clobber, one
    session) containing signed
@@ -416,7 +416,7 @@ commands):
   every void-input method is sent over a WebSocket with `params` both
   omitted and `{}`. `completion_*` needs a live provider and isn't covered.
 - **`session.cross.test.ts`** — the per-port session cookie
-  (`zzz_session_<port>`: set on login, the shared `fuz_session` name not
+  (`__Host-zzz_session_<port>`: set on login, the shared `__Host-fuz_session` name not
   read; fuz_app's hardened-attribute suite runs under it in
   `spine_suites.cross.test.ts`); another session's logout leaving this
   session's socket open; an API-token revoke-all closing this session's
