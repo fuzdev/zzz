@@ -63,7 +63,7 @@ pub fn build_zzz_owned_specs(
 /// (account + admin + role-grant offer) over the builtin roles, then
 /// [`build_zzz_owned_specs`]. `audit` and `connection_closer` are the
 /// backend's (`AppBackend::audit_emitter`, `AppBackend::connection_closer`).
-/// The rate census below runs over this set.
+/// The rate and pool censuses below run over this set.
 pub fn build_mounted_specs(
     app: &std::sync::Arc<crate::handlers::App>,
     audit: std::sync::Arc<fuz_auth::AuditEmitter>,
@@ -188,6 +188,132 @@ mod any_credential_surface {
             Arc::new(fuz_auth::NoopConnectionCloser),
         );
         fuz_testing::assert_rate_limit_census(&specs, super::ZZZ_RATE_LIMIT_EXEMPTIONS);
+    }
+
+    /// The pool census over the same `build_mounted_specs`, built over a
+    /// backend whose pool holds one client: each spec answers with the
+    /// dispatcher holding that client and its caller silent, so none waits on a
+    /// second client of the pool it captured before its first answer.
+    #[tokio::test]
+    async fn the_mounted_specs_pass_the_pool_census() {
+        let spec = crate::zzz_backend_spec(0);
+        let db = fuz_testing::TestingDbOptions {
+            suite: "zzz_pool_census",
+            migrations: spec.migration_namespaces,
+            setup_sql: None,
+            engine: fuz_testing::TestEngine::Any,
+        }
+        .open()
+        .await;
+        let backend = fuz_testing::test_app_backend(
+            &spec,
+            fuz_testing::TestAppBackendOptions {
+                database_url: db.url(),
+                pool_max_size: std::num::NonZeroUsize::MIN,
+                ..fuz_testing::TestAppBackendOptions::inert(
+                    fuz_http::AllowedOrigins::parse("http://localhost")
+                        .expect("the test allowlist parses"),
+                )
+            },
+        );
+        fuz_testing::assert_pool_census(
+            &backend,
+            |backend| {
+                let app = Arc::new(crate::handlers::App::new(
+                    backend.pool.clone(),
+                    crate::scoped_fs::ScopedFs::without_roots(),
+                    String::new(),
+                    vec![],
+                    crate::provider::ProviderManager::new(),
+                    Arc::clone(&backend.realtime),
+                    Arc::clone(&backend.audit_emitter),
+                ));
+                super::build_mounted_specs(
+                    &app,
+                    Arc::clone(&backend.audit_emitter),
+                    backend.connection_closer(),
+                )
+            },
+            &fuz_testing::PoolCensusOptions {
+                exemptions: ZZZ_POOL_CENSUS_EXEMPTIONS,
+                inputs: &pool_census_inputs(),
+                unexercised: ZZZ_POOL_CENSUS_UNEXERCISED,
+            },
+        )
+        .await;
+    }
+
+    /// zzz's own specs that wait on the pool's one client, `(method, reason)`.
+    /// Empty: every one answers.
+    const ZZZ_POOL_CENSUS_EXEMPTIONS: &[(&str, &str)] = &[];
+
+    /// zzz's own specs the census calls no further than their input checks,
+    /// `(method, reason)`.
+    const ZZZ_POOL_CENSUS_UNEXERCISED: &[(&str, &str)] = &[
+        (
+            "terminal_create",
+            "past its input checks it spawns a real process, which a census leaves alone",
+        ),
+        ("project_close", PROJECT_NOT_OPEN),
+        ("repo_focus", PROJECT_NOT_OPEN),
+        ("repo_unfocus", PROJECT_NOT_OPEN),
+        ("repo_files", PROJECT_NOT_OPEN),
+        ("project_status", PROJECT_NOT_OPEN),
+    ];
+
+    /// Why the project verbs stop short: each answers `project_not_open`
+    /// (an `invalid_params`) until `project_open` has opened a real directory,
+    /// and the census app has no filesystem root to open one under.
+    const PROJECT_NOT_OPEN: &str =
+        "answers project_not_open: the census app has no filesystem root to open a project under";
+
+    /// The params that carry each zzz spec past its input checks. The app has
+    /// no filesystem roots and no providers, and the ids name nothing, so each
+    /// answers from its scope check, its lookup, or its provider registry. The
+    /// spine's specs take `fuz_testing::SPINE_POOL_CENSUS_INPUTS`.
+    fn pool_census_inputs() -> Vec<(&'static str, serde_json::Value)> {
+        use serde_json::json;
+        const ABSENT_ID: &str = "00000000-0000-4000-8000-000000000000";
+        let path = "/pool_census/absent";
+        // a media extension, so the media verbs reach their scope check
+        let audio = "/pool_census/absent.wav";
+        vec![
+            ("project_open", json!({"path": path})),
+            ("diskfile_read", json!({"path": path})),
+            ("diskfile_update", json!({"path": path, "content": ""})),
+            ("diskfile_create", json!({"path": path, "content": ""})),
+            ("diskfile_delete", json!({"path": path})),
+            ("diskfile_rename", json!({"path": path, "name": "renamed"})),
+            ("directory_create", json!({"path": path})),
+            ("media_finalize", json!({"path": audio})),
+            ("transcription_create", json!({"path": audio})),
+            ("job_cancel", json!({"job_id": ABSENT_ID})),
+            (
+                "terminal_data_send",
+                json!({"terminal_id": ABSENT_ID, "data": ""}),
+            ),
+            (
+                "terminal_resize",
+                json!({"terminal_id": ABSENT_ID, "cols": 80, "rows": 24}),
+            ),
+            (
+                "terminal_ack",
+                json!({"terminal_id": ABSENT_ID, "bytes": 0}),
+            ),
+            ("terminal_close", json!({"terminal_id": ABSENT_ID})),
+            (
+                "provider_load_status",
+                json!({"provider_name": "claude", "reload": false}),
+            ),
+            (
+                "completion_create",
+                json!({"completion_request": {
+                    "provider_name": "claude",
+                    "model": "pool_census",
+                    "prompt": "pool census",
+                }}),
+            ),
+        ]
     }
 
     #[test]

@@ -254,6 +254,12 @@ and the public `ping` takes the IP class. The `spine_suites` cross suite runs
 the same census over `testing_zzzd`'s live manifest, with the same table as
 its `rate_limit_exemptions`.
 
+**The pool census**: beside it, `the_mounted_specs_pass_the_pool_census` runs
+the spine's `fuz_testing::assert_pool_census` over the same specs, on a pool
+of one client with a silent caller, and fails any that waits on a second
+client of the pool it captured before its first answer: a handler queries
+through `ctx.db`.
+
 **The doc-link gate** is the only command that checks doc links: rustdoc
 lints fire under `cargo doc` alone, never `build`, `test`, or `clippy`. The
 workspace `[workspace.lints.rustdoc]` table denies `broken_intra_doc_links`
