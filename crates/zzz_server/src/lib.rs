@@ -364,7 +364,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     // states: the dispatcher charges every spec declaring a class — the
     // spine's auth spec set, protocol, and zzz-owned specs — across both the
     // HTTP RPC and WS transports, one budget per caller, as fuz_app threads
-    // one pair through `create_app_server`.
+    // one set of limiters through `create_app_server`.
     //
     // The IP axis is live: `peer/ping` comes in with `PROTOCOL_ACTION_SPECS`
     // declaring `RateLimitClass::Ip`. zzz is local-first on a loopback-fixed
