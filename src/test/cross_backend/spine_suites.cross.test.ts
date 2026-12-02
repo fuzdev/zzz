@@ -15,6 +15,7 @@
  */
 
 import { create_role_registry, ROLE_ADMIN, ROLE_KEEPER } from '@fuzdev/fuz_app/auth/role_schema.ts';
+import { declare_skips } from '@fuzdev/fuz_app/testing/cross_backend/declared_skips.ts';
 import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
 import {
 	create_rust_spine_consumer_rpc_endpoints,
@@ -60,10 +61,6 @@ const NO_ROLE_GATED_WS = 'the /api/ws upgrade has no role gate (ws_role_gated)';
 const CONFERRAL_IS_ADMIN =
 	"zzz registers no app roles, so the conferral role is admin: global-only (no scoped case) and the audit stream's own gate (no other role to revoke)";
 
-/** `paths`, each declared skipped for `reason`. */
-const declare_skips = (reason: string, paths: Array<string>): Record<string, string> =>
-	Object.fromEntries(paths.map((path) => [path, reason]));
-
 describe_spine_cross_suites(handle, {
 	surface_source: create_rust_spine_consumer_surface_spec(surface_options),
 	session_cookie_name,
@@ -76,7 +73,8 @@ describe_spine_cross_suites(handle, {
 	rpc_max_body_bytes: RPC_MESSAGE_MAX_BYTES,
 	ws_max_message_bytes: RPC_MESSAGE_MAX_BYTES,
 	exclude: {
-		actor_lookup: 'zzz mounts no actor_lookup resolver'
+		actor_lookup: 'zzz mounts no actor_lookup resolver',
+		actor_search: 'zzz mounts no actor_search resolver'
 	},
 	overrides,
 	expected_skips: {
