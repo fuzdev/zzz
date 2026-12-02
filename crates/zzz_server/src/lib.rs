@@ -366,29 +366,29 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     // HTTP RPC and WS transports, one budget per caller, as fuz_app threads
     // one set of limiters through `create_app_server`.
     //
-    // The IP axis is live: `peer/ping` comes in with `PROTOCOL_ACTION_SPECS`
-    // declaring `RateLimitClass::Ip`. zzz is local-first on a loopback-fixed
-    // bind, so that budget is per-machine and the axis carries little signal
-    // until a zzz grows a reverse proxy or a second account. No zzz-owned spec
-    // declares a class, so beyond the auth surface's account charges these sit
-    // ready rather than active — the point is that a future
-    // `.with_rate_limit(...)` gets a real limiter instead of silently
-    // no-op'ing against a `None` axis.
+    // The IP axis is live: `peer/ping` (from `PROTOCOL_ACTION_SPECS`) and
+    // zzz's public `ping` declare `RateLimitClass::Ip`. zzz is local-first on
+    // a loopback-fixed bind, so that budget is per-machine and the axis
+    // carries little signal until a zzz grows a reverse proxy or a second
+    // account. zzz's own writes declare no class — each is a reasoned
+    // exemption in `ZZZ_RATE_LIMIT_EXEMPTIONS`, which the rate census holds —
+    // so beyond the auth surface's account charges the limiters
+    // sit ready rather than active: a future `.with_rate_limit(...)` gets a
+    // real limiter instead of silently no-op'ing against a `None` axis.
     let limits = ActionRateLimits::defaults(backend.rate_limiters);
 
     // Compile the spine action registry — must run after `Arc<App>` is
     // constructed because the zzz-specific spec builders capture
     // `Arc::clone(&app_state)` into per-spec handler closures.
     //
-    // Composition order: protocol (heartbeat + peer/ping), then the spine's
-    // auth families (account + admin self-service), then zzz-specific specs
-    // (`core`, `project`, `filesystem`, `terminal`, `provider`).
-    let mut all_specs: Vec<fuz_actions::ActionSpec> = fuz_actions::PROTOCOL_ACTION_SPECS();
-    all_specs.extend(backend.auth_spec_set(
-        Arc::new(fuz_auth::AdminOfferAuthorize),
-        Arc::new(fuz_auth::RoleRegistry::default()),
-    ));
-    all_specs.extend(zzz_action_specs::build_zzz_owned_specs(&app_state));
+    // Composition order (`build_mounted_specs`): protocol (heartbeat +
+    // peer/ping), then the spine's auth families (account + admin
+    // self-service), then zzz-specific specs, then the test binary's extras.
+    let mut all_specs = zzz_action_specs::build_mounted_specs(
+        &app_state,
+        Arc::clone(&backend.audit_emitter),
+        backend.connection_closer(),
+    );
     if let Some(factory) = extra_action_specs_factory {
         all_specs.extend(factory(
             Arc::clone(&app_state),

@@ -244,6 +244,16 @@ and its path params through `fuz_http::RouteParams`.
 file), every in-source suppression of the disallow lints is listed — and
 holds the axum types' positive controls.
 
+**The rate census**: `zzz_action_specs`' `the_mounted_specs_pass_the_rate_census`
+runs the spine's `fuz_testing::assert_rate_limit_census` over every spec
+`run_app` mounts (`build_mounted_specs`): each with side effects or callable
+without an account carries a rate class or an entry in
+`ZZZ_RATE_LIMIT_EXEMPTIONS`, with its reason. zzz's writes are exempt, by
+the same local-first posture as the permissive-credential census beside it,
+and the public `ping` takes the IP class. The `spine_suites` cross suite runs
+the same census over `testing_zzzd`'s live manifest, with the same table as
+its `rate_limit_exemptions`.
+
 **The doc-link gate** is the only command that checks doc links: rustdoc
 lints fire under `cargo doc` alone, never `build`, `test`, or `clippy`. The
 workspace `[workspace.lints.rustdoc]` table denies `broken_intra_doc_links`

@@ -57,6 +57,62 @@ pub fn build_zzz_owned_specs(
     specs
 }
 
+/// Every production spec `run_app` mounts, in registry-composition order.
+///
+/// The protocol specs (heartbeat + `peer/ping`), the spine's auth families
+/// (account + admin + role-grant offer) over the builtin roles, then
+/// [`build_zzz_owned_specs`]. `audit` and `connection_closer` are the
+/// backend's (`AppBackend::audit_emitter`, `AppBackend::connection_closer`).
+/// The rate census below runs over this set.
+pub fn build_mounted_specs(
+    app: &std::sync::Arc<crate::handlers::App>,
+    audit: std::sync::Arc<fuz_auth::AuditEmitter>,
+    connection_closer: std::sync::Arc<dyn fuz_auth::ConnectionCloser>,
+) -> Vec<fuz_actions::ActionSpec> {
+    let mut specs = fuz_actions::PROTOCOL_ACTION_SPECS();
+    specs.extend(fuz_actions::auth_adapter::build_auth_spec_set(
+        audit,
+        connection_closer,
+        std::sync::Arc::new(fuz_auth::AdminOfferAuthorize),
+        std::sync::Arc::new(fuz_auth::RoleRegistry::default()),
+    ));
+    specs.extend(build_zzz_owned_specs(app));
+    specs
+}
+
+/// Why a zzz-owned write carries no rate class: the open posture the
+/// permissive-credential census below records.
+const LOCAL_WRITE_REASON: &str = "zzz is local-first on a loopback-fixed bind: any zzz credential carries the local user's authority, which a write budget would not narrow";
+
+/// Why the terminal stream verbs carry none.
+const TERMINAL_STREAM_REASON: &str = "a terminal's input, size and flow-control stream, sent per keystroke, resize event and output chunk: a per-account budget would stall a live terminal";
+
+/// The rate census's exemptions: the zzz-owned writes with no rate class.
+///
+/// Each is `(method, reason)`. The `spine_suites` cross suite's
+/// `rate_limit_exemptions` holds the same entries, so a change here changes
+/// both. The public `ping` takes the IP class instead.
+pub const ZZZ_RATE_LIMIT_EXEMPTIONS: &[(&str, &str)] = &[
+    ("project_open", LOCAL_WRITE_REASON),
+    ("project_close", LOCAL_WRITE_REASON),
+    ("repo_focus", LOCAL_WRITE_REASON),
+    ("repo_unfocus", LOCAL_WRITE_REASON),
+    ("diskfile_update", LOCAL_WRITE_REASON),
+    ("diskfile_create", LOCAL_WRITE_REASON),
+    ("diskfile_delete", LOCAL_WRITE_REASON),
+    ("diskfile_rename", LOCAL_WRITE_REASON),
+    ("directory_create", LOCAL_WRITE_REASON),
+    ("media_finalize", LOCAL_WRITE_REASON),
+    ("transcription_create", LOCAL_WRITE_REASON),
+    ("job_cancel", LOCAL_WRITE_REASON),
+    ("terminal_create", LOCAL_WRITE_REASON),
+    ("terminal_data_send", TERMINAL_STREAM_REASON),
+    ("terminal_resize", TERMINAL_STREAM_REASON),
+    ("terminal_ack", TERMINAL_STREAM_REASON),
+    ("terminal_close", LOCAL_WRITE_REASON),
+    ("completion_create", LOCAL_WRITE_REASON),
+];
+
 /// The permissive-credential census — zzz's half of the spine's
 /// `Any`-credential surface, readable in one place (the counterpart of
 /// `fuz_auth::action_auth::any_credential_surface`, the `fuz_cell_actions`
@@ -115,6 +171,23 @@ mod any_credential_surface {
         let registry = fuz_actions::ActionRegistry::compile(specs)
             .unwrap_or_else(|e| panic!("the zzz spec set must compile: {e}"));
         assert_eq!(registry.len(), count);
+    }
+
+    /// The rate census over every spec `run_app` mounts: each with side
+    /// effects or callable without an account carries a rate class or an
+    /// entry in [`super::ZZZ_RATE_LIMIT_EXEMPTIONS`].
+    #[test]
+    fn the_mounted_specs_pass_the_rate_census() {
+        let app = inert_app();
+        let specs = super::build_mounted_specs(
+            &app,
+            Arc::new(fuz_auth::AuditEmitter::new(
+                fuz_testing::unreachable_pool(),
+                Arc::default(),
+            )),
+            Arc::new(fuz_auth::NoopConnectionCloser),
+        );
+        fuz_testing::assert_rate_limit_census(&specs, super::ZZZ_RATE_LIMIT_EXEMPTIONS);
     }
 
     #[test]

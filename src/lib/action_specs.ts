@@ -841,6 +841,7 @@ export const ping_action_spec = {
 	input: fuz_void,
 	output: PingOutput,
 	async: true,
+	rate_limit: 'ip',
 	description: 'Health check — echoes the request ID back to the caller.'
 } satisfies RequestResponseActionSpec;
 

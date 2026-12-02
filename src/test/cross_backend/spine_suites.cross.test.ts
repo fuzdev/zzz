@@ -49,6 +49,35 @@ const overrides: SuiteOverrides = {
 	origin_scope: { unrouted_status: 200 }
 };
 
+// zzz's writes that carry no rate class, each with its reason — the same
+// table as `ZZZ_RATE_LIMIT_EXEMPTIONS` in
+// `crates/zzz_server/src/zzz_action_specs/mod.rs`, whose Rust census holds it
+// in-process; the public `ping` takes the IP class instead
+const LOCAL_WRITE_REASON =
+	"zzz is local-first on a loopback-fixed bind: any zzz credential carries the local user's authority, which a write budget would not narrow";
+const TERMINAL_STREAM_REASON =
+	"a terminal's input, size and flow-control stream, sent per keystroke, resize event and output chunk: a per-account budget would stall a live terminal";
+const rate_limit_exemptions: Record<string, string> = {
+	project_open: LOCAL_WRITE_REASON,
+	project_close: LOCAL_WRITE_REASON,
+	repo_focus: LOCAL_WRITE_REASON,
+	repo_unfocus: LOCAL_WRITE_REASON,
+	diskfile_update: LOCAL_WRITE_REASON,
+	diskfile_create: LOCAL_WRITE_REASON,
+	diskfile_delete: LOCAL_WRITE_REASON,
+	diskfile_rename: LOCAL_WRITE_REASON,
+	directory_create: LOCAL_WRITE_REASON,
+	media_finalize: LOCAL_WRITE_REASON,
+	transcription_create: LOCAL_WRITE_REASON,
+	job_cancel: LOCAL_WRITE_REASON,
+	terminal_create: LOCAL_WRITE_REASON,
+	terminal_data_send: TERMINAL_STREAM_REASON,
+	terminal_resize: TERMINAL_STREAM_REASON,
+	terminal_ack: TERMINAL_STREAM_REASON,
+	terminal_close: LOCAL_WRITE_REASON,
+	completion_create: LOCAL_WRITE_REASON
+};
+
 // the gated skips this backend owes, each by what it lacks — a skip nobody
 // listed here fails the run (`check_declared_skips`)
 const NO_CELLS = 'zzz_server mounts no cell verbs (cell_crud, cell_relations, cell_gated_create)';
@@ -77,6 +106,7 @@ describe_spine_cross_suites(handle, {
 		actor_search: 'zzz mounts no actor_search resolver'
 	},
 	overrides,
+	rate_limit_exemptions,
 	expected_skips: {
 		...declare_skips(NO_CELLS, [
 			'cell CRUD parity > owner lifecycle: create → get → update → delete → list',

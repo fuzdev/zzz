@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use fuz_actions::{ActionContext, ActionHandler, ActionOutputHandler, ActionSpec};
-use fuz_auth::{AuthSpec, CredentialGate};
+use fuz_auth::{AuthSpec, CredentialGate, RateLimitClass};
 use fuz_http::InputShape;
 use serde_json::Value;
 
@@ -25,7 +25,9 @@ fn ping_spec(app: Arc<App>) -> ActionSpec {
         let app = Arc::clone(&app);
         Box::pin(async move { core::ping(params, ctx, app).await })
     });
+    // public, so the rate census requires a class: the IP one, as on `peer/ping`
     ActionSpec::read_only("ping", AuthSpec::public(), InputShape::Void, handler)
+        .with_rate_limit(RateLimitClass::Ip)
 }
 
 fn session_load_spec(app: Arc<App>) -> ActionSpec {
