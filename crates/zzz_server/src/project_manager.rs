@@ -238,7 +238,7 @@ impl OpenEntry {
 
 // -- Wire -----------------------------------------------------------------------
 
-/// An open project — twin of `ProjectInfoJson` in `project.svelte.ts`. Built
+/// An open project — twin of `ProjectInfoJson` in `project_types.ts`. Built
 /// from an [`OpenProject`], never stored: its flat shape admits states the
 /// domain type rules out.
 #[derive(Debug, Clone, Serialize)]

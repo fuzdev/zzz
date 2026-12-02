@@ -16,7 +16,7 @@ import {
 } from '#lib/diskfile_types.ts';
 import { Frontend, SESSION_BOOT_FALLBACK_DELAY } from '#lib/frontend.svelte.ts';
 import type { ProjectFocusRefusal, RepoFocusOutput, SessionLoadData } from '#lib/action_specs.ts';
-import type { ProjectInfoJson } from '#lib/project.svelte.ts';
+import type { ProjectInfoJson } from '#lib/project_types.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_INDEX_FAILED } from '#lib/project_helpers.ts';
 import type { Terminal } from '#lib/terminal.svelte.ts';
 import {

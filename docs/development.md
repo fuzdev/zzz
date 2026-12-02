@@ -642,7 +642,9 @@ their outputs. Edit the generators, never the outputs (each output carries a
 - `reference.gen.ts` (`docs/reference.md`) — Action-spec + cell-class reference lists
 
 Run `gro gen` after changing `action_specs.ts` (or `cell_classes.ts`). `gro check`
-fails if any output is stale.
+fails if any output is stale. `action_specs.ts` and everything it imports stay
+plain `.ts`, never a `.svelte.ts` module, so the generators load without the
+Svelte compiler.
 
 ## File Naming
 

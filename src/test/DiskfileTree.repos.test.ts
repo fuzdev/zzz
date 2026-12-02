@@ -7,7 +7,7 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { RepoFocusOutput, RepoUnfocusOutput } from '#lib/action_specs.ts';
-import type { ProjectInfoJson } from '#lib/project.svelte.ts';
+import type { ProjectInfoJson } from '#lib/project_types.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {

@@ -2,7 +2,7 @@ import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import type { Result } from '@fuzdev/fuz_util/result.ts';
 
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
-import type { ProjectFallbackJson, ProjectInfoJson, ProjectKind } from './project.svelte.ts';
+import type { ProjectFallbackJson, ProjectInfoJson, ProjectKind } from './project_types.ts';
 
 /**
  * `data.reason` of the `invalid_params` error `project_close` returns for a

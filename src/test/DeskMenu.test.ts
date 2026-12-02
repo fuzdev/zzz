@@ -6,7 +6,7 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project.svelte.ts';
+import type { ProjectInfoJson } from '#lib/project_types.ts';
 import DeskMenu from '#lib/DeskMenu.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';

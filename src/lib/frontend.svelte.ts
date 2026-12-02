@@ -30,7 +30,7 @@ import { Prompts } from './prompts.svelte.ts';
 import { Parts } from './parts.svelte.ts';
 import { Time } from './time.svelte.ts';
 import { Projects } from './projects.svelte.ts';
-import type { ProjectInfoJson } from './project.svelte.ts';
+import type { ProjectInfoJson } from './project_types.ts';
 import { Terminals } from './terminals.svelte.ts';
 import { Recorder } from './recorder.svelte.ts';
 import { Jobs } from './jobs.svelte.ts';

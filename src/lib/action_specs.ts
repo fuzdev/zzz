@@ -61,7 +61,7 @@ import { ProviderStatus, ProviderName } from './provider_types.ts';
 import { JobSnapshot } from './job_types.ts';
 import { TranscriptSegment } from './transcript_types.ts';
 import { CompletionMessage, CompletionRequest, CompletionResponse } from './completion_types.ts';
-import { ProjectInfoJson, ProjectRev, ProjectWatchStatus } from './project.svelte.ts';
+import { ProjectInfoJson, ProjectRev, ProjectWatchStatus } from './project_types.ts';
 import type { IntentActionSpec } from './intent_spec.ts';
 
 // -- Shared sub-schemas -----------------------------------------------------

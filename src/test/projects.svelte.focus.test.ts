@@ -14,7 +14,7 @@ import type {
 	RepoUnfocusOutput,
 	SessionLoadData
 } from '#lib/action_specs.ts';
-import type { ProjectInfoJson } from '#lib/project.svelte.ts';
+import type { ProjectInfoJson } from '#lib/project_types.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { content_hash, encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';

@@ -8,7 +8,7 @@ import { mdz_parse } from '@fuzdev/mdz/mdz.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
-import type { ProjectJsonInput } from '#lib/project.svelte.ts';
+import type { ProjectJsonInput } from '#lib/project_types.ts';
 import {
 	to_diskfile_tree_row_key,
 	type DiskfileTreeDirRow

@@ -18,13 +18,13 @@ import { cell_json_schema } from './cell_types.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
 import { create_single_index } from './indexed_collection_helpers.svelte.ts';
+import { Project } from './project.svelte.ts';
 import {
-	Project,
 	ProjectJson,
 	type ProjectIgnoredJson,
 	type ProjectInfoJson,
 	type ProjectJsonInput
-} from './project.svelte.ts';
+} from './project_types.ts';
 import type { DiskfileDirectoryPath, DiskfilePath } from './diskfile_types.ts';
 import { decode_snapshot_files, type FileIndexIgnoreRule } from './diskfile_helpers.ts';
 import type { ProjectFocusRefusal } from './action_specs.ts';
