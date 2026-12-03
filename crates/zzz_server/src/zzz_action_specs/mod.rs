@@ -371,4 +371,105 @@ mod any_credential_surface {
             "zzz-owned specs are public or account-grain, like their TS specs: {off_grain:?}",
         );
     }
+
+    /// A fresh account with a live `cat` terminal it spawned.
+    fn terminal_world<'c>(
+        ctx: &'c fuz_testing::IdSeedingContext<'c>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = fuz_testing::IdSeededWorld> + Send + 'c>> {
+        Box::pin(async move {
+            let owner = ctx.account("seeded_terminal", &[]).await;
+            let created = ctx
+                .call(
+                    &owner,
+                    "terminal_create",
+                    serde_json::json!({"command": "cat", "args": []}),
+                )
+                .await;
+            let terminal_id = created["terminal_id"]
+                .as_str()
+                .expect("terminal_create names its terminal")
+                .to_owned();
+            fuz_testing::IdSeededWorld {
+                owner,
+                rows: std::iter::once(("terminal_id", terminal_id)).collect(),
+            }
+        })
+    }
+
+    macro_rules! terminal {
+        ($extra:tt) => {
+            fuz_testing::IdSeeder::new(terminal_world, |w| {
+                let mut params = serde_json::json!($extra);
+                params["terminal_id"] = serde_json::json!(w.row("terminal_id"));
+                vec![params]
+            })
+        };
+    }
+
+    /// zzz's own masked methods, each over a terminal world. Twin of
+    /// `src/test/cross_backend/zzz_id_seeders.ts`.
+    const ZZZ_ID_SEEDERS: &[(&str, fuz_testing::IdSeeder)] = &[
+        ("terminal_data_send", terminal!({"data": "seeded\n"})),
+        ("terminal_resize", terminal!({"cols": 100, "rows": 30})),
+        ("terminal_ack", terminal!({"bytes": 1})),
+        ("terminal_close", terminal!({})),
+    ];
+
+    /// zzz's masked methods with no seeder, each with why.
+    const ZZZ_ID_SEEDING_SKIPS: &[(&str, &str)] = &[(
+        "job_cancel",
+        "a job is a transcription, which needs ffmpeg, whisper-cli and a model a test does not assume",
+    )];
+
+    /// The spine's seeded-foreign runner over the same `build_mounted_specs`,
+    /// on the pool census's backend: each masked id field answers another
+    /// world's row as it answers a nil id, and the owner's own otherwise.
+    #[tokio::test]
+    async fn the_mounted_specs_pass_id_seeding() {
+        let spec = crate::zzz_backend_spec(0);
+        let db = fuz_testing::TestingDbOptions {
+            suite: "zzz_id_seeding",
+            migrations: spec.migration_namespaces,
+            setup_sql: None,
+            engine: fuz_testing::TestEngine::Any,
+        }
+        .open()
+        .await;
+        let backend = fuz_testing::test_app_backend(
+            &spec,
+            fuz_testing::TestAppBackendOptions {
+                database_url: db.url(),
+                pool_max_size: std::num::NonZeroUsize::MIN,
+                ..fuz_testing::TestAppBackendOptions::inert(
+                    fuz_http::AllowedOrigins::parse("http://localhost")
+                        .expect("the test allowlist parses"),
+                )
+            },
+        );
+        fuz_testing::assert_id_seeding(
+            &backend,
+            |backend| {
+                let app = Arc::new(crate::handlers::App::new(
+                    backend.pool.clone(),
+                    crate::scoped_fs::ScopedFs::without_roots(),
+                    String::new(),
+                    vec![],
+                    crate::provider::ProviderManager::new(),
+                    Arc::clone(&backend.realtime),
+                    Arc::clone(&backend.audit_emitter),
+                ));
+                super::build_mounted_specs(
+                    &app,
+                    Arc::clone(&backend.audit_emitter),
+                    backend.connection_closer(),
+                )
+            },
+            &fuz_testing::IdSeedingOptions {
+                seeders: ZZZ_ID_SEEDERS,
+                skips: ZZZ_ID_SEEDING_SKIPS,
+                overrides: &[],
+            },
+        )
+        .await;
+    }
 }
