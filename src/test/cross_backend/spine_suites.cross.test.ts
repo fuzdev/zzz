@@ -29,6 +29,7 @@ import {
 import { all_action_specs } from '#lib/action_specs.ts';
 import { RPC_MESSAGE_MAX_BYTES } from '#lib/rpc_message_limit.ts';
 import { ZZZ_ID_ACCESS_EXEMPTIONS, ZZZ_ID_ACCESS_OVERRIDES } from './zzz_id_access_tables.ts';
+import { ZZZ_ID_SEEDERS, ZZZ_ID_SEEDING_SKIPS } from './zzz_id_seeders.ts';
 
 const handle = inject_backend_handle();
 
@@ -113,6 +114,10 @@ describe_spine_cross_suites(handle, {
 	// `id_access_census.test.ts` runs the same census in-process
 	id_access_exemptions: ZZZ_ID_ACCESS_EXEMPTIONS,
 	id_access_overrides: ZZZ_ID_ACCESS_OVERRIDES,
+	// zzz's terminal verbs, each over a terminal world (the spine's seeders
+	// are inherited)
+	id_seeders: ZZZ_ID_SEEDERS,
+	id_seeding_skips: ZZZ_ID_SEEDING_SKIPS,
 	expected_skips: {
 		...declare_skips(NO_CELLS, [
 			'cell CRUD parity > owner lifecycle: create → get → update → delete → list',
