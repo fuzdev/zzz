@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use fuz_actions::{ActionContext, ActionHandler, ActionSpec};
-use fuz_auth::{AuthSpec, CredentialGate};
+use fuz_auth::{AuthSpec, CredentialGate, IdAccess, IdAccessGrain};
 use fuz_http::InputShape;
 use serde_json::Value;
 
@@ -45,6 +45,7 @@ fn terminal_data_send_spec(app: Arc<App>) -> ActionSpec {
         InputShape::Object,
         handler,
     )
+    .with_id_access(&[("terminal_id", IdAccess::Own(IdAccessGrain::Account))])
 }
 
 fn terminal_resize_spec(app: Arc<App>) -> ActionSpec {
@@ -58,6 +59,7 @@ fn terminal_resize_spec(app: Arc<App>) -> ActionSpec {
         InputShape::Object,
         handler,
     )
+    .with_id_access(&[("terminal_id", IdAccess::Own(IdAccessGrain::Account))])
 }
 
 fn terminal_ack_spec(app: Arc<App>) -> ActionSpec {
@@ -71,6 +73,7 @@ fn terminal_ack_spec(app: Arc<App>) -> ActionSpec {
         InputShape::Object,
         handler,
     )
+    .with_id_access(&[("terminal_id", IdAccess::Own(IdAccessGrain::Account))])
 }
 
 fn terminal_close_spec(app: Arc<App>) -> ActionSpec {
@@ -84,4 +87,5 @@ fn terminal_close_spec(app: Arc<App>) -> ActionSpec {
         InputShape::Object,
         handler,
     )
+    .with_id_access(&[("terminal_id", IdAccess::Own(IdAccessGrain::Account))])
 }

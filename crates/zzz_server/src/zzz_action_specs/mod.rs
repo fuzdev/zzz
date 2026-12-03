@@ -190,6 +190,24 @@ mod any_credential_surface {
         fuz_testing::assert_rate_limit_census(&specs, super::ZZZ_RATE_LIMIT_EXEMPTIONS);
     }
 
+    /// The id-access census over the same `build_mounted_specs`: every id
+    /// field a spec takes declares how its access is checked. The TS
+    /// in-process census holds the declared surface to the same rule, and the
+    /// manifest parity test holds the two columns equal.
+    #[test]
+    fn the_mounted_specs_pass_the_id_access_census() {
+        let app = inert_app();
+        let specs = super::build_mounted_specs(
+            &app,
+            Arc::new(fuz_auth::AuditEmitter::new(
+                fuz_testing::unreachable_pool(),
+                Arc::default(),
+            )),
+            Arc::new(fuz_auth::NoopConnectionCloser),
+        );
+        fuz_testing::assert_id_access_census(&specs);
+    }
+
     /// The pool census over the same `build_mounted_specs`, built over a
     /// backend whose pool holds one client: each spec answers with the
     /// dispatcher holding that client and its caller silent, so none waits on a

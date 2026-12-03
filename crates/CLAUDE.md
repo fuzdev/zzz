@@ -260,6 +260,14 @@ of one client with a silent caller, and fails any that waits on a second
 client of the pool it captured before its first answer: a handler queries
 through `ctx.db`.
 
+**The id-access census**: `the_mounted_specs_pass_the_id_access_census` runs
+`fuz_testing::assert_id_access_census` over the same specs: every id field a
+spec takes declares how its access is checked (`with_id_access`; zzz's job and
+terminal ids are `own:account`). The TS twin runs in
+`src/test/id_access_census.test.ts` and the `spine_suites` cross suite, with
+the tables in `src/test/cross_backend/zzz_id_access_tables.ts`; the manifest
+parity test holds the two columns equal.
+
 **The doc-link gate** is the only command that checks doc links: rustdoc
 lints fire under `cargo doc` alone, never `build`, `test`, or `clippy`. The
 workspace `[workspace.lints.rustdoc]` table denies `broken_intra_doc_links`

@@ -1,3 +1,4 @@
+import { meta } from '@fuzdev/fuz_schema/meta.ts';
 import {
 	array,
 	boolean,
@@ -22,6 +23,7 @@ import {
 	type Infer
 } from '@fuzdev/fuz_schema/schema.ts';
 import { Blake3Hash, Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type {} from '@fuzdev/fuz_app/id_access.ts';
 import { JsonrpcRequestId } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import type {
 	RemoteNotificationActionSpec,
@@ -257,7 +259,7 @@ export type TranscriptionProgressInput = Infer<typeof TranscriptionProgressInput
 
 /** Input for `job_cancel`. */
 export const JobCancelInput = object({
-	job_id: Uuid
+	job_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } })
 });
 export type JobCancelInput = Infer<typeof JobCancelInput>;
 
@@ -557,7 +559,7 @@ export type TerminalCreateOutput = Infer<typeof TerminalCreateOutput>;
 
 /** Input for `terminal_data_send`. */
 export const TerminalDataSendInput = object({
-	terminal_id: Uuid,
+	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	data: string
 });
 export type TerminalDataSendInput = Infer<typeof TerminalDataSendInput>;
@@ -576,7 +578,7 @@ export type TerminalDataInput = Infer<typeof TerminalDataInput>;
 
 /** Input for `terminal_ack`. */
 export const TerminalAckInput = object({
-	terminal_id: Uuid,
+	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	/**
 	 * The `sent_bytes` of the last `terminal_data` the client finished with.
 	 * Cumulative: the backend keeps the highest it has seen from a connection.
@@ -594,7 +596,7 @@ export type TerminalDimension = Infer<typeof TerminalDimension>;
 
 /** Input for `terminal_resize`. */
 export const TerminalResizeInput = object({
-	terminal_id: Uuid,
+	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	cols: TerminalDimension,
 	rows: TerminalDimension
 });
@@ -606,7 +608,7 @@ export type TerminalCloseSignal = Infer<typeof TerminalCloseSignal>;
 
 /** Input for `terminal_close`. */
 export const TerminalCloseInput = object({
-	terminal_id: Uuid,
+	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	signal: with_default(TerminalCloseSignal, 'SIGTERM')
 });
 export type TerminalCloseInput = Infer<typeof TerminalCloseInput>;

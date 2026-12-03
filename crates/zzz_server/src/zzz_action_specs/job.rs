@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use fuz_actions::{ActionContext, ActionHandler, ActionSpec};
-use fuz_auth::{AuthSpec, CredentialGate};
+use fuz_auth::{AuthSpec, CredentialGate, IdAccess, IdAccessGrain};
 use fuz_http::InputShape;
 use serde_json::Value;
 
@@ -31,4 +31,5 @@ fn job_cancel_spec(app: Arc<App>) -> ActionSpec {
         InputShape::Object,
         handler,
     )
+    .with_id_access(&[("job_id", IdAccess::Own(IdAccessGrain::Account))])
 }

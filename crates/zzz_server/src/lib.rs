@@ -1273,7 +1273,10 @@ mod config_paths {
 
     #[test]
     fn session_cookie_name_is_per_port() {
-        assert_eq!(session_cookie_name_for_port(4460), "__Host-zzz_session_4460");
+        assert_eq!(
+            session_cookie_name_for_port(4460),
+            "__Host-zzz_session_4460"
+        );
         assert_ne!(
             session_cookie_name_for_port(4460),
             session_cookie_name_for_port(4461)

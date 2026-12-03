@@ -28,6 +28,7 @@ import {
 
 import { all_action_specs } from '#lib/action_specs.ts';
 import { RPC_MESSAGE_MAX_BYTES } from '#lib/rpc_message_limit.ts';
+import { ZZZ_ID_ACCESS_EXEMPTIONS, ZZZ_ID_ACCESS_OVERRIDES } from './zzz_id_access_tables.ts';
 
 const handle = inject_backend_handle();
 
@@ -103,10 +104,15 @@ describe_spine_cross_suites(handle, {
 	ws_max_message_bytes: RPC_MESSAGE_MAX_BYTES,
 	exclude: {
 		actor_lookup: 'zzz mounts no actor_lookup resolver',
-		actor_search: 'zzz mounts no actor_search resolver'
+		actor_search: 'zzz mounts no actor_search resolver',
+		self_service_role:
+			"zzz mounts no self_service_role_set, and registers none of the spine's self-service or revoked_with roles"
 	},
 	overrides,
 	rate_limit_exemptions,
+	// `id_access_census.test.ts` runs the same census in-process
+	id_access_exemptions: ZZZ_ID_ACCESS_EXEMPTIONS,
+	id_access_overrides: ZZZ_ID_ACCESS_OVERRIDES,
 	expected_skips: {
 		...declare_skips(NO_CELLS, [
 			'cell CRUD parity > owner lifecycle: create → get → update → delete → list',
@@ -189,7 +195,10 @@ describe_spine_cross_suites(handle, {
 			'cell relations parity > relation reads filter non-viewable targets (D8): viewer-grant sees only independently-viewable children',
 			'cell relations parity > clone D8: shallow drops edges to non-viewable children (no count leak)',
 			'cell relations parity > clone D8: deep silently skips non-viewable children (no count leak)',
-			'cell relations parity > cell mutation audit metadata omits a null kind and path'
+			'cell relations parity > cell mutation audit metadata omits a null kind and path',
+			'cell relations parity > a grant to a missing or deleted actor is refused 404 actor not found, after the manage mask',
+			'cell relations parity > audit_list pages by seq_before; out-of-range paging is invalid_params before the gate',
+			'cell relations parity > item move reaches listed slots only: a hidden-child slot answers as an empty slot'
 		]),
 		...declare_skips(NO_FACT_SERVING, [
 			'fact serving parity (cell-scoped per-reference reads) > cell-scoped admit: anon reads a fact through a public referencing cell',
