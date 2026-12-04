@@ -388,6 +388,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
         &app_state,
         Arc::clone(&backend.audit_emitter),
         backend.connection_closer(),
+        backend.login_account_rate_limiter.clone(),
     );
     if let Some(factory) = extra_action_specs_factory {
         all_specs.extend(factory(

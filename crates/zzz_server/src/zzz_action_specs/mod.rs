@@ -61,13 +61,15 @@ pub fn build_zzz_owned_specs(
 ///
 /// The protocol specs (heartbeat + `peer/ping`), the spine's auth families
 /// (account + admin + role-grant offer) over the builtin roles, then
-/// [`build_zzz_owned_specs`]. `audit` and `connection_closer` are the
-/// backend's (`AppBackend::audit_emitter`, `AppBackend::connection_closer`).
+/// [`build_zzz_owned_specs`]. `audit`, `connection_closer` and
+/// `login_account_rate_limiter` are the backend's (`AppBackend::audit_emitter`,
+/// `AppBackend::connection_closer`, `AppBackend::login_account_rate_limiter`).
 /// The rate and pool censuses below run over this set.
 pub fn build_mounted_specs(
     app: &std::sync::Arc<crate::handlers::App>,
     audit: std::sync::Arc<fuz_auth::AuditEmitter>,
     connection_closer: std::sync::Arc<dyn fuz_auth::ConnectionCloser>,
+    login_account_rate_limiter: Option<std::sync::Arc<fuz_auth::RateLimiter>>,
 ) -> Vec<fuz_actions::ActionSpec> {
     let mut specs = fuz_actions::PROTOCOL_ACTION_SPECS();
     specs.extend(fuz_actions::auth_adapter::build_auth_spec_set(
@@ -75,6 +77,7 @@ pub fn build_mounted_specs(
         connection_closer,
         std::sync::Arc::new(fuz_auth::AdminOfferAuthorize),
         std::sync::Arc::new(fuz_auth::RoleRegistry::default()),
+        login_account_rate_limiter,
     ));
     specs.extend(build_zzz_owned_specs(app));
     specs
@@ -186,6 +189,7 @@ mod any_credential_surface {
                 Arc::default(),
             )),
             Arc::new(fuz_auth::NoopConnectionCloser),
+            None,
         );
         fuz_testing::assert_rate_limit_census(&specs, super::ZZZ_RATE_LIMIT_EXEMPTIONS);
     }
@@ -204,6 +208,7 @@ mod any_credential_surface {
                 Arc::default(),
             )),
             Arc::new(fuz_auth::NoopConnectionCloser),
+            None,
         );
         fuz_testing::assert_id_access_census(&specs);
     }
@@ -250,6 +255,7 @@ mod any_credential_surface {
                     &app,
                     Arc::clone(&backend.audit_emitter),
                     backend.connection_closer(),
+                    None,
                 )
             },
             &fuz_testing::PoolCensusOptions {
@@ -462,6 +468,7 @@ mod any_credential_surface {
                     &app,
                     Arc::clone(&backend.audit_emitter),
                     backend.connection_closer(),
+                    None,
                 )
             },
             &fuz_testing::IdSeedingOptions {
