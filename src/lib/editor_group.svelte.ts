@@ -14,7 +14,8 @@ import { create_uuid, Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
-import { EditorTab } from './editor_tab.svelte.ts';
+import { EditorTab, EditorTabJson } from './editor_tab.svelte.ts';
+import { create_collection_decoder } from './cell_helpers.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { EditorTabAddress } from './action_specs.ts';
@@ -24,6 +25,8 @@ import { to_editor_tab_kind } from './editor_tab_kinds.ts';
 
 export const EditorGroupJson = cell_json_schema(
 	{
+		/** The tabs, in no particular order — `tab_order` orders them. */
+		items: with_default_fn(array(EditorTabJson), () => []),
 		selected_tab_id: with_default(nullable(Uuid), null),
 		preview_tab_id: with_default(nullable(Uuid), null),
 		tab_order: with_default_fn(array(Uuid), () => []),
@@ -38,6 +41,19 @@ export type EditorGroupJson = Infer<typeof EditorGroupJson>;
 export type EditorGroupJsonInput = InferInput<typeof EditorGroupJson>;
 
 export type EditorGroupOptions = CellOptions<typeof EditorGroupJson>;
+
+/**
+ * A tab close waiting on the user — see `EditorGroup.pending_close_request`.
+ * Whoever acts on it (e.g. saving first) holds the request and checks
+ * `cancelled` before closing, since saving the draft lapses the request.
+ */
+export interface EditorTabCloseRequest {
+	readonly tab: EditorTab;
+	/** What the close asks about — a file's draft, by its id (`EditorTabKind.close_question`). */
+	readonly question_id: Uuid;
+	/** Set by `cancel_close` — the user chose to keep the tab. */
+	cancelled: boolean;
+}
 
 /**
  * How many closed tabs `EditorGroup` remembers for reopening
@@ -173,9 +189,85 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	/** Set while `go_back` / `go_forward` select, so they don't record a new step. */
 	#navigating = false;
 
+	/** The latest tab close asked about — see `pending_close_request`. */
+	#pending_close: EditorTabCloseRequest | null = $state.raw(null);
+
+	/**
+	 * A close of one of the group's tabs waiting on the user's choice — save,
+	 * don't save, or cancel — because its kind asks first, a file's draft
+	 * (`DiskfilesEditor.request_close_tab`). Lapses on its own once that tab
+	 * closes or the question is gone (the draft saved, discarded, …), so a
+	 * later draft never revives it; a lapsed request is dropped by the next
+	 * close or request.
+	 */
+	readonly pending_close_request: EditorTabCloseRequest | null = $derived.by(() => {
+		const request = this.#pending_close;
+		if (!request) return null;
+		const { tab } = request;
+		if (this.items.by_id.get(tab.id) !== tab) return null;
+		const question_id = to_editor_tab_kind(tab.address).close_question(this.app, tab.address);
+		return question_id === request.question_id ? request : null;
+	});
+
+	/** The tab `pending_close_request` asks about. */
+	readonly pending_close_tab: EditorTab | undefined = $derived(this.pending_close_request?.tab);
+
+	/** The id of `pending_close_tab`. */
+	readonly pending_close_tab_id: Uuid | null = $derived(this.pending_close_tab?.id ?? null);
+
 	constructor(options: EditorGroupOptions) {
 		super(EditorGroupJson, options);
+
+		this.decoders = {
+			// a tab from JSON holds what it shows, as one opened here does
+			items: create_collection_decoder(
+				() => this.items.clear(),
+				(json) => {
+					const tab = new EditorTab({ app: this.app, group: this, json });
+					this.items.add(tab);
+					to_editor_tab_kind(tab.address).hold(this.app, tab.address, tab);
+				}
+			)
+		};
+
 		this.init();
+	}
+
+	/**
+	 * Closes every tab without remembering them — each lets go of what it
+	 * held — then disposes the group. A workspace parked keeps its groups'
+	 * JSON (`Workspaces.remove`), not the cells.
+	 */
+	override dispose(): void {
+		this.#pending_close = null;
+		const addresses = this.items.values.map((tab) => tab.address);
+		this.items.clear();
+		for (const address of addresses) to_editor_tab_kind(address).detached(this.app, address);
+		super.dispose();
+	}
+
+	/**
+	 * Asks before closing `tab`, about `question_id` — see
+	 * `pending_close_request`.
+	 */
+	ask_close(tab: EditorTab, question_id: Uuid): void {
+		this.#pending_close = { tab, question_id, cancelled: false };
+	}
+
+	/**
+	 * Drops the pending close if it's `tab`'s, or lapsed — called as a tab
+	 * closes, so a later close of another tab doesn't keep a stale question.
+	 */
+	settle_close(tab: EditorTab): void {
+		if (this.#pending_close?.tab === tab || !this.pending_close_request) {
+			this.#pending_close = null;
+		}
+	}
+
+	/** Cancels the pending close, marking its request `cancelled` — see `pending_close_request`. */
+	cancel_close(): void {
+		if (this.#pending_close) this.#pending_close.cancelled = true;
+		this.#pending_close = null;
 	}
 
 	#is_history_current(address: EditorTabAddress): boolean {

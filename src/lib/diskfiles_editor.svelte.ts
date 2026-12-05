@@ -4,27 +4,14 @@ import { boolean, with_default, type Infer, type InferInput } from '@fuzdev/fuz_
 import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
-import { EditorGroup } from './editor_group.svelte.ts';
+import type { EditorGroup, EditorTabCloseRequest } from './editor_group.svelte.ts';
 import type { EditorTab } from './editor_tab.svelte.ts';
 import { DiskfileTreeState } from './diskfile_tree_state.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
-import { tab_address_equals, to_file_tab_address } from './tab_address.ts';
+import { tab_address_equals } from './tab_address.ts';
 import { to_editor_tab_kind } from './editor_tab_kinds.ts';
-
-/**
- * A tab close waiting on the user — see `DiskfilesEditor.request_close_tab`.
- * Whoever acts on it (e.g. saving first) holds the request and checks
- * `cancelled` before closing, since saving the draft lapses the request.
- */
-export interface EditorTabCloseRequest {
-	readonly tab: EditorTab;
-	/** What the close asks about — a file's draft, by its id (`EditorTabKind.close_question`). */
-	readonly question_id: Uuid;
-	/** Set by `cancel_close_tab` — the user chose to keep the tab. */
-	cancelled: boolean;
-}
 
 export const DiskfilesEditorJson = cell_json_schema(
 	{
@@ -44,13 +31,6 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	/** Controls visibility of sort controls in the file explorer's list mode. */
 	show_sort_controls: boolean = $state.raw(false);
 
-	// TODO the workspace's groups, one per project
-	/** The editor group tabs open in and intents address by default. */
-	readonly active_group: EditorGroup = new EditorGroup({ app: this.app });
-
-	/** Every editor group, the active one included. */
-	readonly groups: ReadonlyArray<EditorGroup> = $derived([this.active_group]);
-
 	/**
 	 * The explorer's tree mode — its expanded folders and active row are the
 	 * workspace's (`Workspace.tree_expanded`), so they survive a switch to the
@@ -58,25 +38,25 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	 */
 	readonly tree: DiskfileTreeState = new DiskfileTreeState({ app: this.app });
 
-	/** The latest tab close asked about — see `pending_close_request`. */
-	#pending_close: EditorTabCloseRequest | null = $state.raw(null);
+	/**
+	 * The shown workspace's active group — where tabs open and what intents
+	 * address by default (`Workspace.active_group`).
+	 */
+	readonly active_group: EditorGroup = $derived(this.app.workspace.active_group);
 
 	/**
-	 * A tab close waiting on the user's choice — save, don't save, or cancel —
-	 * because its kind has a question first, a file's draft (see
-	 * `request_close_tab`). Lapses on its own once that tab closes or the
-	 * question is gone (the draft saved, discarded, …), so a later draft
-	 * never revives it; a lapsed request is dropped by the next close or
-	 * request.
+	 * Every open workspace's groups, the shown one's included — what holds a
+	 * file (`has_file_tab`), and what a rename or a delete follows. A closed
+	 * project's parked workspace isn't here (`Workspaces.remove`).
 	 */
-	readonly pending_close_request: EditorTabCloseRequest | null = $derived.by(() => {
-		const request = this.#pending_close;
-		if (!request) return null;
-		const { tab } = request;
-		if (tab.group.items.by_id.get(tab.id) !== tab) return null;
-		const question_id = to_editor_tab_kind(tab.address).close_question(this.app, tab.address);
-		return question_id === request.question_id ? request : null;
-	});
+	readonly groups: ReadonlyArray<EditorGroup> = $derived(
+		this.app.workspaces.all.flatMap((workspace) => workspace.groups)
+	);
+
+	/** The active group's tab close waiting on the user — see `EditorGroup.pending_close_request`. */
+	readonly pending_close_request: EditorTabCloseRequest | null = $derived(
+		this.active_group.pending_close_request
+	);
 
 	/** The tab `pending_close_request` asks about. */
 	readonly pending_close_tab: EditorTab | undefined = $derived(this.pending_close_request?.tab);
@@ -115,21 +95,8 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
 		for (const group of this.groups) group.move_path(from, to);
+		this.app.workspaces.move_parked_path(from, to);
 		this.tree.move_path(from, to);
-	}
-
-	/**
-	 * Opens a diskfile in preview mode.
-	 */
-	preview_diskfile(path: DiskfilePath): void {
-		this.active_group.preview(to_file_tab_address(path));
-	}
-
-	/**
-	 * Opens a diskfile in permanent mode.
-	 */
-	open_diskfile(path: DiskfilePath): void {
-		this.active_group.open(to_file_tab_address(path));
 	}
 
 	/**
@@ -155,10 +122,8 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 		const { group } = tab;
 		if (group.items.by_id.get(tab.id) !== tab) return;
 		const { diskfiles } = this.app;
-		const was_selected_file = tab.path !== null && diskfiles.selected_path === tab.path;
-		if (this.#pending_close?.tab === tab || !this.pending_close_request) {
-			this.#pending_close = null;
-		}
+		const was_selected_file = tab.is_selected && group === this.active_group;
+		group.settle_close(tab);
 		group.close_tab(tab.id);
 		// closing the selected tab moved the selection, so the user moved on
 		if (was_selected_file) diskfiles.drop_pending_selection();
@@ -177,7 +142,7 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 		if (tab.group.items.by_id.get(tab.id) !== tab) return false;
 		const question_id = to_editor_tab_kind(tab.address).close_question(this.app, tab.address);
 		if (question_id !== null) {
-			this.#pending_close = { tab, question_id, cancelled: false };
+			tab.group.ask_close(tab, question_id);
 			return false;
 		}
 		this.close_tab(tab);
@@ -201,13 +166,13 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 		| { ok: true; result: 'closed' | 'kept_open' | 'not_asked' }
 		| { ok: false; message: string; conflict: boolean }
 	> {
-		const request = this.pending_close_request;
-		const tab = this.pending_close_tab;
-		if (!request || !tab || tab.group !== group || !tab_address_equals(tab.address, address)) {
+		const request = group.pending_close_request;
+		const tab = request?.tab;
+		if (!request || !tab || !tab_address_equals(tab.address, address)) {
 			return { ok: true, result: 'not_asked' };
 		}
 		if (choice === 'cancel') {
-			this.cancel_close_tab();
+			group.cancel_close();
 			return { ok: true, result: 'kept_open' };
 		}
 		if (choice === 'keep') {
@@ -240,12 +205,6 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 		};
 	}
 
-	/** Cancels a pending tab close, marking its request `cancelled` — see `request_close_tab`. */
-	cancel_close_tab(): void {
-		if (this.#pending_close) this.#pending_close.cancelled = true;
-		this.#pending_close = null;
-	}
-
 	/**
 	 * Reopens the last closed tab whose address isn't open (see
 	 * `EditorGroup.reopen_last_closed_tab`), and selects it.
@@ -267,7 +226,9 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	}
 
 	/**
-	 * Forgets a diskfile that no longer exists — see `EditorGroup.remove_diskfile`.
+	 * Forgets a diskfile that no longer exists, in every open group — see
+	 * `EditorGroup.remove_diskfile`. A parked workspace keeps its tab: a
+	 * closed project's files leave scope this way too.
 	 */
 	remove_diskfile(path: DiskfilePath): void {
 		for (const group of this.groups) group.remove_diskfile(path);

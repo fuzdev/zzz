@@ -294,11 +294,24 @@ The window's layout is its project's: `app.workspace` (`Workspace`,
 `app.workspaces` (`Workspaces`), plus one for the window with no project
 active (`Workspaces.unscoped`). It holds the panes' visibility and sizes,
 the file views' details drawer and diff layout, the explorer's mode and its
-tree's expanded folders and active row, and the panel's shown terminal — so
-switching project (`project_activate`) swaps all of it. A newly opened
-project's workspace starts as a copy of the shown one's layout; a closed
-project's is dropped. The tutorial flags, the main menu, and the palette
-stay `Ui`'s, the app's. Workspaces live in page memory.
+tree's expanded folders and active row, the panel's shown terminal, and
+the editor area's groups (`EditorGroup`, one until splits) with their tabs
+— so switching project (`project_activate`) swaps all of it, tabs
+included. A hidden project's tabs still hold their files, and the tab
+intents reach a hidden group by its id; `DiskfilesEditor.groups` is every
+open workspace's, which a file's holds (`has_file_tab`), a rename, and a
+delete follow. A newly opened project's workspace starts as a copy of the
+shown one's layout. A closed project's is **parked**: kept as JSON
+(`Workspace.to_json`, its groups' tabs by address) and its cells
+disposed, so its tabs let go of their files — a draft stays, dormant —
+and reopening the project restores it, tabs, selection, and layout; its
+groups' closed-tab stacks and back / forward history and its explorer
+tree's expanded folders and active row aren't kept. A rename follows a
+parked tab (`Workspaces.move_parked_path`); a file deleted while its
+project is closed comes back as a tab with no file, closable from its
+menu. The
+tutorial flags, the main menu, and the palette stay `Ui`'s, the app's.
+Workspaces live in page memory.
 
 The window shows one project: the explorer's roots are the app directory,
 the scoped directories, and the active project's root alone
@@ -535,7 +548,8 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `EditorTab` (`editor_tab.svelte.ts`) — An editor tab, showing what its
   tagged address names (`{kind: 'file', path}` so far)
 - `EditorGroup` (`editor_group.svelte.ts`) — An editor group: a strip of
-  tabs, its order, selection, preview, history, and closed tabs
+  tabs, its order, selection, preview, history, closed tabs, and the tab
+  close waiting on the user
 - `DiskfileHistory` (`diskfile_history.svelte.ts`) — File edit history
   (owned by the file's app-level `DiskfileEditorState`)
 - `Diskfiles` (`diskfiles.svelte.ts`) — The file pipeline's root: the
@@ -568,7 +582,7 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `Time` (`time.svelte.ts`) — Reactive time state
 - `Ui` (`ui.svelte.ts`) — app-wide UI state (menus, palette, tutorials)
 - `Workspace` (`workspace.svelte.ts`) — one project's window state: layout,
-  explorer, the panel's shown terminal
+  explorer, the panel's shown terminal, the editor groups
 - `Project` (`project.svelte.ts`) — Open project: its root, kind, registry
   entries, and focused directories
 - `Projects` (`projects.svelte.ts`) — Collection of open projects, keyed by root
@@ -1645,7 +1659,8 @@ per-file editing state, the drafts store, and the metadata index:
 - `Diskfile` — one file: `{path, source_dir, content}`; the Cell `id` is
   client-side identity, `path` is the disk identity used for backend
   correlation
-- `DiskfilesEditor` → `EditorGroup` → `EditorTab` — VS-Code-style tabs,
+- `Workspace` → `EditorGroup` → `EditorTab` (`DiskfilesEditor.active_group`
+  is the shown workspace's active group) — VS-Code-style tabs,
   each addressed by a tagged address (`TabAddress`: `{kind: 'file',
   path}`; chat, terminal, and view tabs are named but don't render yet,
   so tabs and the `tab_*` intents take `EditorTabAddress`, files only).
@@ -1871,7 +1886,9 @@ save**, or **cancel** (the `tab_close` intent answers `asking`;
 discards the draft into the history (`discard_draft`) — for a file deleted
 on disk, the file is forgotten with it. The question lapses if the draft
 goes away meanwhile (saved or discarded elsewhere), and a cancel during the
-save keeps the tab. A reopen shows the draft if there is one, else the disk
+save keeps the tab. The question is its group's
+(`EditorGroup.pending_close_request`): the dialog asks the shown group's,
+so switching project hides it until the switch back. A reopen shows the draft if there is one, else the disk
 content. Unlike VS Code a draft doesn't
 depend on its tab — it's app-level — so programmatic closes (`close_tab`,
 `close_all_tabs`, a preview tab reused for another file) close without

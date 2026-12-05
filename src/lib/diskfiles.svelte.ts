@@ -409,10 +409,22 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/** Selects a file `create_file` created as it arrives — see `#select_on_arrival`. */
 	#arrived(path: DiskfilePath): void {
-		if (path !== this.#select_on_arrival) return;
+		const pending = this.#select_on_arrival;
+		if (path !== pending?.path) return;
 		this.#select_on_arrival = null;
-		this.select(path, true);
-		this.editor.tree.reveal_created(path);
+		this.#select_created(path, pending.group);
+	}
+
+	/**
+	 * Selects a file `create_file` created in a tab of `group`, the one shown
+	 * when it was created, and reveals it in the tree if that group is still
+	 * the shown one (the tree is the shown workspace's). Nothing if the
+	 * group's workspace closed meanwhile (parked): its cells are disposed.
+	 */
+	#select_created(path: DiskfilePath, group: EditorGroup): void {
+		if (!this.editor.groups.includes(group)) return;
+		this.select(path, true, group);
+		if (group === this.editor.active_group) this.editor.tree.reveal_created(path);
 	}
 
 	/**
@@ -423,9 +435,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * project is removed (`handle_project_removed`), or by the next
 	 * `create_file` — so a file the filer never reports (say under
 	 * `node_modules/`) can't take the selection
-	 * later.
+	 * later. Kept with the group shown when it was created, so a project
+	 * switch meanwhile doesn't open it in the other project's strip.
 	 */
-	#select_on_arrival: DiskfilePath | null = null;
+	#select_on_arrival: { path: DiskfilePath; group: EditorGroup } | null = null;
 
 	/**
 	 * The app-level editing state of `diskfile` (its history and save state,
@@ -1426,7 +1439,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			this.compare_bases.delete(from);
 			this.compare_bases.set(to, compare_base);
 		}
-		if (this.#select_on_arrival === from) this.#select_on_arrival = to;
+		const pending = this.#select_on_arrival;
+		if (pending?.path === from) this.#select_on_arrival = { path: to, group: pending.group };
 		this.drafts.move(from, to);
 		this.editor.move_path(from, to);
 		this.app.parts.move_path(from, to);
@@ -1781,6 +1795,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 */
 	async create_file_at(path: DiskfilePath, content: string = ''): Promise<void> {
 		this.#select_on_arrival = null;
+		const group = this.editor.active_group;
 		if (this.is_unfocused_path(normalize_path(path))) throw unindexed_location_error(path);
 
 		const result = await this.app.api.diskfile_create({ path, content });
@@ -1793,12 +1808,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		const created_path = parse_or_throw(DiskfilePath, normalize_path(path));
 		// on disk already, or kept here off the index (deleted or uncovered, for a draft or a tab)
 		if (untrack(() => this.index.has(created_path) || this.#cells.has(created_path))) {
-			this.select(created_path, true);
-			this.editor.tree.reveal_created(created_path);
+			this.#select_created(created_path, group);
 		} else {
 			// a path the file index skips never arrives — don't wait for it
 			if (this.is_indexed(created_path) && this.to_unindexed(created_path) === null) {
-				this.#select_on_arrival = created_path;
+				this.#select_on_arrival = { path: created_path, group };
 			}
 		}
 	}
@@ -1818,7 +1832,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * hasn't arrived won't be selected if it arrives later.
 	 */
 	handle_project_removed(root: DiskfileDirectoryPath): void {
-		if (this.#select_on_arrival?.startsWith(root)) this.#select_on_arrival = null;
+		if (this.#select_on_arrival?.path.startsWith(root)) this.#select_on_arrival = null;
 	}
 
 	/**

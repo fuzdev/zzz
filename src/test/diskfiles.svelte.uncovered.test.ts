@@ -28,6 +28,8 @@ const at = (path: string): DiskfilePath => parse_or_throw(DiskfilePath, path);
 const dir = (path: string): DiskfileDirectoryPath => parse_or_throw(DiskfileDirectoryPath, path);
 const DEV = dir('/dev/');
 const WS = dir('/ws/');
+/** A project shown while `WS` closes, so a tab opened then is in a workspace that stays open. */
+const OTHER = dir('/other/');
 
 let app: Frontend;
 let disk: FakeDisk;
@@ -160,6 +162,7 @@ test('a nested project closed under an open registry keeps its file uncovered, s
 });
 
 test('reopening the project reattaches the uncovered file, clearing the flag', async () => {
+	app.projects.add({ root: OTHER });
 	app.projects.add({ root: WS });
 	const a = await disk.load('/ws/a.txt', 'a');
 	app.diskfiles.select(a.path, true);
@@ -180,6 +183,7 @@ test('reopening the project reattaches the uncovered file, clearing the flag', a
 });
 
 test('closing the last tab of an uncovered file forgets it', async () => {
+	app.projects.add({ root: OTHER });
 	app.projects.add({ root: WS });
 	const a = await disk.load('/ws/a.txt', 'a');
 	app.diskfiles.select(a.path, true);
@@ -219,6 +223,7 @@ test('a resync pruning a file the index covers still flags it deleted', async ()
 });
 
 test('a delete reported for an uncovered file flags it deleted instead', async () => {
+	app.projects.add({ root: OTHER });
 	app.projects.add({ root: WS });
 	const a = await disk.load('/ws/a.txt', 'a');
 	app.diskfiles.select(a.path, true);
@@ -438,6 +443,7 @@ test('a held file in an unfocused repo found deleted by a refused save is flagge
 });
 
 test('a link to an uncovered file resolves as missing', async () => {
+	app.projects.add({ root: OTHER });
 	app.projects.add({ root: WS });
 	const a = await disk.load('/ws/a.txt', 'a');
 	app.diskfiles.select(a.path, true);

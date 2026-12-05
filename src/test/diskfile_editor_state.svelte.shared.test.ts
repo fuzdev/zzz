@@ -192,7 +192,7 @@ describe('closing a tab (request_close_tab)', () => {
 		assert.strictEqual(editor.pending_close_tab, tab);
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 
-		editor.cancel_close_tab();
+		editor.active_group.cancel_close();
 		assert.isNull(editor.pending_close_tab_id);
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 

@@ -56,7 +56,7 @@ const moved = (...pairs: Array<[DiskfilePath, DiskfilePath]>): RenameReply => {
 
 /** A tab on the file with a draft in it, and a turn's part referencing it. */
 const open_with_draft = (): { draft_id: string; part: DiskfilePart } => {
-	app.diskfiles.editor.open_diskfile(A);
+	app.diskfiles.select(A, true);
 	app.diskfiles.get_editor_state(diskfile).current_content = 'edited';
 	const draft = app.diskfiles.drafts.get(A);
 	assert.ok(draft);
@@ -152,7 +152,7 @@ describe('Diskfiles.rename', () => {
 		const renamed_sidecar = at('/w/talk.webm.m.transcript.json');
 		await disk.load(audio, null);
 		await disk.load(sidecar, '{}');
-		app.diskfiles.editor.open_diskfile(sidecar);
+		app.diskfiles.select(sidecar, true);
 
 		const renaming = app.diskfiles.rename(audio, 'talk.webm');
 		reply.resolve(moved([audio, renamed_audio], [sidecar, renamed_sidecar]));
@@ -162,7 +162,7 @@ describe('Diskfiles.rename', () => {
 	});
 
 	test('the file_rename intent renames, and lands in the recent intents', async () => {
-		app.diskfiles.editor.open_diskfile(A);
+		app.diskfiles.select(A, true);
 		const renaming = app.intents.file_rename({ path: A, name: 'b.txt' });
 		reply.resolve(moved([A, B]));
 		const result = await renaming;
@@ -193,7 +193,7 @@ describe('Diskfiles.rename', () => {
 
 	test('a save during the rename waits, then writes at the new path', async () => {
 		delete (app.diskfiles as { update?: unknown }).update;
-		app.diskfiles.editor.open_diskfile(A);
+		app.diskfiles.select(A, true);
 		const editor_state = app.diskfiles.get_editor_state(diskfile);
 		editor_state.current_content = 'edited';
 		const renaming = app.diskfiles.rename(A, 'b.txt');
@@ -214,7 +214,7 @@ describe('Diskfiles.rename', () => {
 		const sidecar = at('/w/rec.webm.m.transcript.json');
 		await disk.load(audio, null);
 		const sidecar_file = await disk.load(sidecar, '{}');
-		app.diskfiles.editor.open_diskfile(sidecar);
+		app.diskfiles.select(sidecar, true);
 		const renaming = app.diskfiles.rename(audio, 'talk.webm');
 		app.diskfiles.remove_by_path(sidecar);
 		assert.isFalse(sidecar_file.deleted_on_disk);
@@ -231,7 +231,7 @@ describe('Diskfiles.rename', () => {
 		await disk.load(audio, null);
 		await disk.load(at('/w/rec.webm.m.transcript.json'), '{}');
 		const taken = await disk.load(at('/w/talk.webm.m.transcript.json'), '{}');
-		app.diskfiles.editor.open_diskfile(taken.path);
+		app.diskfiles.select(taken.path, true);
 		const result = await app.diskfiles.rename(audio, 'talk.webm');
 		assert.isFalse(result.ok);
 		if (!result.ok) assert.deepEqual(result.error.data, { reason: 'already_exists' });
@@ -239,7 +239,7 @@ describe('Diskfiles.rename', () => {
 	});
 
 	test('a rejected call applies a delete reported meanwhile', async () => {
-		app.diskfiles.editor.open_diskfile(A);
+		app.diskfiles.select(A, true);
 		const renaming = app.diskfiles.rename(A, 'b.txt');
 		app.diskfiles.remove_by_path(A);
 		reply.reject(new Error('socket closed'));
@@ -249,7 +249,7 @@ describe('Diskfiles.rename', () => {
 	});
 
 	test('an uncovered file renamed onto a covered name the filer reported first is covered', async () => {
-		app.diskfiles.editor.open_diskfile(A);
+		app.diskfiles.select(A, true);
 		app.diskfiles.set_uncovered(diskfile, true);
 		const renaming = app.diskfiles.rename(A, 'b.txt');
 		// the filer's add, then a change someone else made — both before the reply
@@ -267,12 +267,12 @@ describe('Diskfiles.rename', () => {
 	});
 
 	test('a file edited at the new name meanwhile is kept, and the old one shows deleted', async () => {
-		app.diskfiles.editor.open_diskfile(A);
+		app.diskfiles.select(A, true);
 		const renaming = app.diskfiles.rename(A, 'b.txt');
 		app.diskfiles.remove_by_path(A);
 		disk.move(A, B);
 		const b_file = await disk.load(B, 'text');
-		app.diskfiles.editor.open_diskfile(B);
+		app.diskfiles.select(B, true);
 		app.diskfiles.get_editor_state(b_file).current_content = 'edited at b';
 		reply.resolve({ ok: true, value: { renamed: [{ path: A, new_path: B }] } });
 		assert.isTrue((await renaming).ok);
@@ -294,7 +294,7 @@ describe('Diskfiles.rename', () => {
 
 		// a new path with a tab here
 		await disk.load(B, 'other');
-		app.diskfiles.editor.open_diskfile(B);
+		app.diskfiles.select(B, true);
 		await refused('b.txt', 'already_exists');
 
 		// a file being saved

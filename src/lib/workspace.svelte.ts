@@ -1,8 +1,10 @@
 import {
+	array,
 	boolean,
 	nullable,
 	number,
 	with_default,
+	with_default_fn,
 	type Infer,
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
@@ -13,6 +15,8 @@ import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts';
 import type { PaneName } from './action_specs.ts';
+import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
+import { create_collection_decoder } from './cell_helpers.ts';
 
 /**
  * A pane's size in CSS pixels — a side pane's width, the panel's height:
@@ -55,7 +59,11 @@ export const WorkspaceJson = cell_json_schema(
 		/** Whether the file explorer shows a list or a tree. */
 		explorer_mode: with_default(DiskfileExplorerMode, 'list'),
 		/** The panel's shown terminal, by its cell's id — see `Terminals.active`. */
-		active_terminal_id: with_default(nullable(Uuid), null)
+		active_terminal_id: with_default(nullable(Uuid), null),
+		/** The editor area's groups, left to right — one until splits. */
+		groups: with_default_fn(array(EditorGroupJson), () => []),
+		/** The group tabs open in and the tab intents address by default, by id — see `active_group`. */
+		active_group_id: with_default(nullable(Uuid), null)
 	},
 	'Workspace'
 );
@@ -65,9 +73,10 @@ export type WorkspaceJsonInput = InferInput<typeof WorkspaceJson>;
 export interface WorkspaceOptions extends CellOptions<typeof WorkspaceJson> {}
 
 /**
- * One project's window state — its layout, its explorer's, and its panel's
- * shown terminal — so switching project swaps all of it (`Workspaces`).
- * Page memory for now.
+ * One project's window state — its layout, its editor groups and their
+ * tabs, its explorer's, and its panel's shown terminal — so switching
+ * project swaps all of it (`Workspaces`). Page memory for now; a closed
+ * project's is parked as JSON for its reopen.
  */
 export class Workspace extends Cell<typeof WorkspaceJson> {
 	root: DiskfileDirectoryPath | null = $state.raw()!;
@@ -81,6 +90,15 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	diff_split: boolean = $state.raw()!;
 	explorer_mode: DiskfileExplorerMode = $state.raw()!;
 	active_terminal_id: Uuid | null = $state.raw()!;
+	active_group_id: Uuid | null = $state.raw()!;
+
+	/** The editor area's groups — never empty (the constructor makes the first). */
+	groups: Array<EditorGroup> = $state([]);
+
+	/** The group `active_group_id` names, else the first. */
+	readonly active_group: EditorGroup = $derived(
+		this.groups.find((group) => group.id === this.active_group_id) ?? this.groups[0]!
+	);
 
 	// TODO the explorer tree's state isn't in the schema yet — serialize it with the persistence slice
 	/**
@@ -97,7 +115,24 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 
 	constructor(options: WorkspaceOptions) {
 		super(WorkspaceJson, options);
+		this.decoders = {
+			groups: create_collection_decoder(
+				() => this.#clear_groups(),
+				(json) => this.groups.push(new EditorGroup({ app: this.app, json }))
+			)
+		};
 		this.init();
+		if (!this.groups.length) this.groups.push(new EditorGroup({ app: this.app }));
+	}
+
+	#clear_groups(): void {
+		for (const group of this.groups.splice(0)) group.dispose();
+	}
+
+	/** Disposes the groups too, so their tabs let go of what they held. */
+	override dispose(): void {
+		this.#clear_groups();
+		super.dispose();
 	}
 
 	/**

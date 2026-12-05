@@ -320,7 +320,7 @@ describe('the inline rename', () => {
 		write('/w/a/x.md');
 		const gone = write('/w/y.md');
 		// held, so its row stays once deleted
-		app.diskfiles.editor.open_diskfile(gone.path);
+		app.diskfiles.select(gone.path, true);
 		app.diskfiles.remove_by_path(gone.path);
 		flushSync();
 		const target = render_tree();
@@ -341,7 +341,7 @@ describe('the inline rename', () => {
 			'the test runs without a transport, so what the component sends fails'
 		);
 		const file = write('/w/a.md');
-		app.diskfiles.editor.open_diskfile(file.path);
+		app.diskfiles.select(file.path, true);
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
 		type(input, 'b.md');
@@ -370,7 +370,7 @@ describe('the inline rename', () => {
 			'the test runs without a transport, so what the component sends fails'
 		);
 		const file = write('/w/a.md');
-		app.diskfiles.editor.open_diskfile(file.path);
+		app.diskfiles.select(file.path, true);
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
 		type(input, 'dist');

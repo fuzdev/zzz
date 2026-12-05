@@ -891,7 +891,7 @@ describe('release_uncovered', () => {
 		assert.isFalse(x.deleted_on_disk);
 	});
 
-	test('closing a project keeps a file with a tab or a draft, flagged uncovered, and forgets the rest', async () => {
+	test('closing a project parks its tabs: a draft keeps its file, flagged uncovered, and the rest go', async () => {
 		const WS = dir('/ws/');
 		app.projects.add({ root: WS });
 		const paths = [PATH_A, PATH_B, PATH_C];
@@ -900,28 +900,29 @@ describe('release_uncovered', () => {
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
-		assert.ok(tab);
+		assert.ok(app.diskfiles.editor.active_group.by_path.get(a.path));
 		app.diskfiles.get_editor_state(b).current_content = 'b edited';
 
 		app.projects.remove_by_root(WS);
+		await Promise.resolve(); // a let-go settles in a microtask
 
-		assert.strictEqual(seed_diskfile(app, PATH_A), a, 'its tab keeps it');
-		assert.isTrue(a.uncovered);
-		assert.isFalse(a.deleted_on_disk, 'not seen deleted');
+		assert.isUndefined(seed_diskfile(app, PATH_A), 'its parked tab holds nothing');
+		assert.isFalse(app.diskfiles.editor.has_file_tab(PATH_A));
 		assert.strictEqual(seed_diskfile(app, PATH_B), b, 'its draft keeps it');
 		assert.isTrue(b.uncovered);
 		assert.isFalse(b.deleted_on_disk);
-		assert.sameMembers(app.diskfiles.listed_unindexed, [a, b]);
+		assert.sameMembers(app.diskfiles.listed_unindexed, [b]);
 		assert.notInclude(
 			app.diskfiles.on_disk.map((r) => r.id),
-			a.path,
+			b.path,
 			'pickers skip it'
 		);
 		assert.isUndefined(seed_diskfile(app, PATH_C), 'nothing holds it');
 
-		app.diskfiles.editor.close_tab(tab);
-		assert.isUndefined(seed_diskfile(app, PATH_A));
+		// reopened, the project's workspace comes back with its tab
+		app.projects.add({ root: WS });
+		assert.isTrue(app.diskfiles.editor.active_group.by_path.has(PATH_A));
+		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, PATH_A);
 	});
 
 	test('a root turned registry keeps its loose files and what another root covers', async () => {
@@ -1381,6 +1382,54 @@ describe('create_file selects the new file', () => {
 		assert.notStrictEqual(tabs.preview_tab_id, tabs.selected_tab_id, 'a permanent tab');
 	});
 
+	test("a project switch before it arrives still opens it in the creating project's strip", async () => {
+		allow_logged_error(
+			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
+			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
+		);
+		const a = setup();
+		const OTHER = parse_or_throw(DiskfileDirectoryPath, '/other/');
+		app.projects.add({ root: OTHER });
+		const ws_group = app.diskfiles.editor.active_group;
+
+		await app.diskfiles.create_file('b.txt');
+		app.intents.project_activate({ root: OTHER });
+		const other_group = app.diskfiles.editor.active_group;
+		assert.notStrictEqual(other_group, ws_group);
+
+		filer_change('add', PATH_B);
+
+		assert.deepEqual(
+			other_group.ordered_tabs.map((tab) => tab.path),
+			[],
+			"not in the shown project's strip"
+		);
+		assert.strictEqual(ws_group.selected_path, PATH_B, "selected in the creating project's");
+		assert.notStrictEqual(ws_group.selected_path, a.path);
+	});
+
+	test('its project closed during the create, under a parent root, opens no tab', async () => {
+		const CHILD = parse_or_throw(DiskfileDirectoryPath, '/ws/c/');
+		const NEW = parse_or_throw(DiskfilePath, '/ws/c/n.txt');
+		(app as any).api = {
+			diskfile_create: () => {
+				filer_change('add', NEW);
+				app.projects.remove_by_root(CHILD);
+				return Promise.resolve({ ok: true, value: null });
+			}
+		};
+		app.projects.add({ root: SOURCE_DIR });
+		app.projects.add({ root: CHILD });
+		app.intents.project_activate({ root: CHILD });
+		const child_group = app.diskfiles.editor.active_group;
+
+		await app.diskfiles.create_file_at(NEW);
+		await Promise.resolve();
+
+		assert.isFalse(child_group.by_path.has(NEW));
+		assert.isFalse(app.diskfiles.is_acquired(NEW));
+	});
+
 	test('when its `filer_change` arrived before the response', async () => {
 		setup(() => filer_change('add', PATH_B));
 
@@ -1472,7 +1521,8 @@ describe('create_file selects the new file', () => {
 		await app.diskfiles.create_file('b.txt');
 
 		app.projects.remove_by_root(SOURCE_DIR);
-		assert.isTrue(a.uncovered, "the closed project's file is kept for its tab, flagged");
+		await Promise.resolve(); // a let-go settles in a microtask
+		assert.isUndefined(seed_diskfile(app, a.path), "the closed project's tab is parked");
 		filer_change('add', PATH_B);
 
 		const b = seed_diskfile(app, PATH_B);

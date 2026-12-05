@@ -286,7 +286,7 @@ describe('DiskfileEditorView', () => {
 		assert.isTrue(editor_state.has_changes);
 
 		// the dirty-tab rule reads it: a delete on disk keeps the tab
-		app.diskfiles.editor.open_diskfile(a.path);
+		app.diskfiles.select(a.path, true);
 		app.diskfiles.remove_by_path(PATH_A);
 		assert.isTrue(a.deleted_on_disk);
 		assert.strictEqual(seed_diskfile(app, PATH_A), a);
@@ -1131,6 +1131,22 @@ describe('DiskfileCloseDialog', () => {
 		return { a, tab, editor_state, view };
 	};
 
+	test('a project switch hides the question, keeping it, and queues no focus for the hidden tab', async () => {
+		const ELSEWHERE = parse_or_throw(DiskfileDirectoryPath, '/elsewhere/');
+		app.projects.add({ root: SOURCE_DIR });
+		app.projects.add({ root: ELSEWHERE });
+		const { tab, view } = await setup_pending();
+		app.ui.pending_element_to_focus_key = null;
+
+		app.intents.project_activate({ root: ELSEWHERE });
+		flushSync();
+		await Promise.resolve();
+
+		assert.isNull(view.target.querySelector('dialog'));
+		assert.ok(tab.group.pending_close_request, 'still asked in its group');
+		assert.isNull(app.ui.pending_element_to_focus_key ?? null);
+	});
+
 	test('save writes the draft and closes the tab', async () => {
 		const { a, tab, view } = await setup_pending();
 		click_button(view.target, 'save');
@@ -1170,6 +1186,9 @@ describe('DiskfileCloseDialog', () => {
 
 	test('a dormant draft offers to keep it, closing the tab with the draft kept', async () => {
 		app.scoped_dirs = ['/elsewhere/'];
+		// shown while the file's project closes, so the tab's workspace stays open (a closed
+		// project's own workspace is parked, its tabs with it)
+		app.projects.add({ root: parse_or_throw(DiskfileDirectoryPath, '/elsewhere/') });
 		app.projects.add({ root: SOURCE_DIR });
 		const { a, tab, view } = await setup_pending();
 		app.projects.remove_by_root(SOURCE_DIR);

@@ -40,7 +40,7 @@ export interface EditorTabKind<TAddress extends EditorTabAddress> {
 	readonly hold: (app: Frontend, address: TAddress, holder: object) => void;
 	/** Lets go of what `hold` held. */
 	readonly release: (app: Frontend, address: TAddress, holder: object) => void;
-	/** Called when a group has no tab at `address` left. */
+	/** Called when a group has no tab at `address` left — the kind checks the other groups. */
 	readonly detached: (app: Frontend, address: TAddress) => void;
 	/**
 	 * What a close has to ask about first — a file's draft, by its id — so
@@ -65,8 +65,9 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 		release: (app, { path }, holder) => {
 			app.diskfiles.release(path, holder);
 		},
+		// a file open in another group — another project's workspace under a nested root — isn't
 		detached: (app, { path }) => {
-			app.diskfiles.handle_diskfile_detached(path);
+			if (!app.diskfiles.editor.has_file_tab(path)) app.diskfiles.handle_diskfile_detached(path);
 		},
 		close_question: (app, { path }) => app.diskfiles.drafts.get(path)?.id ?? null,
 		present: (app, { path }) => {

@@ -5,6 +5,7 @@
 	import { untrack } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import type { EditorGroup } from './editor_group.svelte.ts';
 
 	// Asks about the draft when the last tab of a file with one closes, like
 	// VS Code: save, don't save, or cancel (`DiskfilesEditor.request_close_tab`).
@@ -23,9 +24,9 @@
 	let failure = $state.raw<{ tab_id: Uuid; message: string } | null>(null);
 	const failure_message = $derived(failure && failure.tab_id === tab?.id ? failure.message : null);
 
-	/** Focuses the editor of the selected tab — after a close, the next one. */
-	const focus_selected_editor = (): void => {
-		const path = editor.active_group.selected_path;
+	/** Focuses the editor of `group`'s selected tab — after a close, the next one. */
+	const focus_selected_editor = (group: EditorGroup): void => {
+		const path = group.selected_path;
 		if (path) app.ui.pending_element_to_focus_key = path;
 	};
 
@@ -48,30 +49,24 @@
 			failure = { tab_id, message: result.error.message };
 			return;
 		}
-		if (result.value.result === 'closed') focus_selected_editor();
+		if (result.value.result === 'closed') focus_selected_editor(group);
 	};
 
 	const dont_save = (): void => {
 		if (!tab) return;
+		const { address, group } = tab;
 		handled = true;
-		void app.intents.tab_close_resolve({
-			tab: tab.address,
-			group: tab.group.id,
-			choice: 'discard'
-		});
-		focus_selected_editor();
+		void app.intents.tab_close_resolve({ tab: address, group: group.id, choice: 'discard' });
+		focus_selected_editor(group);
 	};
 
 	// a dormant file can't be saved — closing keeps its draft for when its project is open again
 	const keep_draft = (): void => {
 		if (!tab) return;
+		const { address, group } = tab;
 		handled = true;
-		void app.intents.tab_close_resolve({
-			tab: tab.address,
-			group: tab.group.id,
-			choice: 'keep'
-		});
-		focus_selected_editor();
+		void app.intents.tab_close_resolve({ tab: address, group: group.id, choice: 'keep' });
+		focus_selected_editor(group);
 	};
 
 	// cancel and Escape leave focus to the native dialog, which restores it
@@ -102,6 +97,16 @@
 				const { group } = asked;
 				if (group.items.by_id.has(asked.id) && group.selected_tab_id === asked.id) {
 					app.ui.pending_element_to_focus_key = asked.path;
+					// a project switch hid the question, not a lapse: the tab's editor isn't shown, so
+					// don't leave the key to take focus later (read after the flush, which a teardown can't)
+					queueMicrotask(() => {
+						if (
+							group !== editor.active_group &&
+							app.ui.pending_element_to_focus_key === asked.path
+						) {
+							app.ui.pending_element_to_focus_key = null;
+						}
+					});
 				}
 			});
 		};
