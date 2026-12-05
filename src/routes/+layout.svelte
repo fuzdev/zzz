@@ -42,6 +42,7 @@
 	import { parse_url_param_uuid } from '#lib/nav.ts';
 	import { App } from '#lib/app.svelte.ts';
 	import FrontendRoot from '#lib/FrontendRoot.svelte';
+	import ProjectUrlSync from '#lib/ProjectUrlSync.svelte';
 	import { library_context } from '#lib/library.ts';
 	import { SiteState, site_context } from '@fuzdev/fuz_ui/site.svelte.ts';
 	import { logo_zzz } from '#lib/logos.ts';
@@ -240,6 +241,7 @@
 
 {#if auth_state.verified && app}
 	<FrontendRoot {app}>
+		<ProjectUrlSync />
 		{@render children()}
 	</FrontendRoot>
 {:else if public_route}

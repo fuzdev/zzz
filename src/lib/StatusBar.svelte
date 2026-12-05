@@ -4,6 +4,7 @@
 	import {
 		icon_arrow_left,
 		icon_arrow_right,
+		icon_close,
 		icon_desk,
 		icon_terminal
 	} from '@fuzdev/fuz_ui/icons.ts';
@@ -79,6 +80,22 @@
 			</div>
 		{/snippet}
 	</PopoverButton>
+	{#if app.projects.url_refusal}
+		<span class="status-bar-item color_c_60">
+			<span class="ellipsis" role="alert" title={app.projects.url_refusal}>
+				{app.projects.url_refusal}
+			</span>
+			<button
+				type="button"
+				class="plain"
+				aria-label="dismiss the URL's project error"
+				title="dismiss the URL's project error"
+				onclick={() => (app.projects.url_refusal = null)}
+			>
+				<Icon data={icon_close} />
+			</button>
+		</span>
+	{/if}
 	{#if active && repo}
 		<!-- a new poll for each repo shown -->
 		{#key `${active.root} ${repo.key}`}

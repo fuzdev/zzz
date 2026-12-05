@@ -410,7 +410,9 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	},
 
 	project_activate: {
-		execute: ({ data: { input } }) => ({ found: frontend.projects.activate_root(input.root) })
+		execute: ({ data: { input } }) => ({
+			found: frontend.projects.activate_root(input.root, { navigation: true })
+		})
 	},
 
 	view_show: {

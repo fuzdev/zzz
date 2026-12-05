@@ -760,7 +760,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 		if (!result.ok) return result;
 		const { project } = result.value;
 		// `null` when it's closed already — a close this client applied after the open landed
-		if (project) this.activate(project.id);
+		if (project) this.activate(project.id, { navigation: true });
 		const root = project?.root ?? null;
 		// every navigation under way, one after another, each waited on once: an aborted one (the
 		// strip, overtaken by a click) rejects before the one overtaking it commits. `goto` sets
@@ -783,18 +783,47 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * Makes the open project at `root` the active one. The `project_activate`
 	 * intent's implementation.
 	 *
+	 * @param options.navigation - a switch the browser's history keeps
+	 *   (`take_navigation`)
 	 * @returns whether a project with that root is open here
 	 */
-	activate_root(root: DiskfileDirectoryPath): boolean {
+	activate_root(root: DiskfileDirectoryPath, options?: { navigation?: boolean }): boolean {
 		const project = this.get_by_root(root);
 		if (!project) return false;
-		this.activate(project.id);
+		this.activate(project.id, options);
 		return true;
 	}
 
-	activate(id: Uuid): void {
-		if (this.items.by_id.has(id)) {
-			this.active_id = id;
-		}
+	/**
+	 * Makes the open project `id` the active one.
+	 *
+	 * @param options.navigation - a switch the browser's history keeps: the
+	 *   URL's `?project=` is pushed as a new entry (`take_navigation`), not
+	 *   replaced in place, as a switch with no gesture behind it — the first
+	 *   project of a load, the next after a close — is
+	 */
+	activate(id: Uuid, options?: { navigation?: boolean }): void {
+		if (!this.items.by_id.has(id) || id === this.active_id) return;
+		this.active_id = id;
+		if (options?.navigation) this.#navigation_pending = true;
 	}
+
+	// not reactive — read once by the URL's writer
+	#navigation_pending = false;
+
+	/**
+	 * Whether a switch since the last call was a navigation (`activate`'s
+	 * `navigation`), clearing it — `ProjectUrlSync` pushes the URL for one.
+	 */
+	take_navigation(): boolean {
+		const pending = this.#navigation_pending;
+		this.#navigation_pending = false;
+		return pending;
+	}
+
+	/**
+	 * Why the project the URL's `?project=` names couldn't be opened, shown
+	 * until dismissed or the next one opens — `ProjectUrlSync` sets it.
+	 */
+	url_refusal: string | null = $state.raw(null);
 }

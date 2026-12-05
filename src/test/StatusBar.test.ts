@@ -147,6 +147,22 @@ describe('the status bar', () => {
 		);
 	});
 
+	test('says why the URL’s project couldn’t open, until dismissed', () => {
+		mount_bar();
+		assert.isNull(target.querySelector('[role="alert"]'));
+		app.projects.url_refusal = "can't open the project in the URL, ~/x: not a directory";
+		flushSync();
+		const alert = target.querySelector('[role="alert"]')!;
+		assert.include(
+			to_visible_text(alert),
+			"can't open the project in the URL, ~/x: not a directory"
+		);
+		button_by_label("dismiss the URL's project error").click();
+		flushSync();
+		assert.isNull(app.projects.url_refusal);
+		assert.isNull(target.querySelector('[role="alert"]'));
+	});
+
 	test('the auxbar toggle takes focus handed back from the closing auxbar', () => {
 		mount_bar();
 		app.ui.pending_element_to_focus_key = AUXBAR_BUTTON_FOCUS_KEY;

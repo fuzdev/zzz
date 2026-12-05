@@ -307,6 +307,22 @@ project's root holds and those of no open project (`Terminals.listed`,
 below); new
 terminals start in the active project.
 
+The URL names the window's project: `?project=` is its root, `~/`-relative
+under the daemon's home, without the trailing slash (`?project=~/dev/zzz`;
+`project_url.ts`). `ProjectUrlSync` keeps the two one. A change of the
+param — a load, back or forward, a pasted link — switches the window: to
+the open project it names, or to one it opens first, as `?open=` opens one
+(the param then follows the opened project's root); a refused one is said
+in the status bar (`Projects.url_refusal`), the window keeping its project.
+A switch with a gesture behind it — `project_activate`, showing another
+project's terminal, `path_open` — is a new history entry; one without (the
+first project of a load, the next after a close) and a link dropping the
+param rewrite the current entry: a change nobody asked for only names where
+the window already is. Entries are SvelteKit's shallow ones, written with
+`pushState` / `replaceState` — not `goto`'s `shallow`, which would take the
+navigation token and abort a full navigation loading at the time
+(`path_open`'s move to `/files`) — so the page doesn't load again.
+
 The global chords are data (`KEYMAP` in `keymap.ts`): each binding is a
 chord, the intent it calls, the label the UI shows, and where it applies
 (`when`). One handler (`handle_keymap_keydown`) runs them in the capture

@@ -249,7 +249,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		const roots = projects.items.values.map((project) => project.root);
 		if (is_terminal_listed(cwd, projects.active?.root ?? null, roots)) return;
 		const root = to_terminal_project_root(cwd, roots);
-		if (root) projects.activate_root(root);
+		if (root) projects.activate_root(root, { navigation: true });
 	}
 
 	/** Asks the panel to focus its shown terminal's view (`focus_requests`). */

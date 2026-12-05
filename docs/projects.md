@@ -164,7 +164,8 @@ new files and folders default into it (`Project.new_files_dir` — its
 last open's focus while that's still focused, else its root). The window
 shows the active project — its workspace (layout, the explorer's state,
 the panel's shown terminal), its root in the explorer, its terminals in the
-panel — and switching swaps them (./architecture.md § The workspace).
+panel — and switching swaps them, a history entry the URL's
+`?project=<root>` names (./architecture.md § The workspace).
 The auxbar (`Auxbar.svelte`) and the projects page list the open projects to switch
 it (the `project_activate` intent, by root). Opening happens on
 `/projects`, the projects page, from its open form or the `?open=<path>`

@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+
+/** The URL's `?project=` and the window's project kept one (`ProjectUrlSync`). */
+
+import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
+import { goto, pushState, replaceState } from '$app/navigation';
+
+import { Frontend } from '#lib/frontend.svelte.ts';
+import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
+import type { ProjectInfoJson } from '#lib/project_types.ts';
+import ProjectUrlSync from '#lib/ProjectUrlSync.svelte';
+import { to_project_url, to_project_url_param } from '#lib/project_url.ts';
+
+import FrontendContextHarness from './FrontendContextHarness.svelte';
+import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { fake_back, fake_goto, fake_history, reset_fake_history } from './fake_app_state.svelte.ts';
+import { stub_terminal_api } from './terminal_test_helpers.ts';
+
+vi.mock('$app/navigation', async () => {
+	const { fake_goto } = await import('./fake_app_state.svelte.ts');
+	return {
+		goto: vi.fn(fake_goto),
+		// a turn later, as the kit's land after resolving the URL
+		pushState: vi.fn(async (url: string | URL) => {
+			await Promise.resolve();
+			await fake_goto(url, { shallow: true });
+		}),
+		replaceState: vi.fn(async (url: string | URL) => {
+			await Promise.resolve();
+			await fake_goto(url, { shallow: true, replace: true });
+		})
+	};
+});
+vi.mock('$app/state', async () => {
+	const { fake_page } = await import('./fake_app_state.svelte.ts');
+	return { page: fake_page, navigating: { complete: null } };
+});
+
+const dir = (path: string): DiskfileDirectoryPath => parse_or_throw(DiskfileDirectoryPath, path);
+
+const HOME = dir('/home/me/');
+const A = dir('/home/me/a/');
+const B = dir('/home/me/b/');
+const C = dir('/home/me/c/');
+
+const info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
+	root,
+	name: root,
+	opened_at: '2026-12-05T00:00:00.000Z',
+	kind: 'plain_dir',
+	registry_path: null,
+	fallback: null,
+	entries: [],
+	focused: [root],
+	ignored: {},
+	rev: 1
+});
+
+let app: Frontend;
+let target: HTMLElement;
+let mounted: ReturnType<typeof mount> | null;
+
+const settle = async (): Promise<void> => {
+	for (let i = 0; i < 20; i++) await Promise.resolve();
+	flushSync();
+};
+
+const mount_at = async (href: string): Promise<void> => {
+	reset_fake_history(href);
+	mounted = mount(FrontendContextHarness, {
+		target,
+		props: { app, component: ProjectUrlSync, props: {} }
+	});
+	await settle();
+};
+
+/** The hrefs' `?project=` values, oldest first, and the current one's index. */
+const history = (): { params: Array<string | null>; index: number } => {
+	const { hrefs, index } = fake_history();
+	return { params: hrefs.map((href) => new URL(href).searchParams.get('project')), index };
+};
+
+beforeEach(() => {
+	app = monkeypatch_zzz_for_tests(new Frontend());
+	app.home_dir = HOME;
+	app.session_status = 'success';
+	vi.mocked(goto).mockClear();
+	vi.mocked(pushState).mockClear();
+	vi.mocked(replaceState).mockClear();
+	target = document.createElement('div');
+	document.body.append(target);
+	mounted = null;
+});
+afterEach(() => {
+	if (mounted) void unmount(mounted);
+	target.remove();
+	app.dispose();
+	vi.restoreAllMocks();
+});
+
+describe('the ?project= param', () => {
+	test('is the root, ~-relative under the home, without its trailing slash', () => {
+		assert.strictEqual(to_project_url_param(A, HOME), '~/a');
+		assert.strictEqual(to_project_url_param(dir('/srv/x/'), HOME), '/srv/x');
+		assert.strictEqual(to_project_url_param(A, null), '/home/me/a');
+	});
+
+	test('reads as written in the address bar, the other params kept', () => {
+		const url = new URL('http://localhost/files?open=%7E%2Fx&project=old&b=1');
+		assert.strictEqual(
+			to_project_url(url, '~/dev/my zzz&co').href,
+			'http://localhost/files?open=%7E%2Fx&b=1&project=~/dev/my%20zzz%26co'
+		);
+		assert.strictEqual(to_project_url(url, null).href, 'http://localhost/files?open=%7E%2Fx&b=1');
+		assert.strictEqual(
+			to_project_url(new URL('http://localhost/files?project=x'), null).href,
+			'http://localhost/files'
+		);
+		assert.strictEqual(
+			new URL(to_project_url(url, '~/dev/my zzz&co')).searchParams.get('project'),
+			'~/dev/my zzz&co',
+			'reads back'
+		);
+	});
+
+	test('the active project named another way is rewritten in place', async () => {
+		app.projects.add(info(A));
+		await mount_at('http://localhost/files?project=/home/me/a/');
+		assert.strictEqual(app.projects.active?.root, A);
+		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
+		assert.strictEqual(fake_history().hrefs[0], 'http://localhost/files?project=~/a');
+	});
+
+	test('another open project named another way is switched to, its param rewritten in place', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		await mount_at('http://localhost/files?project=/home/me/b/');
+		assert.strictEqual(app.projects.active?.root, B);
+		assert.deepEqual(history(), { params: ['~/b'], index: 0 });
+		assert.strictEqual(vi.mocked(replaceState).mock.calls.length, 1, 'written once');
+	});
+
+	test('a gesture’s switch the URL overtook never makes a later switch an entry', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		app.projects.add(info(C));
+		await mount_at('http://localhost/files?project=~/a');
+		// the URL names the gesture's own target, so applying it switches nothing more
+		app.projects.activate_root(B, { navigation: true });
+		void fake_goto('http://localhost/files?project=~/b', { shallow: true });
+		await settle();
+		assert.strictEqual(app.projects.active?.root, B);
+		const { hrefs } = fake_history();
+		app.projects.remove(app.projects.get_by_root(B)!.id);
+		await settle();
+		assert.strictEqual(fake_history().hrefs.length, hrefs.length, 'the close rewrote in place');
+	});
+
+	test('a load without it writes the active project’s in place', async () => {
+		app.projects.add(info(A));
+		await mount_at('http://localhost/files');
+		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
+		assert.strictEqual(new URL(fake_history().hrefs[0]!).pathname, '/files', 'the page kept');
+	});
+
+	test('waits for the session', async () => {
+		app.session_status = 'pending';
+		app.projects.add(info(A));
+		await mount_at('http://localhost/files');
+		assert.deepEqual(history().params, [null]);
+		app.session_status = 'success';
+		await settle();
+		assert.deepEqual(history().params, ['~/a']);
+	});
+
+	test('a load naming an open project activates it, writing nothing', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		await mount_at('http://localhost/files?project=~/b');
+		assert.strictEqual(app.projects.active?.root, B);
+		assert.deepEqual(history(), { params: ['~/b'], index: 0 });
+		assert.strictEqual(vi.mocked(pushState).mock.calls.length, 0);
+		assert.strictEqual(vi.mocked(replaceState).mock.calls.length, 0);
+	});
+
+	test('switching project is a history entry, and back switches back', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		await mount_at('http://localhost/files?project=~/a');
+		app.intents.project_activate({ root: B });
+		await settle();
+		assert.deepEqual(history(), { params: ['~/a', '~/b'], index: 1 });
+		fake_back();
+		await settle();
+		assert.strictEqual(app.projects.active?.root, A);
+		assert.deepEqual(history(), { params: ['~/a', '~/b'], index: 0 }, 'nothing written');
+	});
+
+	test('a switch with no gesture behind it — the active project closed — rewrites in place', async () => {
+		const a = app.projects.add(info(A));
+		app.projects.add(info(B));
+		await mount_at('http://localhost/files?project=~/a');
+		app.projects.remove(a.id);
+		await settle();
+		assert.deepEqual(history(), { params: ['~/b'], index: 0 });
+		app.projects.remove(app.projects.get_by_root(B)!.id);
+		await settle();
+		assert.deepEqual(history(), { params: [null], index: 0 }, 'no project, no param');
+	});
+
+	test('showing another project’s terminal switches as a history entry', async () => {
+		stub_terminal_api(app);
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		await mount_at('http://localhost/files?project=~/a');
+		app.intents.terminal_open({ cwd: '/home/me/b/x' });
+		await settle();
+		assert.deepEqual(history(), { params: ['~/a', '~/b'], index: 1 });
+	});
+
+	test('a link that drops it gets it back in place', async () => {
+		app.projects.add(info(A));
+		await mount_at('http://localhost/files?project=~/a');
+		await goto('http://localhost/chats'); // a full navigation, as a link's
+		await settle();
+		assert.deepEqual(history(), { params: ['~/a', '~/a'], index: 1 });
+		assert.strictEqual(new URL(fake_history().hrefs[1]!).pathname, '/chats');
+	});
+
+	test('a project not open here is opened, then activated, the param following its root', async () => {
+		app.projects.add(info(A));
+		const open = vi.spyOn(app.projects, 'open').mockImplementation(() => {
+			// the daemon resolves the project above the path
+			const project = app.projects.add(info(C), { activate: false });
+			return Promise.resolve({
+				ok: true,
+				value: { project, focus: null, opened: true, rev: 1, refused: [] }
+			});
+		});
+		await mount_at('http://localhost/files?project=~/c/deep');
+		assert.deepEqual(
+			open.mock.calls.map(([path]) => path),
+			['/home/me/c/deep']
+		);
+		assert.strictEqual(app.projects.active?.root, C);
+		assert.deepEqual(history(), { params: ['~/c'], index: 0 }, 'rewritten in place');
+		assert.isNull(app.projects.url_refusal);
+	});
+
+	test('a refused open is said, the window keeping its project', async () => {
+		app.projects.add(info(A));
+		vi.spyOn(app.projects, 'open').mockResolvedValue({
+			ok: false,
+			error: { code: -32602, message: 'not a directory' }
+		});
+		await mount_at('http://localhost/files?project=~/nope');
+		assert.strictEqual(app.projects.active?.root, A);
+		assert.strictEqual(
+			app.projects.url_refusal,
+			"can't open the project in the URL, ~/nope: not a directory"
+		);
+		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
+	});
+
+	test('a param that doesn’t parse is refused without an open', async () => {
+		app.projects.add(info(A));
+		const open = vi.spyOn(app.projects, 'open');
+		await mount_at('http://localhost/files?project=~other/x');
+		assert.strictEqual(open.mock.calls.length, 0);
+		assert.include(app.projects.url_refusal, 'only your own "~" is expanded');
+		assert.deepEqual(history().params, ['~/a']);
+	});
+
+	test('an open landing after the URL moved on is not applied', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		let resolve_open: ((value: unknown) => void) | undefined;
+		vi.spyOn(app.projects, 'open').mockImplementation(
+			() => new Promise((resolve) => (resolve_open = resolve)) as never
+		);
+		await mount_at('http://localhost/files?project=~/c');
+		await goto('http://localhost/files?project=~/b', { shallow: true });
+		await settle();
+		assert.strictEqual(app.projects.active?.root, B);
+		const project = app.projects.add(info(C), { activate: false });
+		resolve_open!({ ok: true, value: { project, focus: null, opened: true, rev: 1, refused: [] } });
+		await settle();
+		assert.strictEqual(app.projects.active?.root, B, 'the later param wins');
+	});
+});
