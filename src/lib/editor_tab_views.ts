@@ -1,0 +1,34 @@
+/**
+ * The components each kind of editor tab renders with — the Svelte half of
+ * `EDITOR_TAB_KINDS`.
+ *
+ * @module
+ */
+
+import type { Component, Snippet } from 'svelte';
+
+import type { EditorTabAddress } from './action_specs.ts';
+import DiskfileTabView from './DiskfileTabView.svelte';
+import DiskfileTabContextmenu from './DiskfileTabContextmenu.svelte';
+
+/** One kind of tab's components, for an address of that kind. */
+export interface EditorTabView<TAddress extends EditorTabAddress> {
+	/** The tab's body, mounted while the tab is its group's selected one. */
+	readonly View: Component<{ address: TAddress }>;
+	/** Wraps the tab's strip item in the kind's context menu. */
+	readonly Contextmenu: Component<{ address: TAddress; children: Snippet }>;
+}
+
+/** Every tab kind's components, by `kind`. */
+export type EditorTabViews = {
+	readonly [K in EditorTabAddress['kind']]: EditorTabView<Extract<EditorTabAddress, { kind: K }>>;
+};
+
+export const EDITOR_TAB_VIEWS: EditorTabViews = {
+	file: { View: DiskfileTabView, Contextmenu: DiskfileTabContextmenu }
+};
+
+/** The components of `address`'s kind. */
+export const to_editor_tab_view = <TAddress extends EditorTabAddress>(
+	address: TAddress
+): EditorTabView<TAddress> => EDITOR_TAB_VIEWS[address.kind] as unknown as EditorTabView<TAddress>;

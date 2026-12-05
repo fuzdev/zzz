@@ -8,16 +8,17 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import DiskfileExplorer from './DiskfileExplorer.svelte';
-	import DiskfileView from './DiskfileView.svelte';
 	import { DISKFILE_DETAILS_DRAWER_ID } from './DiskfileDetailsDrawer.svelte';
 	import Icon from './Icon.svelte';
-	import DiskfileTabListitem from './DiskfileTabListitem.svelte';
+	import EditorTabListitem from './EditorTabListitem.svelte';
 	import { Reorderable } from './reorderable.svelte.ts';
 	import DiskfilePickerDialog from './DiskfilePickerDialog.svelte';
 	import ErrorMessage from './ErrorMessage.svelte';
 	import { prompt_create_diskfile } from './diskfile_helpers.ts';
-	import type { DiskfilePath } from './diskfile_types.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { to_keyed_move } from './list_helpers.ts';
+	import { to_file_tab_address } from './tab_address.ts';
+	import { to_editor_tab_view } from './editor_tab_views.ts';
 	import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
 
 	const app = frontend_context.get();
@@ -26,8 +27,9 @@
 
 	const tabs_reorderable = new Reorderable({ item_class: null }); // remove the normal reorderable item styling
 
-	const selected_tab = $derived(editor.tabs.selected_tab);
-	const selected_diskfile = $derived(selected_tab ? diskfiles.peek(selected_tab.path) : undefined);
+	const group = $derived(editor.active_group);
+	const selected_tab = $derived(group.selected_tab);
+	const selected_diskfile = $derived(selected_tab?.diskfile);
 
 	let show_diskfile_picker = $state.raw(false);
 
@@ -44,24 +46,27 @@
 	 * dialog handles focus — then focuses the newly selected tab's editor, since
 	 * the removed tab (and its close button) would otherwise drop focus to `body`.
 	 */
-	const close_tab = (path: DiskfilePath): void => {
-		if (app.intents.tab_close({ path }).result !== 'closed') return; // asking first, or gone
-		const selected = editor.tabs.selected_path;
+	const close_tab = (tab: EditorTab): void => {
+		const result = app.intents.tab_close({ tab: tab.address, group: group.id }).result;
+		if (result !== 'closed') return; // asking first, or gone
+		const selected = group.selected_path;
 		if (selected) app.ui.pending_element_to_focus_key = selected;
 	};
 
 	/**
 	 * Moves the tab dragged from `from_index` to `to_index`, as the
-	 * `tab_move` intent wants it: by path, in front of the tab that follows it
-	 * there (or to the end).
+	 * `tab_move` intent wants it: by address, in front of the tab that follows
+	 * it there (or to the end).
 	 */
 	const move_tab = (from_index: number, to_index: number): void => {
-		const move = to_keyed_move(
-			editor.tabs.ordered_tabs.map((tab) => tab.path),
-			from_index,
-			to_index
-		);
-		if (move) app.intents.tab_move({ path: move.key, before_path: move.before });
+		const move = to_keyed_move(group.ordered_tabs, from_index, to_index);
+		if (move) {
+			app.intents.tab_move({
+				tab: move.key.address,
+				before: move.before?.address ?? null,
+				group: group.id
+			});
+		}
 	};
 </script>
 
@@ -75,16 +80,16 @@
 		// ctrl+q: close tab
 		if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'q') {
 			swallow(e);
-			const selected_tab = editor.tabs.selected_tab;
+			const selected_tab = group.selected_tab;
 			if (selected_tab) {
-				close_tab(selected_tab.path);
+				close_tab(selected_tab);
 			}
 		}
 
 		// ctrl+shift+Q: reopen last closed tab
 		if (e.ctrlKey && e.shiftKey && e.key === 'Q') {
 			swallow(e);
-			app.intents.tab_reopen_closed();
+			app.intents.tab_reopen_closed({ group: group.id });
 		}
 	}}
 />
@@ -133,15 +138,14 @@
 						onreorder: move_tab
 					})}
 				>
-					{#each editor.tabs.ordered_tabs as tab, index (tab.id)}
+					{#each group.ordered_tabs as tab, index (tab.id)}
 						<li class="flex py_xs3 px_xs4">
 							<div class="flex" {@attach tabs_reorderable.item({ index })}>
-								<!-- TODO notice the different APIs here, needs fixing, diskfiles is higher in the tree -->
-								<DiskfileTabListitem
+								<EditorTabListitem
 									{tab}
-									onselect={(tab) => app.intents.tab_select({ path: tab.path })}
-									onclose={(tab) => close_tab(tab.path)}
-									onopen={(tab) => app.intents.tab_pin({ path: tab.path })}
+									onselect={(tab) => app.intents.tab_select({ tab: tab.address, group: group.id })}
+									onclose={close_tab}
+									onopen={(tab) => app.intents.tab_pin({ tab: tab.address, group: group.id })}
 								/>
 							</div>
 						</li>
@@ -170,17 +174,8 @@
 			     the column never overflows - else `scrollIntoView` and focus scroll the tabs away -->
 			<div class="flex:1 min-height:0">
 				{#if selected_tab}
-					{#if selected_diskfile}
-						<DiskfileView
-							diskfile={selected_diskfile}
-							onmodified={(path) => editor.handle_file_modified(path)}
-						/>
-					{:else}
-						<!-- TODO think this through - maybe the tabs should be more flexible than 1:1 with a diskfile? maybe `DiskfileView` should have UI to create a file if there is none? -->
-						<div class="box height:100%">
-							<p>Something went wrong, this tab has no diskfile</p>
-						</div>
-					{/if}
+					{@const { View } = to_editor_tab_view(selected_tab.address)}
+					<View address={selected_tab.address} />
 				{:else if diskfiles.index.size > 0}
 					<div class="box height:100%">
 						<p>
@@ -199,7 +194,7 @@
 								class="inline palette_f"
 								onclick={() => {
 									const record = random_item(app.diskfiles.on_disk);
-									app.intents.tab_open({ path: record.id });
+									app.intents.tab_open({ tab: to_file_tab_address(record.id) });
 								}}
 							>
 								go fish
@@ -233,7 +228,7 @@
 	bind:show={show_diskfile_picker}
 	onpick={(path) => {
 		if (!path) return false;
-		app.intents.tab_open({ path });
+		app.intents.tab_open({ tab: to_file_tab_address(path) });
 		return true;
 	}}
 />

@@ -4,11 +4,11 @@ import { Capabilities } from './capabilities.svelte.ts';
 import { Chat } from './chat.svelte.ts';
 import { Chats } from './chats.svelte.ts';
 import { Diskfile } from './diskfile.svelte.ts';
-import { DiskfileTab } from './diskfile_tab.svelte.ts';
-import { DiskfileTabs } from './diskfile_tabs.svelte.ts';
 import { DiskfileHistory } from './diskfile_history.svelte.ts';
 import { Diskfiles } from './diskfiles.svelte.ts';
 import { DiskfilesEditor } from './diskfiles_editor.svelte.ts';
+import { EditorGroup } from './editor_group.svelte.ts';
+import { EditorTab } from './editor_tab.svelte.ts';
 import { Model } from './model.svelte.ts';
 import { Models } from './models.svelte.ts';
 import { Job } from './job.svelte.ts';
@@ -45,12 +45,12 @@ export const cell_classes = {
 	Chat,
 	Chats,
 	Diskfile,
-	DiskfileTab,
-	DiskfileTabs,
 	DiskfilePart,
 	DiskfileHistory,
 	Diskfiles,
 	DiskfilesEditor,
+	EditorGroup,
+	EditorTab,
 	Job,
 	Jobs,
 	Model,

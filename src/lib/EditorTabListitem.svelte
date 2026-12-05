@@ -3,10 +3,17 @@
 
 	import { icon_remove } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
-	import type { DiskfileTab } from './diskfile_tab.svelte.ts';
-	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
-	import { DISKFILE_DORMANT_LABEL, DISKFILE_UNCOVERED_LABEL } from './diskfile_helpers.ts';
+	import { to_editor_tab_kind } from './editor_tab_kinds.ts';
+	import { to_editor_tab_view } from './editor_tab_views.ts';
+
+	/*
+
+	A tab in a group's strip — how it reads and its context menu are its kind's
+	(`EDITOR_TAB_KINDS`, `EDITOR_TAB_VIEWS`).
+
+	*/
 
 	const {
 		tab,
@@ -14,57 +21,29 @@
 		onclose,
 		onopen
 	}: {
-		tab: DiskfileTab;
-		onselect: (tab: DiskfileTab) => void;
-		onclose: (tab: DiskfileTab) => void;
-		onopen: (tab: DiskfileTab) => void;
+		tab: EditorTab;
+		onselect: (tab: EditorTab) => void;
+		onclose: (tab: EditorTab) => void;
+		onopen: (tab: EditorTab) => void;
 	} = $props();
 
 	const app = frontend_context.get();
 
-	const diskfile = $derived(tab.diskfile);
-	const editor_state = $derived(diskfile ? app.diskfiles.get_editor_state(diskfile) : null);
-	const dirty = $derived(editor_state?.dirty ?? false);
-	const conflict = $derived(editor_state?.has_conflict ?? false);
-
-	const path = $derived(diskfile?.path_relative ?? '[no diskfile found]'); // TODO ?
-	const deleted_on_disk = $derived(diskfile?.deleted_on_disk ?? false);
-	const uncovered = $derived(diskfile?.uncovered ?? false);
-	const dormant = $derived(editor_state?.dormant ?? false);
-	// the accessible name carries the status the markers and strikethrough show
-	const status = $derived(
-		[
-			deleted_on_disk && 'deleted on disk',
-			dormant ? DISKFILE_DORMANT_LABEL : uncovered && DISKFILE_UNCOVERED_LABEL,
-			conflict ? 'unsaved changes, changed on disk' : dirty && 'unsaved changes'
-		]
-			.filter(Boolean)
-			.join(', ')
-	);
+	const presentation = $derived(to_editor_tab_kind(tab.address).present(app, tab.address));
+	const { Contextmenu } = $derived(to_editor_tab_view(tab.address));
+	const label = $derived(presentation.label);
 </script>
 
-<DiskfileContextmenu path={diskfile?.path} reveal_in_tree>
-	<div
-		class="diskfile-tab-container"
-		class:selected={tab.is_selected}
-		class:preview={tab.is_preview}
-	>
+<Contextmenu address={tab.address}>
+	<div class="editor-tab-container" class:selected={tab.is_selected} class:preview={tab.is_preview}>
 		<div
 			role="button"
 			tabindex="0"
-			class="diskfile-tab-button border-radius:0 plain px_sm py_xs"
+			class="editor-tab-button border-radius:0 plain px_sm py_xs"
 			class:selected={tab.is_selected}
 			class:preview={tab.is_preview}
-			class:deleted={deleted_on_disk}
-			title={deleted_on_disk
-				? `${path} — deleted on disk${dirty ? ', has unsaved edits' : ''}`
-				: uncovered || dormant
-					? `${path} — ${dormant ? DISKFILE_DORMANT_LABEL : DISKFILE_UNCOVERED_LABEL}${dirty ? ', has unsaved edits' : ''}`
-					: conflict
-						? `${path} — changed on disk since you edited it`
-						: dirty
-							? `${path} — unsaved changes`
-							: undefined}
+			class:struck={presentation.struck}
+			title={presentation.title}
 			onclick={(e) => {
 				swallow(e);
 				// If it's a preview tab and it's double-clicked, promote it to permanent
@@ -82,22 +61,15 @@
 					onselect(tab);
 				}
 			}}
-			aria-label={status ? `Tab ${path} (${status})` : `Tab ${path}`}
+			aria-label={presentation.status ? `Tab ${label} (${presentation.status})` : `Tab ${label}`}
 			aria-pressed={tab.is_selected}
 		>
-			<!-- only the path truncates, so the markers after it always show -->
+			<!-- only the label truncates, so the markers after it always show -->
 			<div class="row font-weight:400 flex:1 min-width:0">
-				<small class="ml_xs ellipsis">{path}</small>
-				{#if deleted_on_disk}
-					<small class="ml_xs color_c_60" aria-hidden="true">(deleted)</small>
-				{:else if dormant}
-					<small class="ml_xs text_50" aria-hidden="true">(project closed)</small>
-				{:else if uncovered}
-					<small class="ml_xs text_50" aria-hidden="true">(not indexed)</small>
-				{/if}
-				{#if dirty}
-					<small class="ml_xs" class:color_c_50={conflict} aria-hidden="true">●</small>
-				{/if}
+				<small class="ml_xs ellipsis">{label}</small>
+				{#each presentation.markers as marker, i (i)}
+					<small class="ml_xs {marker.class ?? ''}" aria-hidden="true">{marker.text}</small>
+				{/each}
 			</div>
 			<button
 				type="button"
@@ -107,23 +79,23 @@
 					onclose(tab);
 				}}
 				title="close tab"
-				aria-label={`close tab ${path}`}
+				aria-label={`close tab ${label}`}
 			>
 				<Icon data={icon_remove} />
 			</button>
 		</div>
 	</div>
-</DiskfileContextmenu>
+</Contextmenu>
 
 <style>
-	.diskfile-tab-container {
+	.editor-tab-container {
 		display: flex;
 		align-items: center;
 		min-width: 10rem;
 		max-width: 30rem;
 	}
 
-	.diskfile-tab-button {
+	.editor-tab-button {
 		--tab_hover_shadow: var(--shadow_inset_bottom_xs)
 			color-mix(
 				in hsl,
@@ -163,33 +135,33 @@
 		cursor: pointer;
 	}
 
-	.diskfile-tab-button:hover {
+	.editor-tab-button:hover {
 		box-shadow: var(--tab_hover_shadow);
 	}
 
-	.diskfile-tab-button:active {
+	.editor-tab-button:active {
 		box-shadow: var(--tab_active_shadow);
 	}
 
-	.diskfile-tab-button.selected {
+	.editor-tab-button.selected {
 		box-shadow: var(--tab_selected_shadow);
 	}
 
-	.diskfile-tab-button.deleted small:first-child {
+	.editor-tab-button.struck small:first-child {
 		text-decoration: line-through;
 	}
 
-	.diskfile-tab-button.preview {
+	.editor-tab-button.preview {
 		font-style: italic;
 		box-shadow: var(--tab_preview_shadow);
 	}
-	.diskfile-tab-button.preview:hover {
+	.editor-tab-button.preview:hover {
 		box-shadow: var(--tab_preview_shadow), var(--tab_hover_shadow);
 	}
-	.diskfile-tab-button.preview:active {
+	.editor-tab-button.preview:active {
 		box-shadow: var(--tab_preview_shadow), var(--tab_active_shadow);
 	}
-	.diskfile-tab-button.preview.selected {
+	.editor-tab-button.preview.selected {
 		box-shadow: var(--tab_preview_shadow), var(--tab_selected_preview_shadow);
 	}
 </style>

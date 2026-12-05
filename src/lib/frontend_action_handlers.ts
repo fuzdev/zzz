@@ -1,6 +1,8 @@
 import { JSONRPC_ERROR_CODES, ThrownJsonrpcError } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
+import type { EditorGroup } from './editor_group.svelte.ts';
 import type { FrontendActionHandlers } from './frontend_action_types.ts';
 import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
@@ -10,6 +12,16 @@ import { goto_unless_current, to_view_url } from './nav.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 // TODO stubbing out a lot of these
+
+/**
+ * The editor group a tab intent's `group` names, the active one when
+ * omitted — a group that isn't there refuses the intent (`not_found`).
+ */
+const to_input_group = (frontend: Frontend, id: Uuid | undefined): EditorGroup => {
+	const group = frontend.diskfiles.editor.to_group(id);
+	if (!group) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.not_found, 'no such editor group');
+	return group;
+};
 
 export const create_frontend_action_handlers = (frontend: Frontend): FrontendActionHandlers => ({
 	ping: {
@@ -309,58 +321,68 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	tab_open: {
 		execute: ({ data: { input } }) => {
-			frontend.diskfiles.open_in_tab(input.path, {
+			frontend.diskfiles.open_in_tab(input.tab.path, {
 				permanent: input.permanent,
-				fragment: input.fragment
+				fragment: input.fragment,
+				group: to_input_group(frontend, input.group)
 			});
 		}
 	},
 
 	tab_select: {
 		execute: ({ data: { input } }) => {
-			const { diskfiles } = frontend;
-			if (!diskfiles.editor.tabs.by_path.has(input.path)) return { found: false };
-			// a file with a tab selects that tab, a preview staying a preview
-			diskfiles.select(input.path);
+			const tab = to_input_group(frontend, input.group).get(input.tab);
+			if (!tab) return { found: false };
+			// a tab selects as it is, a preview staying a preview
+			if (tab.path === null) tab.group.select_tab(tab.id);
+			else frontend.diskfiles.select(tab.path, false, tab.group);
 			return { found: true };
 		}
 	},
 
 	tab_pin: {
 		execute: ({ data: { input } }) => {
-			const { editor } = frontend.diskfiles;
-			const tab = editor.tabs.by_path.get(input.path);
+			const tab = to_input_group(frontend, input.group).get(input.tab);
 			if (!tab) return { found: false };
-			editor.open_tab(tab.id);
+			frontend.diskfiles.editor.open_tab(tab);
 			return { found: true };
 		}
 	},
 
 	tab_close: {
 		execute: ({ data: { input } }) => {
-			const { editor } = frontend.diskfiles;
-			const tab = editor.tabs.by_path.get(input.path);
+			const tab = to_input_group(frontend, input.group).get(input.tab);
 			if (!tab) return { result: 'no_tab' };
-			return { result: editor.request_close_tab(tab.id) ? 'closed' : 'asking' };
+			const closed = frontend.diskfiles.editor.request_close_tab(tab);
+			return { result: closed ? 'closed' : 'asking' };
 		}
 	},
 
 	tab_move: {
 		execute: ({ data: { input } }) => ({
-			moved: frontend.diskfiles.editor.tabs.move_tab(input.path, input.before_path)
+			moved: to_input_group(frontend, input.group).move_tab(input.tab, input.before)
 		})
 	},
 
 	tab_reopen_closed: {
-		execute: () => ({ path: frontend.diskfiles.editor.reopen_last_closed_tab() })
+		execute: ({ data: { input } }) => {
+			const group = to_input_group(frontend, input?.group);
+			return { tab: frontend.diskfiles.editor.reopen_last_closed_tab(group) };
+		}
 	},
 
 	tab_back: {
-		execute: () => ({ path: frontend.diskfiles.editor.navigate('back') })
+		execute: ({ data: { input } }) => {
+			const group = to_input_group(frontend, input?.group);
+			return { tab: frontend.diskfiles.editor.navigate(group, 'back') };
+		}
 	},
 
 	tab_forward: {
-		execute: () => ({ path: frontend.diskfiles.editor.navigate('forward') })
+		execute: ({ data: { input } }) => {
+			const group = to_input_group(frontend, input?.group);
+			return { tab: frontend.diskfiles.editor.navigate(group, 'forward') };
+		}
 	},
 
 	explorer_mode_set: {
@@ -423,7 +445,8 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	tab_close_resolve: {
 		execute: async ({ data: { input } }) => {
-			const outcome = await frontend.diskfiles.editor.resolve_close(input.path, input.choice);
+			const group = to_input_group(frontend, input.group);
+			const outcome = await frontend.diskfiles.editor.resolve_close(group, input.tab, input.choice);
 			if (!outcome.ok) {
 				throw outcome.conflict
 					? new ThrownJsonrpcError(JSONRPC_ERROR_CODES.conflict, outcome.message, {

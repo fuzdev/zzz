@@ -6,6 +6,7 @@ import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { to_diskfile_status } from '#lib/diskfile_helpers.ts';
 import { SAVE_ERROR_RECREATES } from '#lib/diskfile_editor_state.svelte.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
@@ -185,7 +186,7 @@ test('closing the last tab of an uncovered file forgets it', async () => {
 	app.projects.remove_by_root(WS);
 	assert.isTrue(a.uncovered);
 
-	app.diskfiles.editor.tabs.close_all_tabs();
+	app.diskfiles.editor.active_group.close_all_tabs();
 
 	assert.isUndefined(seed_diskfile(app, at('/ws/a.txt')));
 });
@@ -234,7 +235,7 @@ test('a tab-only file with no editing state, deleted then re-added, is read agai
 	app.projects.add({ root: WS });
 	const a = await disk.load('/ws/a.txt', 'old');
 	// a tab with no editing state (no view rendered)
-	app.diskfiles.editor.tabs.open_diskfile(a.path);
+	app.diskfiles.editor.active_group.open(to_file_tab_address(a.path));
 	assert.isUndefined(app.diskfiles.find_editor_state(a.path));
 	disk.files.delete('/ws/a.txt');
 	app.diskfiles.remove_by_path('/ws/a.txt');

@@ -3,13 +3,14 @@
 	import JobStatusView from '#lib/JobStatusView.svelte';
 	import PageFooter from '#routes/PageFooter.svelte';
 	import type { DiskfilePath } from '#lib/diskfile_types.ts';
+	import { to_file_tab_address } from '#lib/tab_address.ts';
 
 	const app = frontend_context.get();
 	const { jobs } = app;
 
 	const open_file = (path: DiskfilePath): void => {
 		if (!app.diskfiles.has_path(path)) return;
-		app.intents.tab_open({ path, permanent: true });
+		app.intents.tab_open({ tab: to_file_tab_address(path), permanent: true });
 		app.intents.view_show({ view: 'files' });
 	};
 </script>

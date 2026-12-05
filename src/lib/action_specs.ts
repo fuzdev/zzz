@@ -18,6 +18,7 @@ import {
 	pipe,
 	safe_integer,
 	string,
+	variant,
 	void as fuz_void,
 	with_default,
 	with_default_fn,
@@ -389,51 +390,6 @@ export type UiToggleInput = Infer<typeof UiToggleInput>;
 export const UiToggleOutput = object({ show: boolean });
 export type UiToggleOutput = Infer<typeof UiToggleOutput>;
 
-/**
- * Input for `tab_open`: the file to open in a tab — a preview unless
- * `permanent` — and a heading for a markdown file's view to reveal.
- */
-export const TabOpenInput = object({
-	path: DiskfilePath,
-	permanent: optional(boolean),
-	fragment: optional(string)
-});
-export type TabOpenInput = Infer<typeof TabOpenInput>;
-
-/** Input for the intents that act on one tab, addressed by its file's path. */
-export const TabPathInput = object({ path: DiskfilePath });
-export type TabPathInput = Infer<typeof TabPathInput>;
-
-/** Output for `tab_select` and `tab_pin`: whether a tab for the path was there to act on. */
-export const TabFoundOutput = object({ found: boolean });
-export type TabFoundOutput = Infer<typeof TabFoundOutput>;
-
-/**
- * Output for `tab_close`: `closed`, or `asking` — the file has a draft, so
- * the close dialog asks first — or `no_tab`.
- */
-export const TabCloseOutput = object({ result: one_of(['closed', 'asking', 'no_tab']) });
-export type TabCloseOutput = Infer<typeof TabCloseOutput>;
-
-/**
- * Input for `tab_move`: the tab to move, and the tab it moves in front of
- * (`null` for the end) — by path, so an entry replayed later can't hit
- * whatever tab came to sit at an index.
- */
-export const TabMoveInput = object({ path: DiskfilePath, before_path: nullable(DiskfilePath) });
-export type TabMoveInput = Infer<typeof TabMoveInput>;
-
-/** Output for `tab_move`: whether both tabs were there and the order changed. */
-export const TabMoveOutput = object({ moved: boolean });
-export type TabMoveOutput = Infer<typeof TabMoveOutput>;
-
-/**
- * Output for `tab_reopen_closed`, `tab_back`, and `tab_forward`: the path of
- * the file whose tab it selected, `null` when there was nothing to do.
- */
-export const TabPathOutput = object({ path: nullable(DiskfilePath) });
-export type TabPathOutput = Infer<typeof TabPathOutput>;
-
 /** Input for `explorer_mode_set`: show the file explorer as a list or a tree. */
 export const ExplorerModeSetInput = object({ mode: DiskfileExplorerMode });
 export type ExplorerModeSetInput = Infer<typeof ExplorerModeSetInput>;
@@ -527,6 +483,95 @@ export type ViewName = Infer<typeof ViewName>;
 export const ViewShowInput = object({ view: ViewName, id: optional(Uuid) });
 export type ViewShowInput = Infer<typeof ViewShowInput>;
 
+/** A file's tab: the file at `path`. */
+export const FileTabAddress = object({ kind: literal('file'), path: DiskfilePath });
+export type FileTabAddress = Infer<typeof FileTabAddress>;
+
+/** A chat's tab, by the chat's id. */
+export const ChatTabAddress = object({ kind: literal('chat'), id: Uuid });
+export type ChatTabAddress = Infer<typeof ChatTabAddress>;
+
+/** A terminal's tab, by its cell's id. */
+export const TerminalTabAddress = object({ kind: literal('terminal'), id: Uuid });
+export type TerminalTabAddress = Infer<typeof TerminalTabAddress>;
+
+/** A view's tab — a page of the app, a chat or prompt by its `id`. */
+export const ViewTabAddress = object({ kind: literal('view'), view: ViewName, id: optional(Uuid) });
+export type ViewTabAddress = Infer<typeof ViewTabAddress>;
+
+/**
+ * What an editor tab shows, tagged by `kind` — every kind the editor area
+ * is designed for. A group has one tab per address. Only file tabs render
+ * yet: tabs and the tab intents take `EditorTabAddress`.
+ */
+export const TabAddress = variant('kind', [
+	FileTabAddress,
+	ChatTabAddress,
+	TerminalTabAddress,
+	ViewTabAddress
+]);
+export type TabAddress = Infer<typeof TabAddress>;
+
+// TODO widen to every `TabAddress` kind as each renders (chat, terminal, and view tabs)
+/** The addresses an editor tab takes now — files only, a subset of `TabAddress`. */
+export const EditorTabAddress = variant('kind', [FileTabAddress]);
+export type EditorTabAddress = Infer<typeof EditorTabAddress>;
+
+/**
+ * Input for `tab_open`: what to open in a tab of `group` (the active group
+ * when omitted) — a preview unless `permanent` — and, for a markdown file, a
+ * heading to reveal.
+ */
+export const TabOpenInput = object({
+	tab: EditorTabAddress,
+	group: optional(Uuid),
+	permanent: optional(boolean),
+	fragment: optional(string)
+});
+export type TabOpenInput = Infer<typeof TabOpenInput>;
+
+/** Input for the intents that act on one tab: its address, in `group` (the active group when omitted). */
+export const TabInput = object({ tab: EditorTabAddress, group: optional(Uuid) });
+export type TabInput = Infer<typeof TabInput>;
+
+/** Output for `tab_select` and `tab_pin`: whether a tab with the address was there to act on. */
+export const TabFoundOutput = object({ found: boolean });
+export type TabFoundOutput = Infer<typeof TabFoundOutput>;
+
+/**
+ * Output for `tab_close`: `closed`, or `asking` — the file has a draft, so
+ * the close dialog asks first — or `no_tab`.
+ */
+export const TabCloseOutput = object({ result: one_of(['closed', 'asking', 'no_tab']) });
+export type TabCloseOutput = Infer<typeof TabCloseOutput>;
+
+/**
+ * Input for `tab_move`: the tab to move, and the tab it moves in front of
+ * (`null` for the end) — by address, so an entry replayed later can't hit
+ * whatever tab came to sit at an index.
+ */
+export const TabMoveInput = object({
+	tab: EditorTabAddress,
+	before: nullable(EditorTabAddress),
+	group: optional(Uuid)
+});
+export type TabMoveInput = Infer<typeof TabMoveInput>;
+
+/** Output for `tab_move`: whether both tabs were there and the order changed. */
+export const TabMoveOutput = object({ moved: boolean });
+export type TabMoveOutput = Infer<typeof TabMoveOutput>;
+
+/** Input for `tab_reopen_closed`, `tab_back`, and `tab_forward`: the group (the active group when omitted). */
+export const TabGroupInput = optional(object({ group: optional(Uuid) }));
+export type TabGroupInput = Infer<typeof TabGroupInput>;
+
+/**
+ * Output for `tab_reopen_closed`, `tab_back`, and `tab_forward`: the address
+ * of the tab it selected, `null` when there was nothing to do.
+ */
+export const TabAddressOutput = object({ tab: nullable(EditorTabAddress) });
+export type TabAddressOutput = Infer<typeof TabAddressOutput>;
+
 /**
  * The close dialog's answers: `save` the draft then close, `discard` it and
  * close, `keep` it and close (a file whose project isn't open, so it can't be
@@ -535,8 +580,12 @@ export type ViewShowInput = Infer<typeof ViewShowInput>;
 export const TabCloseChoice = one_of(['save', 'discard', 'keep', 'cancel']);
 export type TabCloseChoice = Infer<typeof TabCloseChoice>;
 
-/** Input for `tab_close_resolve`: the asked-about tab, by its file's path, and the answer. */
-export const TabCloseResolveInput = object({ path: DiskfilePath, choice: TabCloseChoice });
+/** Input for `tab_close_resolve`: the asked-about tab, in `group` (the active group when omitted), and the answer. */
+export const TabCloseResolveInput = object({
+	tab: EditorTabAddress,
+	group: optional(Uuid),
+	choice: TabCloseChoice
+});
 export type TabCloseResolveInput = Infer<typeof TabCloseResolveInput>;
 
 /**
@@ -1342,10 +1391,10 @@ export const tab_open_action_spec = {
 	input: TabOpenInput,
 	output: fuz_void,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
 	description:
-		'Open a file in a tab and select it: a preview tab, which the next preview replaces, unless `permanent`. A file already in a tab selects that tab.'
+		'Open a file in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. A file already in a tab there selects that tab.'
 } satisfies IntentActionSpec;
 
 export const tab_select_action_spec = {
@@ -1355,12 +1404,12 @@ export const tab_select_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: TabPathInput,
+	input: TabInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'navigation',
-	description: "Select a file's tab."
+	description: 'Select a tab.'
 } satisfies IntentActionSpec;
 
 export const tab_pin_action_spec = {
@@ -1370,12 +1419,12 @@ export const tab_pin_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: TabPathInput,
+	input: TabInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
-	description: "Make a file's preview tab permanent, and select it."
+	description: 'Make a preview tab permanent, and select it.'
 } satisfies IntentActionSpec;
 
 export const tab_close_action_spec = {
@@ -1385,13 +1434,12 @@ export const tab_close_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: TabPathInput,
+	input: TabInput,
 	output: TabCloseOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
-	description:
-		"Close a file's tab — or, for a file with a draft, ask first: save, don't save, or cancel."
+	description: "Close a tab — or, for a file with a draft, ask first: save, don't save, or cancel."
 } satisfies IntentActionSpec;
 
 export const tab_move_action_spec = {
@@ -1404,9 +1452,9 @@ export const tab_move_action_spec = {
 	input: TabMoveInput,
 	output: TabMoveOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
-	description: 'Move a tab in front of another, or to the end.'
+	description: 'Move a tab in front of another of its group, or to the end.'
 } satisfies IntentActionSpec;
 
 export const tab_reopen_closed_action_spec = {
@@ -1416,12 +1464,12 @@ export const tab_reopen_closed_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: fuz_void,
-	output: TabPathOutput,
+	input: TabGroupInput,
+	output: TabAddressOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
-	description: 'Reopen the most recently closed tab whose file is not open.'
+	description: 'Reopen the most recently closed tab of a group whose address is not open there.'
 } satisfies IntentActionSpec;
 
 export const tab_back_action_spec = {
@@ -1431,13 +1479,13 @@ export const tab_back_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: fuz_void,
-	output: TabPathOutput,
+	input: TabGroupInput,
+	output: TabAddressOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'navigation',
 	description:
-		'Go back to the file the selection last left: select its tab, or preview it if its tab closed.'
+		'Go back to the tab the selection last left: select it, or preview its file if it closed.'
 } satisfies IntentActionSpec;
 
 export const tab_forward_action_spec = {
@@ -1447,10 +1495,10 @@ export const tab_forward_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: fuz_void,
-	output: TabPathOutput,
+	input: TabGroupInput,
+	output: TabAddressOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'navigation',
 	description: 'Go forward again after going back.'
 } satisfies IntentActionSpec;
@@ -1606,7 +1654,7 @@ export const tab_close_resolve_action_spec = {
 	input: TabCloseResolveInput,
 	output: TabCloseResolveOutput,
 	async: true,
-	version: 1,
+	version: 2,
 	history: 'none',
 	description:
 		"Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab."

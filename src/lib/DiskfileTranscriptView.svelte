@@ -22,6 +22,7 @@
 		to_transcript_source_path,
 		transcript_to_text
 	} from './transcript_helpers.ts';
+	import { to_file_tab_address } from './tab_address.ts';
 
 	/*
 
@@ -168,7 +169,8 @@
 							type="button"
 							class="plain"
 							title="open the audio file"
-							onclick={() => app.intents.tab_open({ path: source.path, permanent: true })}
+							onclick={() =>
+								app.intents.tab_open({ tab: to_file_tab_address(source.path), permanent: true })}
 						>
 							open audio
 						</button>

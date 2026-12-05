@@ -46,6 +46,8 @@ import type { MarkdownLinkIndex } from './markdown_links.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
 import { DiskfilesEditor } from './diskfiles_editor.svelte.ts';
+import type { EditorGroup } from './editor_group.svelte.ts';
+import { to_file_tab_address } from './tab_address.ts';
 import { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 import { Drafts } from './drafts.svelte.ts';
 import type { MarkdownViewMode } from './markdown_view_mode.ts';
@@ -194,7 +196,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * The selected file's path: the editor's selected tab's, so there's one
 	 * selection — the selection follows the path, not a particular cell.
 	 */
-	readonly selected_path: DiskfilePath | null = $derived.by(() => this.editor.tabs.selected_path);
+	readonly selected_path: DiskfilePath | null = $derived.by(
+		() => this.editor.active_group.selected_path
+	);
 
 	readonly selected_file: Diskfile | null = $derived(
 		this.selected_path ? (this.peek(this.selected_path) ?? null) : null
@@ -771,8 +775,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/** Shown files read first: the selected tab's, then any open tab's, then the rest. */
 	#read_priority(diskfile: Diskfile): number {
 		return untrack(() => {
-			if (this.editor.tabs.selected_path === diskfile.path) return 0;
-			if (this.editor.tabs.by_path.has(diskfile.path)) return 1;
+			if (this.editor.active_group.selected_path === diskfile.path) return 0;
+			if (this.editor.has_file_tab(diskfile.path)) return 1;
 			return 2;
 		});
 	}
@@ -852,7 +856,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			diskfile.deleted_on_disk ||
 			diskfile.uncovered ||
 			this.#holders.has(path) ||
-			untrack(() => this.editor.tabs.by_path.has(path))
+			untrack(() => this.editor.has_file_tab(path))
 		) {
 			return;
 		}
@@ -1073,7 +1077,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * (`release_uncovered`), until both are gone (`release_if_unneeded`).
 	 */
 	#is_held(diskfile: Diskfile): boolean {
-		return this.drafts.has(diskfile.path) || this.editor.tabs.by_path.has(diskfile.path);
+		return this.drafts.has(diskfile.path) || this.editor.has_file_tab(diskfile.path);
 	}
 
 	/**
@@ -1297,7 +1301,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		for (const [, target] of moving) {
 			if (
 				this.drafts.has(target) ||
-				untrack(() => this.editor.tabs.by_path.has(target)) ||
+				untrack(() => this.editor.has_file_tab(target)) ||
 				untrack(() => this.#cells.get(target))?.deleted_on_disk
 			) {
 				const target_name = target.slice(target.lastIndexOf('/') + 1);
@@ -1715,14 +1719,19 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 */
 	open_in_tab(
 		path: DiskfilePath,
-		options?: { permanent?: boolean | undefined; fragment?: string | null | undefined }
+		options?: {
+			permanent?: boolean | undefined;
+			fragment?: string | null | undefined;
+			/** The group to open it in, the active one by default. */
+			group?: EditorGroup | undefined;
+		}
 	): void {
 		const fragment = options?.fragment;
 		if (fragment && to_diskfile_content_kind(path) === 'markdown') {
 			const editor_state = this.get_editor_state_at(path);
 			if (editor_state) editor_state.markdown_pending_fragment = fragment;
 		}
-		this.select(path, options?.permanent ?? false);
+		this.select(path, options?.permanent ?? false, options?.group);
 	}
 
 	/**
@@ -1965,16 +1974,21 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Selects the file at `path` in a tab: a permanent one if
-	 * `open_not_preview`, else a preview (a file already in a tab selects that
-	 * tab).
+	 * Selects the file at `path` in a tab of `group`: a permanent one if
+	 * `open_not_preview`, else a preview (a file already in a tab there
+	 * selects that tab).
 	 */
-	select(path: DiskfilePath, open_not_preview: boolean = false): void {
+	select(
+		path: DiskfilePath,
+		open_not_preview: boolean = false,
+		group: EditorGroup = this.editor.active_group
+	): void {
 		this.#select_on_arrival = null;
+		const address = to_file_tab_address(path);
 		if (open_not_preview) {
-			this.editor.open_diskfile(path);
+			group.open(address);
 		} else {
-			this.editor.preview_diskfile(path);
+			group.preview(address);
 		}
 	}
 }

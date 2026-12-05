@@ -178,7 +178,7 @@ describe('the tree’s keyboard', () => {
 		const b = write('/w/b.md');
 		const x = seed_diskfile(app, parse_or_throw(DiskfilePath, '/w/a/x.md'))!;
 		const { target } = render_tree();
-		const { tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.diskfiles.editor;
 
 		tree_el(target).focus();
 		flushSync();
@@ -257,7 +257,7 @@ describe('the tree’s pointer', () => {
 	test('a click previews a file and a double click opens it', () => {
 		const a = write('/w/a.md');
 		const { target } = render_tree();
-		const { tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.diskfiles.editor;
 		click(find_row(target, 'a.md'));
 		assert.strictEqual(app.diskfiles.selected_path, a.path);
 		assert.isTrue(tabs.by_path.get(a.path)?.is_preview);

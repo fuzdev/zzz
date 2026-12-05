@@ -203,25 +203,33 @@ describe('project_activate and view_show', () => {
 
 describe('tab_close_resolve', () => {
 	const ask = (): void => {
-		app.intents.tab_open({ path: FILE, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: FILE }, permanent: true });
 		const diskfile = seed_diskfile(app, FILE);
 		assert.ok(diskfile);
 		app.diskfiles.get_editor_state(diskfile).current_content = 'draft';
-		assert.deepEqual(app.intents.tab_close({ path: FILE }), { result: 'asking' });
+		assert.deepEqual(app.intents.tab_close({ tab: { kind: 'file', path: FILE } }), {
+			result: 'asking'
+		});
 	};
 
 	test('`cancel` keeps the tab, `discard` drops the draft and closes it', async () => {
 		ask();
-		const kept = await app.intents.tab_close_resolve({ path: FILE, choice: 'cancel' });
+		const kept = await app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			choice: 'cancel'
+		});
 		assert.ok(kept.ok);
 		assert.deepEqual(kept.value, { result: 'kept_open' });
-		assert.ok(app.diskfiles.editor.tabs.by_path.has(FILE));
+		assert.ok(app.diskfiles.editor.active_group.by_path.has(FILE));
 		assert.isNull(app.diskfiles.editor.pending_close_request);
 
 		ask();
-		const pending = app.intents.tab_close_resolve({ path: FILE, choice: 'discard' });
+		const pending = app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			choice: 'discard'
+		});
 		// closed before the call's first await, so a caller can act on the new selection at once
-		assert.isFalse(app.diskfiles.editor.tabs.by_path.has(FILE));
+		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(FILE));
 		const closed = await pending;
 		assert.ok(closed.ok);
 		assert.deepEqual(closed.value, { result: 'closed' });
@@ -230,36 +238,48 @@ describe('tab_close_resolve', () => {
 
 	test('`keep` closes the tab keeping the draft', async () => {
 		ask();
-		const result = await app.intents.tab_close_resolve({ path: FILE, choice: 'keep' });
+		const result = await app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			choice: 'keep'
+		});
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { result: 'closed' });
-		assert.isFalse(app.diskfiles.editor.tabs.by_path.has(FILE));
+		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(FILE));
 		assert.isTrue(app.diskfiles.drafts.has(FILE));
 	});
 
 	test('a save that conflicts is a `conflict` error, the tab kept', async () => {
 		ask();
 		disk.files.set(FILE, 'theirs');
-		const result = await app.intents.tab_close_resolve({ path: FILE, choice: 'save' });
+		const result = await app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			choice: 'save'
+		});
 		assert.ok(!result.ok);
 		assert.strictEqual(result.error.code, JSONRPC_ERROR_CODES.conflict);
 		assert.deepEqual(result.error.data, { reason: 'disk_changed' });
-		assert.ok(app.diskfiles.editor.tabs.by_path.has(FILE));
+		assert.ok(app.diskfiles.editor.active_group.by_path.has(FILE));
 	});
 
 	test('`save` writes the draft and closes', async () => {
 		ask();
-		const result = await app.intents.tab_close_resolve({ path: FILE, choice: 'save' });
+		const result = await app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			choice: 'save'
+		});
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { result: 'closed' });
 		assert.strictEqual(disk.files.get(FILE), 'draft');
 	});
 
 	test('a tab with no close asked about is `not_asked`', async () => {
-		app.intents.tab_open({ path: FILE, permanent: true });
-		const result = await app.intents.tab_close_resolve({ path: FILE, choice: 'discard' });
+		app.intents.tab_open({ tab: { kind: 'file', path: FILE }, permanent: true });
+		const result = await app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			choice: 'discard'
+		});
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { result: 'not_asked' });
-		assert.ok(app.diskfiles.editor.tabs.by_path.has(FILE));
+		assert.ok(app.diskfiles.editor.active_group.by_path.has(FILE));
 	});
 });

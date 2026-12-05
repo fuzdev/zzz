@@ -8,6 +8,7 @@
 	import { sort_by_text, type Sorter } from './sortable.svelte.ts';
 	import { to_relative_path } from './diskfile_helpers.ts';
 	import { sort_index_records_by_numeric } from './diskfile_index.svelte.ts';
+	import { to_file_tab_address } from './tab_address.ts';
 
 	const {
 		show_sort_controls = false,
@@ -56,7 +57,7 @@
 			reveal_in_tree
 			onselect={(path, open_not_preview) => {
 				// TODO this needs to navigate to the path of the file (so should be a link, not this onselect callback)
-				app.intents.tab_open({ path, permanent: open_not_preview });
+				app.intents.tab_open({ tab: to_file_tab_address(path), permanent: open_not_preview });
 			}}
 		/>
 	{/snippet}

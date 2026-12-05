@@ -409,7 +409,7 @@ describe('file reconcile', () => {
 		await load({ files: [] });
 		assert.strictEqual(seed_diskfile(app, ZZZ_A), a);
 		assert.isTrue(a.deleted_on_disk);
-		assert.ok(app.diskfiles.editor.tabs.by_path.get(a.path));
+		assert.ok(app.diskfiles.editor.active_group.by_path.get(a.path));
 
 		// and reattaches it when a later snapshot has the file again
 		await load({ files: encode_snapshot_files([create_disknode(ZZZ_A)]) });
@@ -664,7 +664,7 @@ describe('projects after a restart', () => {
 		assert.ok(seed_diskfile(app, WS_A));
 		const b = seed_diskfile(app, WS_B);
 		assert.ok(b?.deleted_on_disk, 'the dirty tab survives, flagged deleted');
-		assert.ok(app.diskfiles.editor.tabs.by_path.get(b.path));
+		assert.ok(app.diskfiles.editor.active_group.by_path.get(b.path));
 
 		// a later snapshot listing it is plain replace again, with no more reopens
 		await load({

@@ -89,7 +89,7 @@ test('a tab holds its file, moves its hold when a preview is reused, and lets go
 	diskfiles.select(y.path); // the preview tab now shows `y`
 	assert.isFalse(diskfiles.is_acquired(x.path));
 	assert.isTrue(diskfiles.is_acquired(y.path));
-	diskfiles.editor.tabs.close_all_tabs();
+	diskfiles.editor.active_group.close_all_tabs();
 	assert.isFalse(diskfiles.is_acquired(y.path));
 });
 
@@ -347,8 +347,8 @@ test('a tab makes its file a cell, and closing it drops the cell', async () => {
 	diskfiles.select(at('/dev/r/a.ts'), true);
 	const a = diskfiles.selected_file;
 	assert.ok(a);
-	assert.strictEqual(diskfiles.editor.tabs.selected_tab?.diskfile, a);
-	diskfiles.editor.tabs.close_all_tabs();
+	assert.strictEqual(diskfiles.editor.active_group.selected_tab?.diskfile, a);
+	diskfiles.editor.active_group.close_all_tabs();
 	await microtask();
 	assert.isUndefined(diskfiles.peek(a.path));
 });

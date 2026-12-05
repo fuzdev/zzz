@@ -333,7 +333,7 @@
 		// on disk in the index — never a file kept off it for a draft or a tab
 		if (!path || !app.diskfiles.index.has(path)) return;
 		app.intents.tab_open({
-			path,
+			tab: { kind: 'file', path },
 			permanent,
 			...(target.fragment ? { fragment: target.fragment } : null)
 		});

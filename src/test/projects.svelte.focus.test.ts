@@ -303,7 +303,7 @@ describe('Projects.unfocus_repo', () => {
 		// a tab with no draft
 		const a = seed_diskfile(app, SITE_A)!;
 		app.diskfiles.select(a.path, true);
-		assert.ok(app.diskfiles.editor.tabs.by_path.get(a.path));
+		assert.ok(app.diskfiles.editor.active_group.by_path.get(a.path));
 
 		const unfocused = app.projects.unfocus_repo(DEV, SITE);
 		assert.deepEqual(unfocus_calls[0]!.input, { root: DEV, dir: SITE });
@@ -315,7 +315,7 @@ describe('Projects.unfocus_repo', () => {
 		assert.ok(!seed_diskfile(app, SITE_C), 'nothing holds it, so forgotten');
 		assert.strictEqual(seed_diskfile(app, SITE_A), a, 'kept for its tab');
 		assert.isFalse(a.deleted_on_disk);
-		assert.ok(app.diskfiles.editor.tabs.by_path.get(a.path), 'its tab stays open');
+		assert.ok(app.diskfiles.editor.active_group.by_path.get(a.path), 'its tab stays open');
 		const b = seed_diskfile(app, SITE_B);
 		assert.ok(b, 'kept for its draft');
 		assert.isFalse(b.deleted_on_disk, 'still on disk, only unindexed');
@@ -324,12 +324,12 @@ describe('Projects.unfocus_repo', () => {
 		assert.strictEqual(session_loads, 0);
 
 		// its tab closed, nothing holds it
-		app.diskfiles.editor.close_tab(app.diskfiles.editor.tabs.by_path.get(a.path)!.id);
+		app.diskfiles.editor.close_tab(app.diskfiles.editor.active_group.by_path.get(a.path)!);
 		assert.ok(!seed_diskfile(app, SITE_A), 'released');
 		// discarded and closed, nothing holds it
 		app.diskfiles.get_editor_state(b).discard_draft();
 		assert.ok(seed_diskfile(app, SITE_B), 'its tab still holds it');
-		app.diskfiles.editor.close_tab(app.diskfiles.editor.tabs.by_path.get(b.path)!.id);
+		app.diskfiles.editor.close_tab(app.diskfiles.editor.active_group.by_path.get(b.path)!);
 		assert.ok(!seed_diskfile(app, SITE_B), 'released');
 	});
 
@@ -486,7 +486,7 @@ describe('a remote unfocus', () => {
 			assert.isFalse(app.diskfiles.open_path(b.path), 'not openable as indexed');
 
 			app.diskfiles.get_editor_state(b).discard_draft();
-			app.diskfiles.editor.tabs.close_all_tabs();
+			app.diskfiles.editor.active_group.close_all_tabs();
 			assert.isUndefined(seed_diskfile(app, SITE_B), 'forgotten once nothing holds it');
 		}
 	);

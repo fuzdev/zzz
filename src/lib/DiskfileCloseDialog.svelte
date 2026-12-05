@@ -25,7 +25,7 @@
 
 	/** Focuses the editor of the selected tab — after a close, the next one. */
 	const focus_selected_editor = (): void => {
-		const path = editor.tabs.selected_path;
+		const path = editor.active_group.selected_path;
 		if (path) app.ui.pending_element_to_focus_key = path;
 	};
 
@@ -35,10 +35,14 @@
 	// each answer is the `tab_close_resolve` intent; the dialog keeps only the focus and the failure
 	const save = async (): Promise<void> => {
 		if (!tab || !request) return;
-		const { id: tab_id, path } = tab;
+		const { id: tab_id, address, group } = tab;
 		failure = null;
 		handled = true;
-		const result = await app.intents.tab_close_resolve({ path, choice: 'save' });
+		const result = await app.intents.tab_close_resolve({
+			tab: address,
+			group: group.id,
+			choice: 'save'
+		});
 		if (!result.ok) {
 			handled = false;
 			failure = { tab_id, message: result.error.message };
@@ -50,7 +54,11 @@
 	const dont_save = (): void => {
 		if (!tab) return;
 		handled = true;
-		void app.intents.tab_close_resolve({ path: tab.path, choice: 'discard' });
+		void app.intents.tab_close_resolve({
+			tab: tab.address,
+			group: tab.group.id,
+			choice: 'discard'
+		});
 		focus_selected_editor();
 	};
 
@@ -58,7 +66,11 @@
 	const keep_draft = (): void => {
 		if (!tab) return;
 		handled = true;
-		void app.intents.tab_close_resolve({ path: tab.path, choice: 'keep' });
+		void app.intents.tab_close_resolve({
+			tab: tab.address,
+			group: tab.group.id,
+			choice: 'keep'
+		});
 		focus_selected_editor();
 	};
 
@@ -66,7 +78,12 @@
 	const cancel = (): void => {
 		failure = null;
 		handled = true;
-		if (tab) void app.intents.tab_close_resolve({ path: tab.path, choice: 'cancel' });
+		if (tab)
+			void app.intents.tab_close_resolve({
+				tab: tab.address,
+				group: tab.group.id,
+				choice: 'cancel'
+			});
 	};
 
 	// the question lapsed (its draft went away elsewhere) with the tab still
@@ -82,7 +99,8 @@
 		return () => {
 			if (handled) return;
 			untrack(() => {
-				if (editor.tabs.items.by_id.has(asked.id) && editor.tabs.selected_tab_id === asked.id) {
+				const { group } = asked;
+				if (group.items.by_id.has(asked.id) && group.selected_tab_id === asked.id) {
 					app.ui.pending_element_to_focus_key = asked.path;
 				}
 			});

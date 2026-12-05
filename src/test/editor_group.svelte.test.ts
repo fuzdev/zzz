@@ -5,12 +5,13 @@ import { test, beforeEach, describe, assert } from 'vitest';
 import { create_uuid, type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import {
-	DISKFILE_TABS_CLOSED_MAX,
-	DISKFILE_TABS_HISTORY_MAX,
-	DiskfileTabs
-} from '#lib/diskfile_tabs.svelte.ts';
-import { DiskfileTab } from '#lib/diskfile_tab.svelte.ts';
+	EDITOR_GROUP_CLOSED_MAX,
+	EDITOR_GROUP_HISTORY_MAX,
+	EditorGroup
+} from '#lib/editor_group.svelte.ts';
+import { EditorTab } from '#lib/editor_tab.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
+import { to_file_tab_address, to_tab_address_path } from '#lib/tab_address.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -22,17 +23,17 @@ const TEST_PATH_3 = parse_or_throw(DiskfilePath, '/test/file3.ts');
 const TEST_PATH_4 = parse_or_throw(DiskfilePath, '/test/file4.ts');
 const TEST_PATH_5 = parse_or_throw(DiskfilePath, '/test/file5.ts');
 
-describe('DiskfileTabs', () => {
+describe('EditorGroup', () => {
 	// Test suite
 	let app: Frontend;
-	let tabs: DiskfileTabs;
+	let tabs: EditorGroup;
 
 	beforeEach(() => {
 		// Create a real Zzz instance for each test
 		app = monkeypatch_zzz_for_tests(new Frontend());
 
 		// Create a fresh tabs instance for each test
-		tabs = new DiskfileTabs({
+		tabs = new EditorGroup({
 			app,
 			json: {
 				id: create_uuid()
@@ -54,14 +55,29 @@ describe('DiskfileTabs', () => {
 		});
 	});
 
+	describe('get and has', () => {
+		test('find a tab by address, whether or not it is open', () => {
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
+			assert.strictEqual(tabs.get(to_file_tab_address(TEST_PATH_1)), tab);
+			assert.isTrue(tabs.has(to_file_tab_address(TEST_PATH_1)));
+			assert.isUndefined(tabs.get(to_file_tab_address(TEST_PATH_2)));
+			assert.isFalse(tabs.has(to_file_tab_address(TEST_PATH_2)));
+			assert.strictEqual(tabs.by_key.get(tab.key), tab);
+		});
+	});
+
 	describe('JSON', () => {
-		test('a tab round-trips its path through JSON', () => {
-			const tab = new DiskfileTab({ app, tabs, json: { path: TEST_PATH_1 } });
+		test('a tab round-trips its address through JSON', () => {
+			const tab = new EditorTab({
+				app,
+				group: tabs,
+				json: { address: to_file_tab_address(TEST_PATH_1) }
+			});
 			const json = tab.to_json();
-			assert.strictEqual(json.path, TEST_PATH_1);
+			assert.deepEqual(json.address, to_file_tab_address(TEST_PATH_1));
 			tab.dispose();
 
-			const restored = new DiskfileTab({ app, tabs, json });
+			const restored = new EditorTab({ app, group: tabs, json });
 			assert.strictEqual(restored.id, json.id);
 			assert.strictEqual(restored.path, TEST_PATH_1);
 			assert.deepEqual(restored.to_json(), json);
@@ -69,10 +85,10 @@ describe('DiskfileTabs', () => {
 	});
 
 	describe('tab creation', () => {
-		test('preview_diskfile creates a new preview tab', () => {
-			const tab = tabs.preview_diskfile(TEST_PATH_1);
+		test('preview creates a new preview tab', () => {
+			const tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
-			assert.instanceOf(tab, DiskfileTab);
+			assert.instanceOf(tab, EditorTab);
 			assert.strictEqual(tab.path, TEST_PATH_1);
 			assert.strictEqual(tabs.preview_tab_id, tab.id);
 			assert.strictEqual(tabs.selected_tab_id, tab.id);
@@ -80,24 +96,24 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tabs.items.size, 1);
 		});
 
-		test('preview_diskfile reuses existing tab', () => {
+		test('preview reuses existing tab', () => {
 			// First create a tab
-			const tab1 = tabs.preview_diskfile(TEST_PATH_1);
+			const tab1 = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			// Then preview the same file again
-			const tab2 = tabs.preview_diskfile(TEST_PATH_1);
+			const tab2 = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			// Should return the existing tab, not create a new one
 			assert.strictEqual(tab2, tab1);
 			assert.strictEqual(tabs.items.size, 1);
 		});
 
-		test('preview_diskfile reuses existing preview tab for new file', () => {
+		test('preview reuses existing preview tab for new file', () => {
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			// Then preview a different file
-			const result = tabs.preview_diskfile(TEST_PATH_2);
+			const result = tabs.preview(to_file_tab_address(TEST_PATH_2));
 
 			// Should reuse the same preview tab but update its content
 			assert.strictEqual(result, preview_tab);
@@ -106,10 +122,10 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tabs.items.size, 1);
 		});
 
-		test('open_diskfile creates a permanent tab', () => {
-			const tab = tabs.open_diskfile(TEST_PATH_1);
+		test('open creates a permanent tab', () => {
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
-			assert.instanceOf(tab, DiskfileTab);
+			assert.instanceOf(tab, EditorTab);
 			assert.strictEqual(tab.path, TEST_PATH_1);
 			assert.ok(!tab.is_preview);
 			assert.isNull(tabs.preview_tab_id);
@@ -117,24 +133,24 @@ describe('DiskfileTabs', () => {
 			assert.include(tabs.tab_order, tab.id);
 		});
 
-		test('open_diskfile reuses existing tab', () => {
+		test('open reuses existing tab', () => {
 			// First create a tab
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Then open the same file again
-			const tab2 = tabs.open_diskfile(TEST_PATH_1);
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Should return the existing tab, not create a new one
 			assert.strictEqual(tab2, tab1);
 			assert.strictEqual(tabs.items.size, 1);
 		});
 
-		test('open_diskfile promotes preview tab to permanent', () => {
+		test('open promotes preview tab to permanent', () => {
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			// Then open the same file
-			const permanent_tab = tabs.open_diskfile(TEST_PATH_1);
+			const permanent_tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Should use the same tab but make it permanent
 			assert.strictEqual(permanent_tab, preview_tab);
@@ -142,12 +158,12 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tabs.items.size, 1);
 		});
 
-		test('open_diskfile repurposes existing preview tab', () => {
+		test('open repurposes existing preview tab', () => {
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			// Then open a different file
-			const permanent_tab = tabs.open_diskfile(TEST_PATH_2);
+			const permanent_tab = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Should repurpose the preview tab
 			assert.strictEqual(permanent_tab, preview_tab);
@@ -156,20 +172,20 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tabs.items.size, 1);
 		});
 
-		test('open_diskfile replaces preview tab resulting in 2 tabs total', () => {
+		test('open replaces preview tab resulting in 2 tabs total', () => {
 			// Create a permanent tab first
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.items.size, 1);
 			assert.isNull(tabs.preview_tab_id);
 
 			// Create a preview tab for a different file
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_2);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_2));
 			assert.strictEqual(tabs.items.size, 2);
 			assert.strictEqual(tabs.preview_tab_id, preview_tab.id);
 			assert.ok(preview_tab.is_preview);
 
 			// Open a third file, which should repurpose the preview tab
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Verify the preview tab was repurposed, not creating a third tab
 			assert.strictEqual(tabs.items.size, 2);
@@ -187,16 +203,16 @@ describe('DiskfileTabs', () => {
 	});
 
 	describe('tab positioning', () => {
-		test('preview_diskfile positions tab after selected tab', () => {
+		test('preview positions tab after selected tab', () => {
 			// Create two permanent tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Select the first tab
 			tabs.select_tab(tab1.id);
 
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_3);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_3));
 
 			// Verify the order: tab1, preview_tab, tab2
 			assert.strictEqual(tabs.tab_order[0]!, tab1.id);
@@ -206,14 +222,14 @@ describe('DiskfileTabs', () => {
 
 		test('positioning with additional preview tabs', () => {
 			// Create two permanent tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Select tab1
 			tabs.select_tab(tab1.id);
 
 			// Create a preview tab
-			const preview = tabs.preview_diskfile(TEST_PATH_3);
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_3));
 
 			// Expected order: tab1, preview, tab2
 			assert.strictEqual(tabs.tab_order[0]!, tab1.id);
@@ -222,7 +238,7 @@ describe('DiskfileTabs', () => {
 
 			// Select tab2 and create another preview (reusing the existing one)
 			tabs.select_tab(tab2.id);
-			const preview2 = tabs.preview_diskfile(TEST_PATH_4);
+			const preview2 = tabs.preview(to_file_tab_address(TEST_PATH_4));
 
 			// The preview tab should move after tab2
 			assert.strictEqual(tabs.tab_order[0]!, tab1.id);
@@ -239,14 +255,14 @@ describe('DiskfileTabs', () => {
 			// 3. Click between tabs - preview tab should NOT move
 
 			// Create two permanent tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Select the first tab
 			tabs.select_tab(tab1.id);
 
 			// Preview a third file
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_3);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_3));
 
 			// Order should be: tab1, preview_tab, tab2
 			assert.deepEqual(tabs.tab_order, [tab1.id, preview_tab.id, tab2.id]);
@@ -272,13 +288,13 @@ describe('DiskfileTabs', () => {
 
 		test('preview tab repositioning only happens when content changes', () => {
 			// Create permanent tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Select tab1 and create a preview
 			tabs.select_tab(tab1.id);
-			const preview = tabs.preview_diskfile(TEST_PATH_4);
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_4));
 
 			// Order: tab1, preview, tab2, tab3
 			assert.deepEqual(tabs.tab_order, [tab1.id, preview.id, tab2.id, tab3.id]);
@@ -287,24 +303,24 @@ describe('DiskfileTabs', () => {
 			tabs.select_tab(tab3.id);
 
 			// Preview the same file - should NOT reposition
-			tabs.preview_diskfile(TEST_PATH_4);
+			tabs.preview(to_file_tab_address(TEST_PATH_4));
 			assert.deepEqual(tabs.tab_order, [tab1.id, preview.id, tab2.id, tab3.id]);
 
-			tabs.preview_diskfile(TEST_PATH_5);
+			tabs.preview(to_file_tab_address(TEST_PATH_5));
 			assert.deepEqual(tabs.tab_order, [tab1.id, preview.id, tab2.id, tab3.id]);
 		});
 
 		test('move_tab moves a tab in front of another, or to the end', () => {
 			// Create three tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Initial order
 			assert.deepEqual(tabs.tab_order, [tab1.id, tab2.id, tab3.id]);
 
 			// to the end
-			assert.ok(tabs.move_tab(TEST_PATH_1, null));
+			assert.ok(tabs.move_tab(to_file_tab_address(TEST_PATH_1), null));
 
 			// New order should be: tab2, tab3, tab1
 			assert.deepEqual(tabs.tab_order, [tab2.id, tab3.id, tab1.id]);
@@ -315,19 +331,26 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tabs.ordered_tabs[2]!.id, tab1.id);
 
 			// in front of another
-			assert.ok(tabs.move_tab(TEST_PATH_1, TEST_PATH_3));
+			assert.ok(tabs.move_tab(to_file_tab_address(TEST_PATH_1), to_file_tab_address(TEST_PATH_3)));
 			assert.deepEqual(tabs.tab_order, [tab2.id, tab1.id, tab3.id]);
 			// already there, onto itself, or an unknown tab: nothing moves
-			assert.ok(!tabs.move_tab(TEST_PATH_1, TEST_PATH_3));
-			assert.ok(!tabs.move_tab(TEST_PATH_1, TEST_PATH_1));
-			assert.ok(!tabs.move_tab(TEST_PATH_1, parse_or_throw(DiskfilePath, '/test/none.ts')));
-			assert.ok(!tabs.move_tab(parse_or_throw(DiskfilePath, '/test/none.ts'), null));
+			assert.ok(!tabs.move_tab(to_file_tab_address(TEST_PATH_1), to_file_tab_address(TEST_PATH_3)));
+			assert.ok(!tabs.move_tab(to_file_tab_address(TEST_PATH_1), to_file_tab_address(TEST_PATH_1)));
+			assert.ok(
+				!tabs.move_tab(
+					to_file_tab_address(TEST_PATH_1),
+					to_file_tab_address(parse_or_throw(DiskfilePath, '/test/none.ts'))
+				)
+			);
+			assert.ok(
+				!tabs.move_tab(to_file_tab_address(parse_or_throw(DiskfilePath, '/test/none.ts')), null)
+			);
 			assert.deepEqual(tabs.tab_order, [tab2.id, tab1.id, tab3.id]);
 		});
 
 		test('move_tab compares against the visible order, not a lagging `tab_order`', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 			// a tab missing from `tab_order` shows last
 			tabs.tab_order = [tab1.id];
 			assert.deepEqual(
@@ -335,9 +358,9 @@ describe('DiskfileTabs', () => {
 				[tab1.id, tab2.id]
 			);
 			// already last in view: nothing moves, nothing is written
-			assert.ok(!tabs.move_tab(TEST_PATH_2, null));
+			assert.ok(!tabs.move_tab(to_file_tab_address(TEST_PATH_2), null));
 			assert.deepEqual(tabs.tab_order, [tab1.id]);
-			assert.ok(tabs.move_tab(TEST_PATH_2, TEST_PATH_1));
+			assert.ok(tabs.move_tab(to_file_tab_address(TEST_PATH_2), to_file_tab_address(TEST_PATH_1)));
 			assert.deepEqual(tabs.tab_order, [tab2.id, tab1.id]);
 		});
 	});
@@ -345,8 +368,8 @@ describe('DiskfileTabs', () => {
 	describe('tab selection', () => {
 		test('select_tab updates selected_tab_id', () => {
 			// Create tabs
-			tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Select the second tab
 			tabs.select_tab(tab2.id);
@@ -361,7 +384,7 @@ describe('DiskfileTabs', () => {
 	describe('tab closing', () => {
 		test('close_tab removes a tab', () => {
 			// Create a tab
-			const tab = tabs.open_diskfile(TEST_PATH_1);
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Close it
 			tabs.close_tab(tab.id);
@@ -375,9 +398,9 @@ describe('DiskfileTabs', () => {
 
 		test('close_tab with multiple tabs selects the most recently opened tab', () => {
 			// Create tabs
-			tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			assert.strictEqual(tabs.items.size, 3);
 
@@ -393,7 +416,7 @@ describe('DiskfileTabs', () => {
 
 		test('close_tab does nothing for non-existent tab', () => {
 			// Create a tab
-			tabs.open_diskfile(TEST_PATH_1);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Initial state
 			const initial_size = tabs.items.size;
@@ -410,7 +433,7 @@ describe('DiskfileTabs', () => {
 
 		test('close_tab clears preview_tab_id if closing preview tab', () => {
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			// Close it
 			tabs.close_tab(preview_tab.id);
@@ -420,9 +443,9 @@ describe('DiskfileTabs', () => {
 
 		test('close_tab selects next tab when available', () => {
 			// Create three tabs
-			tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Select the middle tab
 			tabs.select_tab(tab2.id);
@@ -436,8 +459,8 @@ describe('DiskfileTabs', () => {
 
 		test('close_tab selects previous tab when closing last tab', () => {
 			// Create two tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Select the last tab
 			tabs.select_tab(tab2.id);
@@ -451,16 +474,16 @@ describe('DiskfileTabs', () => {
 
 		test('close_all_tabs clears all tabs and state', () => {
 			// Create a permanent tab first
-			tabs.open_diskfile(TEST_PATH_1);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Create a preview tab
-			tabs.preview_diskfile(TEST_PATH_2);
+			tabs.preview(to_file_tab_address(TEST_PATH_2));
 
 			// Make the preview tab permanent first - this prevents it from being reused
 			tabs.promote_preview_to_permanent();
 
 			// Now create another tab - this will be a new one since there's no preview tab to reuse
-			const permanent = tabs.open_diskfile(TEST_PATH_3);
+			const permanent = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Initial state - verify we have 3 tabs before closing
 			assert.strictEqual(tabs.items.size, 3);
@@ -482,8 +505,8 @@ describe('DiskfileTabs', () => {
 
 	describe('close_all_tabs and the reopen stack', () => {
 		test('keeps the tabs closed before it, below the ones it closed', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_tab(tab1.id);
 
 			tabs.close_all_tabs();
@@ -495,7 +518,7 @@ describe('DiskfileTabs', () => {
 
 		test('reopening one by one restores the closed tabs in order', () => {
 			for (const id of [TEST_PATH_1, TEST_PATH_2, TEST_PATH_3]) {
-				tabs.open_diskfile(id);
+				tabs.open(to_file_tab_address(id));
 			}
 
 			tabs.close_all_tabs();
@@ -511,37 +534,37 @@ describe('DiskfileTabs', () => {
 	describe('closed-tab memory is bounded', () => {
 		test('closing many tabs keeps only the most recent', () => {
 			let last_tab_id: Uuid | null = null;
-			for (let i = 0; i < DISKFILE_TABS_CLOSED_MAX * 3; i++) {
-				const tab = tabs.open_diskfile(TEST_PATH_1);
+			for (let i = 0; i < EDITOR_GROUP_CLOSED_MAX * 3; i++) {
+				const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 				tabs.close_tab(tab.id);
 				last_tab_id = tab.id;
 			}
 
-			assert.strictEqual(tabs.recently_closed_tabs.length, DISKFILE_TABS_CLOSED_MAX);
+			assert.strictEqual(tabs.recently_closed_tabs.length, EDITOR_GROUP_CLOSED_MAX);
 			// the newest are the ones kept
 			assert.strictEqual(tabs.recently_closed_tabs.at(-1)?.id, last_tab_id);
 		});
 
 		test('close_all_tabs stays within the bound', () => {
 			const ids = [TEST_PATH_1, TEST_PATH_2, TEST_PATH_3];
-			for (let i = 0; i < DISKFILE_TABS_CLOSED_MAX; i++) {
-				const tab = tabs.open_diskfile(ids[i % ids.length]!);
+			for (let i = 0; i < EDITOR_GROUP_CLOSED_MAX; i++) {
+				const tab = tabs.open(to_file_tab_address(ids[i % ids.length]!));
 				tabs.close_tab(tab.id);
 			}
-			for (const id of ids) tabs.open_diskfile(id);
+			for (const id of ids) tabs.open(to_file_tab_address(id));
 
 			tabs.close_all_tabs();
 
-			assert.isAtMost(tabs.recently_closed_tabs.length, DISKFILE_TABS_CLOSED_MAX);
+			assert.isAtMost(tabs.recently_closed_tabs.length, EDITOR_GROUP_CLOSED_MAX);
 		});
 	});
 
 	describe('removing a diskfile', () => {
 		test('closes its tab and forgets it for reopening', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_tab(tab1.id);
-			tabs.open_diskfile(TEST_PATH_1);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.items.size, 2);
 
 			tabs.remove_diskfile(TEST_PATH_1);
@@ -550,14 +573,14 @@ describe('DiskfileTabs', () => {
 			assert.deepEqual(tabs.tab_order, [tab2.id]);
 			assert.strictEqual(tabs.selected_tab_id, tab2.id);
 			assert.ok(tabs.recently_closed_tabs.every((t) => t.path !== TEST_PATH_1));
-			assert.notInclude(tabs.back_paths, TEST_PATH_1);
-			assert.notInclude(tabs.forward_paths, TEST_PATH_1);
+			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
+			assert.notInclude(tabs.forward.map(to_tab_address_path), TEST_PATH_1);
 			assert.isFalse(tabs.recent_tab_ids.includes(tab1.id));
 		});
 
 		test('clears the preview tab when it pointed at the removed diskfile', () => {
-			tabs.open_diskfile(TEST_PATH_1);
-			const preview = tabs.preview_diskfile(TEST_PATH_2);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_2));
 			assert.strictEqual(tabs.preview_tab_id, preview.id);
 
 			tabs.remove_diskfile(TEST_PATH_2);
@@ -567,7 +590,7 @@ describe('DiskfileTabs', () => {
 		});
 
 		test('is a no-op for a diskfile without tabs', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
 			tabs.remove_diskfile(TEST_PATH_3);
 			assert.strictEqual(tabs.items.size, 1);
 			assert.strictEqual(tabs.selected_tab_id, tab1.id);
@@ -577,7 +600,7 @@ describe('DiskfileTabs', () => {
 	describe('tab promotion', () => {
 		test('promote_preview_to_permanent converts preview to permanent', () => {
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			assert.strictEqual(tabs.preview_tab_id, preview_tab.id);
 			assert.ok(preview_tab.is_preview);
@@ -592,7 +615,7 @@ describe('DiskfileTabs', () => {
 
 		test('promote_preview_to_permanent returns false if no preview tab', () => {
 			// Create a permanent tab
-			tabs.open_diskfile(TEST_PATH_1);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Try to promote
 			const result = tabs.promote_preview_to_permanent();
@@ -602,7 +625,7 @@ describe('DiskfileTabs', () => {
 
 		test('open_tab makes a preview tab permanent', () => {
 			// Create a preview tab
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			assert.strictEqual(tabs.preview_tab_id, preview_tab.id);
 
@@ -613,8 +636,8 @@ describe('DiskfileTabs', () => {
 		});
 
 		test('open_tab selects the tab it promotes', () => {
-			const other = tabs.open_diskfile(TEST_PATH_2);
-			const preview_tab = tabs.preview_diskfile(TEST_PATH_1);
+			const other = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 			tabs.select_tab(other.id);
 
 			tabs.open_tab(preview_tab.id);
@@ -625,7 +648,7 @@ describe('DiskfileTabs', () => {
 		});
 
 		test('open_tab ignores an unknown tab', () => {
-			const tab = tabs.open_diskfile(TEST_PATH_1);
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			tabs.open_tab(create_uuid());
 
@@ -634,7 +657,7 @@ describe('DiskfileTabs', () => {
 
 		test('open_tab does nothing for permanent tab', () => {
 			// Create a permanent tab
-			const tab = tabs.open_diskfile(TEST_PATH_1);
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
 			// Initial state
 			assert.isNull(tabs.preview_tab_id);
@@ -650,8 +673,8 @@ describe('DiskfileTabs', () => {
 	describe('tab reopening', () => {
 		test('reopen_last_closed_tab reopens the most recently closed tab', () => {
 			// Create and close tabs in sequence
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			tabs.close_tab(tab1.id);
 			tabs.close_tab(tab2.id);
@@ -679,7 +702,7 @@ describe('DiskfileTabs', () => {
 
 		test('reopen_last_closed_tab restores selection state', () => {
 			// Create and select a tab
-			const tab = tabs.open_diskfile(TEST_PATH_1);
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 			tabs.select_tab(tab.id);
 
 			// Close it
@@ -698,9 +721,9 @@ describe('DiskfileTabs', () => {
 
 		test('reopen_last_closed_tab maintains proper tab order', () => {
 			// Create three tabs in order
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Remember the original order
 			const original_order = [...tabs.tab_order];
@@ -737,9 +760,9 @@ describe('DiskfileTabs', () => {
 			};
 			for (let round = 0; round < 3; round++) {
 				for (const id of ids) {
-					tabs.preview_diskfile(id);
+					tabs.preview(to_file_tab_address(id));
 					assert_one_tab_per_file(`preview ${round}`);
-					tabs.open_diskfile(id);
+					tabs.open(to_file_tab_address(id));
 					assert_one_tab_per_file(`open ${round}`);
 				}
 				const first = tabs.ordered_tabs[0];
@@ -747,7 +770,7 @@ describe('DiskfileTabs', () => {
 				closed_tab_ids.push(first.id);
 				tabs.close_tab(first.id);
 				assert_one_tab_per_file(`close ${round}`);
-				tabs.open_diskfile(first.path);
+				tabs.open(first.address);
 				tabs.reopen_last_closed_tab();
 				assert_one_tab_per_file(`reopen ${round}`);
 				for (let i = 0; i < closed_tab_ids.length; i++) tabs.go_back();
@@ -763,12 +786,12 @@ describe('DiskfileTabs', () => {
 
 	describe('reopening a file that is open again', () => {
 		test('skips it and reopens the next closed file, never duplicating a tab', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			tabs.open(to_file_tab_address(TEST_PATH_3));
 			tabs.close_tab(tab1.id);
 			tabs.close_tab(tab2.id);
-			const reopened_2 = tabs.open_diskfile(TEST_PATH_2);
+			const reopened_2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			const reopened = tabs.reopen_last_closed_tab();
 
@@ -782,10 +805,10 @@ describe('DiskfileTabs', () => {
 		});
 
 		test('does nothing when every closed file is open again', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_tab(tab1.id);
-			tabs.preview_diskfile(TEST_PATH_1); // open again, as a preview
+			tabs.preview(to_file_tab_address(TEST_PATH_1)); // open again, as a preview
 			const selected = tabs.selected_tab_id;
 
 			assert.isNull(tabs.reopen_last_closed_tab());
@@ -796,7 +819,7 @@ describe('DiskfileTabs', () => {
 		});
 
 		test('a closed preview reopens as a permanent tab', () => {
-			const preview = tabs.preview_diskfile(TEST_PATH_1);
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_1));
 			tabs.close_tab(preview.id);
 
 			const reopened = tabs.reopen_last_closed_tab();
@@ -809,9 +832,9 @@ describe('DiskfileTabs', () => {
 	describe('tab history', () => {
 		test('tracks tab access history when selecting tabs', () => {
 			// Create three tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Initial history should have tab3 (most recently opened)
 			assert.strictEqual(tabs.recent_tabs[0]!.id, tab3.id);
@@ -829,7 +852,7 @@ describe('DiskfileTabs', () => {
 
 		test('maintains history when reopening tabs', () => {
 			// Create and close a tab
-			const tab = tabs.open_diskfile(TEST_PATH_1);
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 			tabs.close_tab(tab.id);
 
 			// Reopen the tab
@@ -845,7 +868,7 @@ describe('DiskfileTabs', () => {
 
 			// Create more tabs than the max history size
 			for (let i = 0; i < 5; i++) {
-				tabs.open_diskfile(parse_or_throw(DiskfilePath, `/test/history${i}.ts`));
+				tabs.open(to_file_tab_address(parse_or_throw(DiskfilePath, `/test/history${i}.ts`)));
 			}
 
 			// Verify history is limited to max size
@@ -854,8 +877,8 @@ describe('DiskfileTabs', () => {
 
 		test('removes closed tabs from history', () => {
 			// Create two tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Verify both tabs are in history through their ids
 			assert.include(tabs.recent_tab_ids, tab1.id);
@@ -871,8 +894,8 @@ describe('DiskfileTabs', () => {
 
 		test('clears history when closing all tabs', () => {
 			// Create some tabs
-			tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Verify history is not empty
 			assert.ok(tabs.recent_tabs.length > 0);
@@ -888,9 +911,9 @@ describe('DiskfileTabs', () => {
 	describe('tab selection with history', () => {
 		test('selects most recently used tab when closing current tab', () => {
 			// Create tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Build history: select tabs in a specific order
 			tabs.select_tab(tab1.id); // History: tab1, tab3, tab2
@@ -907,9 +930,9 @@ describe('DiskfileTabs', () => {
 
 		test('falls back to next tab when no history available', () => {
 			// Create tabs but manipulate history to be empty
-			tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Clear history
 			tabs.recent_tab_ids = [];
@@ -929,8 +952,8 @@ describe('DiskfileTabs', () => {
 
 		test('selecting a non-existent tab in history is handled gracefully', () => {
 			// Create and select tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.select_tab(tab1.id);
 			tabs.select_tab(tab2.id);
 
@@ -943,8 +966,8 @@ describe('DiskfileTabs', () => {
 
 		test('find_most_recent_tab correctly finds valid tabs', () => {
 			// Create some tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Select them both to build history
 			tabs.select_tab(tab1.id);
@@ -959,8 +982,8 @@ describe('DiskfileTabs', () => {
 
 		test('tab history preserves references after tab modifications', () => {
 			// Create tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Build history
 			tabs.select_tab(tab1.id);
@@ -984,9 +1007,9 @@ describe('DiskfileTabs', () => {
 
 	describe('move_path', () => {
 		test('a renamed file keeps its tab, place, selection, and history under the new path', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_3);
-			const tab2 = tabs.preview_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_3));
+			const tab2 = tabs.preview(to_file_tab_address(TEST_PATH_2));
 			tabs.select_tab(tab1.id);
 			assert.ok(app.diskfiles.is_acquired(TEST_PATH_1));
 			const order = [...tabs.tab_order];
@@ -1008,116 +1031,119 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tab2.path, TEST_PATH_5);
 
 			// the history names the new path, and stepping doesn't push the old one back
-			assert.deepEqual(tabs.back_paths, [TEST_PATH_5, TEST_PATH_3, TEST_PATH_4]);
-			assert.strictEqual(tabs.go_back(), TEST_PATH_5);
-			assert.include(tabs.forward_paths, TEST_PATH_4);
-			assert.notInclude([...tabs.back_paths, ...tabs.forward_paths], TEST_PATH_1);
+			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_5, TEST_PATH_3, TEST_PATH_4]);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_5));
+			assert.include(tabs.forward.map(to_tab_address_path), TEST_PATH_4);
+			assert.notInclude(
+				[...tabs.back.map(to_tab_address_path), ...tabs.forward.map(to_tab_address_path)],
+				TEST_PATH_1
+			);
 		});
 
 		test('a closed tab of a renamed file reopens at the new path', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_tab(tab1.id);
 
 			tabs.move_path(TEST_PATH_1, TEST_PATH_4);
 
 			assert.strictEqual(tabs.reopen_last_closed_tab()?.path, TEST_PATH_4);
-			assert.notInclude(tabs.back_paths, TEST_PATH_1);
+			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
 		});
 
 		test('a path with no tab moves only its history', () => {
-			tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_tab(tabs.by_path.get(TEST_PATH_1)!.id);
 			tabs.recently_closed_tabs = [];
 
 			tabs.move_path(TEST_PATH_1, TEST_PATH_4);
 
-			assert.deepEqual(tabs.back_paths, [TEST_PATH_4]);
+			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_4]);
 			assert.isFalse(tabs.by_path.has(TEST_PATH_4));
 		});
 	});
 
 	describe('back and forward', () => {
 		test('go back and forward through the files the selection visited', () => {
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			tabs.open_diskfile(TEST_PATH_3);
-			assert.deepEqual(tabs.back_paths, [TEST_PATH_2, TEST_PATH_1]);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			tabs.open(to_file_tab_address(TEST_PATH_3));
+			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_2, TEST_PATH_1]);
 
-			assert.strictEqual(tabs.go_back(), TEST_PATH_2);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_2));
 			assert.strictEqual(tabs.selected_tab_id, tab2.id);
-			assert.strictEqual(tabs.go_back(), TEST_PATH_1);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.selected_tab_id, tab1.id);
 			assert.isNull(tabs.go_back());
-			assert.deepEqual(tabs.forward_paths, [TEST_PATH_2, TEST_PATH_3]);
+			assert.deepEqual(tabs.forward.map(to_tab_address_path), [TEST_PATH_2, TEST_PATH_3]);
 
-			assert.strictEqual(tabs.go_forward(), TEST_PATH_2);
+			assert.deepEqual(tabs.go_forward(), to_file_tab_address(TEST_PATH_2));
 			// selecting something new clears forward, as in a browser
 			tabs.select_tab(tab1.id);
-			assert.deepEqual(tabs.forward_paths, []);
+			assert.deepEqual(tabs.forward.map(to_tab_address_path), []);
 			assert.isNull(tabs.go_forward());
 			assert.strictEqual(tabs.items.size, 3, 'no tab was made or closed');
 		});
 
 		test('going back to a file whose tab closed previews it', () => {
-			const tab = tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_tab(tab.id);
-			assert.strictEqual(tabs.go_back(), TEST_PATH_1);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.selected_path, TEST_PATH_1);
 			assert.strictEqual(tabs.preview_tab?.path, TEST_PATH_1);
 		});
 
 		test('a preview tab reused for another file counts as a move', () => {
-			tabs.preview_diskfile(TEST_PATH_1);
-			tabs.preview_diskfile(TEST_PATH_2);
+			tabs.preview(to_file_tab_address(TEST_PATH_1));
+			tabs.preview(to_file_tab_address(TEST_PATH_2));
 			assert.strictEqual(tabs.items.size, 1);
-			assert.deepEqual(tabs.back_paths, [TEST_PATH_1]);
-			assert.strictEqual(tabs.go_back(), TEST_PATH_1);
+			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_1]);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.selected_path, TEST_PATH_1);
 		});
 
 		test('the history survives closing all tabs', () => {
-			tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.close_all_tabs();
-			tabs.open_diskfile(TEST_PATH_3);
-			assert.deepEqual(tabs.back_paths, [TEST_PATH_2, TEST_PATH_1]);
-			assert.strictEqual(tabs.go_back(), TEST_PATH_2);
+			tabs.open(to_file_tab_address(TEST_PATH_3));
+			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_2, TEST_PATH_1]);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_2));
 		});
 
 		test('entries left equal to the current file after a removal are dropped, not stuck', () => {
-			tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
-			tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
-			tabs.open_diskfile(TEST_PATH_3);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
+			tabs.open(to_file_tab_address(TEST_PATH_3));
 			tabs.remove_diskfile(TEST_PATH_2);
-			assert.strictEqual(tabs.go_back(), TEST_PATH_1);
+			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 			assert.isNull(tabs.go_back());
-			assert.deepEqual(tabs.back_paths, []);
+			assert.deepEqual(tabs.back.map(to_tab_address_path), []);
 		});
 
 		test('is bounded, and forgets a removed file', () => {
-			for (let i = 0; i < DISKFILE_TABS_HISTORY_MAX + 10; i++) {
-				tabs.preview_diskfile(parse_or_throw(DiskfilePath, `/test/h${i}.ts`));
+			for (let i = 0; i < EDITOR_GROUP_HISTORY_MAX + 10; i++) {
+				tabs.preview(to_file_tab_address(parse_or_throw(DiskfilePath, `/test/h${i}.ts`)));
 			}
-			assert.strictEqual(tabs.back_paths.length, DISKFILE_TABS_HISTORY_MAX);
-			tabs.open_diskfile(TEST_PATH_1);
-			tabs.open_diskfile(TEST_PATH_2);
+			assert.strictEqual(tabs.back.map(to_tab_address_path).length, EDITOR_GROUP_HISTORY_MAX);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.remove_diskfile(TEST_PATH_1);
-			assert.notInclude(tabs.back_paths, TEST_PATH_1);
+			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
 			// going back skips nothing it shouldn't, and never lands on the removed file
-			assert.notStrictEqual(tabs.go_back(), TEST_PATH_1);
+			assert.notDeepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 		});
 	});
 
 	describe('edge cases and integration', () => {
 		test('ordered_tabs handles tabs not in tab_order', () => {
 			// Create tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Manually manipulate tab_order to exclude tab2
 			tabs.tab_order = [tab1.id];
@@ -1130,17 +1156,17 @@ describe('DiskfileTabs', () => {
 
 		test('complex tab workflow', () => {
 			// Create a preview tab
-			const preview = tabs.preview_diskfile(TEST_PATH_1);
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.preview_tab_id, preview.id);
 			assert.strictEqual(tabs.selected_tab_id, preview.id);
 
 			// Create a permanent tab
-			const permanent = tabs.open_diskfile(TEST_PATH_2);
+			const permanent = tabs.open(to_file_tab_address(TEST_PATH_2));
 			assert.isNull(tabs.preview_tab_id); // Preview was repurposed
 			assert.strictEqual(tabs.selected_tab_id, permanent.id);
 
 			// Create another preview tab
-			const preview2 = tabs.preview_diskfile(TEST_PATH_3);
+			const preview2 = tabs.preview(to_file_tab_address(TEST_PATH_3));
 			assert.strictEqual(tabs.preview_tab_id, preview2.id);
 			assert.strictEqual(tabs.selected_tab_id, preview2.id);
 
@@ -1171,7 +1197,9 @@ describe('DiskfileTabs', () => {
 			const created_tabs = [];
 
 			for (let i = 0; i < tab_count; i++) {
-				const tab = tabs.open_diskfile(parse_or_throw(DiskfilePath, `/test/perf${i}.ts`));
+				const tab = tabs.open(
+					to_file_tab_address(parse_or_throw(DiskfilePath, `/test/perf${i}.ts`))
+				);
 				created_tabs.push(tab);
 			}
 
@@ -1180,7 +1208,7 @@ describe('DiskfileTabs', () => {
 
 			// Time some operations to ensure they're reasonably fast
 			const start_reorder = performance.now();
-			tabs.move_tab(created_tabs[0]!.path, null);
+			tabs.move_tab(created_tabs[0]!.address, null);
 			const reorder_time = performance.now() - start_reorder;
 
 			// Close all tabs
@@ -1206,11 +1234,11 @@ describe('DiskfileTabs', () => {
 
 		test('preview tab lifecycle with multiple operations', () => {
 			// Create initial permanent tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Preview a file
-			const preview = tabs.preview_diskfile(TEST_PATH_3);
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_3));
 			assert.ok(preview.is_preview);
 
 			// Double-click simulation - promote to permanent
@@ -1219,7 +1247,7 @@ describe('DiskfileTabs', () => {
 			assert.isNull(tabs.preview_tab_id);
 
 			// Create a new preview
-			const preview2 = tabs.preview_diskfile(TEST_PATH_4);
+			const preview2 = tabs.preview(to_file_tab_address(TEST_PATH_4));
 			assert.ok(preview2.is_preview);
 			assert.notStrictEqual(preview2.id, preview.id);
 
@@ -1236,8 +1264,8 @@ describe('DiskfileTabs', () => {
 
 		test('by_path map updates correctly', () => {
 			// Create tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
 
 			// Verify map contents
 			assert.strictEqual(tabs.by_path.get(TEST_PATH_1), tab1);
@@ -1245,12 +1273,12 @@ describe('DiskfileTabs', () => {
 			assert.strictEqual(tabs.by_path.size, 2);
 
 			// Create preview that reuses a tab
-			const preview = tabs.preview_diskfile(TEST_PATH_3);
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_3));
 			assert.strictEqual(tabs.by_path.get(TEST_PATH_3), preview);
 			assert.strictEqual(tabs.by_path.size, 3);
 
 			// Reuse preview for different file
-			tabs.preview_diskfile(TEST_PATH_4);
+			tabs.preview(to_file_tab_address(TEST_PATH_4));
 			assert.ok(tabs.by_path.get(TEST_PATH_3) === undefined);
 			assert.strictEqual(tabs.by_path.get(TEST_PATH_4), preview);
 			assert.strictEqual(tabs.by_path.size, 3);
@@ -1265,14 +1293,14 @@ describe('DiskfileTabs', () => {
 	describe('helper method tests', () => {
 		test('#position_tab inserts tab correctly', () => {
 			// Create tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Initial order
 			assert.deepEqual(tabs.tab_order, [tab1.id, tab2.id, tab3.id]);
 
-			tabs.move_tab(TEST_PATH_3, TEST_PATH_1);
+			tabs.move_tab(to_file_tab_address(TEST_PATH_3), to_file_tab_address(TEST_PATH_1));
 
 			assert.strictEqual(tabs.tab_order[0], tab3.id);
 			assert.strictEqual(tabs.tab_order[1], tab1.id);
@@ -1284,10 +1312,10 @@ describe('DiskfileTabs', () => {
 			tabs.max_tab_history = 3;
 
 			// Create and select tabs to build history
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			const tab3 = tabs.open_diskfile(TEST_PATH_3);
-			const tab4 = tabs.open_diskfile(TEST_PATH_4);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			const tab3 = tabs.open(to_file_tab_address(TEST_PATH_3));
+			const tab4 = tabs.open(to_file_tab_address(TEST_PATH_4));
 
 			// Select in specific order
 			tabs.select_tab(tab1.id);
@@ -1315,9 +1343,9 @@ describe('DiskfileTabs', () => {
 	describe('state consistency', () => {
 		test('maintains consistency between tab_order and items collection', () => {
 			// Create tabs
-			tabs.open_diskfile(TEST_PATH_1);
-			const tab2 = tabs.open_diskfile(TEST_PATH_2);
-			tabs.open_diskfile(TEST_PATH_3);
+			tabs.open(to_file_tab_address(TEST_PATH_1));
+			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
+			tabs.open(to_file_tab_address(TEST_PATH_3));
 
 			// Every tab in tab_order should exist in items
 			for (const tab_id of tabs.tab_order) {
@@ -1342,8 +1370,8 @@ describe('DiskfileTabs', () => {
 
 		test('maintains consistency of derived properties', () => {
 			// Create tabs
-			const tab1 = tabs.open_diskfile(TEST_PATH_1);
-			const preview = tabs.preview_diskfile(TEST_PATH_2);
+			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
+			const preview = tabs.preview(to_file_tab_address(TEST_PATH_2));
 
 			// Check derived properties
 			assert.strictEqual(tabs.selected_tab, preview);

@@ -1,0 +1,116 @@
+/**
+ * What each kind of editor tab does that the group strip doesn't know
+ * about — what it holds while open, what it asks before closing, and how it
+ * reads in the strip. The components each kind renders with are
+ * `editor_tab_views.ts`'s, kept apart so the cells here import no Svelte
+ * component.
+ *
+ * @module
+ */
+
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+
+import type { EditorTabAddress } from './action_specs.ts';
+import type { Frontend } from './frontend.svelte.ts';
+import { DISKFILE_DORMANT_LABEL, DISKFILE_UNCOVERED_LABEL } from './diskfile_helpers.ts';
+
+/** A marker shown after a tab's label — `(deleted)`, `●`. */
+export interface EditorTabMarker {
+	readonly text: string;
+	/** A class for its color, if any. */
+	readonly class?: string;
+}
+
+/** How a tab reads in the strip — see `EditorTabKind.present`. */
+export interface EditorTabPresentation {
+	/** The label shown, truncated first. */
+	readonly label: string;
+	/** The tooltip, when there's more to say than the label. */
+	readonly title: string | undefined;
+	/** What the markers show, for the accessible name — `''` for nothing. */
+	readonly status: string;
+	/** Whether the label is struck through (a file deleted on disk). */
+	readonly struck: boolean;
+	readonly markers: ReadonlyArray<EditorTabMarker>;
+}
+
+/** One kind of tab's behavior, for an address of that kind. */
+export interface EditorTabKind<TAddress extends EditorTabAddress> {
+	/** Holds what the tab shows, for `holder` (the tab), while the tab is open. */
+	readonly hold: (app: Frontend, address: TAddress, holder: object) => void;
+	/** Lets go of what `hold` held. */
+	readonly release: (app: Frontend, address: TAddress, holder: object) => void;
+	/** Called when a group has no tab at `address` left. */
+	readonly detached: (app: Frontend, address: TAddress) => void;
+	/**
+	 * What a close has to ask about first — a file's draft, by its id — so
+	 * the close waits on the user; `null` closes at once.
+	 */
+	readonly close_question: (app: Frontend, address: TAddress) => Uuid | null;
+	/** How the tab reads in the strip. Reactive: called in a `$derived`. */
+	readonly present: (app: Frontend, address: TAddress) => EditorTabPresentation;
+}
+
+/** Every tab kind's behavior, by `kind` — a kind that renders must be here. */
+export type EditorTabKinds = {
+	readonly [K in EditorTabAddress['kind']]: EditorTabKind<Extract<EditorTabAddress, { kind: K }>>;
+};
+
+export const EDITOR_TAB_KINDS: EditorTabKinds = {
+	file: {
+		// an open tab holds its file's cell (`Diskfiles.acquire`) until it closes
+		hold: (app, { path }, holder) => {
+			app.diskfiles.acquire(path, holder);
+		},
+		release: (app, { path }, holder) => {
+			app.diskfiles.release(path, holder);
+		},
+		detached: (app, { path }) => {
+			app.diskfiles.handle_diskfile_detached(path);
+		},
+		close_question: (app, { path }) => app.diskfiles.drafts.get(path)?.id ?? null,
+		present: (app, { path }) => {
+			const diskfile = app.diskfiles.peek(path);
+			const editor_state = diskfile ? app.diskfiles.get_editor_state(diskfile) : null;
+			const dirty = editor_state?.dirty ?? false;
+			const conflict = editor_state?.has_conflict ?? false;
+			const label = diskfile?.path_relative ?? '[no diskfile found]'; // TODO ?
+			const deleted_on_disk = diskfile?.deleted_on_disk ?? false;
+			const uncovered = diskfile?.uncovered ?? false;
+			const dormant = editor_state?.dormant ?? false;
+			// the accessible name carries the status the markers and strikethrough show
+			const status = [
+				deleted_on_disk && 'deleted on disk',
+				dormant ? DISKFILE_DORMANT_LABEL : uncovered && DISKFILE_UNCOVERED_LABEL,
+				conflict ? 'unsaved changes, changed on disk' : dirty && 'unsaved changes'
+			]
+				.filter(Boolean)
+				.join(', ');
+			const markers: Array<EditorTabMarker> = [];
+			if (deleted_on_disk) markers.push({ text: '(deleted)', class: 'color_c_60' });
+			else if (dormant) markers.push({ text: '(project closed)', class: 'text_50' });
+			else if (uncovered) markers.push({ text: '(not indexed)', class: 'text_50' });
+			if (dirty) markers.push(conflict ? { text: '●', class: 'color_c_50' } : { text: '●' });
+			return {
+				label,
+				title: deleted_on_disk
+					? `${label} — deleted on disk${dirty ? ', has unsaved edits' : ''}`
+					: uncovered || dormant
+						? `${label} — ${dormant ? DISKFILE_DORMANT_LABEL : DISKFILE_UNCOVERED_LABEL}${dirty ? ', has unsaved edits' : ''}`
+						: conflict
+							? `${label} — changed on disk since you edited it`
+							: dirty
+								? `${label} — unsaved changes`
+								: undefined,
+				status,
+				struck: deleted_on_disk,
+				markers
+			};
+		}
+	}
+};
+
+/** The behavior of `address`'s kind. */
+export const to_editor_tab_kind = <TAddress extends EditorTabAddress>(
+	address: TAddress
+): EditorTabKind<TAddress> => EDITOR_TAB_KINDS[address.kind] as unknown as EditorTabKind<TAddress>;

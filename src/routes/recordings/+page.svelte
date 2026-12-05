@@ -15,6 +15,7 @@
 	import { format_recording_duration, to_recordings_dir } from '#lib/recording_helpers.ts';
 	import { find_transcripts } from '#lib/transcript_helpers.ts';
 	import PageFooter from '#routes/PageFooter.svelte';
+	import { to_file_tab_address } from '#lib/tab_address.ts';
 
 	const app = frontend_context.get();
 	const { recorder, diskfiles, jobs } = app;
@@ -68,7 +69,7 @@
 	});
 
 	const open = (path: DiskfilePath): void => {
-		app.intents.tab_open({ path, permanent: true });
+		app.intents.tab_open({ tab: to_file_tab_address(path), permanent: true });
 		app.intents.view_show({ view: 'files' });
 	};
 

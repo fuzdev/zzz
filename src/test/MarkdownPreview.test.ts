@@ -222,10 +222,10 @@ describe('MarkdownPreview in-zzz links', () => {
 		const target = render_in_app({ path: GUIDE, content: '[x](./x.md)' });
 		assert.isTrue(click_link(target, 'x'));
 		assert.strictEqual(app.diskfiles.selected_path, x.path);
-		assert.strictEqual(app.diskfiles.editor.tabs.preview_tab?.path, x.path);
+		assert.strictEqual(app.diskfiles.editor.active_group.preview_tab?.path, x.path);
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
-			[['tab_open', { path: x.path, permanent: false }]]
+			[['tab_open', { tab: { kind: 'file', path: x.path }, permanent: false }]]
 		);
 	});
 
@@ -237,11 +237,11 @@ describe('MarkdownPreview in-zzz links', () => {
 
 		assert.isTrue(middle_click_link(target, 'x'));
 		assert.strictEqual(app.diskfiles.selected_path, x.path);
-		assert.isUndefined(app.diskfiles.editor.tabs.preview_tab, 'not the preview tab');
+		assert.isUndefined(app.diskfiles.editor.active_group.preview_tab, 'not the preview tab');
 
 		assert.isTrue(click_link(target, 'y', { ctrlKey: true }));
 		assert.strictEqual(app.diskfiles.selected_path, y.path);
-		assert.isUndefined(app.diskfiles.editor.tabs.preview_tab);
+		assert.isUndefined(app.diskfiles.editor.active_group.preview_tab);
 	});
 
 	test('a root-relative link opens from the root holding the file', async () => {
@@ -277,7 +277,7 @@ describe('MarkdownPreview in-zzz links', () => {
 
 	test('a missing file inside the index is marked broken, and clicking it does nothing', async () => {
 		await add_file(GUIDE);
-		app.diskfiles.editor.tabs.close_all_tabs();
+		app.diskfiles.editor.active_group.close_all_tabs();
 		const target = render_in_app({ path: GUIDE, content: '[gone](./gone.md) [ok](guide.md)' });
 		assert.strictEqual(status_of(target, 'gone'), 'broken');
 		assert.strictEqual(find_link(target, 'gone').title, 'not found: /w/docs/gone.md');
@@ -371,7 +371,7 @@ describe('MarkdownPreview in-zzz links', () => {
 
 	test('an anchor an injected component renders is left alone, and the links keep their marks', async () => {
 		await add_file(GUIDE);
-		app.diskfiles.editor.tabs.close_all_tabs();
+		app.diskfiles.editor.active_group.close_all_tabs();
 		const target = document.createElement('div');
 		document.body.append(target);
 		const mounted = mount(FrontendContextHarness, {

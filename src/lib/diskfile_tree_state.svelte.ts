@@ -15,6 +15,7 @@ import {
 	to_relative_path,
 	to_unindexed_reason
 } from './diskfile_helpers.ts';
+import { to_file_tab_address } from './tab_address.ts';
 
 /**
  * The file tree as the explorer's tree mode shows it: the expanded folders,
@@ -1129,7 +1130,7 @@ export class DiskfileTreeState {
 			const path = row.path as DiskfilePath;
 			// a file row is a file on disk, or one kept for a draft or a tab
 			if (untrack(() => this.app.diskfiles.has_path(path))) {
-				this.app.intents.tab_open({ path, permanent: open_not_preview });
+				this.app.intents.tab_open({ tab: to_file_tab_address(path), permanent: open_not_preview });
 			}
 		} else {
 			this.toggle(row);

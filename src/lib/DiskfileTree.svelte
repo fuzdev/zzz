@@ -13,6 +13,7 @@
 	import DiskfileTreeNameInput from './DiskfileTreeNameInput.svelte';
 	import { compute_list_window } from './list_helpers.ts';
 	import { ListViewport } from './list_viewport.svelte.ts';
+	import { to_file_tab_address } from './tab_address.ts';
 
 	/**
 	 * The file explorer's tree mode: one root per indexed root, its folders
@@ -157,7 +158,8 @@
 		if (row.kind === 'file') {
 			const path = row.path as DiskfilePath;
 			// the second click of a double click opens the preview for good, like the list's rows
-			if (diskfiles.has_path(path)) app.intents.tab_open({ path, permanent: e.detail === 2 });
+			if (diskfiles.has_path(path))
+				app.intents.tab_open({ tab: to_file_tab_address(path), permanent: e.detail === 2 });
 		} else if (row.kind === 'unfocused') {
 			if (e.detail <= 1) void tree.focus_repo(row);
 		} else if (e.detail <= 1) {

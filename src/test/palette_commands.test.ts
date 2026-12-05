@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { test, describe, beforeEach, afterEach, assert, vi } from 'vitest';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
@@ -16,6 +17,7 @@ import {
 	type PaletteCommand
 } from '#lib/palette_commands.ts';
 
+import { to_file_tab_address } from '#lib/tab_address.ts';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
 
@@ -52,6 +54,13 @@ const find = (label: string): PaletteCommand => {
 describe('to_palette_recent_key', () => {
 	test('drops the path, so a command is one whatever the file', () => {
 		assert.strictEqual(to_palette_recent_key('tab_close', { path: MD }), 'tab_close');
+		assert.strictEqual(
+			to_palette_recent_key('tab_close', {
+				tab: { kind: 'file', path: MD },
+				group: create_uuid()
+			}),
+			'tab_close'
+		);
 		assert.strictEqual(to_palette_recent_key('tab_back', undefined), 'tab_back');
 		assert.strictEqual(to_palette_recent_key('tab_back', null), 'tab_back');
 		assert.strictEqual(
@@ -124,7 +133,7 @@ describe('create_palette_commands', () => {
 	});
 
 	test("a markdown file's tab adds its tab, reveal, and the modes not shown", () => {
-		app.intents.tab_open({ path: MD });
+		app.intents.tab_open({ tab: { kind: 'file', path: MD } });
 		const all = labels(create_palette_commands(app));
 		assert.includeMembers(all, [
 			'keep the preview tab open',
@@ -135,17 +144,17 @@ describe('create_palette_commands', () => {
 			'show the markdown source'
 		]);
 		assert.notInclude(all, 'show the markdown split view', 'the mode already shown');
-		app.intents.tab_pin({ path: MD });
+		app.intents.tab_pin({ tab: { kind: 'file', path: MD } });
 		assert.notInclude(labels(create_palette_commands(app)), 'keep the preview tab open');
 	});
 
 	test('a file that is not markdown gets no markdown modes', () => {
-		app.intents.tab_open({ path: TXT, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
 		assert.notOk(labels(create_palette_commands(app)).some((l) => l.includes('markdown')));
 	});
 
 	test("a file's tab offers comparing it, then stopping, and runs the intent", () => {
-		app.intents.tab_open({ path: TXT, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
 		assert.notInclude(labels(create_palette_commands(app)), 'stop comparing the file');
 		find('compare the file with the disk').run();
 		assert.strictEqual(app.diskfiles.compare_bases.get(TXT), 'disk');
@@ -158,7 +167,7 @@ describe('create_palette_commands', () => {
 	test("an audio file's tab offers no compare, its view having no diff", () => {
 		const audio = parse_or_throw(DiskfilePath, '/w/c.mp3');
 		write_diskfile(app, audio);
-		app.intents.tab_open({ path: audio, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: audio }, permanent: true });
 		const all = labels(create_palette_commands(app));
 		assert.notInclude(all, 'compare the file with the disk');
 		assert.notInclude(all, 'stop comparing the file');
@@ -168,15 +177,15 @@ describe('create_palette_commands', () => {
 		const binary = write_diskfile(app, '/w/d.bin');
 		binary.content = null;
 		binary.unloaded_status = 'unloadable';
-		app.intents.tab_open({ path: binary.path, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: binary.path }, permanent: true });
 		assert.notInclude(labels(create_palette_commands(app)), 'compare the file with the disk');
 		const transcript = write_diskfile(app, '/w/e.mp3.transcript.json');
-		app.intents.tab_open({ path: transcript.path, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: transcript.path }, permanent: true });
 		assert.notInclude(labels(create_palette_commands(app)), 'compare the file with the disk');
 	});
 
 	test('while comparing, the palette switches the diff between one column and two', () => {
-		app.intents.tab_open({ path: TXT, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
 		app.intents.file_compare_set({ path: TXT, base: 'disk' });
 		find('show the diff side by side').run();
 		assert.isTrue(app.workspace.diff_split);
@@ -185,29 +194,29 @@ describe('create_palette_commands', () => {
 	});
 
 	test('a history holding only the selected file offers no back', () => {
-		app.intents.tab_open({ path: MD, permanent: true });
-		app.diskfiles.editor.tabs.back_paths = [MD];
+		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
+		app.diskfiles.editor.active_group.back = [to_file_tab_address(MD)];
 		assert.notInclude(labels(create_palette_commands(app)), 'go back');
 	});
 
 	test('with no tab selected, a history holding only the last file offers no back', () => {
-		app.intents.tab_open({ path: MD, permanent: true });
-		app.intents.tab_close({ path: MD });
-		assert.isNull(app.diskfiles.editor.tabs.selected_path);
+		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
+		app.intents.tab_close({ tab: { kind: 'file', path: MD } });
+		assert.isNull(app.diskfiles.editor.active_group.selected_path);
 		// the last file stays the history's current one, which a step skips
-		app.diskfiles.editor.tabs.back_paths = [MD];
-		assert.isFalse(app.diskfiles.editor.tabs.can_go_back);
+		app.diskfiles.editor.active_group.back = [to_file_tab_address(MD)];
+		assert.isFalse(app.diskfiles.editor.active_group.can_go_back);
 		assert.notInclude(labels(create_palette_commands(app)), 'go back');
-		app.diskfiles.editor.tabs.forward_paths = [MD];
+		app.diskfiles.editor.active_group.forward = [to_file_tab_address(MD)];
 		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
-		app.diskfiles.editor.tabs.back_paths = [TXT, MD];
-		assert.isTrue(app.diskfiles.editor.tabs.can_go_back);
+		app.diskfiles.editor.active_group.back = [to_file_tab_address(TXT), to_file_tab_address(MD)];
+		assert.isTrue(app.diskfiles.editor.active_group.can_go_back);
 		assert.include(labels(create_palette_commands(app)), 'go back');
 	});
 
 	test('back, forward, and reopen show only with somewhere to go', () => {
-		app.intents.tab_open({ path: MD, permanent: true });
-		app.intents.tab_open({ path: TXT, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
 		assert.include(labels(create_palette_commands(app)), 'go back');
 		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
 		assert.notInclude(labels(create_palette_commands(app)), 'reopen the closed tab');
@@ -219,7 +228,7 @@ describe('create_palette_commands', () => {
 	});
 
 	test('running a command calls its intent with the input bound from app state', () => {
-		app.intents.tab_open({ path: MD, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
 		find('show the markdown source').run();
 		find('show the files as a tree').run();
 		find('reveal the file in the tree').run();
@@ -268,7 +277,7 @@ describe('create_palette_commands', () => {
 	});
 
 	test('every key is unique', () => {
-		app.intents.tab_open({ path: MD });
+		app.intents.tab_open({ tab: { kind: 'file', path: MD } });
 		app.intents.file_reveal({ path: MD });
 		const keys = create_palette_commands(app).map((c) => c.key);
 		assert.strictEqual(new Set(keys).size, keys.length);
@@ -377,11 +386,11 @@ describe('the file mode', () => {
 		).commands;
 		assert.ok(first);
 		first.run();
-		assert.strictEqual(app.diskfiles.editor.tabs.preview_tab?.path, TXT);
+		assert.strictEqual(app.diskfiles.editor.active_group.preview_tab?.path, TXT);
 		assert.deepEqual(
 			app.recent_intents.entries.map((e) => [e.method, e.input]),
 			[
-				['tab_open', { path: TXT }],
+				['tab_open', { tab: { kind: 'file', path: TXT } }],
 				['view_show', { view: 'files' }]
 			]
 		);
@@ -475,8 +484,8 @@ describe('filter_palette_commands', () => {
 describe('to_palette_recency', () => {
 	test('keeps the newest applied call per key, skipping failures', () => {
 		app.intents.nav_toggle({ show: false });
-		app.intents.tab_open({ path: MD, permanent: true });
-		app.intents.tab_close({ path: MD });
+		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
+		app.intents.tab_close({ tab: { kind: 'file', path: MD } });
 		app.intents.nav_toggle({ show: false });
 		assert.throws(() => app.intents.nav_toggle({ show: 'no' } as never));
 		const recency = to_palette_recency(app.recent_intents.entries);

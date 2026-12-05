@@ -356,8 +356,8 @@ through the dialog's own close, which returns the focus, as does
 `palette_toggle {show: false}` from code. It lists the
 commands the app's state can fill the input of (`create_palette_commands`):
 the selected tab's close, pin, reveal, rename, and markdown modes, back /
-forward when there's somewhere to go (`DiskfileTabs.can_go_back` /
-`can_go_forward`: an entry other than the current file, which a step skips)
+forward when there's somewhere to go (`EditorGroup.can_go_back` /
+`can_go_forward`: an entry other than the current tab, which a step skips)
 and reopen when there's a closed tab, the explorer's other mode, the panels,
 "collapse all folders" (a tree command that isn't an intent — expanded
 folders are view state), the other open projects (`project_activate`), and
@@ -532,8 +532,10 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `Chats` (`chats.svelte.ts`) — Collection of chats
 - `Diskfile` (`diskfile.svelte.ts`) — Single file on disk (its content when
   loaded, its `size` in bytes, and its `mtime`)
-- `DiskfileTab` (`diskfile_tab.svelte.ts`) — Editor tab for a file
-- `DiskfileTabs` (`diskfile_tabs.svelte.ts`) — Tab manager
+- `EditorTab` (`editor_tab.svelte.ts`) — An editor tab, showing what its
+  tagged address names (`{kind: 'file', path}` so far)
+- `EditorGroup` (`editor_group.svelte.ts`) — An editor group: a strip of
+  tabs, its order, selection, preview, history, and closed tabs
 - `DiskfileHistory` (`diskfile_history.svelte.ts`) — File edit history
   (owned by the file's app-level `DiskfileEditorState`)
 - `Diskfiles` (`diskfiles.svelte.ts`) — The file pipeline's root: the
@@ -1643,22 +1645,31 @@ per-file editing state, the drafts store, and the metadata index:
 - `Diskfile` — one file: `{path, source_dir, content}`; the Cell `id` is
   client-side identity, `path` is the disk identity used for backend
   correlation
-- `DiskfilesEditor` → `DiskfileTabs` → `DiskfileTab` — VS-Code-style tabs:
-  single-click opens a reusable _preview_ tab, editing or an explicit open
-  promotes it to permanent; tab order, recent-tab history, and
-  reopen-closed-tab state live on `DiskfileTabs`. A file has at most one
-  tab: reopening a closed tab skips (and drops) entries whose file is open
-  again and reopens the next, as a permanent tab, like VS Code's "reopen
-  closed editor". Closing all tabs pushes them onto the reopen stack above
+- `DiskfilesEditor` → `EditorGroup` → `EditorTab` — VS-Code-style tabs,
+  each addressed by a tagged address (`TabAddress`: `{kind: 'file',
+  path}`; chat, terminal, and view tabs are named but don't render yet,
+  so tabs and the `tab_*` intents take `EditorTabAddress`, files only).
+  What a kind holds, asks before closing, and shows — its body, its strip
+  label and markers, its context menu — is the kind registry's
+  (`EDITOR_TAB_KINDS` in `editor_tab_kinds.ts`, the components in
+  `editor_tab_views.ts`); a file tab's body picks its viewer by content
+  kind (`DISKFILE_VIEWERS`). The tab intents address a group by its id
+  (`group`, the active one when omitted; an unknown id refuses
+  `not_found`). Single-click opens a reusable _preview_ tab, editing or an
+  explicit open promotes it to permanent; tab order, recent-tab history,
+  and reopen-closed-tab state live on the group. An address has at most
+  one tab in a group: reopening a closed tab skips (and drops) entries
+  whose address is open again and reopens the next, as a permanent tab,
+  like VS Code's "reopen closed editor". Closing all tabs pushes them onto the reopen stack above
   the earlier closed ones (reopening one by one restores their order); the
   stack keeps the 50 most recent. Back / forward (`tab_back`,
-  `tab_forward`) walks the files the selection visited, by path — a
-  preview tab reused for another file is a step, and going back to a file
-  whose tab closed previews it — kept on `DiskfileTabs`, 50 each way. The
-  editor nav's buttons and the palette offer a step only when there's one
-  to take (`can_go_back` / `can_go_forward`): the last file selected stays
-  the history's current one when its tab closes, so a history holding only
-  it offers none, and the next file selected steps away from it. The
+  `tab_forward`) walks the tabs the selection visited, by address — a
+  preview tab reused for another file is a step, and going back to an
+  address whose tab closed previews it — kept on the group, 50 each way.
+  The editor nav's buttons and the palette offer a step only when there's one
+  to take (`can_go_back` / `can_go_forward`): the last tab selected stays
+  the history's current one when it closes, so a history holding only it
+  offers none, and the next tab selected steps away from it. The
   selected file is the selected tab's (`Diskfiles.selected_path` derives
   from it). A file appearing on disk — seeded by a snapshot or created by
   another tool — never moves the selection or opens a tab; only a file

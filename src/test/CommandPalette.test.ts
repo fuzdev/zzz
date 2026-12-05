@@ -157,7 +157,7 @@ describe('CommandPalette', () => {
 	});
 
 	test('a click runs the command clicked', () => {
-		app.intents.tab_open({ path: MD });
+		app.intents.tab_open({ tab: { kind: 'file', path: MD } });
 		const target = render();
 		open();
 		const option = options(target).find((o) => o.textContent.trim() === 'show the markdown source');

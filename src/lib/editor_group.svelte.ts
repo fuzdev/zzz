@@ -14,13 +14,15 @@ import { create_uuid, Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
-import { DiskfileTab } from './diskfile_tab.svelte.ts';
+import { EditorTab } from './editor_tab.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
-import { create_map_by_property } from './iterable_helpers.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
+import type { EditorTabAddress } from './action_specs.ts';
 import { to_prepended_list } from './list_helpers.ts';
+import { tab_address_equals, to_file_tab_address, to_tab_key } from './tab_address.ts';
+import { to_editor_tab_kind } from './editor_tab_kinds.ts';
 
-export const DiskfileTabsJson = cell_json_schema(
+export const EditorGroupJson = cell_json_schema(
 	{
 		selected_tab_id: with_default(nullable(Uuid), null),
 		preview_tab_id: with_default(nullable(Uuid), null),
@@ -30,55 +32,67 @@ export const DiskfileTabsJson = cell_json_schema(
 		/** Maximum number of tabs to track in access history. */
 		max_tab_history: with_default(number, 20)
 	},
-	'DiskfileTabs'
+	'EditorGroup'
 );
-export type DiskfileTabsJson = Infer<typeof DiskfileTabsJson>;
-export type DiskfileTabsJsonInput = InferInput<typeof DiskfileTabsJson>;
+export type EditorGroupJson = Infer<typeof EditorGroupJson>;
+export type EditorGroupJsonInput = InferInput<typeof EditorGroupJson>;
 
-export type DiskfileTabsOptions = CellOptions<typeof DiskfileTabsJson>;
+export type EditorGroupOptions = CellOptions<typeof EditorGroupJson>;
 
 /**
- * How many closed tabs `DiskfileTabs` remembers for reopening
+ * How many closed tabs `EditorGroup` remembers for reopening
  * (`recently_closed_tabs`) — the oldest are forgotten first.
  */
-export const DISKFILE_TABS_CLOSED_MAX = 50;
+export const EDITOR_GROUP_CLOSED_MAX = 50;
 
-/** How many files each of `back_paths` and `forward_paths` remembers. */
-export const DISKFILE_TABS_HISTORY_MAX = 50;
+/** How many addresses each of `back` and `forward` remembers. */
+export const EDITOR_GROUP_HISTORY_MAX = 50;
 
 /**
- * Manages tabs for diskfiles in the editor with preview behavior. Tabs are
- * keyed by file path, and a path has at most one tab (`by_path`): opening,
- * previewing, reopening, and navigating back to a file that's open select its
- * tab.
+ * An editor group: a strip of tabs with preview behavior. Tabs are keyed by
+ * address (`EditorTabAddress`), and an address has at most one tab in a
+ * group (`by_key`): opening, previewing, reopening, and navigating back to
+ * an address that's open select its tab. What each kind of tab holds and
+ * asks is `EDITOR_TAB_KINDS`'.
  */
-export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
+export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	selected_tab_id: Uuid | null = $state.raw()!;
 	preview_tab_id: Uuid | null = $state.raw()!;
 	tab_order: Array<Uuid> = $state()!;
 	recent_tab_ids: Array<Uuid> = $state.raw()!;
 	max_tab_history: number = $state.raw()!;
 
-	items: IndexedCollection<DiskfileTab> = new IndexedCollection({
-		// closed tabs kept in `recently_closed_tabs` are only read for their `path`
+	items: IndexedCollection<EditorTab> = new IndexedCollection({
+		// closed tabs kept in `recently_closed_tabs` are only read for their `address`
 		dispose_item: (tab) => {
-			this.app.diskfiles.release(tab.path, tab);
+			to_editor_tab_kind(tab.address).release(this.app, tab.address, tab);
 			tab.dispose();
 		}
 	});
 
-	/** Map for looking up tabs by their file's path. */
-	readonly by_path: Map<DiskfilePath, DiskfileTab> = $derived(
-		create_map_by_property(this.items.by_id.values(), 'path')
-	);
+	/** The tabs by their address's key (`to_tab_key`). */
+	readonly by_key: Map<string, EditorTab> = $derived.by(() => {
+		const map: Map<string, EditorTab> = new Map();
+		for (const tab of this.items.by_id.values()) map.set(tab.key, tab);
+		return map;
+	});
+
+	/** The file tabs by their file's path. */
+	readonly by_path: Map<DiskfilePath, EditorTab> = $derived.by(() => {
+		const map: Map<DiskfilePath, EditorTab> = new Map();
+		for (const tab of this.items.by_id.values()) {
+			if (tab.path !== null) map.set(tab.path, tab);
+		}
+		return map;
+	});
 
 	/**
 	 * Ordered array of tabs derived directly from tab_order.
 	 * Includes tabs in the explicit order plus any tabs not yet in the order.
 	 */
-	readonly ordered_tabs: Array<DiskfileTab> = $derived.by(() => {
+	readonly ordered_tabs: Array<EditorTab> = $derived.by(() => {
 		const { by_id } = this.items;
-		const result: Array<DiskfileTab> = [];
+		const result: Array<EditorTab> = [];
 		// Track which tabs have been added to avoid duplicates
 		const added_tab_ids: Set<string> = new Set();
 
@@ -102,20 +116,20 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	});
 
 	/** The currently selected tab. */
-	readonly selected_tab: DiskfileTab | undefined = $derived(
+	readonly selected_tab: EditorTab | undefined = $derived(
 		this.selected_tab_id ? this.items.by_id.get(this.selected_tab_id) : undefined
 	);
 
-	/** The selected tab's file path. */
+	/** The selected tab's file path, `null` when no file's tab is selected. */
 	readonly selected_path: DiskfilePath | null = $derived(this.selected_tab?.path ?? null);
 
 	/** The preview tab, if any. */
-	readonly preview_tab: DiskfileTab | undefined = $derived(
+	readonly preview_tab: EditorTab | undefined = $derived(
 		this.preview_tab_id ? this.items.by_id.get(this.preview_tab_id) : undefined
 	);
 
-	readonly recent_tabs: Array<DiskfileTab> = $derived.by(() => {
-		const result: Array<DiskfileTab> = [];
+	readonly recent_tabs: Array<EditorTab> = $derived.by(() => {
+		const result: Array<EditorTab> = [];
 		for (const tab_id of this.recent_tab_ids) {
 			const tab = this.items.by_id.get(tab_id);
 			if (tab) result.push(tab); // for now just ignore missing tabs
@@ -123,45 +137,60 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 		return result;
 	});
 
-	/** Recently closed tabs for potential reopening, oldest first, at most `DISKFILE_TABS_CLOSED_MAX`. */
-	recently_closed_tabs: Array<DiskfileTab> = $state([]);
+	/** Recently closed tabs for potential reopening, oldest first, at most `EDITOR_GROUP_CLOSED_MAX`. */
+	recently_closed_tabs: Array<EditorTab> = $state([]);
 
 	/**
-	 * Back / forward navigation, by file path, newest first: each file the
-	 * selection left (`back_paths`) or went back from (`forward_paths`), at
-	 * most `DISKFILE_TABS_HISTORY_MAX` each. A path whose tab closed stays —
-	 * going back to it previews the file again. Kept here, not by the editor's
-	 * nav component, so it survives the component remounting per file.
+	 * Back / forward navigation, by address, newest first: each tab the
+	 * selection left (`back`) or went back from (`forward`), at most
+	 * `EDITOR_GROUP_HISTORY_MAX` each. An address whose tab closed stays —
+	 * going back to it previews it again. Kept here, not by the editor's nav
+	 * component, so it survives the component remounting per tab.
 	 */
-	back_paths: ReadonlyArray<DiskfilePath> = $state.raw([]);
-	forward_paths: ReadonlyArray<DiskfilePath> = $state.raw([]);
+	back: ReadonlyArray<EditorTabAddress> = $state.raw([]);
+	forward: ReadonlyArray<EditorTabAddress> = $state.raw([]);
 
 	/**
-	 * The path the history last recorded as selected — kept when the
-	 * selection clears, so the next file selected steps away from it.
+	 * The address the history last recorded as selected — kept when the
+	 * selection clears, so the next tab selected steps away from it.
 	 */
-	#history_current: DiskfilePath | null = $state.raw(null);
+	#history_current: EditorTabAddress | null = $state.raw(null);
 
 	/**
 	 * Whether `go_back` has somewhere to go: an entry that isn't the current
-	 * file, which a step skips — so a history holding only the last selected
-	 * file, its tab closed, offers no step.
+	 * address, which a step skips — so a history holding only the last
+	 * selected address, its tab closed, offers no step.
 	 */
 	readonly can_go_back: boolean = $derived(
-		this.back_paths.some((path) => path !== this.#history_current)
+		this.back.some((address) => !this.#is_history_current(address))
 	);
 
 	/** Whether `go_forward` has somewhere to go — see `can_go_back`. */
 	readonly can_go_forward: boolean = $derived(
-		this.forward_paths.some((path) => path !== this.#history_current)
+		this.forward.some((address) => !this.#is_history_current(address))
 	);
 
 	/** Set while `go_back` / `go_forward` select, so they don't record a new step. */
 	#navigating = false;
 
-	constructor(options: DiskfileTabsOptions) {
-		super(DiskfileTabsJson, options);
+	constructor(options: EditorGroupOptions) {
+		super(EditorGroupJson, options);
 		this.init();
+	}
+
+	#is_history_current(address: EditorTabAddress): boolean {
+		const current = this.#history_current;
+		return current !== null && tab_address_equals(current, address);
+	}
+
+	/** The tab at `address`, if the group has one. */
+	get(address: EditorTabAddress): EditorTab | undefined {
+		return this.by_key.get(to_tab_key(address));
+	}
+
+	/** Whether the group has a tab at `address`. */
+	has(address: EditorTabAddress): boolean {
+		return this.by_key.has(to_tab_key(address));
 	}
 
 	/**
@@ -209,77 +238,77 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Records a change of the selected file in the back / forward history:
-	 * the file left joins `back_paths` and `forward_paths` clears, as in a
+	 * Records a change of the selected address in the back / forward
+	 * history: the address left joins `back` and `forward` clears, as in a
 	 * browser — unless `go_back` / `go_forward` is selecting. Called after
-	 * every change of the selection, by path, so a preview tab reused for
-	 * another file counts as a move. A selection cleared (no tab left) records
-	 * nothing: the next file selected steps away from the last one.
+	 * every change of the selection, so a preview tab reused for another
+	 * address counts as a move. A selection cleared (no tab left) records
+	 * nothing: the next tab selected steps away from the last one.
 	 */
 	#record_selection(): void {
 		untrack(() => {
-			const path = this.selected_tab?.path ?? null;
-			if (path === null || path === this.#history_current) return;
+			const address = this.selected_tab?.address ?? null;
+			if (address === null || this.#is_history_current(address)) return;
 			if (this.#history_current !== null && !this.#navigating) {
-				this.back_paths = to_prepended_list(
-					[...this.back_paths],
+				this.back = to_prepended_list(
+					[...this.back],
 					this.#history_current,
-					DISKFILE_TABS_HISTORY_MAX
+					EDITOR_GROUP_HISTORY_MAX
 				);
-				this.forward_paths = [];
+				this.forward = [];
 			}
-			this.#history_current = path;
+			this.#history_current = address;
 		});
 	}
 
 	/**
-	 * Goes back to the file the selection last left: selects its tab, or
+	 * Goes back to the address the selection last left: selects its tab, or
 	 * previews it if its tab closed.
 	 *
-	 * @returns the path gone back to, `null` with nowhere to go
+	 * @returns the address gone back to, `null` with nowhere to go
 	 */
-	go_back(): DiskfilePath | null {
+	go_back(): EditorTabAddress | null {
 		return this.#step('back');
 	}
 
 	/**
 	 * Goes forward again after `go_back`.
 	 *
-	 * @returns the path gone forward to, `null` with nowhere to go
+	 * @returns the address gone forward to, `null` with nowhere to go
 	 */
-	go_forward(): DiskfilePath | null {
+	go_forward(): EditorTabAddress | null {
 		return this.#step('forward');
 	}
 
-	#step(direction: 'back' | 'forward'): DiskfilePath | null {
-		const from = direction === 'back' ? [...this.back_paths] : [...this.forward_paths];
+	#step(direction: 'back' | 'forward'): EditorTabAddress | null {
+		const from = direction === 'back' ? [...this.back] : [...this.forward];
 		const current = this.#history_current;
-		// a path that's the current one again (after removals) is skipped
+		// an address that's the current one again (after removals) is skipped
 		let target = from.shift();
-		while (target !== undefined && target === current) target = from.shift();
+		while (target !== undefined && this.#is_history_current(target)) target = from.shift();
 		if (target === undefined) {
-			// only entries equal to the current file were left: drop them
-			if (direction === 'back') this.back_paths = from;
-			else this.forward_paths = from;
+			// only entries equal to the current address were left: drop them
+			if (direction === 'back') this.back = from;
+			else this.forward = from;
 			return null;
 		}
-		const to = direction === 'back' ? this.forward_paths : this.back_paths;
+		const to = direction === 'back' ? this.forward : this.back;
 		const next_to =
-			current === null ? [...to] : to_prepended_list([...to], current, DISKFILE_TABS_HISTORY_MAX);
+			current === null ? [...to] : to_prepended_list([...to], current, EDITOR_GROUP_HISTORY_MAX);
 		if (direction === 'back') {
-			this.back_paths = from;
-			this.forward_paths = next_to;
+			this.back = from;
+			this.forward = next_to;
 		} else {
-			this.forward_paths = from;
-			this.back_paths = next_to;
+			this.forward = from;
+			this.back = next_to;
 		}
 		this.#navigating = true;
 		try {
-			const tab = this.by_path.get(target);
+			const tab = this.get(target);
 			if (tab) {
 				this.select_tab(tab.id);
 			} else {
-				this.preview_diskfile(target);
+				this.preview(target);
 			}
 		} finally {
 			this.#navigating = false;
@@ -314,39 +343,37 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Creates a new tab for the file at `path`.
+	 * Creates a new tab at `address`.
 	 * If insert_after is provided, the new tab will be positioned after that tab in the order.
 	 */
-	#create_tab(path: DiskfilePath, insert_after?: Uuid | null): DiskfileTab {
-		const new_tab = new DiskfileTab({
+	#create_tab(address: EditorTabAddress, insert_after?: Uuid | null): EditorTab {
+		const new_tab = new EditorTab({
 			app: this.app,
-			tabs: this,
+			group: this,
 			json: {
 				id: create_uuid(),
-				path
+				address
 			}
 		});
 
 		this.items.add(new_tab);
-		// an open tab holds its file's cell (`Diskfiles.acquire`), until it closes
-		this.app.diskfiles.acquire(path, new_tab);
+		to_editor_tab_kind(address).hold(this.app, address, new_tab);
 		this.#position_tab(new_tab.id, insert_after);
 
 		return new_tab;
 	}
 
 	/**
-	 * Finds a tab for the given diskfile or creates a new one.
+	 * Finds the tab at `address` or creates one.
 	 * If create_mode is "preview", the tab will be a preview tab.
 	 * If create_mode is "permanent", any preview tab will be repurposed.
 	 * Returns the tab and whether it was newly created.
 	 */
 	#get_or_create_tab(
-		path: DiskfilePath,
+		address: EditorTabAddress,
 		create_mode: 'preview' | 'permanent'
-	): { tab: DiskfileTab; is_new: boolean } {
-		// Check if the file is already open in a tab - use direct map lookup for reliability
-		const existing_tab = this.by_path.get(path);
+	): { tab: EditorTab; is_new: boolean } {
+		const existing_tab = this.get(address);
 		if (existing_tab) {
 			// If opening as permanent and the tab is currently a preview, convert it
 			if (create_mode === 'permanent' && existing_tab.id === this.preview_tab_id) {
@@ -365,19 +392,18 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 				this.preview_tab_id = null;
 			}
 
-			// Update the tab content
-			const previous_path = current_preview.path;
-			current_preview.path = path;
-			const { diskfiles } = this.app;
-			diskfiles.acquire(path, current_preview);
-			diskfiles.release(previous_path, current_preview);
-			this.#notify_if_detached(previous_path);
+			// the new address held before the old let go
+			const previous = current_preview.address;
+			current_preview.address = address;
+			to_editor_tab_kind(address).hold(this.app, address, current_preview);
+			to_editor_tab_kind(previous).release(this.app, previous, current_preview);
+			this.#notify_if_detached(previous);
 
 			return { tab: current_preview, is_new: false };
 		}
 
 		// Create a new tab positioned after the selected tab
-		const new_tab = this.#create_tab(path, this.selected_tab_id);
+		const new_tab = this.#create_tab(address, this.selected_tab_id);
 
 		// Set preview status based on mode
 		if (create_mode === 'preview') {
@@ -388,24 +414,24 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Handles preview state when opening a file.
-	 * If a preview tab for this file already exists, it just selects it.
+	 * Opens `address` in the preview tab and selects it — an address with a
+	 * tab already selects that tab.
 	 */
-	preview_diskfile(path: DiskfilePath): DiskfileTab {
+	preview(address: EditorTabAddress): EditorTab {
 		const previously_selected_id = this.selected_tab_id;
-		const previous_preview_path = this.preview_tab?.path;
-		const { tab, is_new } = this.#get_or_create_tab(path, 'preview');
+		const previous_preview = this.preview_tab?.address;
+		const { tab, is_new } = this.#get_or_create_tab(address, 'preview');
 
 		// Select the tab
 		this.selected_tab_id = tab.id;
 		this.#update_tab_history(tab.id);
 		this.#record_selection();
 
-		// Only reposition if we're reusing a preview tab for a DIFFERENT file
+		// Only reposition if we're reusing a preview tab for a DIFFERENT address
 		if (
 			!is_new &&
 			tab.id === this.preview_tab_id &&
-			previous_preview_path !== path &&
+			(previous_preview === undefined || !tab_address_equals(previous_preview, address)) &&
 			previously_selected_id &&
 			previously_selected_id !== tab.id
 		) {
@@ -416,11 +442,11 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Opens a diskfile as a permanent tab (not preview).
-	 * If the file is already in a preview tab, promotes it to permanent.
+	 * Opens `address` in a permanent tab (not preview) and selects it. A
+	 * preview tab at the address is promoted to permanent.
 	 */
-	open_diskfile(path: DiskfilePath): DiskfileTab {
-		const { tab } = this.#get_or_create_tab(path, 'permanent');
+	open(address: EditorTabAddress): EditorTab {
+		const { tab } = this.#get_or_create_tab(address, 'permanent');
 
 		// Select the tab
 		this.selected_tab_id = tab.id;
@@ -493,26 +519,26 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 		}
 
 		this.#record_selection();
-		this.#notify_if_detached(tab_to_close.path);
+		this.#notify_if_detached(tab_to_close.address);
 	}
 
 	/**
 	 * Adds closed tabs to the reopen stack (`recently_closed_tabs`, the last
-	 * reopened first), forgetting the oldest past `DISKFILE_TABS_CLOSED_MAX`.
+	 * reopened first), forgetting the oldest past `EDITOR_GROUP_CLOSED_MAX`.
 	 */
-	#push_recently_closed(closed: Array<DiskfileTab>): void {
+	#push_recently_closed(closed: Array<EditorTab>): void {
 		this.recently_closed_tabs.push(...closed);
-		const excess = this.recently_closed_tabs.length - DISKFILE_TABS_CLOSED_MAX;
+		const excess = this.recently_closed_tabs.length - EDITOR_GROUP_CLOSED_MAX;
 		if (excess > 0) this.recently_closed_tabs.splice(0, excess);
 	}
 
 	/**
-	 * Tells `Diskfiles` when a path has no tab left, so a diskfile kept for its
-	 * tab (deleted on disk, or uncovered) can be released.
+	 * Tells the tab's kind when an address has no tab left — so a file's
+	 * cell kept for its tab (deleted on disk, or uncovered) can be released.
 	 */
-	#notify_if_detached(path: DiskfilePath): void {
-		if (!this.by_path.has(path)) {
-			this.app.diskfiles.handle_diskfile_detached(path);
+	#notify_if_detached(address: EditorTabAddress): void {
+		if (!this.has(address)) {
+			to_editor_tab_kind(address).detached(this.app, address);
 		}
 	}
 
@@ -529,16 +555,16 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Moves the tab of `path` in front of the tab of `before_path`, or to the
-	 * end for `null` — addressed by path, not index, so the move means the same
+	 * Moves the tab at `address` in front of the tab at `before`, or to the
+	 * end for `null` — addressed, not indexed, so the move means the same
 	 * whatever else moved meanwhile.
 	 *
 	 * @returns whether both tabs exist and the order changed
 	 */
-	move_tab(path: DiskfilePath, before_path: DiskfilePath | null): boolean {
-		const tab = this.by_path.get(path);
+	move_tab(address: EditorTabAddress, before_address: EditorTabAddress | null): boolean {
+		const tab = this.get(address);
 		if (!tab) return false;
-		const before = before_path === null ? null : this.by_path.get(before_path);
+		const before = before_address === null ? null : this.get(before_address);
 		if (before === undefined || before === tab) return false;
 		// the visible order, which `tab_order` may lag (a tab missing from it)
 		const current = this.ordered_tabs.map((t) => t.id);
@@ -551,18 +577,18 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Reopens the most recently closed tab whose file isn't open, as a
+	 * Reopens the most recently closed tab whose address isn't open, as a
 	 * permanent tab, and selects it. Like VS Code's "reopen closed editor", a
-	 * closed tab whose file is open again (in any tab) is skipped and dropped,
-	 * so a reopen never duplicates a tab.
+	 * closed tab whose address is open again is skipped and dropped, so a
+	 * reopen never duplicates a tab.
 	 *
 	 * @returns the reopened tab, or `null` when there's none to reopen
 	 */
-	reopen_last_closed_tab(): DiskfileTab | null {
-		let closed_tab: DiskfileTab | undefined;
+	reopen_last_closed_tab(): EditorTab | null {
+		let closed_tab: EditorTab | undefined;
 		while ((closed_tab = this.recently_closed_tabs.pop())) {
-			if (this.by_path.has(closed_tab.path)) continue;
-			const new_tab = this.#create_tab(closed_tab.path);
+			if (this.has(closed_tab.address)) continue;
+			const new_tab = this.#create_tab(closed_tab.address);
 			this.select_tab(new_tab.id);
 			return new_tab;
 		}
@@ -570,19 +596,21 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	}
 
 	/**
-	 * Removes every trace of a diskfile that's forgotten: closes its path's
-	 * tab (selection moves as with `close_tab`) and drops the path from the
+	 * Removes every trace of a file that's forgotten: closes its tab
+	 * (selection moves as with `close_tab`) and drops its address from the
 	 * reopen and back-navigation history, so neither can resurrect a tab
 	 * pointing at it.
 	 */
 	remove_diskfile(path: DiskfilePath): void {
-		const tab = this.by_path.get(path);
+		const address = to_file_tab_address(path);
+		const tab = this.get(address);
 		if (tab) this.close_tab(tab.id);
 
-		this.recently_closed_tabs = this.recently_closed_tabs.filter((tab) => tab.path !== path);
-		this.back_paths = this.back_paths.filter((p) => p !== path);
-		this.forward_paths = this.forward_paths.filter((p) => p !== path);
-		if (this.#history_current === path) this.#history_current = null;
+		const is_other = (a: EditorTabAddress): boolean => !tab_address_equals(a, address);
+		this.recently_closed_tabs = this.recently_closed_tabs.filter((tab) => is_other(tab.address));
+		this.back = this.back.filter(is_other);
+		this.forward = this.forward.filter(is_other);
+		if (this.#is_history_current(address)) this.#history_current = null;
 	}
 
 	/**
@@ -593,27 +621,34 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 	 * path. The caller (`Diskfiles`) refuses a rename onto a path that has a
 	 * tab already.
 	 *
-	 * @mutates this - the tab's path, `recently_closed_tabs`, `back_paths`, `forward_paths`
+	 * @mutates this - the tab's address, `recently_closed_tabs`, `back`, `forward`
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
-		const tab = this.by_path.get(from);
+		const from_address = to_file_tab_address(from);
+		const to_address = to_file_tab_address(to);
+		const tab = this.get(from_address);
 		// never two tabs on one path — the caller refuses this, so it's a guard: the tab already
 		// there shows the file
-		if (tab && this.by_path.has(to)) {
+		if (tab && this.has(to_address)) {
 			this.close_tab(tab.id);
 		} else if (tab) {
-			tab.path = to;
-			const { diskfiles } = this.app;
-			diskfiles.acquire(to, tab);
-			diskfiles.release(from, tab);
+			tab.address = to_address;
+			const kind = to_editor_tab_kind(to_address);
+			kind.hold(this.app, to_address, tab);
+			kind.release(this.app, from_address, tab);
 		}
 		for (const closed of this.recently_closed_tabs) {
-			if (closed.path === from) closed.path = to;
+			if (tab_address_equals(closed.address, from_address)) closed.address = to_address;
 		}
-		const follow = (p: DiskfilePath): DiskfilePath => (p === from ? to : p);
-		if (this.back_paths.includes(from)) this.back_paths = this.back_paths.map(follow);
-		if (this.forward_paths.includes(from)) this.forward_paths = this.forward_paths.map(follow);
-		if (this.#history_current === from) this.#history_current = to;
+		const follow = (a: EditorTabAddress): EditorTabAddress =>
+			tab_address_equals(a, from_address) ? to_address : a;
+		if (this.back.some((a) => tab_address_equals(a, from_address))) {
+			this.back = this.back.map(follow);
+		}
+		if (this.forward.some((a) => tab_address_equals(a, from_address))) {
+			this.forward = this.forward.map(follow);
+		}
+		if (this.#is_history_current(from_address)) this.#history_current = to_address;
 	}
 
 	/**
@@ -634,10 +669,10 @@ export class DiskfileTabs extends Cell<typeof DiskfileTabsJson> {
 		this.recent_tab_ids = [];
 
 		// Clear all tabs
-		const paths = new Set(this.items.values.map((tab) => tab.path));
+		const addresses = this.items.values.map((tab) => tab.address);
 		this.items.clear();
-		for (const path of paths) {
-			this.#notify_if_detached(path);
+		for (const address of addresses) {
+			this.#notify_if_detached(address);
 		}
 	}
 }

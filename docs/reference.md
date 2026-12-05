@@ -64,15 +64,15 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `panel_toggle` (toggle the panel) — Toggle or set the visibility of the panel, the frame's bottom pane, where the terminals are. Version: 1. History: layout
 - `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab on the files page. Version: 1. History: none
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
-- `tab_back` (go back) — Go back to the file the selection last left: select its tab, or preview it if its tab closed. Version: 1. History: navigation
-- `tab_close` (close the tab) — Close a file's tab — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 1. History: layout
-- `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 1. History: none
-- `tab_forward` (go forward) — Go forward again after going back. Version: 1. History: navigation
-- `tab_move` (move a tab) — Move a tab in front of another, or to the end. Version: 1. History: layout
-- `tab_open` (open a file in a tab) — Open a file in a tab and select it: a preview tab, which the next preview replaces, unless `permanent`. A file already in a tab selects that tab. Version: 1. History: layout
-- `tab_pin` (keep the preview tab open) — Make a file's preview tab permanent, and select it. Version: 1. History: layout
-- `tab_reopen_closed` (reopen the closed tab) — Reopen the most recently closed tab whose file is not open. Version: 1. History: layout
-- `tab_select` (select a tab) — Select a file's tab. Version: 1. History: navigation
+- `tab_back` (go back) — Go back to the tab the selection last left: select it, or preview its file if it closed. Version: 2. History: navigation
+- `tab_close` (close the tab) — Close a tab — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 2. History: layout
+- `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 2. History: none
+- `tab_forward` (go forward) — Go forward again after going back. Version: 2. History: navigation
+- `tab_move` (move a tab) — Move a tab in front of another of its group, or to the end. Version: 2. History: layout
+- `tab_open` (open a file in a tab) — Open a file in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. A file already in a tab there selects that tab. Version: 2. History: layout
+- `tab_pin` (keep the preview tab open) — Make a preview tab permanent, and select it. Version: 2. History: layout
+- `tab_reopen_closed` (reopen the closed tab) — Reopen the most recently closed tab of a group whose address is not open there. Version: 2. History: layout
+- `tab_select` (select a tab) — Select a tab. Version: 2. History: navigation
 - `terminal_open` (open a new terminal) — Start a shell in a new panel terminal and focus it — by default in the active project's focused repo, else its root. Version: 1. History: layout
 - `terminal_preset_run` (run a terminal preset) — Run a preset as the panel's terminal named for it: focus it if it's running, restart it if it ended, else start it. Version: 1. History: layout
 - `terminal_remove` (remove a terminal) — Close a panel terminal's process if it's running, then remove it from the panel — kept if the close fails, so the process stays reachable. Version: 1. History: none
@@ -83,4 +83,4 @@ page, never sent over the wire. History: what a later undo makes of them.
 
 ## Cell classes (35)
 
-`Action`, `Actions`, `Capabilities`, `Chat`, `Chats`, `Diskfile`, `DiskfileHistory`, `DiskfilePart`, `Diskfiles`, `DiskfilesEditor`, `DiskfileTab`, `DiskfileTabs`, `Job`, `Jobs`, `Model`, `Models`, `Parts`, `Project`, `Projects`, `Prompt`, `Prompts`, `Provider`, `Providers`, `Recorder`, `Terminal`, `TerminalPreset`, `TerminalPresets`, `Terminals`, `TextPart`, `Thread`, `Threads`, `Time`, `Turn`, `Ui`, `Workspace`
+`Action`, `Actions`, `Capabilities`, `Chat`, `Chats`, `Diskfile`, `DiskfileHistory`, `DiskfilePart`, `Diskfiles`, `DiskfilesEditor`, `EditorGroup`, `EditorTab`, `Job`, `Jobs`, `Model`, `Models`, `Parts`, `Project`, `Projects`, `Prompt`, `Prompts`, `Provider`, `Providers`, `Recorder`, `Terminal`, `TerminalPreset`, `TerminalPresets`, `Terminals`, `TextPart`, `Thread`, `Threads`, `Time`, `Turn`, `Ui`, `Workspace`

@@ -662,7 +662,7 @@ describe('DiskfileTreeState', () => {
 		const file = write('/w/x.md');
 		write('/w/a/y.md');
 		const { tree } = app.diskfiles.editor;
-		const { tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.diskfiles.editor;
 
 		tree.active_key = to_diskfile_tree_row_key('/w/', '/w/x.md');
 		tree.open_active(false);

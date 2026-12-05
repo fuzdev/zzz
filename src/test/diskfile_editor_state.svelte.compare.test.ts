@@ -107,9 +107,9 @@ describe('comparing a file', () => {
 	});
 
 	test("closing the file's tab ends the compare, so it reopens on the editor", () => {
-		app.intents.tab_open({ path: PATH, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: PATH }, permanent: true });
 		app.intents.file_compare_set({ path: PATH, base: 'disk' });
-		app.intents.tab_close({ path: PATH });
+		app.intents.tab_close({ tab: { kind: 'file', path: PATH } });
 		assert.isFalse(app.diskfiles.compare_bases.has(PATH));
 		assert.isFalse(editor_state.comparing);
 	});

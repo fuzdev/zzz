@@ -2,12 +2,14 @@
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync } from 'svelte';
+import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
+import { DiskfilePath } from '#lib/diskfile_types.ts';
 import { EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT } from '#lib/diskfile_tree_state.svelte.ts';
 
-import DiskfileTabListitemHarness from './DiskfileTabListitemHarness.svelte';
+import EditorTabListitemHarness from './EditorTabListitemHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	ResizeObserverStub,
@@ -245,10 +247,10 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		const x = write('/w/a/b/x.md');
 		write('/w/c.md');
 		app.diskfiles.select(x.path, true);
-		const tab = app.diskfiles.editor.tabs.by_path.get(x.path);
+		const tab = app.diskfiles.editor.active_group.by_path.get(x.path);
 		assert.ok(tab);
-		const target = render(DiskfileTabListitemHarness, { tab });
-		const tab_button = target.querySelector<HTMLElement>('.diskfile-tab-button');
+		const target = render(EditorTabListitemHarness, { tab });
+		const tab_button = target.querySelector<HTMLElement>('.editor-tab-button');
 		assert.ok(tab_button);
 		tab_button.dispatchEvent(
 			new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
@@ -259,6 +261,24 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/b/x.md');
 		assert.isTrue(app.diskfiles.editor.tree.expanded.has('/w/a/'), 'its folders opened');
+	});
+
+	test('a tab whose file has no cell still offers its menu, so it can be closed', async () => {
+		const gone = parse_or_throw(DiskfilePath, '/w/gone.md');
+		app.diskfiles.select(gone, true);
+		const tab = app.diskfiles.editor.active_group.by_path.get(gone);
+		assert.ok(tab);
+		assert.isUndefined(tab.diskfile);
+		const target = render(EditorTabListitemHarness, { tab });
+		const tab_button = target.querySelector<HTMLElement>('.editor-tab-button');
+		assert.ok(tab_button);
+		tab_button.dispatchEvent(
+			new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+		);
+		flushSync();
+		await open_submenu('file');
+		await choose_menuitem('close tab');
+		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(gone));
 	});
 
 	test('a file deleted on disk offers no terminal in its folder', async () => {

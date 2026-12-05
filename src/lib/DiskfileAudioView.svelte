@@ -21,6 +21,7 @@
 		to_transcript_copy_path,
 		transcript_to_text
 	} from './transcript_helpers.ts';
+	import { to_file_tab_address } from './tab_address.ts';
 
 	/*
 
@@ -211,7 +212,11 @@
 								type="button"
 								class="plain sized_sm"
 								title="open the transcript file"
-								onclick={() => app.intents.tab_open({ path: selected.file.path, permanent: true })}
+								onclick={() =>
+									app.intents.tab_open({
+										tab: to_file_tab_address(selected.file.path),
+										permanent: true
+									})}
 							>
 								open file
 							</button>

@@ -24,6 +24,7 @@ import {
 import type { RecentIntent } from './recent_intents.svelte.ts';
 import { to_view_url } from './nav.ts';
 import { to_keymap_labels } from './keymap.ts';
+import { to_file_tab_address } from './tab_address.ts';
 
 /**
  * The pages the palette goes to (`view_show`), in its order — the dashboard's
@@ -82,16 +83,23 @@ const intent_labels: ReadonlyMap<string, string> = new Map(
 
 /**
  * The key a call is recognized by when ranking recently used commands: the
- * method and its input without its `path` and its show / hide or
- * split direction, so closing one file's tab counts as using "close the tab"
- * whatever the file, and a backtick's `nav_toggle` counts for the
- * palette's nav entry whichever way it goes.
+ * method and its input without what it acts on (a `path`, a `tab` address,
+ * a `group`) and its show / hide or split direction, so closing one file's
+ * tab counts as using "close the tab" whatever the tab, and a backtick's
+ * `nav_toggle` counts for the palette's nav entry whichever way it goes.
  */
 export const to_palette_recent_key = (method: string, input: unknown): string => {
 	if (input === null || input === undefined) return method;
 	if (typeof input !== 'object' || Array.isArray(input))
 		return `${method} ${JSON.stringify(input)}`;
-	const { path: _path, show: _show, split: _split, ...rest } = input as Record<string, unknown>;
+	const {
+		path: _path,
+		tab: _tab,
+		group: _group,
+		show: _show,
+		split: _split,
+		...rest
+	} = input as Record<string, unknown>;
 	const keys = Object.keys(rest).sort();
 	if (!keys.length) return method;
 	return `${method} ${JSON.stringify(rest, keys)}`;
@@ -151,13 +159,17 @@ export const create_palette_commands = (
 		});
 	}
 	const { editor } = diskfiles;
-	const { tabs, tree } = editor;
-	const path: DiskfilePath | null = tabs.selected_path;
+	const { active_group: group, tree } = editor;
+	const selected_tab = group.selected_tab;
+	const path: DiskfilePath | null = group.selected_path;
 
 	// the selected tab
+	if (selected_tab) {
+		if (selected_tab.is_preview) add_intent('tab_pin', { tab: selected_tab.address });
+		add_intent('tab_close', { tab: selected_tab.address });
+	}
+	// the selected file
 	if (path) {
-		if (tabs.preview_tab?.path === path) add_intent('tab_pin', { path });
-		add_intent('tab_close', { path });
 		// the name is asked for, so the command runs the prompt, which calls the intent
 		if (diskfiles.can_rename(path)) {
 			add_command('file_rename', intent_labels.get('file_rename') ?? 'rename the file', () => {
@@ -182,9 +194,9 @@ export const create_palette_commands = (
 			}
 		}
 	}
-	if (tabs.recently_closed_tabs.length) add_intent('tab_reopen_closed', undefined);
-	if (tabs.can_go_back) add_intent('tab_back', undefined);
-	if (tabs.can_go_forward) add_intent('tab_forward', undefined);
+	if (group.recently_closed_tabs.length) add_intent('tab_reopen_closed', undefined);
+	if (group.can_go_back) add_intent('tab_back', undefined);
+	if (group.can_go_forward) add_intent('tab_forward', undefined);
 
 	// the explorer
 	if (workspace.explorer_mode === 'tree') {
@@ -365,7 +377,7 @@ export const create_palette_file_commands = (
 			label,
 			recent_key: null,
 			run: () => {
-				app.intents.tab_open({ path });
+				app.intents.tab_open({ tab: to_file_tab_address(path) });
 				if (pathname !== files_url) app.intents.view_show({ view: 'files' });
 			}
 		}));

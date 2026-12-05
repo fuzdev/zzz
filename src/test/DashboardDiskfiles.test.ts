@@ -144,9 +144,9 @@ describe('DashboardDiskfiles header', () => {
 		assert.ok(details_button(target));
 
 		// no tab selected
-		app.diskfiles.editor.tabs.selected_tab_id = null;
+		app.diskfiles.editor.active_group.selected_tab_id = null;
 		flushSync();
-		assert.strictEqual(app.diskfiles.editor.tabs.ordered_tabs.length, 1);
+		assert.strictEqual(app.diskfiles.editor.active_group.ordered_tabs.length, 1);
 		assert.isNull(details_button(target), 'no file view, no toggle');
 
 		// a selected tab whose file is gone — one opened for a path nothing is known at
@@ -230,8 +230,8 @@ describe("the files page's tab chords", () => {
 		target.addEventListener('keydown', (e) => e.preventDefault(), { once: true });
 		target.dispatchEvent(taken);
 		flushSync();
-		assert.ok(app.diskfiles.editor.tabs.selected_tab, 'still open');
+		assert.ok(app.diskfiles.editor.active_group.selected_tab, 'still open');
 		assert.ok(press(document.body, {}).defaultPrevented);
-		assert.isUndefined(app.diskfiles.editor.tabs.selected_tab ?? undefined, 'closed');
+		assert.isUndefined(app.diskfiles.editor.active_group.selected_tab ?? undefined, 'closed');
 	});
 });

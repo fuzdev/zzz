@@ -4,21 +4,24 @@ import { boolean, with_default, type Infer, type InferInput } from '@fuzdev/fuz_
 import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
-import { DiskfileTabs } from './diskfile_tabs.svelte.ts';
-import type { DiskfileTab } from './diskfile_tab.svelte.ts';
+import { EditorGroup } from './editor_group.svelte.ts';
+import type { EditorTab } from './editor_tab.svelte.ts';
 import { DiskfileTreeState } from './diskfile_tree_state.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
-import type { TabCloseChoice } from './action_specs.ts';
+import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
+import { tab_address_equals, to_file_tab_address } from './tab_address.ts';
+import { to_editor_tab_kind } from './editor_tab_kinds.ts';
 
 /**
  * A tab close waiting on the user — see `DiskfilesEditor.request_close_tab`.
  * Whoever acts on it (e.g. saving first) holds the request and checks
  * `cancelled` before closing, since saving the draft lapses the request.
  */
-export interface DiskfileTabCloseRequest {
-	readonly tab_id: Uuid;
-	readonly draft_id: Uuid;
+export interface EditorTabCloseRequest {
+	readonly tab: EditorTab;
+	/** What the close asks about — a file's draft, by its id (`EditorTabKind.close_question`). */
+	readonly question_id: Uuid;
 	/** Set by `cancel_close_tab` — the user chose to keep the tab. */
 	cancelled: boolean;
 }
@@ -41,8 +44,12 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	/** Controls visibility of sort controls in the file explorer's list mode. */
 	show_sort_controls: boolean = $state.raw(false);
 
-	/** Tabs for managing the open diskfiles. */
-	readonly tabs: DiskfileTabs = new DiskfileTabs({ app: this.app });
+	// TODO the workspace's groups, one per project
+	/** The editor group tabs open in and intents address by default. */
+	readonly active_group: EditorGroup = new EditorGroup({ app: this.app });
+
+	/** Every editor group, the active one included. */
+	readonly groups: ReadonlyArray<EditorGroup> = $derived([this.active_group]);
 
 	/**
 	 * The explorer's tree mode — its expanded folders and active row are the
@@ -52,30 +59,27 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	readonly tree: DiskfileTreeState = new DiskfileTreeState({ app: this.app });
 
 	/** The latest tab close asked about — see `pending_close_request`. */
-	#pending_close: DiskfileTabCloseRequest | null = $state.raw(null);
+	#pending_close: EditorTabCloseRequest | null = $state.raw(null);
 
 	/**
 	 * A tab close waiting on the user's choice — save, don't save, or cancel —
-	 * because it's the last tab of a file with a draft (see `request_close_tab`).
-	 * Lapses on its own once that tab closes or that draft is gone (saved,
-	 * discarded, …), so a later draft never revives it; a lapsed request is
-	 * dropped by the next close or request.
+	 * because its kind has a question first, a file's draft (see
+	 * `request_close_tab`). Lapses on its own once that tab closes or the
+	 * question is gone (the draft saved, discarded, …), so a later draft
+	 * never revives it; a lapsed request is dropped by the next close or
+	 * request.
 	 */
-	readonly pending_close_request: DiskfileTabCloseRequest | null = $derived.by(() => {
+	readonly pending_close_request: EditorTabCloseRequest | null = $derived.by(() => {
 		const request = this.#pending_close;
 		if (!request) return null;
-		const tab = this.tabs.items.by_id.get(request.tab_id);
-		if (!tab) return null;
-		const draft = this.app.diskfiles.drafts.get(tab.path);
-		return draft?.id === request.draft_id ? request : null;
+		const { tab } = request;
+		if (tab.group.items.by_id.get(tab.id) !== tab) return null;
+		const question_id = to_editor_tab_kind(tab.address).close_question(this.app, tab.address);
+		return question_id === request.question_id ? request : null;
 	});
 
 	/** The tab `pending_close_request` asks about. */
-	readonly pending_close_tab: DiskfileTab | undefined = $derived(
-		this.pending_close_request
-			? this.tabs.items.by_id.get(this.pending_close_request.tab_id)
-			: undefined
-	);
+	readonly pending_close_tab: EditorTab | undefined = $derived(this.pending_close_request?.tab);
 
 	/** The id of `pending_close_tab`. */
 	readonly pending_close_tab_id: Uuid | null = $derived(this.pending_close_tab?.id ?? null);
@@ -86,14 +90,31 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	}
 
 	/**
+	 * The group `id` names, the active one when omitted — `undefined` for an
+	 * id no group has.
+	 */
+	to_group(id: Uuid | undefined): EditorGroup | undefined {
+		if (id === undefined) return this.active_group;
+		return this.groups.find((group) => group.id === id);
+	}
+
+	/**
+	 * Whether the file at `path` has a tab in any group — what keeps a file
+	 * the index no longer has, reads it first, and refuses a rename onto it.
+	 */
+	has_file_tab(path: DiskfilePath): boolean {
+		return this.groups.some((group) => group.by_path.has(path));
+	}
+
+	/**
 	 * Follows a renamed file in the editor's own state: its tab and history
-	 * (`DiskfileTabs.move_path`) and the tree's active row
+	 * (`EditorGroup.move_path`) and the tree's active row
 	 * (`DiskfileTreeState.move_path`). Called by `Diskfiles.rename`.
 	 *
 	 * @mutates this - the tabs and the tree
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
-		this.tabs.move_path(from, to);
+		for (const group of this.groups) group.move_path(from, to);
 		this.tree.move_path(from, to);
 	}
 
@@ -101,70 +122,70 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	 * Opens a diskfile in preview mode.
 	 */
 	preview_diskfile(path: DiskfilePath): void {
-		this.tabs.preview_diskfile(path);
+		this.active_group.preview(to_file_tab_address(path));
 	}
 
 	/**
 	 * Opens a diskfile in permanent mode.
 	 */
 	open_diskfile(path: DiskfilePath): void {
-		this.tabs.open_diskfile(path);
+		this.active_group.open(to_file_tab_address(path));
 	}
 
 	/**
-	 * Goes back, or forward, through the files the selection visited (see
-	 * `DiskfileTabs.go_back`). The `tab_back` / `tab_forward` intents'
+	 * Goes back, or forward, through the tabs the selection visited (see
+	 * `EditorGroup.go_back`). The `tab_back` / `tab_forward` intents'
 	 * implementation.
 	 *
-	 * @returns the path gone to, `null` with nowhere to go
+	 * @returns the address gone to, `null` with nowhere to go
 	 */
-	navigate(direction: 'back' | 'forward'): DiskfilePath | null {
-		const path = direction === 'back' ? this.tabs.go_back() : this.tabs.go_forward();
-		if (path) this.app.diskfiles.drop_pending_selection();
-		return path;
+	navigate(group: EditorGroup, direction: 'back' | 'forward'): EditorTabAddress | null {
+		const address = direction === 'back' ? group.go_back() : group.go_forward();
+		if (address) this.app.diskfiles.drop_pending_selection();
+		return address;
 	}
 
 	/**
-	 * Closes a tab by id, now — see `request_close_tab` for the user-facing
+	 * Closes a tab, now — see `request_close_tab` for the user-facing
 	 * close. If its file was the selected one, the selection is the newly
 	 * selected tab's. A draft isn't lost either way: it's app-level, and the file
 	 * reopens on it.
 	 */
-	close_tab(tab_id: Uuid): void {
-		const tab = this.tabs.items.by_id.get(tab_id);
-		if (!tab) return;
+	close_tab(tab: EditorTab): void {
+		const { group } = tab;
+		if (group.items.by_id.get(tab.id) !== tab) return;
 		const { diskfiles } = this.app;
-		const was_selected_file = diskfiles.selected_path === tab.path;
-		if (this.#pending_close?.tab_id === tab_id || !this.pending_close_request) {
+		const was_selected_file = tab.path !== null && diskfiles.selected_path === tab.path;
+		if (this.#pending_close?.tab === tab || !this.pending_close_request) {
 			this.#pending_close = null;
 		}
-		this.tabs.close_tab(tab_id);
+		group.close_tab(tab.id);
 		// closing the selected tab moved the selection, so the user moved on
 		if (was_selected_file) diskfiles.drop_pending_selection();
 	}
 
 	/**
-	 * Closes a tab as the user asked, like VS Code: the tab of a file with a
-	 * draft isn't closed yet — it becomes `pending_close_tab_id`, for the user
-	 * to save, not save (`DiskfileEditorState.discard_draft`), or cancel. (A
-	 * file has at most one tab — see `DiskfileTabs`.)
+	 * Closes a tab as the user asked, like VS Code: a tab whose kind has a
+	 * question first (`EditorTabKind.close_question` — a file with a draft)
+	 * isn't closed yet — it becomes `pending_close_tab_id`, for the user to
+	 * save, not save (`DiskfileEditorState.discard_draft`), or cancel. (An
+	 * address has at most one tab in a group — see `EditorGroup`.)
 	 *
 	 * @returns whether the tab closed now
 	 */
-	request_close_tab(tab_id: Uuid): boolean {
-		const tab = this.tabs.items.by_id.get(tab_id);
-		if (!tab) return false;
-		const draft = this.app.diskfiles.drafts.get(tab.path);
-		if (draft) {
-			this.#pending_close = { tab_id, draft_id: draft.id, cancelled: false };
+	request_close_tab(tab: EditorTab): boolean {
+		if (tab.group.items.by_id.get(tab.id) !== tab) return false;
+		const question_id = to_editor_tab_kind(tab.address).close_question(this.app, tab.address);
+		if (question_id !== null) {
+			this.#pending_close = { tab, question_id, cancelled: false };
 			return false;
 		}
-		this.close_tab(tab_id);
+		this.close_tab(tab);
 		return true;
 	}
 
 	/**
-	 * Answers the pending close of the tab at `path` (`request_close_tab`):
+	 * Answers the pending close of the tab at `address` (`request_close_tab`):
 	 * `save` the draft and close — unless the question was cancelled while the
 	 * save was in flight — `discard` it and close, `keep` it and close (a file
 	 * whose project isn't open), or `cancel`. The `tab_close_resolve` intent's
@@ -173,7 +194,8 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	 * @returns the outcome, or the failed save's message
 	 */
 	async resolve_close(
-		path: DiskfilePath,
+		group: EditorGroup,
+		address: EditorTabAddress,
 		choice: TabCloseChoice
 	): Promise<
 		| { ok: true; result: 'closed' | 'kept_open' | 'not_asked' }
@@ -181,22 +203,24 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	> {
 		const request = this.pending_close_request;
 		const tab = this.pending_close_tab;
-		if (!request || !tab || tab.path !== path) return { ok: true, result: 'not_asked' };
+		if (!request || !tab || tab.group !== group || !tab_address_equals(tab.address, address)) {
+			return { ok: true, result: 'not_asked' };
+		}
 		if (choice === 'cancel') {
 			this.cancel_close_tab();
 			return { ok: true, result: 'kept_open' };
 		}
-		const tab_id = tab.id;
 		if (choice === 'keep') {
-			this.close_tab(tab_id);
+			this.close_tab(tab);
 			return { ok: true, result: 'closed' };
 		}
-		// a draft outlives its editing state, so make one to discard or save it
-		const editor_state = this.app.diskfiles.get_editor_state_at(path);
+		// only a file's tab asks — a draft outlives its editing state, so make one to discard or save it
+		const editor_state =
+			tab.path === null ? null : this.app.diskfiles.get_editor_state_at(tab.path);
 		if (!editor_state) return { ok: true, result: 'not_asked' };
 		if (choice === 'discard') {
 			editor_state.discard_draft();
-			this.close_tab(tab_id);
+			this.close_tab(tab);
 			return { ok: true, result: 'closed' };
 		}
 		// the draft, even if the editor shows an older entry
@@ -204,7 +228,7 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 		// cancelled (or dismissed) while the save was in flight — the tab stays
 		if (request.cancelled) return { ok: true, result: 'kept_open' };
 		if (saved) {
-			this.close_tab(tab_id);
+			this.close_tab(tab);
 			return { ok: true, result: 'closed' };
 		}
 		return {
@@ -223,40 +247,40 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	}
 
 	/**
-	 * Reopens the last closed tab whose file isn't open (see
-	 * `DiskfileTabs.reopen_last_closed_tab`), and selects its file.
+	 * Reopens the last closed tab whose address isn't open (see
+	 * `EditorGroup.reopen_last_closed_tab`), and selects it.
 	 */
-	reopen_last_closed_tab(): DiskfilePath | null {
-		const tab = this.tabs.reopen_last_closed_tab();
+	reopen_last_closed_tab(group: EditorGroup): EditorTabAddress | null {
+		const tab = group.reopen_last_closed_tab();
 		if (!tab) return null;
 		this.app.diskfiles.drop_pending_selection();
-		return tab.path;
+		return tab.address;
 	}
 
 	/**
-	 * Opens a tab by id — see `DiskfileTabs.open_tab` — and selects its file.
+	 * Opens a tab — see `EditorGroup.open_tab` — and selects it.
 	 */
-	open_tab(tab_id: Uuid): void {
-		if (!this.tabs.items.by_id.has(tab_id)) return;
-		this.tabs.open_tab(tab_id);
+	open_tab(tab: EditorTab): void {
+		if (tab.group.items.by_id.get(tab.id) !== tab) return;
+		tab.group.open_tab(tab.id);
 		this.app.diskfiles.drop_pending_selection();
 	}
 
 	/**
-	 * Forgets a diskfile that no longer exists — see `DiskfileTabs.remove_diskfile`.
+	 * Forgets a diskfile that no longer exists — see `EditorGroup.remove_diskfile`.
 	 */
 	remove_diskfile(path: DiskfilePath): void {
-		this.tabs.remove_diskfile(path);
+		for (const group of this.groups) group.remove_diskfile(path);
 	}
 
 	/**
 	 * Handles when a diskfile's content is modified.
 	 */
 	handle_file_modified(path: DiskfilePath): void {
-		// a modified file's preview tab becomes permanent
-		const tab = this.tabs.by_path.get(path);
-		if (tab && tab.id === this.tabs.preview_tab_id) {
-			this.tabs.promote_preview_to_permanent();
+		// a modified file's preview tab becomes permanent, in every group
+		for (const group of this.groups) {
+			const tab = group.by_path.get(path);
+			if (tab && tab.id === group.preview_tab_id) group.promote_preview_to_permanent();
 		}
 	}
 

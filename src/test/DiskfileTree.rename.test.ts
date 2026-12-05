@@ -347,7 +347,7 @@ describe('the inline rename', () => {
 		type(input, 'b.md');
 		press(target, 'Enter', input);
 		await tick();
-		assert.strictEqual(app.diskfiles.editor.tabs.selected_path, '/w/b.md' as DiskfilePath);
+		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, '/w/b.md' as DiskfilePath);
 		assert.strictEqual(file.path, '/w/b.md');
 	});
 

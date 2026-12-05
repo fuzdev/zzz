@@ -28,6 +28,7 @@
 		MARKDOWN_VIEW_MODE_LABELS,
 		to_default_markdown_view_mode
 	} from './markdown_view_mode.ts';
+	import { to_file_tab_address } from './tab_address.ts';
 
 	const {
 		path,
@@ -71,9 +72,9 @@
 	{#if path}
 		<!-- held while the menu's open, so its content entries have the file's cell to read -->
 		<DiskfileHold {path}>
-			{@const { tabs } = diskfiles.editor}
-			{@const tab = tabs.by_path.get(path)}
-			{@const selected = tabs.selected_path === path}
+			{@const group = diskfiles.editor.active_group}
+			{@const tab = group.by_path.get(path)}
+			{@const selected = group.selected_path === path}
 			<ContextmenuSubmenu icon={icon_file}>
 				file
 				{#snippet menu()}
@@ -82,7 +83,11 @@
 						<ContextmenuEntry
 							icon={icon_file}
 							run={() => {
-								app.intents.tab_open({ path, permanent: true });
+								app.intents.tab_open({
+									tab: to_file_tab_address(path),
+									group: group.id,
+									permanent: true
+								});
 							}}
 						>
 							<span>select tab</span>
@@ -93,7 +98,7 @@
 						<ContextmenuEntry
 							icon={icon_file}
 							run={() => {
-								app.intents.tab_open({ path });
+								app.intents.tab_open({ tab: to_file_tab_address(path), group: group.id });
 							}}
 						>
 							<span>preview tab</span>
@@ -104,7 +109,7 @@
 						<ContextmenuEntry
 							icon={icon_remove}
 							run={() => {
-								app.intents.tab_close({ path });
+								app.intents.tab_close({ tab: to_file_tab_address(path), group: group.id });
 							}}
 						>
 							<span>close tab</span>

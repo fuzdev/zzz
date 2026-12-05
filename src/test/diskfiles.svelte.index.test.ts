@@ -179,7 +179,7 @@ test('upsert and filer deletes: unheld forgotten, held kept off the index', asyn
 	assert_index([]);
 
 	// closing its tab forgets it
-	app.diskfiles.editor.close_tab(app.diskfiles.editor.tabs.selected_tab!.id);
+	app.diskfiles.editor.close_tab(app.diskfiles.editor.active_group.selected_tab!);
 	assert.isUndefined(seed_diskfile(app, b.path));
 	assert_index([]);
 });

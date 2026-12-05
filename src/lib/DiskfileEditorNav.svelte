@@ -11,8 +11,8 @@
 	} = $props();
 
 	const app = frontend_context.get();
-	// the history lives on the tabs, so it survives this component remounting per file
-	const { tabs } = app.diskfiles.editor;
+	// the history lives on the group, so it survives this component remounting per file
+	const group = $derived(app.diskfiles.editor.active_group);
 </script>
 
 <div class="flex gap_xs align-items:center">
@@ -20,8 +20,8 @@
 		type="button"
 		class="icon-button plain p_xs border_radius_lg"
 		title="previous diskfile"
-		onclick={() => app.intents.tab_back()}
-		disabled={!tabs.can_go_back}
+		onclick={() => app.intents.tab_back({ group: group.id })}
+		disabled={!group.can_go_back}
 	>
 		<Icon data={icon_arrow_left} />
 	</button>
@@ -29,8 +29,8 @@
 		type="button"
 		class="icon-button plain p_xs border_radius_lg"
 		title="next diskfile"
-		onclick={() => app.intents.tab_forward()}
-		disabled={!tabs.can_go_forward}
+		onclick={() => app.intents.tab_forward({ group: group.id })}
+		disabled={!group.can_go_forward}
 	>
 		<Icon data={icon_arrow_right} />
 	</button>

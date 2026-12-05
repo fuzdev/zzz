@@ -69,7 +69,7 @@ describe('identity by path across a replaced cell', () => {
 		const stale = await load('v1');
 		app.diskfiles.remove_by_path(PATH_A);
 		app.diskfiles.select(stale.path, true); // e.g. an open context menu over the gone row
-		const tab = app.diskfiles.editor.tabs.by_path.get(PATH_A);
+		const tab = app.diskfiles.editor.active_group.by_path.get(PATH_A);
 		assert.ok(tab);
 		assert.isUndefined(tab.diskfile);
 		assert.isNull(app.diskfiles.selected_file);
