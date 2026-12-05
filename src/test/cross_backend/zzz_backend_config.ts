@@ -54,6 +54,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse_dotenv } from '@fuzdev/fuz_app/env/dotenv.ts';
 import type { BackendConfig } from '@fuzdev/fuz_app/testing/cross_backend/backend_config.ts';
 import type { BackendCapabilities } from '@fuzdev/fuz_app/testing/cross_backend/capabilities.ts';
 import {
@@ -86,6 +87,34 @@ export const zzz_session_cookie_name = (port: number): string => `__Host-zzz_ses
 
 /** The dev env template `cargo xtask dev-setup` copies to `.env.development`. */
 const DEV_ENV_TEMPLATE_PATH = '.env.development.example';
+
+/** The checkout's own dev env, where a developer names their local tools. */
+const DEV_ENV_PATH = '.env.development';
+
+/** The daemon's local-tool settings: `ffmpeg`, and whisper.cpp's binary and model. */
+const LOCAL_TOOL_ENV_KEYS = ['ZZZ_FFMPEG_BIN', 'ZZZ_WHISPER_CPP_BIN', 'ZZZ_WHISPER_CPP_MODEL'];
+
+/**
+ * The local-tool settings a test backend runs with: each from the runner's
+ * env, else from the checkout's `.env.development`, where the dev build reads
+ * them (per machine, never committed), else unset. So a machine set up for
+ * `cargo xtask dev` runs the tool-gated suites with no extra exports; one
+ * without them (CI) skips those, as the suites' sentinels require.
+ */
+export const read_local_tool_env = (): Record<string, string> => {
+	let dev_env: Record<string, string> = {};
+	try {
+		dev_env = parse_dotenv(readFileSync(DEV_ENV_PATH, 'utf8'));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+	}
+	const env: Record<string, string> = {};
+	for (const key of LOCAL_TOOL_ENV_KEYS) {
+		const value = process.env[key] || dev_env[key];
+		if (value) env[key] = value;
+	}
+	return env;
+};
 
 /**
  * The origin allowlist a dev checkout runs on: the `FUZ_ALLOWED_ORIGINS`
@@ -247,6 +276,7 @@ const make_zzz_rust_backend_config = ({
 		paths,
 		daemon_token_dir_env: 'PUBLIC_ZZZ_DIR',
 		extra_env: {
+			...read_local_tool_env(),
 			PUBLIC_ZZZ_SCOPED_DIRS: paths.scoped_dir,
 			// the backend inherits the runner's `HOME`, and every root the
 			// suites use — the scoped dir and each test's projects — sits

@@ -6,8 +6,9 @@
  * They run the daemon's real tools, so every test that needs one is skipped
  * — visibly — on a machine without it: `ffmpeg` on `PATH`, and for
  * transcription whisper.cpp (`whisper-cli` on `PATH` or `ZZZ_WHISPER_CPP_BIN`)
- * plus a model (`ZZZ_WHISPER_CPP_MODEL`) in the environment the tests run in,
- * which the daemon under test inherits. Responses and notifications are also
+ * plus a model (`ZZZ_WHISPER_CPP_MODEL`), each read from the runner's env or
+ * else the checkout's `.env.development` (`read_local_tool_env`) and handed to
+ * the daemon under test. Responses and notifications are also
  * checked against their specs' schemas.
  *
  * @module
@@ -65,8 +66,8 @@ const has_ffprobe = has_program('ffprobe');
 /** Whether the daemon under test can transcribe: `ffmpeg`, whisper.cpp, and a model. */
 const has_transcription =
 	has_ffmpeg &&
-	!!process.env.ZZZ_WHISPER_CPP_MODEL &&
-	(!!process.env.ZZZ_WHISPER_CPP_BIN || has_program('whisper-cli'));
+	!!handle.config.env.ZZZ_WHISPER_CPP_MODEL &&
+	(!!handle.config.env.ZZZ_WHISPER_CPP_BIN || has_program('whisper-cli'));
 
 /**
  * Accepts a run without `ffmpeg` and `ffprobe`, whose cases then skip. Unset,
@@ -327,7 +328,7 @@ describe('transcription cross-backend', () => {
 		assert.ok(
 			has_transcription,
 			'the transcription cases skip without ffmpeg, whisper.cpp (ZZZ_WHISPER_CPP_BIN or whisper-cli on PATH) ' +
-				`and ZZZ_WHISPER_CPP_MODEL; set them up, or set ${ALLOW_NO_WHISPER_ENV}=1 to accept the skips`
+				`and ZZZ_WHISPER_CPP_MODEL (in the env or .env.development); set them up, or set ${ALLOW_NO_WHISPER_ENV}=1 to accept the skips`
 		);
 	});
 
