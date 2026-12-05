@@ -13,8 +13,12 @@ import type {
 } from './fuz_terminal/fuz_terminal_state.svelte.ts';
 import type { Terminal } from './terminal.svelte.ts';
 
-/** The line written ahead of a replayed history whose oldest output was dropped. */
-export const TERMINAL_TRUNCATED_NOTICE = '\x1b[0;2m[earlier output truncated]\x1b[0m\r\n';
+/**
+ * The line written ahead of a replayed history whose oldest output wasn't
+ * kept — dropped past the buffer's cap, or printed before a reload (the
+ * daemon keeps none).
+ */
+export const TERMINAL_TRUNCATED_NOTICE = '\x1b[0;2m[earlier output not kept]\x1b[0m\r\n';
 
 /** What a link needs of a view: `FuzTerminal`'s `write` and `get_status`. */
 export interface TerminalViewLinkView {

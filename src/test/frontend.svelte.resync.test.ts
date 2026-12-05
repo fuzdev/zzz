@@ -1453,7 +1453,7 @@ describe('terminal reconcile', () => {
 			app.terminals.items.values.map((t) => [t.terminal_id, t.status, t.display_label]),
 			[
 				[first, 'running', '$ gro dev'],
-				[second, 'running', 'shell in the daemon’s folder']
+				[second, 'running', 'shell']
 			]
 		);
 	});

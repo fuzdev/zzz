@@ -18,6 +18,7 @@ import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import {
 	format_terminal_command,
+	to_terminal_dir_label,
 	TERMINAL_INPUT_PENDING_MAX_LENGTH,
 	TERMINAL_NOT_FOUND_MESSAGE,
 	type TerminalAckOutcome,
@@ -132,12 +133,14 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	/**
 	 * What the terminal is called where it's shown: `$` and its command line,
 	 * or for a bare shell (`terminal_open`), which types no command, the
-	 * folder it started in.
+	 * folder it started in, `~`-relative — or `shell` when it named none.
 	 */
 	readonly display_label: string = $derived(
 		this.display_command
 			? `$ ${this.display_command}`
-			: `shell in ${this.cwd ?? 'the daemon’s folder'}`
+			: this.cwd === undefined
+				? 'shell'
+				: to_terminal_dir_label(this.cwd, this.app.home_dir)
 	);
 
 	readonly running: boolean = $derived(this.status === 'running');
@@ -256,7 +259,7 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	 * Takes up a process this client didn't start: one the daemon lists
 	 * (`session_load`) that no terminal here has — the reload's, or another
 	 * window's. Its output so far is gone, so a view replays only the
-	 * "earlier output truncated" line; its acks hold until its first chunk
+	 * "earlier output not kept" line; its acks hold until its first chunk
 	 * on this connection says where that connection's output starts, as
 	 * after a reconnect (`receive_socket_connect`).
 	 *

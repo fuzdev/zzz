@@ -312,6 +312,9 @@ mod any_credential_surface {
             ("media_finalize", json!({"path": audio})),
             ("transcription_create", json!({"path": audio})),
             ("job_cancel", json!({"job_id": ABSENT_ID})),
+            // a relative cwd stops it at its input checks (its unexercised
+            // entry): with no command, `{}` would start the user's shell
+            ("terminal_create", json!({"cwd": "pool_census"})),
             (
                 "terminal_data_send",
                 json!({"terminal_id": ABSENT_ID, "data": ""}),

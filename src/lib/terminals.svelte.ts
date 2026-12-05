@@ -439,8 +439,9 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		this.#creating++;
 		try {
 			const display = to_terminal_display(terminal);
+			// a bare shell is the user's own; a command line is typed into a POSIX `sh`
 			const result = await this.app.api.terminal_create({
-				command: 'sh',
+				...(terminal.display_command ? { command: 'sh' } : {}),
 				args: [],
 				...(terminal.cwd === undefined ? {} : { cwd: terminal.cwd }),
 				...(display ? { display } : {})
@@ -448,7 +449,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			if (!result.ok) {
 				const what = terminal.display_command
 					? `run "${terminal.display_command}"`
-					: `start a ${terminal.display_label}`;
+					: `start a shell in ${terminal.cwd ?? 'the daemon’s folder'}`;
 				terminal.fail(`failed to ${what}: ${result.error.message}`);
 				return;
 			}

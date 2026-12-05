@@ -66,6 +66,20 @@ export const TERMINAL_LOST_WHILE_DISCONNECTED_MESSAGE =
 	'lost: the terminal ended while the connection was down';
 
 /**
+ * A directory as a terminal's label shows it: `~`-relative under the
+ * daemon's home, else absolute, without a trailing `/`.
+ *
+ * @param dir - an absolute directory, with or without its trailing `/`
+ * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
+ */
+export const to_terminal_dir_label = (dir: string, home_dir: string | null): string => {
+	const path = dir.length > 1 && dir.endsWith('/') ? dir.slice(0, -1) : dir;
+	if (home_dir === null) return path;
+	if (path === home_dir.slice(0, -1)) return '~';
+	return path.startsWith(home_dir) ? '~/' + path.slice(home_dir.length) : path;
+};
+
+/**
  * Formats a command and its args as the line typed into the terminal's shell.
  * Each arg follows a space, except one that starts with whitespace, which
  * carries its own separator — how `parse_terminal_command` keeps a typed line

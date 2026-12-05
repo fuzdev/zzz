@@ -810,7 +810,7 @@ where it came from. Focus is the DOM's, so a cell asks for it
   the most recent 1M characters, oldest dropped first, trimmed at a line or
   chunk boundary) whether or not a view is mounted. `attach_output` streams
   new output and hands back the buffered history, which a (re)mounted view
-  replays into a fresh emulator — after a dim "earlier output truncated" line
+  replays into a fresh emulator — after a dim "earlier output not kept" line
   if output was dropped — as a replay write (`{replay: true}`), which has no
   reply effects registered: the queries in the history (cursor position,
   device attributes) were answered when the output first arrived, and get no
@@ -906,9 +906,13 @@ where it came from. Focus is the DOM's, so a cell asks for it
   outlived the close grace), or `failed` (spawn error). Exits are recorded
   on the cell whether or not a view is mounted.
 
-`Terminals.create` always spawns a shell (`terminal_create({command: 'sh'})`)
-and types the actual command line into it via the input queue — queued while
-starting, so it goes ahead of anything else sent before the process starts.
+`Terminals.create` always spawns a shell: the user's own for a bare shell,
+which types nothing (`terminal_create` with no `command`: the daemon's
+`$SHELL` when it's an absolute path to an executable file, else `sh` —
+`user_shell` in `pty_manager.rs`), and a POSIX `sh` for a command line
+(`terminal_create({command: 'sh'})`). A command line is typed into it via
+the input queue — queued while starting, so it goes ahead of anything else
+sent before the process starts.
 A typed line reaches the shell verbatim (trimmed): `parse_terminal_command`
 only splits off its first word as `command` (for display and a preset's
 default name) and keeps the rest of the line, separator included, as the one

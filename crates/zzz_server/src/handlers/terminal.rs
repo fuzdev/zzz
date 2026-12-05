@@ -43,7 +43,9 @@ struct TerminalCloseResult {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TerminalCreateInput {
-    command: String,
+    /// Absent: the user's shell ([`crate::pty_manager::user_shell`]).
+    #[serde(default)]
+    command: Option<String>,
     #[serde(default)]
     args: Vec<String>,
     #[serde(default)]
@@ -256,9 +258,11 @@ pub fn register_account_removal_listener(emitter: &AuditEmitter, app: &Arc<App>)
     }));
 }
 
-/// `terminal_create` — spawn a PTY running `command` for the caller and
-/// return its `terminal_id`. Its `cwd` and `display` are kept for
-/// `session_load`'s listing.
+/// `terminal_create` — spawn a PTY for the caller and return its `terminal_id`.
+///
+/// It runs `command`, or with none the user's shell
+/// ([`crate::pty_manager::user_shell`]). Its `cwd` and `display` are kept
+/// for `session_load`'s listing.
 ///
 /// # Errors
 ///
@@ -280,6 +284,8 @@ pub async fn terminal_create(
     } = parse_strict_params(params)?;
     let cwd = terminal_cwd(cwd.as_deref())?;
     let display = terminal_display(display)?;
+    let command =
+        command.unwrap_or_else(|| crate::pty_manager::user_shell(std::env::var_os("SHELL")));
 
     let terminal_id = Uuid::new_v4().to_string();
 
@@ -685,13 +691,18 @@ mod tests {
     fn inputs_are_strict() {
         let create: TerminalCreateInput = parse_strict_params(json!({"command": "sh"})).unwrap();
         assert!(create.args.is_empty() && create.cwd.is_none());
+        let create: TerminalCreateInput = parse_strict_params(json!({})).unwrap();
+        assert!(create.command.is_none(), "no command: the user's shell");
         let create: TerminalCreateInput = parse_strict_params(json!({
             "command": "sh", "args": ["-c", "true"], "cwd": "/tmp"
         }))
         .unwrap();
         assert_eq!(create.args, ["-c", "true"]);
+        assert_eq!(create.command.as_deref(), Some("sh"));
 
         for params in [
+            json!({"command": null}),
+            json!({"command": 1}),
             json!({"command": "sh", "extra": 1}),
             json!({"command": "sh", "args": null}),
             json!({"command": "sh", "cwd": null}),

@@ -1443,12 +1443,14 @@ commands):
     shell as the daemon's OS user; see ./architecture.md § Security posture.
     Notifications go to every socket of the account, regardless of which API
     token or session opened it.
-  - **Spawn** runs in its own task (so a caller dropped mid-spawn can't
-    abandon a live PTY) around `spawn_blocking`. A `cwd` must be absolute
-    (`invalid_params` / `invalid_path` otherwise — a relative one would
-    resolve against zzzd's own working directory). A bad `cwd` or unexecutable command
-    fails `terminal_create` (fuz_pty reports the child's `chdir` / `execvpe`
-    errno over a close-on-exec pipe). The PTY pair is created close-on-exec
+  - **Spawn** runs `command`, or with none the user's shell
+    (`pty_manager::user_shell`: `$SHELL` when it's an absolute path to an
+    executable file, else `sh` from `PATH`), in its own task (so a caller
+    dropped mid-spawn can't abandon a live PTY) around `spawn_blocking`. A
+    `cwd` must be absolute (`invalid_params` / `invalid_path` otherwise — a
+    relative one would resolve against zzzd's own working directory). A bad
+    `cwd` or unexecutable command fails `terminal_create` (fuz_pty reports
+    the child's `chdir` / `execvpe` errno over a close-on-exec pipe). The PTY pair is created close-on-exec
     atomically, so no other child inherits a terminal's master or slave, and
     the child starts with default signal dispositions and an empty mask
     (the Rust runtime's ignored `SIGPIPE` doesn't leak into shells).

@@ -728,6 +728,7 @@ themes the view by setting, on an ancestor:
 | `--fuz_terminal_font_family` | `--font_family_mono` |
 | `--fuz_terminal_font_size` | `--font_size_sm` |
 | `--fuz_terminal_line_height` | `1.2` |
+| `--fuz_terminal_focus_outline` | a `--border_color_30` line (forced colors: `CanvasText`) |
 
 Only the default foreground and background follow the color scheme. ANSI
 black is dark and white light in either scheme — programs rely on that

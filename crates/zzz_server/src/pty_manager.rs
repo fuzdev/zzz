@@ -139,6 +139,21 @@ pub fn is_scrubbed_env_name(name: &OsStr) -> bool {
             .any(|prefix| name.starts_with(prefix.as_bytes()))
 }
 
+/// The shell a `terminal_create` with no `command` starts.
+///
+/// The user's `$SHELL` (`shell`) when it names an absolute path to an
+/// executable file, else `sh` from `PATH` — a relative or empty `$SHELL`
+/// would resolve against `PATH` or the terminal's cwd, never what the user
+/// chose, and a stale one (its shell uninstalled) would fail every bare
+/// shell as a missing command the caller never named.
+pub fn user_shell(shell: Option<OsString>) -> String {
+    shell
+        .and_then(|shell| shell.into_string().ok())
+        .filter(|shell| shell.starts_with('/'))
+        .filter(|shell| crate::tool::is_executable_file(std::path::Path::new(shell)))
+        .unwrap_or_else(|| "sh".to_owned())
+}
+
 /// Build a terminal child's environment from zzzd's (`vars`), dropping
 /// secrets and zzzd config: `SECRET_*`, `FUZ_*`, `ZZZ_*`, `PUBLIC_ZZZ_*`,
 /// `DATABASE_URL`, and `PORT`.
@@ -1265,6 +1280,22 @@ mod tests {
             .iter()
             .map(|(k, v)| (OsString::from(k), OsString::from(v)))
             .collect()
+    }
+
+    #[test]
+    fn user_shell_takes_an_absolute_shell_else_sh() {
+        assert_eq!(user_shell(Some("/bin/sh".into())), "/bin/sh");
+        assert_eq!(user_shell(None), "sh");
+        assert_eq!(user_shell(Some("/nonexistent/shell".into())), "sh", "stale");
+        assert_eq!(
+            user_shell(Some("/etc/passwd".into())),
+            "sh",
+            "not executable"
+        );
+        assert_eq!(user_shell(Some("/bin".into())), "sh", "a directory");
+        assert_eq!(user_shell(Some("".into())), "sh");
+        assert_eq!(user_shell(Some("bash".into())), "sh", "relative");
+        assert_eq!(user_shell(Some("./evil".into())), "sh", "relative");
     }
 
     fn names(env: &[(OsString, OsString)]) -> Vec<&str> {

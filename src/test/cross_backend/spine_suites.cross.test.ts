@@ -119,6 +119,10 @@ describe_spine_cross_suites(handle, {
 	// are inherited)
 	id_seeders: ZZZ_ID_SEEDERS,
 	id_seeding_skips: ZZZ_ID_SEEDING_SKIPS,
+	// a generated `terminal_create` input names no command, which starts the
+	// user's own shell with their rc files; `true` keeps the round trip's success
+	// shape without one
+	rpc_input_overrides: new Map([['terminal_create', { command: 'true', args: [] }]]),
 	expected_capability_skips: {
 		cell_crud: NO_CELLS,
 		cell_relations: NO_CELLS,

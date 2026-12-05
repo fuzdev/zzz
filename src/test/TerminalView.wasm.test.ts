@@ -219,7 +219,7 @@ describe('TerminalView output', () => {
 		terminal.output.mark_dropped();
 		const view = mount_view(terminal);
 		await settle(view);
-		assert.strictEqual(view.get_text(), '[earlier output truncated]\nkept');
+		assert.strictEqual(view.get_text(), '[earlier output not kept]\nkept');
 	});
 
 	test('acks a chunk handed over while loading only once the view is ready', async () => {

@@ -500,7 +500,7 @@ export interface FrontendActionsApi {
 		Result<{ value: ActionOutputs['provider_load_status'] }, { error: JsonrpcErrorObject }>
 	>;
 	terminal_create: (
-		input: ActionCallInputs['terminal_create'],
+		input?: ActionCallInputs['terminal_create'],
 		options?: RpcClientCallOptions
 	) => Promise<Result<{ value: ActionOutputs['terminal_create'] }, { error: JsonrpcErrorObject }>>;
 	terminal_data_send: (

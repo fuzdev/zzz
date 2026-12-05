@@ -672,7 +672,11 @@ export type ProviderLoadStatusOutput = Infer<typeof ProviderLoadStatusOutput>;
 
 /** Input for `terminal_create`. */
 export const TerminalCreateInput = object({
-	command: string,
+	/**
+	 * The program to run; absent, the user's shell — the daemon's `$SHELL`
+	 * when absolute, else `sh`.
+	 */
+	command: optional(string),
 	args: with_default_fn(array(string), () => []),
 	/** The working directory — absolute, never resolved against the daemon's own. */
 	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path'))),
@@ -1685,7 +1689,7 @@ export const terminal_create_action_spec = {
 	async: true,
 	error_reasons: [ERROR_INVALID_PATH, ERROR_TERMINAL_COMMAND_NOT_FOUND],
 	description:
-		'Spawn a PTY process and return the terminal ID. A `cwd` must be absolute (`invalid_params` otherwise); a `command` that does not exist is `invalid_params` with `terminal_command_not_found`. The `cwd` and `display` are kept for `session_load` to list.'
+		'Spawn a PTY process and return the terminal ID. With no `command` it runs the user’s shell (the daemon’s `$SHELL` when absolute and executable, else `sh`). A `cwd` must be absolute (`invalid_params` otherwise); a `command` that does not exist is `invalid_params` with `terminal_command_not_found`. The `cwd` and `display` are kept for `session_load` to list.'
 } satisfies RequestResponseActionSpec;
 
 export const terminal_data_send_action_spec = {

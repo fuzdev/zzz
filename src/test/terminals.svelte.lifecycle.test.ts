@@ -371,11 +371,11 @@ describe('the panel intents', () => {
 	test('terminal_open spawns a shell where asked, typing nothing, and shows it focused', async () => {
 		const focus_requests = app.terminals.focus_requests;
 		const { id } = app.intents.terminal_open({ cwd: '/w/a' });
-		assert.deepEqual(last_call('terminal_create').input, {
-			command: 'sh',
-			args: [],
-			cwd: '/w/a'
-		});
+		assert.deepEqual(
+			last_call('terminal_create').input,
+			{ args: [], cwd: '/w/a' },
+			'no command: the daemon starts the user’s shell'
+		);
 		const terminal = app.terminals.items.get(id!)!;
 		assert.strictEqual(app.terminals.active, terminal);
 		assert.isTrue(app.workspace.show_panel);
@@ -383,13 +383,13 @@ describe('the panel intents', () => {
 		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
 		await flush();
 		assert.strictEqual(terminal.status, 'running');
-		assert.strictEqual(terminal.display_label, 'shell in /w/a', 'named by its folder');
+		assert.strictEqual(terminal.display_label, '/w/a', 'named by its folder');
 		assert.strictEqual(calls_of(calls, 'terminal_data_send').length, 0);
 	});
 
 	test('terminal_open with no project starts in the daemon’s folder', () => {
 		app.intents.terminal_open();
-		assert.deepEqual(last_call('terminal_create').input, { command: 'sh', args: [] });
+		assert.deepEqual(last_call('terminal_create').input, { args: [] });
 	});
 
 	test('a failed spawn names the folder, not an empty command', async () => {
@@ -575,7 +575,7 @@ describe('adopting the backend’s terminals', () => {
 		assert.strictEqual(a!.preset_id, preset_id);
 		assert.strictEqual(a!.cwd, '/w/a');
 		assert.isTrue(a!.output.dropped, 'its earlier output is gone, and a view says so');
-		assert.strictEqual(b!.display_label, 'shell in the daemon’s folder');
+		assert.strictEqual(b!.display_label, 'shell');
 		assert.strictEqual(app.terminals.get_by_terminal_id(t2), b);
 
 		// listed again, it's the same one

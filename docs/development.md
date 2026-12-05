@@ -586,6 +586,10 @@ PTY terminals spawned by the server don't get the `SECRET_*`, `FUZ_*`,
 `ZZZ_*`, `PUBLIC_ZZZ_*`, `DATABASE_URL`, or `PORT` variables — they're
 scrubbed from the child environment, which keeps them out of a shell's env
 but isn't isolation (see ./architecture.md § Known Limitations → PTY terminals).
+A bare terminal (`terminal_create` with no `command`) starts `SHELL`, read
+at each spawn: an absolute path to an executable file, else `sh` from `PATH`
+(a blank or non-UTF-8 value is `sh` too). A terminal started for a command
+line runs that line in `sh`, whatever `SHELL` names.
 
 `zzzd` reads only its process environment — it loads no env file. The `zzz`
 CLI supplies it from `~/.zzz/.env`, where the **process env wins** (the file

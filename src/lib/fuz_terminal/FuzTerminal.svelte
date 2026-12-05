@@ -250,9 +250,17 @@ nothing is a live region, so a repaint announces nothing -->
 		font-kerning: none;
 		user-select: text;
 	}
-	/* inside the root, so a host's `overflow: hidden` can't clip the ring */
+	/* inside the root, so a host's `overflow: hidden` can't clip the ring;
+	quiet by default, since the cursor already shows the focus (hollow to solid) */
 	.fuz-terminal:focus-visible {
+		outline: var(--fuz_terminal_focus_outline, var(--border_width) solid var(--border_color_30));
 		outline-offset: -2px;
+	}
+	/* CanvasText, as fuz_css rings focus there: Highlight marks a selection */
+	@media (forced-colors: active) {
+		.fuz-terminal:focus-visible {
+			outline: 2px solid CanvasText;
+		}
 	}
 	/* the screen and row classes are prefixed, never a utility's name, and set
 	their own `display`, so no global class lays them out: a grid screen would

@@ -205,6 +205,31 @@ describe('terminal cross-backend', () => {
 		}
 	});
 
+	test('terminal_create with no command starts the user’s shell', async () => {
+		const fixture = await setup_test();
+		const ws = await create_ws_transport({
+			base_url: handle.config.base_url,
+			ws_path: handle.config.ws_path,
+			cookies: fixture.transport.cookies()
+		});
+		try {
+			await ws.request('_warmup', 'ping', undefined);
+			const terminal_id = await create_terminal(ws, 'tc-shell', {});
+			await ws.request('tc-shell-exit', 'terminal_data_send', { terminal_id, data: 'exit 7\n' });
+			const exited_msg = await ws.wait_for<Record<string, unknown>>((msg) => {
+				if (!msg || typeof msg !== 'object') return false;
+				const m = msg as Record<string, unknown>;
+				if (m.method !== 'terminal_exited') return false;
+				const params = m.params as Record<string, unknown> | undefined;
+				return params?.terminal_id === terminal_id;
+			}, 5_000);
+			const exit_params = exited_msg.params as Record<string, unknown>;
+			assert.equal(exit_params.exit_code, 7, 'the shell ran the typed line');
+		} finally {
+			await ws.close();
+		}
+	});
+
 	test('terminal_close', async () => {
 		const fixture = await setup_test();
 		const ws = await create_ws_transport({
