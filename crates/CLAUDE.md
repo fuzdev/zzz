@@ -12,7 +12,10 @@ OpenAI, and Gemini (all full).
   production entry.
 - `testing_zzz_server/` — the test binary `testing_zzzd`: fast argon2,
   `_testing_reset`, `_testing_drain_effects`, `_testing_db_invariants`,
-  `_testing_flood_notifications`, and `_testing_action_manifest`, default port
+  `_testing_flood_notifications`, `_testing_action_manifest`, and the
+  readers and seam the spine's conformance suites drive
+  (`_testing_credential_read`, `_testing_origin_check`,
+  `_testing_shorten_credential_expiry`), default port
   4462 — the only binary that mounts a `_testing_*` action. **Never ships in a
   release** (`fuz_release`'s `testing_` filter and `cargo xtask
   check-release`).
@@ -268,15 +271,23 @@ terminal ids are `own:account`). The TS twin runs in
 the tables in `src/test/cross_backend/zzz_id_access_tables.ts`; the manifest
 parity test holds the two columns equal.
 
+**Id seeding**: `the_mounted_specs_pass_id_seeding` runs the spine's
+seeded-foreign runner over the same specs: each masked id field answers
+another world's row as it answers a nil id, and the owner's own otherwise.
+The worlds are `ZZZ_ID_SEEDERS` (a terminal world), with each method it
+can't seed in `ZZZ_ID_SEEDING_SKIPS` and its reason; the TS twin is
+`src/test/cross_backend/zzz_id_seeders.ts`, passed to the `spine_suites`
+cross suite as `id_seeders` / `id_seeding_skips`.
+
 **The doc-link gate** is the only command that checks doc links: rustdoc
 lints fire under `cargo doc` alone, never `build`, `test`, or `clippy`. The
 workspace `[workspace.lints.rustdoc]` table denies `broken_intra_doc_links`
 (plus `invalid_html_tags`, `bare_urls`, `redundant_explicit_links`), so a
-broken link is an `error` and the pass condition is the exit code. The
-`private_intra_doc_links` warnings it also prints are by design — module and
-item docs deliberately point at private members — so `RUSTDOCFLAGS="-D
-warnings"` would fail; rustdoc warns on those links even with
-`--document-private-items`, since they'd break in the public-only docs.
+broken link is an `error` and the pass condition is the exit code. The docs
+build with no warnings: a doc comment names a private item as plain code
+rather than linking it, since rustdoc's `private_intra_doc_links` (left at
+warn) flags such links even with `--document-private-items` — they'd break
+in the public-only docs.
 `--document-private-items` is still part of the gate: without it rustdoc
 never reads the doc comments on private and `pub(crate)` items, so their
 links go unchecked. The GitHub check workflow's `rust` job runs these gates
@@ -579,7 +590,9 @@ close is the sweep's only one. It repeats a close already made: every socket
 and audit stream closes at its own credential's deadline
 (`fuz_auth::ResolvedAuth::credential_deadline`), sweep or no sweep. Each expired
 role-grant offer is audited once (`role_grant_offer_expire`, fanned out to the
-audit streams like any other row). The task stops on the shutdown token and is
+audit streams like any other row). Each pass ends by deleting audit rows past
+`fuz_auth::DEFAULT_AUDIT_RETENTION` (failures sooner than successes),
+unaudited. The task stops on the shutdown token and is
 joined after the drain, before PTY teardown.
 
 ## Known Issues
@@ -676,8 +689,9 @@ joined after the drain, before PTY teardown.
   the frontend reconnects and reloads `session_load`. Every frame zzz pushes
   is small — a `filer_change` carries a file's metadata, not its text — so
   the budget is how far a burst can get ahead of a client: a change across a
-  tree queues one `filer_change` per file. Requests' responses are written by
-  the connection's loop and never queue. **The budget bounds a burst, it doesn't
+  tree queues one `filer_change` per file. Requests' responses share the
+  queue: several of the largest text reads (4 MiB, more once escaped)
+  waiting at once fit. **The budget bounds a burst, it doesn't
   absorb one of any size**: a sender never waits for a socket, so anything
   that produces faster than a client takes for longer than the budget holds
   closes that client's socket. The filer's flush (`filer::event_loop::flush_ready`) yields

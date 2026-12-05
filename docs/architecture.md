@@ -2367,8 +2367,10 @@ Population, per capability:
   WebSocket and not yet written is bounded at 32 MiB
   (`WS_OUTBOUND_QUEUE_BYTES`); past it the server closes the socket (code
   4005) instead of holding more, and the frontend reconnects and resyncs like
-  after any drop. Every frame is small — a `filer_change` carries a file's
-  metadata, not its text — so the budget is how far a burst can get ahead: a
+  after any drop. Every frame zzz pushes is small — a `filer_change` carries
+  a file's metadata, not its text; responses share the queue too, and
+  several of the largest text reads fit — so the budget is how far a burst
+  can get ahead: a
   change across a tree (a `git checkout`) queues one frame per file. A batch
   of file changes is sent with a yield after each, so each socket's writer
   can take a frame before the next is queued — a client that keeps up gets

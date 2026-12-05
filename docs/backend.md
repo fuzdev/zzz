@@ -28,7 +28,9 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   parsed command line),
   and `extra_action_specs_factory` (lets the test binary inject
   `_testing_reset`, `_testing_drain_effects`, `_testing_db_invariants`,
-  `_testing_flood_notifications`, and `_testing_action_manifest` without
+  `_testing_flood_notifications`, `_testing_action_manifest`,
+  `_testing_credential_read`, `_testing_origin_check`, and
+  `_testing_shorten_credential_expiry` without
   putting `fuz_testing` in the production dep graph — the only way a
   `_testing_*` action is mounted; `zzzd` mounts none, and
   `tests/zzzd_testing_actions.rs` pins that against the real binary). The core's emitter is also held on `App` (`audit_emitter`),
@@ -52,7 +54,12 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   own socket), and
   `fuz_testing::create_testing_action_manifest_action_spec`
   (`_testing_action_manifest`, over zzz's own specs alone —
-  `build_zzz_owned_specs` — not the spine's bundle). zzz's reset closure ignores the in-tx
+  `build_zzz_owned_specs` — not the spine's bundle), and the readers and
+  seam the spine's conformance suites drive —
+  `create_testing_credential_read_action_spec`,
+  `create_testing_origin_check_action_spec`, and
+  `create_testing_shorten_credential_expiry_action_spec` (the
+  credential-deadline close). zzz's reset closure ignores the in-tx
   `ActionDb` handle (its domain state is in-memory, not in PG) — it closes
   every zzz project through the production close path
   (`ProjectManager::close_all` — filers stopped, `ScopedFs`
@@ -393,16 +400,16 @@ commands):
   and server-initiated `peer/ping` suites, the front-door, origin, body-size,
   cookie, token and role-grant suites. The declared surface is
   `create_rust_spine_consumer_surface_spec` over `all_action_specs` with
-  `host_gate: true` — no backend dependency. Excluded with its reason shown in
-  the run: `actor_lookup` (no resolver mounted). The capabilities, including
-  `testing_backdoors` (`_testing_reset`, `_testing_drain_effects`,
-  `_testing_db_invariants`, and `_testing_action_manifest`, the ones
-  `testing_zzzd` mounts) and `spine_fallback: false` (outside `/api` an
-  unrouted path gets the SPA shell), are stated in
-  `zzz_backend_config.ts`; the testing-backdoor suite checks that list
-  against the binary, and the suites needing another backdoor
-  (`credential_deadline`, `origin_conformance`, `ws_outbound_overflow`) skip
-  themselves, naming it.
+  `host_gate: true` — no backend dependency. Excluded with their reasons
+  shown in the run: `actor_lookup` and `actor_search` (no resolver mounted)
+  and `self_service_role` (none registered). The capabilities, including
+  `testing_backdoors` (every `_testing_*` action `testing_zzzd` mounts) and
+  `spine_fallback: false` (outside `/api` an unrouted path gets the SPA
+  shell), are stated in `zzz_backend_config.ts`; the testing-backdoor suite
+  checks that list against the binary. Each skip the backend owes — a
+  capability it lacks, or a case no flag explains — is declared in the
+  suite call (`expected_capability_skips`, `expected_skips`), and an
+  undeclared skip fails the run.
 - **`action_manifest.cross.test.ts`** — zzz's own request specs against
   their Rust twins: the methods registered, and each one's input shape, auth
   axes, role and credential gates, `side_effects`, and rate-limit class

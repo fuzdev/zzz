@@ -52,8 +52,8 @@ unused_qualifications = "warn"
 
 [workspace.lints.rustdoc]
 # A doc link is the only machine-checkable claim a doc comment makes.
-# `private_intra_doc_links` stays at its default warn — module headers
-# deliberately point at private members.
+# `private_intra_doc_links` stays at its default warn; docs name private
+# items as plain code instead of linking them.
 broken_intra_doc_links = "deny"
 invalid_html_tags = "deny"
 bare_urls = "deny"

@@ -162,9 +162,8 @@ Node deps via npm; there is no Deno.
   (`FUZ_TEST_CROSS_BACKEND=1` gates them).
 - Rust gates: `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, and the doc-link gate `cargo doc --workspace
-  --no-deps --document-private-items` (pass = exit code; its
-  `private_intra_doc_links` warnings are expected — ./crates/CLAUDE.md
-  § Build and Run). CI runs them in its `rust` job (`.github/workflows/check.yml`);
+  --no-deps --document-private-items` (pass = exit code; it builds
+  warning-free — ./crates/CLAUDE.md § Build and Run). CI runs them in its `rust` job (`.github/workflows/check.yml`);
   the cross-process suites run locally.
 
 ### Naming Conventions

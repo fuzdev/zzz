@@ -779,6 +779,7 @@ before the module was built is reused without it, until `gro build
 (`src/test/fuz_terminal/**/*.wasm.test.ts` and
 `src/test/TerminalView.wasm.test.ts`) are the `fuz_terminal_wasm` vitest
 project, which `vite.config.ts` defines only when the module is there, so a
-checkout without it — CI included — runs everything else, with a one-line
-notice that the project was skipped; the manifest and load checks that need
+local checkout without it runs everything else, with a one-line notice that
+the project was skipped (CI builds the module first, and with `CI` set a
+missing module fails the run); the manifest and load checks that need
 no module (against a manifest fixture) run in `unit`.
