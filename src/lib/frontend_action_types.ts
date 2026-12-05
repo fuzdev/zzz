@@ -262,20 +262,20 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'palette_toggle', 'execute', 'handling'>
 		) => ActionOutputs['palette_toggle'];
 	};
-	sidebar_toggle?: {
+	nav_toggle?: {
 		execute?: (
-			action_event: TypedActionEvent<'sidebar_toggle', 'execute', 'handling'>
-		) => ActionOutputs['sidebar_toggle'];
+			action_event: TypedActionEvent<'nav_toggle', 'execute', 'handling'>
+		) => ActionOutputs['nav_toggle'];
 	};
-	desk_toggle?: {
+	auxbar_toggle?: {
 		execute?: (
-			action_event: TypedActionEvent<'desk_toggle', 'execute', 'handling'>
-		) => ActionOutputs['desk_toggle'];
+			action_event: TypedActionEvent<'auxbar_toggle', 'execute', 'handling'>
+		) => ActionOutputs['auxbar_toggle'];
 	};
-	desk_pin_toggle?: {
+	pane_resize?: {
 		execute?: (
-			action_event: TypedActionEvent<'desk_pin_toggle', 'execute', 'handling'>
-		) => ActionOutputs['desk_pin_toggle'];
+			action_event: TypedActionEvent<'pane_resize', 'execute', 'handling'>
+		) => ActionOutputs['pane_resize'];
 	};
 	diff_split_toggle?: {
 		execute?: (

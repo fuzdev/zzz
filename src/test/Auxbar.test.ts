@@ -7,12 +7,12 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
-import DeskMenu from '#lib/DeskMenu.svelte';
+import Auxbar from '#lib/Auxbar.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 
-/** The desk menu's list of open projects, which switches the active one. */
+/** The auxbar's list of open projects, which switches the active one, and its hide button. */
 
 const plain_info = (root: string, name: string): ProjectInfoJson => ({
 	root: parse_or_throw(DiskfileDirectoryPath, root),
@@ -33,13 +33,12 @@ let mounted: ReturnType<typeof mount>;
 
 beforeEach(() => {
 	app = monkeypatch_zzz_for_tests(new Frontend());
-	app.ui.toggle_desk_menu(true);
-	app.ui.toggle_desk_pinned(true);
+	app.ui.toggle_auxbar(true);
 	target = document.createElement('div');
 	document.body.append(target);
 	mounted = mount(FrontendContextHarness, {
 		target,
-		props: { app, component: DeskMenu, props: {} }
+		props: { app, component: Auxbar, props: {} }
 	});
 	flushSync();
 });
@@ -52,7 +51,7 @@ afterEach(() => {
 const project_buttons = (): Array<HTMLButtonElement> =>
 	Array.from(target.querySelectorAll<HTMLButtonElement>('li button'));
 
-describe('the desk menu', () => {
+describe('the auxbar', () => {
 	test('says so when no project is open, and links to the projects page', () => {
 		assert.include(to_visible_text(target), 'no projects open');
 		assert.strictEqual(target.querySelector('a')?.getAttribute('href'), '/projects');
@@ -96,5 +95,18 @@ describe('the desk menu', () => {
 		a.watch_status = 'degraded';
 		flushSync();
 		assert.strictEqual(to_visible_text(project_buttons()[0]!), 'a /w/a/ polled');
+	});
+
+	test('its hide button hides it through the intent', () => {
+		const hide = target.querySelector<HTMLButtonElement>('button[aria-label="hide the auxbar"]');
+		assert.ok(hide);
+		assert.include(hide.title, '[~]');
+		hide.click();
+		flushSync();
+		assert.isFalse(app.ui.show_auxbar);
+		assert.deepEqual(
+			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
+			[['auxbar_toggle', { show: false }]]
+		);
 	});
 });

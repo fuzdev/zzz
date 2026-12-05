@@ -18,7 +18,7 @@
 	const empty = $derived(!turn_count);
 </script>
 
-<!-- TODO the overflow change is hacky, allows the shadow to overlap the sidebar -->
+<!-- TODO the overflow change is hacky, allows the shadow to overlap the nav -->
 {#if thread}
 	<div
 		class="column-fluid column flex:1"

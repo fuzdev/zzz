@@ -215,16 +215,16 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_palette(input?.show) })
 	},
 
-	sidebar_toggle: {
-		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_sidebar(input?.show) })
+	nav_toggle: {
+		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_nav(input?.show) })
 	},
 
-	desk_toggle: {
-		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_desk_menu(input?.show) })
+	auxbar_toggle: {
+		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_auxbar(input?.show) })
 	},
 
-	desk_pin_toggle: {
-		execute: ({ data: { input } }) => ({ pinned: frontend.ui.toggle_desk_pinned(input?.pinned) })
+	pane_resize: {
+		execute: ({ data: { input } }) => ({ size: frontend.ui.resize_pane(input.pane, input.size) })
 	},
 
 	diff_split_toggle: {

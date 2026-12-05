@@ -57,7 +57,7 @@
 
 <DiskfileContextmenu path={diskfile.path}>
 	<!-- a stacking context, so the details drawer's z-index (over the editor it slides across) stays
-	inside the view, under the desk menu's overlay -->
+	inside the view, under the frame's fixed buttons (`Dashboard`) -->
 	<div class="flex height:100% isolation:isolate">
 		<div class="flex:1 width_atleast_sm height:100% column">
 			{#if editor_state.content_loading}

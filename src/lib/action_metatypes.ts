@@ -31,9 +31,9 @@ export const ActionMethod = one_of([
 	'completion_progress',
 	'main_menu_toggle',
 	'palette_toggle',
-	'sidebar_toggle',
-	'desk_toggle',
-	'desk_pin_toggle',
+	'nav_toggle',
+	'auxbar_toggle',
+	'pane_resize',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -127,9 +127,9 @@ export type RemoteNotificationActionMethod = Infer<typeof RemoteNotificationActi
 export const LocalCallActionMethod = one_of([
 	'main_menu_toggle',
 	'palette_toggle',
-	'sidebar_toggle',
-	'desk_toggle',
-	'desk_pin_toggle',
+	'nav_toggle',
+	'auxbar_toggle',
+	'pane_resize',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -177,9 +177,9 @@ export const FrontendActionMethod = one_of([
 	'completion_progress',
 	'main_menu_toggle',
 	'palette_toggle',
-	'sidebar_toggle',
-	'desk_toggle',
-	'desk_pin_toggle',
+	'nav_toggle',
+	'auxbar_toggle',
+	'pane_resize',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -408,11 +408,9 @@ export interface FrontendActionsApi {
 		input?: ActionCallInputs['main_menu_toggle']
 	) => ActionOutputs['main_menu_toggle'];
 	palette_toggle: (input?: ActionCallInputs['palette_toggle']) => ActionOutputs['palette_toggle'];
-	sidebar_toggle: (input?: ActionCallInputs['sidebar_toggle']) => ActionOutputs['sidebar_toggle'];
-	desk_toggle: (input?: ActionCallInputs['desk_toggle']) => ActionOutputs['desk_toggle'];
-	desk_pin_toggle: (
-		input?: ActionCallInputs['desk_pin_toggle']
-	) => ActionOutputs['desk_pin_toggle'];
+	nav_toggle: (input?: ActionCallInputs['nav_toggle']) => ActionOutputs['nav_toggle'];
+	auxbar_toggle: (input?: ActionCallInputs['auxbar_toggle']) => ActionOutputs['auxbar_toggle'];
+	pane_resize: (input: ActionCallInputs['pane_resize']) => ActionOutputs['pane_resize'];
 	diff_split_toggle: (
 		input?: ActionCallInputs['diff_split_toggle']
 	) => ActionOutputs['diff_split_toggle'];

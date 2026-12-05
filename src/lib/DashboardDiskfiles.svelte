@@ -127,8 +127,8 @@
 
 		<div class="flex:1 column overflow:hidden height:100%">
 			<!-- the header: the tabs, scrolling and shrinking first, then the details toggle - it and the
-			desk button's placeholder sit at the top, in line with the desk button, not stretched to the
-			tabs' height -->
+			auxbar's show button's placeholder sit at the top, in line with that button, not stretched to
+			the tabs' height -->
 			<div class="flex">
 				<menu
 					class="unstyled flex flex:1 min-width:0 overflow-x:auto scrollbar-width:thin"
@@ -167,8 +167,8 @@
 						/>
 					</button>
 				{/if}
-				{#if !app.ui.show_desk_menu && editor.tabs.ordered_tabs.length > 0}
-					<!-- the desk menu button's footprint: it's fixed over the header's right end, so a copy
+				{#if !app.ui.show_auxbar && editor.tabs.ordered_tabs.length > 0}
+					<!-- the auxbar's show button's footprint: it's fixed over the header's right end, so a copy
 					with its classes and icon, never seen or reached, keeps the header's own controls out
 					from under it (`Dashboard`) -->
 					<button

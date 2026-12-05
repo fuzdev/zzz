@@ -22,7 +22,7 @@ import {
 	load_wrapped_ghostty_vt
 } from './fuz_terminal/ghostty_vt_test_helpers.ts';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { handle_dashboard_shortcut } from '#lib/dashboard_shortcuts.ts';
+import { handle_keymap_keydown } from '#lib/keymap.ts';
 import {
 	calls_of,
 	flush,
@@ -698,10 +698,10 @@ describe('TerminalView paste', () => {
 	});
 });
 
-describe('the dashboard shortcuts around a terminal', () => {
-	/** The dashboard's real handler, on `window` in the capture phase as `Dashboard` installs it. */
+describe('the keymap around a terminal', () => {
+	/** The keymap's real handler, on `window` in the capture phase as `Dashboard` installs it. */
 	const install_shortcuts = (): void => {
-		const handler = (e: KeyboardEvent): void => void handle_dashboard_shortcut(e, app);
+		const handler = (e: KeyboardEvent): void => void handle_keymap_keydown(e, app);
 		window.addEventListener('keydown', handler, { capture: true });
 		cleanups.push(() => window.removeEventListener('keydown', handler, { capture: true }));
 	};
@@ -713,9 +713,8 @@ describe('the dashboard shortcuts around a terminal', () => {
 		await settle(view);
 		const root = terminal_root(view);
 		root.focus();
-		app.ui.toggle_desk_menu(true);
-		app.ui.toggle_desk_pinned(false);
-		const sidebar = app.ui.show_sidebar;
+		app.ui.toggle_auxbar(true);
+		const nav = app.ui.show_nav;
 		for (const init of [
 			{ key: '`', code: 'Backquote' },
 			{ key: '~', code: 'Backquote', shiftKey: true },
@@ -724,8 +723,8 @@ describe('the dashboard shortcuts around a terminal', () => {
 			assert.ok(key(root, init).defaultPrevented, `${init.key} taken by the terminal`);
 		}
 		assert.strictEqual(await sent_input(), '`~\x1b');
-		assert.strictEqual(app.ui.show_sidebar, sidebar, 'the sidebar stayed');
-		assert.isTrue(app.ui.show_desk_menu, 'the desk menu stayed open');
+		assert.strictEqual(app.ui.show_nav, nav, 'the nav stayed');
+		assert.isTrue(app.ui.show_auxbar, 'the auxbar stayed');
 	});
 
 	test('the shortcuts still work with focus elsewhere, and on a terminal that takes no keys', async () => {
@@ -742,14 +741,12 @@ describe('the dashboard shortcuts around a terminal', () => {
 				flushSync();
 			}
 			target.focus();
-			const sidebar = app.ui.show_sidebar;
+			const nav = app.ui.show_nav;
 			assert.ok(key(target, { key: '`', code: 'Backquote' }).defaultPrevented);
-			assert.strictEqual(app.ui.show_sidebar, !sidebar, 'backtick toggles the sidebar');
-			app.ui.toggle_desk_menu(false);
+			assert.strictEqual(app.ui.show_nav, !nav, 'backtick toggles the nav');
+			app.ui.toggle_auxbar(false);
 			key(target, { key: '~', code: 'Backquote', shiftKey: true });
-			assert.isTrue(app.ui.show_desk_menu, 'tilde opens the desk menu');
-			key(target, { key: 'Escape', code: 'Escape' });
-			assert.isFalse(app.ui.show_desk_menu, 'Escape closes it');
+			assert.isTrue(app.ui.show_auxbar, 'tilde shows the auxbar');
 		}
 		assert.strictEqual(await sent_input(), '');
 	});

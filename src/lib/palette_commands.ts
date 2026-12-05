@@ -23,6 +23,7 @@ import {
 } from './markdown_view_mode.ts';
 import type { RecentIntent } from './recent_intents.svelte.ts';
 import { to_view_url } from './nav.ts';
+import { to_keymap_labels } from './keymap.ts';
 
 /**
  * The pages the palette goes to (`view_show`), in its order — the dashboard's
@@ -57,6 +58,8 @@ export interface PaletteCommand {
 	 * never record.
 	 */
 	readonly recent_key: string | null;
+	/** The keymap's chords for the command's intent, as shown, if any are bound. */
+	readonly chord?: string | undefined;
 	/** Runs the command — call it from an event handler, never a `$derived`. */
 	readonly run: () => void;
 	/**
@@ -81,22 +84,16 @@ const intent_labels: ReadonlyMap<string, string> = new Map(
 
 /**
  * The key a call is recognized by when ranking recently used commands: the
- * method and its input without its `path` and its show / hide, pin, or
+ * method and its input without its `path` and its show / hide or
  * split direction, so closing one file's tab counts as using "close the tab"
- * whatever the file, and a backtick's `sidebar_toggle` counts for the
- * palette's sidebar entry whichever way it goes.
+ * whatever the file, and a backtick's `nav_toggle` counts for the
+ * palette's nav entry whichever way it goes.
  */
 export const to_palette_recent_key = (method: string, input: unknown): string => {
 	if (input === null || input === undefined) return method;
 	if (typeof input !== 'object' || Array.isArray(input))
 		return `${method} ${JSON.stringify(input)}`;
-	const {
-		path: _path,
-		show: _show,
-		pinned: _pinned,
-		split: _split,
-		...rest
-	} = input as Record<string, unknown>;
+	const { path: _path, show: _show, split: _split, ...rest } = input as Record<string, unknown>;
 	const keys = Object.keys(rest).sort();
 	if (!keys.length) return method;
 	return `${method} ${JSON.stringify(rest, keys)}`;
@@ -128,10 +125,12 @@ export const create_palette_commands = (
 		label: string = intent_labels.get(method) ?? method
 	): void => {
 		const recent_key = to_palette_recent_key(method, input);
+		const chords = to_keymap_labels(method);
 		commands.push({
 			key: recent_key,
 			label,
 			recent_key,
+			chord: chords.length ? chords.join(' or ') : undefined,
 			run: () => {
 				(app.intents[method] as (input: IntentInput<TMethod>) => unknown)(input);
 			}
@@ -214,21 +213,12 @@ export const create_palette_commands = (
 		}
 	}
 
-	// the dashboard's panels
+	// the frame's panes
+	add_intent('nav_toggle', { show: !ui.show_nav }, ui.show_nav ? 'hide the nav' : 'show the nav');
 	add_intent(
-		'sidebar_toggle',
-		{ show: !ui.show_sidebar },
-		ui.show_sidebar ? 'hide the sidebar' : 'show the sidebar'
-	);
-	add_intent(
-		'desk_toggle',
-		{ show: !ui.show_desk_menu },
-		ui.show_desk_menu ? 'hide the desk menu' : 'show the desk menu'
-	);
-	add_intent(
-		'desk_pin_toggle',
-		{ pinned: !ui.desk_pinned },
-		ui.desk_pinned ? 'unpin the desk menu' : 'pin the desk menu'
+		'auxbar_toggle',
+		{ show: !ui.show_auxbar },
+		ui.show_auxbar ? 'hide the auxbar' : 'show the auxbar'
 	);
 	add_intent(
 		'diskfile_details_toggle',

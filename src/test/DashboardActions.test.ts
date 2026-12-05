@@ -5,7 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 
 import DashboardActions from '#lib/DashboardActions.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
-import { sidebar_toggle_action_spec } from '#lib/action_specs.ts';
+import { nav_toggle_action_spec } from '#lib/action_specs.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -98,13 +98,13 @@ describe('DashboardActions', () => {
 	});
 
 	test('an intent row is its method and time, newest first, and selecting it shows the entry', () => {
-		app.intents.sidebar_toggle();
-		app.intents.desk_toggle({ show: false });
+		app.intents.nav_toggle();
+		app.intents.auxbar_toggle({ show: false });
 		const target = render();
 		const rows = intent_rows(target);
 		assert.strictEqual(rows.length, 2);
-		assert.include(rows[0]!.textContent, 'desk_toggle');
-		assert.include(rows[1]!.textContent, 'sidebar_toggle');
+		assert.include(rows[0]!.textContent, 'auxbar_toggle');
+		assert.include(rows[1]!.textContent, 'nav_toggle');
 		// no version, history, or input on the row
 		assert.notInclude(rows[0]!.textContent, 'v1');
 		assert.notInclude(rows[0]!.textContent, 'show');
@@ -113,13 +113,13 @@ describe('DashboardActions', () => {
 		flushSync();
 		assert.ok(rows[0]!.classList.contains('selected'));
 		const text = panel_text(target);
-		assert.include(text, 'desk_toggle');
+		assert.include(text, 'auxbar_toggle');
 		assert.include(text, '"show": false');
 		assert.include(text, 'applied');
 	});
 
 	test('a failed intent shows its error', () => {
-		app.recent_intents.record(sidebar_toggle_action_spec, { show: true }, 'failed', 'it broke');
+		app.recent_intents.record(nav_toggle_action_spec, { show: true }, 'failed', 'it broke');
 		const target = render();
 		const [row] = intent_rows(target);
 		assert.ok(row);
@@ -133,7 +133,7 @@ describe('DashboardActions', () => {
 
 	test('one selection across the wire log and the intents; clearing the intents deselects', () => {
 		const action = app.actions.add_from_json({ method: 'ping' });
-		app.intents.sidebar_toggle();
+		app.intents.nav_toggle();
 		const target = render();
 		// the row's method span, not the page's own "ping" button
 		const wire_row = [...target.querySelectorAll('span.ellipsis')]
@@ -147,14 +147,14 @@ describe('DashboardActions', () => {
 
 		intent_rows(target)[0]!.click();
 		flushSync();
-		assert.include(panel_text(target), 'sidebar_toggle');
+		assert.include(panel_text(target), 'nav_toggle');
 		assert.notInclude(panel_text(target), action.id);
 		assert.isFalse(wire_row.classList.contains('selected'));
 
 		// clearing the selected intent leaves nothing selected — not the earlier wire action
 		clear_button(target).click();
 		flushSync();
-		assert.notInclude(panel_text(target), 'sidebar_toggle');
+		assert.notInclude(panel_text(target), 'nav_toggle');
 		assert.notInclude(panel_text(target), action.id);
 		assert.include(panel_text(target), 'select an action');
 	});

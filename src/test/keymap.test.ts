@@ -2,31 +2,34 @@
 
 import { test, describe, assert, afterEach } from 'vitest';
 
-import { handle_dashboard_shortcut, type DashboardShortcutsApp } from '#lib/dashboard_shortcuts.ts';
+import {
+	KEYMAP,
+	PALETTE_SHORTCUTS,
+	handle_keymap_keydown,
+	matches_key_chord,
+	to_keymap_title_suffix,
+	type KeymapApp
+} from '#lib/keymap.ts';
 import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
 
 /** A stand-in app: its `Ui` state, and intents that set it as the real handlers do. */
-interface TestApp extends DashboardShortcutsApp {
-	show_sidebar: boolean;
-	show_desk_menu: boolean;
+interface TestApp extends KeymapApp {
+	show_nav: boolean;
+	show_auxbar: boolean;
 	show_palette: boolean;
-	desk_pinned: boolean;
-	toggle_desk_menu: (value?: boolean) => boolean;
 }
 
 const create_ui = (): TestApp => {
 	const ui: TestApp = {
-		show_sidebar: false,
-		show_desk_menu: false,
+		show_nav: false,
+		show_auxbar: false,
 		show_palette: false,
-		desk_pinned: false,
-		toggle_desk_menu: (value = !ui.show_desk_menu) => (ui.show_desk_menu = value),
 		get ui() {
 			return ui;
 		},
 		intents: {
-			desk_toggle: (input) => ({ show: ui.toggle_desk_menu(input?.show) }),
-			sidebar_toggle: (input) => ({ show: (ui.show_sidebar = input?.show ?? !ui.show_sidebar) }),
+			auxbar_toggle: (input) => ({ show: (ui.show_auxbar = input?.show ?? !ui.show_auxbar) }),
+			nav_toggle: (input) => ({ show: (ui.show_nav = input?.show ?? !ui.show_nav) }),
 			palette_toggle: (input) => ({ show: (ui.show_palette = input?.show ?? !ui.show_palette) })
 		}
 	};
@@ -48,12 +51,12 @@ const add = <T extends Element>(element: T): T => {
 const press = (
 	target: Element,
 	key: string,
-	app: DashboardShortcutsApp,
+	app: KeymapApp,
 	init: KeyboardEventInit = {}
 ): { event: KeyboardEvent; ran: boolean } => {
 	let ran = false;
 	const handler = (e: KeyboardEvent): void => {
-		ran = handle_dashboard_shortcut(e, app);
+		ran = handle_keymap_keydown(e, app);
 	};
 	window.addEventListener('keydown', handler, { capture: true });
 	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
@@ -62,26 +65,47 @@ const press = (
 	return { event, ran };
 };
 
-describe('handle_dashboard_shortcut', () => {
-	test('backtick, tilde, and Escape run from an ordinary target, swallowed', () => {
+describe('handle_keymap_keydown', () => {
+	test('backtick and tilde run from an ordinary target, swallowed', () => {
 		const ui = create_ui();
 		const button = add(document.createElement('button'));
 		assert.ok(press(button, '`', ui).event.defaultPrevented);
-		assert.isTrue(ui.show_sidebar);
+		assert.isTrue(ui.show_nav);
+		assert.ok(press(button, '~', ui, { shiftKey: true }).event.defaultPrevented);
+		assert.isTrue(ui.show_auxbar);
 		press(button, '~', ui);
-		assert.isTrue(ui.show_desk_menu);
-		press(button, 'Escape', ui);
-		assert.isFalse(ui.show_desk_menu);
+		assert.isFalse(ui.show_auxbar);
 	});
 
-	test('Escape leaves a pinned or closed desk menu alone', () => {
+	test("a backtick or tilde an input method holds is the IME's", () => {
 		const ui = create_ui();
 		const button = add(document.createElement('button'));
-		assert.isFalse(press(button, 'Escape', ui).ran);
-		ui.toggle_desk_menu(true);
-		ui.desk_pinned = true;
-		assert.isFalse(press(button, 'Escape', ui).ran);
-		assert.isTrue(ui.show_desk_menu);
+		for (const key of ['`', '~']) {
+			const { event, ran } = press(button, key, ui, { isComposing: true });
+			assert.isFalse(ran || event.defaultPrevented, key);
+		}
+		assert.isFalse(ui.show_nav || ui.show_auxbar);
+	});
+
+	test('Escape is no chord: the auxbar is a pane, not an overlay', () => {
+		const ui = create_ui();
+		ui.show_auxbar = true;
+		const button = add(document.createElement('button'));
+		const { event, ran } = press(button, 'Escape', ui);
+		assert.isFalse(ran || event.defaultPrevented);
+		assert.isTrue(ui.show_auxbar);
+	});
+
+	test('a backtick or tilde with Ctrl, Alt, or Meta is no chord of theirs', () => {
+		const ui = create_ui();
+		const button = add(document.createElement('button'));
+		for (const key of ['`', '~']) {
+			for (const init of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+				const { event, ran } = press(button, key, ui, init);
+				assert.isFalse(ran || event.defaultPrevented, `${key} ${JSON.stringify(init)}`);
+			}
+		}
+		assert.isFalse(ui.show_nav || ui.show_auxbar);
 	});
 
 	test('a text field keeps its keys', () => {
@@ -91,12 +115,12 @@ describe('handle_dashboard_shortcut', () => {
 			const { event, ran } = press(input, key, ui);
 			assert.isFalse(ran || event.defaultPrevented, key);
 		}
-		assert.isFalse(ui.show_sidebar || ui.show_desk_menu);
+		assert.isFalse(ui.show_nav || ui.show_auxbar);
 	});
 
 	test('a terminal taking keys keeps them, an element inside it included', () => {
 		const ui = create_ui();
-		ui.toggle_desk_menu(true);
+		ui.show_auxbar = true;
 		const root = add(document.createElement('div'));
 		root.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
 		const row = root.appendChild(document.createElement('span'));
@@ -106,8 +130,8 @@ describe('handle_dashboard_shortcut', () => {
 				assert.isFalse(ran || event.defaultPrevented, key);
 			}
 		}
-		assert.isFalse(ui.show_sidebar);
-		assert.isTrue(ui.show_desk_menu);
+		assert.isFalse(ui.show_nav);
+		assert.isTrue(ui.show_auxbar);
 		// one that stops taking keys drops the attribute, and the shortcuts apply again
 		root.removeAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE);
 		assert.isTrue(press(row, '`', ui).ran);
@@ -214,21 +238,6 @@ describe('handle_dashboard_shortcut', () => {
 		assert.isTrue(ui.show_palette);
 	});
 
-	test('Escape under a modal dialog is the dialog’s, not the desk menu’s', () => {
-		const ui = create_ui();
-		ui.toggle_desk_menu(true);
-		const button = add(document.createElement('button'));
-		const dialog = add(document.createElement('dialog'));
-		dialog.setAttribute('open', '');
-		const matches = dialog.matches.bind(dialog);
-		Object.defineProperty(dialog, 'matches', {
-			value: (selector: string) => selector === ':modal' || matches(selector)
-		});
-		const { event, ran } = press(button, 'Escape', ui);
-		assert.isFalse(ran || event.defaultPrevented);
-		assert.isTrue(ui.show_desk_menu);
-	});
-
 	test('a modal dialog keeps the palette from opening over it, the chord still swallowed', () => {
 		const ui = create_ui();
 		const button = add(document.createElement('button'));
@@ -242,5 +251,56 @@ describe('handle_dashboard_shortcut', () => {
 		});
 		assert.ok(press(button, 'k', ui, { ctrlKey: true }).event.defaultPrevented);
 		assert.isFalse(ui.show_palette);
+	});
+});
+
+describe('matches_key_chord', () => {
+	const event = (init: KeyboardEventInit & { altgr?: boolean }) => {
+		const { altgr = false, ...rest } = init;
+		const e = new KeyboardEvent('keydown', rest);
+		Object.defineProperty(e, 'getModifierState', {
+			value: (state: string) => state === 'AltGraph' && altgr
+		});
+		return e;
+	};
+
+	test('a symbol typed through AltGr, reported as Ctrl+Alt, is its chord', () => {
+		assert.isTrue(
+			matches_key_chord(event({ key: '~', ctrlKey: true, altKey: true, altgr: true }), { key: '~' })
+		);
+		assert.isFalse(
+			matches_key_chord(event({ key: '~', ctrlKey: true, altKey: true }), { key: '~' })
+		);
+	});
+
+	test('a letter matches Shift exactly, and Caps Lock types it uppercase', () => {
+		assert.isTrue(matches_key_chord(event({ key: 'K', ctrlKey: true }), { key: 'k', ctrl: true }));
+		assert.isFalse(
+			matches_key_chord(event({ key: 'K', ctrlKey: true, shiftKey: true }), {
+				key: 'k',
+				ctrl: true
+			})
+		);
+	});
+
+	test('a code chord matches the physical key and its modifiers', () => {
+		assert.isTrue(
+			matches_key_chord(event({ key: ' ', code: 'Space', ctrlKey: true }), {
+				code: 'Space',
+				ctrl: true
+			})
+		);
+		assert.isFalse(
+			matches_key_chord(event({ key: ' ', code: 'Space' }), { code: 'Space', ctrl: true })
+		);
+	});
+});
+
+describe('the keymap as data', () => {
+	test('each binding names a label, and the shown chords come from it', () => {
+		for (const binding of KEYMAP) assert.ok(binding.label, binding.method);
+		assert.strictEqual(PALETTE_SHORTCUTS, 'Ctrl+K or Ctrl+Space');
+		assert.strictEqual(to_keymap_title_suffix('nav_toggle'), ' [backtick `]');
+		assert.strictEqual(to_keymap_title_suffix('main_menu_toggle'), '');
 	});
 });

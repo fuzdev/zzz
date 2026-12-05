@@ -844,7 +844,7 @@ commands):
   `Filer::watch_status` reports `Degraded` (returned by `project_open` as
   `watch_status` — degraded when any of the project's filers is — kept on
   the opening tab's `Project` cell and shown on the projects page and in
-  the desk menu). A limit hit stops watch attempts
+  the auxbar). A limit hit stops watch attempts
   until the next rescan. A filer that degrades or recovers after
   `project_open` returns is only logged — no notification carries the
   change. **Change by stamp**: watch events and rescans (`session_load`,

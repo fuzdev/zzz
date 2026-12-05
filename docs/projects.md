@@ -162,7 +162,7 @@ Directory scoping on top of the app directory and the scoped dirs
 One open project is the **active** one on each client (`Projects.active`):
 new files and folders default into it (`Project.new_files_dir` — its
 last open's focus while that's still focused, else its root).
-`DeskMenu.svelte` and the projects page list the open projects to switch
+The auxbar (`Auxbar.svelte`) and the projects page list the open projects to switch
 it (the `project_activate` intent, by root). Opening happens on
 `/projects`, the projects page, from its open form or the `?open=<path>`
 query param — this is how the CLI's `zzz <path>` lands the browser there.
@@ -471,7 +471,7 @@ without a watch are rescanned every 5 seconds or more (retrying their
 watches each time), so changes there show up late. `project_open` returns
 this as `watch_status` (`'full'` or `'degraded'`, degraded when any of the
 project's filers is), which the tab that opened it keeps on its `Project`
-cell and shows on the projects page and in the desk menu. It's reported at
+cell and shows on the projects page and in the auxbar. It's reported at
 open time only (another tab or a reload shows `'full'`) — a filer that
 degrades or recovers later is just logged. A project root or focused
 directory that can't be listed fails `project_open` (`forbidden` /
@@ -523,7 +523,7 @@ The limits of projects, focus, and the filer; the app's other limits are
   limit is reached (or no watcher can be created), the project still opens
   with every file the scans found, but in **degraded mode**: `project_open`
   returns `watch_status: 'degraded'` (kept on the opening tab's `Project`
-  cell; the projects page and the desk menu show it — another tab or a
+  cell; the projects page and the auxbar show it — another tab or a
   reload shows `'full'`), and the directories without a watch are rescanned
   every 5 seconds or more (retrying their watches each time), so changes
   there show up late. A project that degrades or recovers after it opened

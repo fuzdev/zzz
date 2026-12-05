@@ -119,38 +119,38 @@ describe('CommandPalette', () => {
 		const target = render();
 		open();
 		const input = get_input(target);
-		type(input, 'desk');
+		type(input, 'the file');
 		assert.deepEqual(
 			options(target).map((o) => o.textContent.trim()),
-			['show the desk menu', 'pin the desk menu']
+			['show the files as a tree', 'hide the file details']
 		);
-		assert.strictEqual(active_label(target), 'show the desk menu');
+		assert.strictEqual(active_label(target), 'show the files as a tree');
 		assert.isTrue(key(input, 'ArrowDown').defaultPrevented);
-		assert.strictEqual(active_label(target), 'pin the desk menu');
+		assert.strictEqual(active_label(target), 'hide the file details');
 		key(input, 'ArrowDown');
-		assert.strictEqual(active_label(target), 'show the desk menu');
+		assert.strictEqual(active_label(target), 'show the files as a tree');
 		key(input, 'ArrowUp');
-		assert.strictEqual(active_label(target), 'pin the desk menu');
+		assert.strictEqual(active_label(target), 'hide the file details');
 		// typing again starts from the top
-		type(input, 'desk m');
-		assert.strictEqual(active_label(target), 'show the desk menu');
+		type(input, 'the fil');
+		assert.strictEqual(active_label(target), 'show the files as a tree');
 	});
 
 	test('Enter closes the palette and runs the active command, one intent each', () => {
 		const target = render();
 		open();
 		const input = get_input(target);
-		type(input, 'pin the desk');
+		type(input, 'show the auxbar');
 		assert.isTrue(key(input, 'Enter').defaultPrevented);
 		assert.isFalse(app.ui.show_palette);
-		assert.isTrue(app.ui.desk_pinned);
+		assert.isTrue(app.ui.show_auxbar);
 		assert.isNull(target.querySelector('dialog'));
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[
 				['palette_toggle', { show: true }],
 				['palette_toggle', { show: false }],
-				['desk_pin_toggle', { pinned: true }]
+				['auxbar_toggle', { show: true }]
 			],
 			'the close lands before the command'
 		);
@@ -369,7 +369,7 @@ describe('CommandPalette', () => {
 	test('reopening starts afresh', () => {
 		const target = render();
 		open();
-		type(get_input(target), 'desk');
+		type(get_input(target), 'the file');
 		key(get_input(target), 'ArrowDown');
 		app.intents.palette_toggle({ show: false });
 		flushSync();
@@ -378,11 +378,21 @@ describe('CommandPalette', () => {
 		assert.strictEqual(active_label(target), options(target)[0]?.textContent.trim());
 	});
 
-	test('the most recently used commands come first', () => {
-		app.intents.desk_pin_toggle({ pinned: true });
-		app.intents.desk_pin_toggle({ pinned: false });
+	test("a command shows its intent's chords, and a command with none shows none", () => {
 		const target = render();
 		open();
-		assert.strictEqual(options(target)[0]?.textContent.trim(), 'pin the desk menu');
+		type(get_input(target), 'the auxbar');
+		const [option] = options(target);
+		assert.strictEqual(option?.querySelector('kbd')?.textContent, '~');
+		type(get_input(target), 'the main menu');
+		assert.isNull(options(target)[0]?.querySelector('kbd') ?? null);
+	});
+
+	test('the most recently used commands come first', () => {
+		app.intents.auxbar_toggle({ show: true });
+		app.intents.auxbar_toggle({ show: false });
+		const target = render();
+		open();
+		assert.strictEqual(options(target)[0]?.textContent.trim(), 'show the auxbar ~');
 	});
 });

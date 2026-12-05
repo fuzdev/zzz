@@ -125,7 +125,7 @@
 
 <DiskfileContextmenu path={diskfile.path}>
 	<!-- a stacking context, so the details drawer's z-index (over the player it slides across) stays
-	inside the view, under the desk menu's overlay -->
+	inside the view, under the frame's fixed buttons (`Dashboard`) -->
 	<div class="flex height:100% isolation:isolate">
 		<div class="flex:1 width_atleast_sm height:100% column p_md gap_md overflow:auto">
 			{#if diskfile.deleted_on_disk}

@@ -7,7 +7,6 @@
 	import Dashboard from './Dashboard.svelte';
 	import MainDialog from './MainDialog.svelte';
 	import CommandPalette from './CommandPalette.svelte';
-	import DeskMenu from './DeskMenu.svelte';
 	import DiskfileCloseDialog from './DiskfileCloseDialog.svelte';
 
 	// TODO maybe just make this `Zzz`?
@@ -34,7 +33,6 @@
 	<ContextmenuRoot>
 		<MainDialog />
 		<CommandPalette />
-		<DeskMenu />
 		<DiskfileCloseDialog />
 		<!-- TODO user-defined pages should be able to control the full page at runtime -->
 		<Dashboard>

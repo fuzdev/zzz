@@ -814,7 +814,7 @@ A UI intent (./architecture.md § Intents) is a `local_call` spec:
    lowercase `label` (what the UI calls it), `version: 1`, a `history`
    (`layout`, `navigation`, or `none`), input and output schemas, a
    `description`, `satisfies IntentActionSpec`; add it to
-   `all_intent_specs`. Name it domain-first (`tab_open`, `sidebar_toggle`);
+   `all_intent_specs`. Name it domain-first (`tab_open`, `nav_toggle`);
    a name an RPC already has takes a different verb.
 2. **`gro gen`**, then an `execute` handler in
    `create_frontend_action_handlers` that changes state through the cell's

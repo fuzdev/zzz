@@ -3,6 +3,7 @@
 	import Icon from './Icon.svelte';
 	import Settings from './Settings.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_keymap_labels } from './keymap.ts';
 	import DashboardHeader from './DashboardHeader.svelte';
 	import TimeWidget from './TimeWidget.svelte';
 	import Footer from './Footer.svelte';
@@ -29,11 +30,11 @@
 				<label class="row">
 					<input
 						type="checkbox"
-						checked={app.ui.show_sidebar}
-						onchange={(e) => app.intents.sidebar_toggle({ show: e.currentTarget.checked })}
-						aria-label="show sidebar"
+						checked={app.ui.show_nav}
+						onchange={(e) => app.intents.nav_toggle({ show: e.currentTarget.checked })}
+						aria-label="show the nav"
 					/>
-					show sidebar <code class="ml_md">[backtick `]</code>
+					show the nav <code class="ml_md">[{to_keymap_labels('nav_toggle').join(' or ')}]</code>
 				</label>
 			</div>
 			<!-- TODO idk <div class="my_md">

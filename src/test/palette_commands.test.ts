@@ -65,11 +65,11 @@ describe('to_palette_recent_key', () => {
 	});
 
 	test("drops a toggle's direction, so a shortcut's toggle counts for the palette's entry", () => {
-		assert.strictEqual(to_palette_recent_key('sidebar_toggle', { show: false }), 'sidebar_toggle');
-		assert.strictEqual(to_palette_recent_key('sidebar_toggle', undefined), 'sidebar_toggle');
+		assert.strictEqual(to_palette_recent_key('nav_toggle', { show: false }), 'nav_toggle');
+		assert.strictEqual(to_palette_recent_key('nav_toggle', undefined), 'nav_toggle');
 		assert.strictEqual(
-			to_palette_recent_key('desk_pin_toggle', { pinned: true }),
-			'desk_pin_toggle'
+			to_palette_recent_key('diff_split_toggle', { split: true }),
+			'diff_split_toggle'
 		);
 	});
 });
@@ -79,9 +79,8 @@ describe('create_palette_commands', () => {
 		const all = labels(create_palette_commands(app)).filter((l) => !l.startsWith('go '));
 		assert.deepEqual(all, [
 			'show the files as a tree',
-			'hide the sidebar',
-			'show the desk menu',
-			'pin the desk menu',
+			'hide the nav',
+			'show the auxbar',
 			'hide the file details',
 			'show the main menu'
 		]);
@@ -204,13 +203,19 @@ describe('create_palette_commands', () => {
 	});
 
 	test('the panel toggles name the way they go, and set it', () => {
-		find('hide the sidebar').run();
-		assert.isFalse(app.ui.show_sidebar);
-		find('show the sidebar').run();
-		assert.isTrue(app.ui.show_sidebar);
-		find('pin the desk menu').run();
-		assert.isTrue(app.ui.desk_pinned);
-		assert.include(labels(create_palette_commands(app)), 'unpin the desk menu');
+		find('hide the nav').run();
+		assert.isFalse(app.ui.show_nav);
+		find('show the nav').run();
+		assert.isTrue(app.ui.show_nav);
+		find('show the auxbar').run();
+		assert.isTrue(app.ui.show_auxbar);
+		assert.include(labels(create_palette_commands(app)), 'hide the auxbar');
+	});
+
+	test("a command shows its intent's chords from the keymap", () => {
+		assert.strictEqual(find('hide the nav').chord, 'backtick `');
+		assert.strictEqual(find('show the auxbar').chord, '~');
+		assert.isUndefined(find('show the main menu').chord);
 	});
 
 	test('collapsing all folders is a command, not an intent', () => {
@@ -361,7 +366,7 @@ describe('filter_palette_commands', () => {
 		run: () => undefined
 	});
 	const commands = [
-		command('show the sidebar'),
+		command('show the nav'),
 		command('close the tab'),
 		command('tabby thing'),
 		command('the stabilizer'),
@@ -376,7 +381,7 @@ describe('filter_palette_commands', () => {
 		assert.deepEqual(labels(filter_palette_commands(commands, '  ', recency)), [
 			'close the tab',
 			'tabby thing',
-			'show the sidebar',
+			'show the nav',
 			'the stabilizer',
 			'collapse all folders'
 		]);
@@ -417,14 +422,14 @@ describe('filter_palette_commands', () => {
 
 describe('to_palette_recency', () => {
 	test('keeps the newest applied call per key, skipping failures', () => {
-		app.intents.sidebar_toggle({ show: false });
+		app.intents.nav_toggle({ show: false });
 		app.intents.tab_open({ path: MD, permanent: true });
 		app.intents.tab_close({ path: MD });
-		app.intents.sidebar_toggle({ show: false });
-		assert.throws(() => app.intents.sidebar_toggle({ show: 'no' } as never));
+		app.intents.nav_toggle({ show: false });
+		assert.throws(() => app.intents.nav_toggle({ show: 'no' } as never));
 		const recency = to_palette_recency(app.recent_intents.entries);
 		const entries = app.recent_intents.entries;
-		assert.strictEqual(recency.get('sidebar_toggle'), entries[3]!.seq);
+		assert.strictEqual(recency.get('nav_toggle'), entries[3]!.seq);
 		assert.strictEqual(recency.get('tab_close'), entries[2]!.seq);
 	});
 });

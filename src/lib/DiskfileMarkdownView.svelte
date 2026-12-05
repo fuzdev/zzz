@@ -52,7 +52,7 @@
 	import { DISKFILE_UNCOVERED_LABEL, to_diskfile_unloaded_message } from './diskfile_helpers.ts';
 	import { lang_for_path } from './path_lang.ts';
 	import { handle_save_shortcut_keydown } from './save_shortcut.ts';
-	import { has_open_modal_dialog } from './dashboard_shortcuts.ts';
+	import { has_open_modal_dialog } from './keymap.ts';
 	import {
 		MARKDOWN_VIEW_MODES,
 		MARKDOWN_VIEW_MODE_LABELS,
@@ -187,7 +187,7 @@
 		if (!next) return;
 		// a modal dialog over the page keeps its keys, and the view behind it stays as it is
 		if (has_open_modal_dialog()) return;
-		// an input elsewhere on the page, like a chat in the desk, keeps its keys
+		// an input elsewhere on the page, like a field in the auxbar, keeps its keys
 		const target = event.target instanceof Node ? event.target : null;
 		const inside = !!target && !!root_el?.contains(target);
 		if (
@@ -383,7 +383,8 @@
 
 <DiskfileContextmenu path={diskfile.path}>
 	<!-- a stacking context, so the drawer's z-index (over the panes it slides across, the editor's
-	textarea included) and the textarea's stay inside the view, under the desk menu's overlay -->
+	textarea included) and the textarea's stay inside the view,
+	under the frame's fixed buttons (`Dashboard`) -->
 	<div class="flex height:100% isolation:isolate" bind:this={root_el}>
 		<div class="flex:1 width_atleast_sm height:100% column">
 			<div class="row gap_xs px_md py_xs">

@@ -339,7 +339,7 @@ export type CompletionProgressInput = Infer<typeof CompletionProgressInput>;
 
 /**
  * Input for the show / hide intents (`main_menu_toggle`, `palette_toggle`,
- * `sidebar_toggle`, `desk_toggle`, `diskfile_details_toggle`). Optional — omit it to toggle,
+ * `nav_toggle`, `auxbar_toggle`, `diskfile_details_toggle`). Optional — omit it to toggle,
  * pass `{show}` to set.
  */
 export const UiToggleInput = optional(object({ show: optional(boolean) }));
@@ -513,13 +513,20 @@ export const TabCloseResolveOutput = object({
 });
 export type TabCloseResolveOutput = Infer<typeof TabCloseResolveOutput>;
 
-/** Input for `desk_pin_toggle`. Optional — omit it to toggle, pass `{pinned}` to set. */
-export const DeskPinToggleInput = optional(object({ pinned: optional(boolean) }));
-export type DeskPinToggleInput = Infer<typeof DeskPinToggleInput>;
+/** A frame pane a splitter resizes: the nav on the left, the auxbar on the right. */
+export const PaneName = one_of(['nav', 'auxbar']);
+export type PaneName = Infer<typeof PaneName>;
 
-/** Output for `desk_pin_toggle`: whether the desk menu is pinned now. */
-export const DeskPinToggleOutput = object({ pinned: boolean });
-export type DeskPinToggleOutput = Infer<typeof DeskPinToggleOutput>;
+/**
+ * Input for `pane_resize`: the pane and its width in CSS pixels, clamped to
+ * the pane's bounds (`PANE_WIDTHS`).
+ */
+export const PaneResizeInput = object({ pane: PaneName, size: number });
+export type PaneResizeInput = Infer<typeof PaneResizeInput>;
+
+/** Output for `pane_resize`: the width the pane took, after clamping. */
+export const PaneResizeOutput = object({ size: number });
+export type PaneResizeOutput = Infer<typeof PaneResizeOutput>;
 
 /** Input for `diff_split_toggle`. Optional — omit it to toggle, pass `{split}` to set. */
 export const DiffSplitToggleInput = optional(object({ split: optional(boolean) }));
@@ -1070,10 +1077,10 @@ export const palette_toggle_action_spec = {
 	description: 'Toggle or set the visibility of the command palette.'
 } satisfies IntentActionSpec;
 
-export const sidebar_toggle_action_spec = {
-	method: 'sidebar_toggle',
+export const nav_toggle_action_spec = {
+	method: 'nav_toggle',
 	kind: 'local_call',
-	label: 'toggle the sidebar',
+	label: 'toggle the nav',
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
@@ -1082,13 +1089,13 @@ export const sidebar_toggle_action_spec = {
 	async: false,
 	version: 1,
 	history: 'layout',
-	description: 'Toggle or set the visibility of the sidebar.'
+	description: "Toggle or set the visibility of the nav, the frame's left pane."
 } satisfies IntentActionSpec;
 
-export const desk_toggle_action_spec = {
-	method: 'desk_toggle',
+export const auxbar_toggle_action_spec = {
+	method: 'auxbar_toggle',
 	kind: 'local_call',
-	label: 'toggle the desk menu',
+	label: 'toggle the auxbar',
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
@@ -1097,22 +1104,23 @@ export const desk_toggle_action_spec = {
 	async: false,
 	version: 1,
 	history: 'layout',
-	description: 'Toggle or set the visibility of the desk menu.'
+	description: "Toggle or set the visibility of the auxbar, the frame's right pane."
 } satisfies IntentActionSpec;
 
-export const desk_pin_toggle_action_spec = {
-	method: 'desk_pin_toggle',
+export const pane_resize_action_spec = {
+	method: 'pane_resize',
 	kind: 'local_call',
-	label: 'pin or unpin the desk menu',
+	label: 'resize a pane',
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: DeskPinToggleInput,
-	output: DeskPinToggleOutput,
+	input: PaneResizeInput,
+	output: PaneResizeOutput,
 	async: false,
 	version: 1,
 	history: 'layout',
-	description: 'Pin or unpin the desk menu: a pinned one stays open beside the page.'
+	description:
+		"Set the width of one of the frame's side panes, clamped to its bounds — a splitter's drag ends in one call."
 } satisfies IntentActionSpec;
 
 export const diff_split_toggle_action_spec = {
@@ -1623,9 +1631,9 @@ export const project_changed_action_spec = {
 export const all_intent_specs: Array<IntentActionSpec> = [
 	main_menu_toggle_action_spec,
 	palette_toggle_action_spec,
-	sidebar_toggle_action_spec,
-	desk_toggle_action_spec,
-	desk_pin_toggle_action_spec,
+	nav_toggle_action_spec,
+	auxbar_toggle_action_spec,
+	pane_resize_action_spec,
 	diff_split_toggle_action_spec,
 	diskfile_details_toggle_action_spec,
 	tab_open_action_spec,

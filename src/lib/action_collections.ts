@@ -35,9 +35,9 @@ export const ActionSpecs: ActionSpecs = {
 	completion_progress: specs.completion_progress_action_spec,
 	main_menu_toggle: specs.main_menu_toggle_action_spec,
 	palette_toggle: specs.palette_toggle_action_spec,
-	sidebar_toggle: specs.sidebar_toggle_action_spec,
-	desk_toggle: specs.desk_toggle_action_spec,
-	desk_pin_toggle: specs.desk_pin_toggle_action_spec,
+	nav_toggle: specs.nav_toggle_action_spec,
+	auxbar_toggle: specs.auxbar_toggle_action_spec,
+	pane_resize: specs.pane_resize_action_spec,
 	diff_split_toggle: specs.diff_split_toggle_action_spec,
 	diskfile_details_toggle: specs.diskfile_details_toggle_action_spec,
 	tab_open: specs.tab_open_action_spec,
@@ -96,9 +96,9 @@ export type ActionSpecs = {
 	readonly completion_progress: typeof specs.completion_progress_action_spec;
 	readonly main_menu_toggle: typeof specs.main_menu_toggle_action_spec;
 	readonly palette_toggle: typeof specs.palette_toggle_action_spec;
-	readonly sidebar_toggle: typeof specs.sidebar_toggle_action_spec;
-	readonly desk_toggle: typeof specs.desk_toggle_action_spec;
-	readonly desk_pin_toggle: typeof specs.desk_pin_toggle_action_spec;
+	readonly nav_toggle: typeof specs.nav_toggle_action_spec;
+	readonly auxbar_toggle: typeof specs.auxbar_toggle_action_spec;
+	readonly pane_resize: typeof specs.pane_resize_action_spec;
 	readonly diff_split_toggle: typeof specs.diff_split_toggle_action_spec;
 	readonly diskfile_details_toggle: typeof specs.diskfile_details_toggle_action_spec;
 	readonly tab_open: typeof specs.tab_open_action_spec;
@@ -164,9 +164,9 @@ export interface ActionInputs {
 	completion_progress: Infer<typeof specs.completion_progress_action_spec.input>;
 	main_menu_toggle: Infer<typeof specs.main_menu_toggle_action_spec.input>;
 	palette_toggle: Infer<typeof specs.palette_toggle_action_spec.input>;
-	sidebar_toggle: Infer<typeof specs.sidebar_toggle_action_spec.input>;
-	desk_toggle: Infer<typeof specs.desk_toggle_action_spec.input>;
-	desk_pin_toggle: Infer<typeof specs.desk_pin_toggle_action_spec.input>;
+	nav_toggle: Infer<typeof specs.nav_toggle_action_spec.input>;
+	auxbar_toggle: Infer<typeof specs.auxbar_toggle_action_spec.input>;
+	pane_resize: Infer<typeof specs.pane_resize_action_spec.input>;
 	diff_split_toggle: Infer<typeof specs.diff_split_toggle_action_spec.input>;
 	diskfile_details_toggle: Infer<typeof specs.diskfile_details_toggle_action_spec.input>;
 	tab_open: Infer<typeof specs.tab_open_action_spec.input>;
@@ -230,9 +230,9 @@ export interface ActionCallInputs {
 	completion_progress: InferInput<typeof specs.completion_progress_action_spec.input>;
 	main_menu_toggle: InferInput<typeof specs.main_menu_toggle_action_spec.input>;
 	palette_toggle: InferInput<typeof specs.palette_toggle_action_spec.input>;
-	sidebar_toggle: InferInput<typeof specs.sidebar_toggle_action_spec.input>;
-	desk_toggle: InferInput<typeof specs.desk_toggle_action_spec.input>;
-	desk_pin_toggle: InferInput<typeof specs.desk_pin_toggle_action_spec.input>;
+	nav_toggle: InferInput<typeof specs.nav_toggle_action_spec.input>;
+	auxbar_toggle: InferInput<typeof specs.auxbar_toggle_action_spec.input>;
+	pane_resize: InferInput<typeof specs.pane_resize_action_spec.input>;
 	diff_split_toggle: InferInput<typeof specs.diff_split_toggle_action_spec.input>;
 	diskfile_details_toggle: InferInput<typeof specs.diskfile_details_toggle_action_spec.input>;
 	tab_open: InferInput<typeof specs.tab_open_action_spec.input>;
@@ -296,9 +296,9 @@ export interface ActionOutputs {
 	completion_progress: Infer<typeof specs.completion_progress_action_spec.output>;
 	main_menu_toggle: Infer<typeof specs.main_menu_toggle_action_spec.output>;
 	palette_toggle: Infer<typeof specs.palette_toggle_action_spec.output>;
-	sidebar_toggle: Infer<typeof specs.sidebar_toggle_action_spec.output>;
-	desk_toggle: Infer<typeof specs.desk_toggle_action_spec.output>;
-	desk_pin_toggle: Infer<typeof specs.desk_pin_toggle_action_spec.output>;
+	nav_toggle: Infer<typeof specs.nav_toggle_action_spec.output>;
+	auxbar_toggle: Infer<typeof specs.auxbar_toggle_action_spec.output>;
+	pane_resize: Infer<typeof specs.pane_resize_action_spec.output>;
 	diff_split_toggle: Infer<typeof specs.diff_split_toggle_action_spec.output>;
 	diskfile_details_toggle: Infer<typeof specs.diskfile_details_toggle_action_spec.output>;
 	tab_open: Infer<typeof specs.tab_open_action_spec.output>;
@@ -429,20 +429,20 @@ export interface ActionEventDatas {
 		ActionInputs['palette_toggle'],
 		ActionOutputs['palette_toggle']
 	>;
-	sidebar_toggle: ActionEventLocalCallData<
-		'sidebar_toggle',
-		ActionInputs['sidebar_toggle'],
-		ActionOutputs['sidebar_toggle']
+	nav_toggle: ActionEventLocalCallData<
+		'nav_toggle',
+		ActionInputs['nav_toggle'],
+		ActionOutputs['nav_toggle']
 	>;
-	desk_toggle: ActionEventLocalCallData<
-		'desk_toggle',
-		ActionInputs['desk_toggle'],
-		ActionOutputs['desk_toggle']
+	auxbar_toggle: ActionEventLocalCallData<
+		'auxbar_toggle',
+		ActionInputs['auxbar_toggle'],
+		ActionOutputs['auxbar_toggle']
 	>;
-	desk_pin_toggle: ActionEventLocalCallData<
-		'desk_pin_toggle',
-		ActionInputs['desk_pin_toggle'],
-		ActionOutputs['desk_pin_toggle']
+	pane_resize: ActionEventLocalCallData<
+		'pane_resize',
+		ActionInputs['pane_resize'],
+		ActionOutputs['pane_resize']
 	>;
 	diff_split_toggle: ActionEventLocalCallData<
 		'diff_split_toggle',

@@ -15,11 +15,7 @@
 		to_palette_recency,
 		type PaletteCommand
 	} from './palette_commands.ts';
-	import {
-		PALETTE_SHORTCUTS,
-		is_key_composing,
-		is_palette_shortcut
-	} from './dashboard_shortcuts.ts';
+	import { PALETTE_SHORTCUTS, is_key_composing, is_palette_shortcut } from './keymap.ts';
 
 	/**
 	 * The command palette: a filter input over a list of commands
@@ -123,7 +119,7 @@
 		// an input method's keys are its own: the Enter that confirms its text isn't a choice, and its
 		// Ctrl+Space switch doesn't close the palette
 		if (is_key_composing(e)) return;
-		// the dashboard's shortcuts leave the chord to the open palette, which closes here — and it
+		// the keymap leaves the chord to the open palette, which closes here — and it
 		// never reaches the browser's own Ctrl+K
 		if (is_palette_shortcut(e)) {
 			swallow(e);
@@ -223,6 +219,9 @@
 							onclick={() => run(command, dialog.close)}
 						>
 							{command.label}
+							{#if command.chord}
+								<kbd class="ml_md">{command.chord}</kbd>
+							{/if}
 						</li>
 					{/each}
 				</ul>

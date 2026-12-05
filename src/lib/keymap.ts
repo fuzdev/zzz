@@ -1,0 +1,197 @@
+/**
+ * The workbench's keymap: each global chord as data — the chord, the intent
+ * it calls, and where it applies — run by one handler in the capture phase
+ * on `window` (`Dashboard`), so it wins over whatever has focus. Ctrl+K and
+ * Ctrl+Space toggle the command palette, backtick the nav, `~` the auxbar.
+ *
+ * A key meant for what has focus is left alone: a terminal view that takes
+ * keys (`is_fuz_terminal_key_target`) keeps every key — a backtick, a `~`,
+ * Ctrl+K (kill-line), Ctrl+Space (NUL) — since any may be the program's. A
+ * text field keeps the printable keys, but not the palette's chords: they
+ * open it from anywhere but a terminal (a binding's `when`).
+ *
+ * @module
+ */
+
+import { is_editable, swallow } from '@fuzdev/fuz_util/dom.ts';
+
+import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
+import type { FrontendIntentsApi } from './intent_spec.ts';
+import type { LocalCallActionMethod } from './action_metatypes.ts';
+
+/**
+ * A key and its modifiers. A letter or a `code` chord matches Shift exactly;
+ * a symbol's Shift is part of the character it types (`~`), so it's not
+ * checked, and neither are the Ctrl and Alt an AltGr key reports on some
+ * systems for a symbol typed through it.
+ */
+export interface KeyChord {
+	/**
+	 * The character the key types, lowercase for a letter. A letter also
+	 * matches its physical key on a layout where that key types no ASCII
+	 * character (Cyrillic, Greek), but not on one where it types another
+	 * letter (a Dvorak K is K).
+	 */
+	readonly key?: string;
+	/** The physical key (`KeyboardEvent.code`), for a key named by position, like Space. */
+	readonly code?: string;
+	readonly ctrl?: boolean;
+	readonly alt?: boolean;
+	readonly meta?: boolean;
+	readonly shift?: boolean;
+}
+
+/** The intents a chord calls — each with no input, so a chord toggles. */
+export type KeymapMethod = 'palette_toggle' | 'nav_toggle' | 'auxbar_toggle';
+
+/**
+ * Where a binding applies: `not_in_terminal` everywhere but a terminal view
+ * taking keys, `not_in_text` nowhere a text field or a terminal has focus.
+ */
+export type KeymapWhen = 'not_in_terminal' | 'not_in_text';
+
+/** One chord of the keymap. */
+export interface KeymapBinding {
+	readonly chord: KeyChord;
+	/** The chord as shown in the UI — Ctrl on every platform. */
+	readonly label: string;
+	readonly method: KeymapMethod;
+	readonly when: KeymapWhen;
+}
+
+/**
+ * The keymap, first match wins. Ctrl+Space is an input method switch on
+ * some systems, so Ctrl+K comes first.
+ */
+export const KEYMAP: ReadonlyArray<KeymapBinding> = [
+	{
+		chord: { key: 'k', ctrl: true },
+		label: 'Ctrl+K',
+		method: 'palette_toggle',
+		when: 'not_in_terminal'
+	},
+	{
+		chord: { code: 'Space', ctrl: true },
+		label: 'Ctrl+Space',
+		method: 'palette_toggle',
+		when: 'not_in_terminal'
+	},
+	{ chord: { key: '`' }, label: 'backtick `', method: 'nav_toggle', when: 'not_in_text' },
+	{ chord: { key: '~' }, label: '~', method: 'auxbar_toggle', when: 'not_in_text' }
+];
+
+/** The labels of the chords bound to `method`, in keymap order. */
+export const to_keymap_labels = (method: LocalCallActionMethod): Array<string> =>
+	KEYMAP.filter((binding) => binding.method === method).map((binding) => binding.label);
+
+/** The chords of `method` as a title suffix, like ` [~]`, or `''` when none is bound. */
+export const to_keymap_title_suffix = (method: LocalCallActionMethod): string => {
+	const labels = to_keymap_labels(method);
+	return labels.length ? ` [${labels.join(' or ')}]` : '';
+};
+
+/** The palette's chords, as shown in the UI. */
+export const PALETTE_SHORTCUTS = to_keymap_labels('palette_toggle').join(' or ');
+
+/** The parts of a keydown a chord reads. */
+export type KeyChordEvent = Pick<
+	KeyboardEvent,
+	'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'key' | 'code'
+> &
+	Partial<Pick<KeyboardEvent, 'getModifierState'>>;
+
+const LETTER_MATCHER = /^[a-z]$/;
+const PRINTABLE_ASCII_MATCHER = /^[\x20-\x7e]$/;
+
+/** Whether `event` is `chord`. */
+export const matches_key_chord = (event: KeyChordEvent, chord: KeyChord): boolean => {
+	if (event.metaKey !== !!chord.meta) return false;
+	const { code, key } = chord;
+	if (code !== undefined || (key !== undefined && LETTER_MATCHER.test(key))) {
+		if (
+			event.ctrlKey !== !!chord.ctrl ||
+			event.altKey !== !!chord.alt ||
+			event.shiftKey !== !!chord.shift
+		) {
+			return false;
+		}
+		if (code !== undefined) return event.code === code;
+		return (
+			event.key.toLowerCase() === key ||
+			(event.code === `Key${key!.toUpperCase()}` && !PRINTABLE_ASCII_MATCHER.test(event.key))
+		);
+	}
+	// a symbol: AltGr, which some systems report as Ctrl+Alt, types it rather than modifying it
+	const altgr = event.getModifierState?.('AltGraph') ?? false;
+	if (!altgr && (event.ctrlKey !== !!chord.ctrl || event.altKey !== !!chord.alt)) return false;
+	return event.key === key;
+};
+
+/** The binding `event` is, if any. */
+export const find_keymap_binding = (event: KeyChordEvent): KeymapBinding | undefined =>
+	KEYMAP.find((binding) => matches_key_chord(event, binding.chord));
+
+/**
+ * Whether a keydown is one of the palette's chords — the open palette reads
+ * them to close itself.
+ */
+export const is_palette_shortcut = (event: KeyChordEvent): boolean =>
+	find_keymap_binding(event)?.method === 'palette_toggle';
+
+/** Whether a modal `<dialog>` is open — fuz_ui's `Dialog` opens one with `showModal`. */
+export const has_open_modal_dialog = (): boolean => {
+	for (const dialog of document.querySelectorAll('dialog[open]')) {
+		if (dialog.matches(':modal')) return true;
+	}
+	return false;
+};
+
+/**
+ * Whether an input method holds the key (`isComposing`, `Process`, or key
+ * code 229, which Safari sends on the Enter that confirms its text) — the
+ * key is the IME's, so no chord acts on it.
+ */
+export const is_key_composing = (event: {
+	readonly isComposing: boolean;
+	readonly key: string;
+	/** The legacy key code — lib.dom marks it deprecated, yet it's 229 while an IME holds the key. */
+	readonly keyCode?: number;
+}): boolean => event.isComposing || event.key === 'Process' || event.keyCode === 229;
+
+/** Whether a binding leaves a key at `target` to it. */
+export const is_keymap_excluded = (when: KeymapWhen, target: EventTarget | null): boolean =>
+	is_fuz_terminal_key_target(target) || (when === 'not_in_text' && is_editable(target));
+
+/** What the keymap reads (the app's `Ui`) and calls (its intents). */
+export interface KeymapApp {
+	readonly ui: { readonly show_palette: boolean };
+	readonly intents: Pick<FrontendIntentsApi, KeymapMethod>;
+}
+
+/**
+ * Run the binding `event` is, if any, swallowing it.
+ *
+ * @returns whether a binding ran
+ */
+export const handle_keymap_keydown = (event: KeyboardEvent, app: KeymapApp): boolean => {
+	if (is_key_composing(event)) return false;
+	const binding = find_keymap_binding(event);
+	if (!binding || is_keymap_excluded(binding.when, event.target)) return false;
+	if (binding.method === 'palette_toggle') {
+		// the browser's own Ctrl+K (its search bar) stays shut wherever the focus is
+		if (app.ui.show_palette) {
+			// the open palette closes itself on the chord through its own close, which returns the
+			// focus — so the event goes on to its input, unstopped (with the focus out of the input,
+			// which a click can't take but Tab can, nothing closes)
+			event.preventDefault();
+			return false;
+		}
+		// a modal dialog over the page keeps the palette from stacking on it
+		swallow(event);
+		if (!event.repeat && !has_open_modal_dialog()) app.intents.palette_toggle();
+		return true;
+	}
+	swallow(event);
+	app.intents[binding.method]();
+	return true;
+};

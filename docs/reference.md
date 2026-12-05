@@ -49,8 +49,7 @@ registered too but omitted here — they belong to the shared runtime, not zzz
 UI intents — `local_call` specs called through `app.intents`, run in the
 page, never sent over the wire. History: what a later undo makes of them.
 
-- `desk_pin_toggle` (pin or unpin the desk menu) — Pin or unpin the desk menu: a pinned one stays open beside the page. Version: 1. History: layout
-- `desk_toggle` (toggle the desk menu) — Toggle or set the visibility of the desk menu. Version: 1. History: layout
+- `auxbar_toggle` (toggle the auxbar) — Toggle or set the visibility of the auxbar, the frame's right pane. Version: 1. History: layout
 - `diff_split_toggle` (show diffs side by side or in one column) — Show diffs with the two versions side by side, or as one column of changes — a preference every diff shares. Version: 1. History: layout
 - `diskfile_details_toggle` (toggle the file details) — Toggle or set the visibility of the file views' details drawer. Version: 1. History: layout
 - `explorer_mode_set` (show the files as a list or a tree) — Show the file explorer as a flat list or a folder tree. Version: 1. History: layout
@@ -59,10 +58,11 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `file_reveal` (reveal the file in the tree) — Show the file explorer's tree and reveal a file or folder there: expand its folders and make its row active. Version: 1. History: navigation
 - `main_menu_toggle` (toggle the main menu) — Toggle or set the visibility of the main menu. Version: 1. History: layout
 - `markdown_mode_set` (choose the markdown view) — Choose a markdown file's view: its source beside a preview, the preview alone, or the source alone. Version: 1. History: layout
+- `nav_toggle` (toggle the nav) — Toggle or set the visibility of the nav, the frame's left pane. Version: 1. History: layout
 - `palette_toggle` (toggle the command palette) — Toggle or set the visibility of the command palette. Version: 1. History: none
+- `pane_resize` (resize a pane) — Set the width of one of the frame's side panes, clamped to its bounds — a splitter's drag ends in one call. Version: 1. History: layout
 - `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab on the files page. Version: 1. History: none
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
-- `sidebar_toggle` (toggle the sidebar) — Toggle or set the visibility of the sidebar. Version: 1. History: layout
 - `tab_back` (go back) — Go back to the file the selection last left: select its tab, or preview it if its tab closed. Version: 1. History: navigation
 - `tab_close` (close the tab) — Close a file's tab — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 1. History: layout
 - `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 1. History: none

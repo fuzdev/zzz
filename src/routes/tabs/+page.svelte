@@ -59,16 +59,16 @@
 			<button
 				type="button"
 				class="inline sized_sm"
-				class:palette_d={app.ui.show_sidebar}
-				class:palette_f={!app.ui.show_sidebar}
+				class:palette_d={app.ui.show_nav}
+				class:palette_f={!app.ui.show_nav}
 				onclick={() => {
-					app.intents.sidebar_toggle();
+					app.intents.nav_toggle();
 					if (!browser.browserified) {
 						browser.browserified = true;
 					}
 				}}
 			>
-				{#if !app.ui.show_sidebar}remember your power{:else}pretend it's all a dream{/if}
+				{#if !app.ui.show_nav}remember your power{:else}pretend it's all a dream{/if}
 			</button> (that's just the current keybinding, it will probably change, also see the button at
 			the bottom left corner of this window)
 		</p>
