@@ -286,17 +286,27 @@ export interface PaletteFileEntry {
 }
 
 /**
- * The indexed files as the file mode matches them, sorted by label — read
- * it in a `$derived` of its own, so a keystroke reuses it and only a change
- * to the index (or the home directory) rebuilds it.
+ * The indexed files as the file mode matches them — the window's project's,
+ * under the explorer's roots (`Diskfiles.explorer_roots`) — sorted by label.
+ * Read it in a `$derived` of its own, so a keystroke reuses it and only a
+ * change to the index, the window's project, or the home directory
+ * rebuilds it.
  */
 export const to_palette_file_entries = (app: Frontend): Array<PaletteFileEntry> => {
 	const home = app.home_dir;
-	const entries: Array<PaletteFileEntry> = app.diskfiles.on_disk.map((record) => {
+	const roots = app.diskfiles.explorer_roots;
+	const entries: Array<PaletteFileEntry> = [];
+	for (const record of app.diskfiles.on_disk) {
 		const path = record.id;
+		if (!roots.some((root) => path.startsWith(root))) continue;
 		const label = home && path.startsWith(home) ? `~/${path.slice(home.length)}` : path;
-		return { path, label, lower: label.toLowerCase(), name_start: label.lastIndexOf('/') + 1 };
-	});
+		entries.push({
+			path,
+			label,
+			lower: label.toLowerCase(),
+			name_start: label.lastIndexOf('/') + 1
+		});
+	}
 	entries.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
 	return entries;
 };

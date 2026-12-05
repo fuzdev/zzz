@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, test, assert, afterEach, beforeEach } from 'vitest';
+import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
@@ -21,6 +21,13 @@ import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 
 /** The status bar: the toggles, the project switcher, git, jobs, and the connection. */
+
+// `path_open` waits out navigations and reads the page's path
+vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/files') },
+	navigating: { complete: null }
+}));
 
 const project_info = (root: string, name: string, kind: ProjectKind): ProjectInfoJson => ({
 	root: parse_or_throw(DiskfileDirectoryPath, root),
@@ -150,17 +157,67 @@ describe('the status bar', () => {
 	test('says why the URL’s project couldn’t open, until dismissed', () => {
 		mount_bar();
 		assert.isNull(target.querySelector('[role="alert"]'));
-		app.projects.url_refusal = "can't open the project in the URL, ~/x: not a directory";
+		app.projects.url_notice = {
+			message: "can't open the project in the URL, ~/x: not a directory",
+			reopen: null
+		};
 		flushSync();
 		const alert = target.querySelector('[role="alert"]')!;
 		assert.include(
 			to_visible_text(alert),
 			"can't open the project in the URL, ~/x: not a directory"
 		);
-		button_by_label("dismiss the URL's project error").click();
+		assert.notInclude(to_visible_text(target), 'reopen');
+		button_by_label("dismiss the URL's project notice").click();
 		flushSync();
-		assert.isNull(app.projects.url_refusal);
+		assert.isNull(app.projects.url_notice);
 		assert.isNull(target.querySelector('[role="alert"]'));
+	});
+
+	test('offers a project the URL named and the window didn’t open, reopening it through path_open', async () => {
+		mount_bar();
+		const open = vi.spyOn(app.projects, 'open').mockImplementation(() => {
+			const project = app.projects.add(project_info('/w/b/', 'b', 'plain_dir'), {
+				activate: false
+			});
+			return Promise.resolve({
+				ok: true,
+				value: { project, focus: null, opened: true, rev: 1, refused: [] }
+			});
+		});
+		app.projects.url_notice = {
+			message: "~/b isn't open",
+			reopen: { path: parse_or_throw(DiskfilePath, '/w/b'), label: '~/b' }
+		};
+		flushSync();
+		button_by_label('reopen ~/b').click();
+		await vi.waitFor(() => assert.isNull(app.projects.url_notice));
+		assert.deepEqual(
+			open.mock.calls.map(([path]) => path),
+			['/w/b']
+		);
+		assert.strictEqual(app.projects.active?.root, '/w/b/', 'switched to it');
+		assert.deepEqual(
+			app.recent_intents.entries.map((entry) => entry.method),
+			['path_open']
+		);
+	});
+
+	test('a reopen the daemon refuses says so', async () => {
+		mount_bar();
+		vi.spyOn(app.projects, 'open').mockResolvedValue({
+			ok: false,
+			error: { code: -32602, message: 'gone' }
+		});
+		app.projects.url_notice = {
+			message: "~/b isn't open",
+			reopen: { path: parse_or_throw(DiskfilePath, '/w/b'), label: '~/b' }
+		};
+		flushSync();
+		button_by_label('reopen ~/b').click();
+		await vi.waitFor(() =>
+			assert.deepEqual(app.projects.url_notice, { message: "can't open ~/b: gone", reopen: null })
+		);
 	});
 
 	test('the auxbar toggle takes focus handed back from the closing auxbar', () => {

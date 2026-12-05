@@ -67,6 +67,16 @@ export interface ProjectOpened {
 	refused: Array<ProjectFocusRefusal>;
 }
 
+/** What the status bar says of the URL's project — see `Projects.url_notice`. */
+export interface ProjectUrlNotice {
+	readonly message: string;
+	/**
+	 * For a project not open, what a click opens (`path_open`) and the
+	 * param's spelling of it; `null` for a refusal.
+	 */
+	readonly reopen: { readonly path: DiskfilePath; readonly label: string } | null;
+}
+
 /** What `Projects.reconcile` found of the held projects against a session snapshot. */
 export interface ProjectsReconciled {
 	/**
@@ -822,8 +832,10 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	}
 
 	/**
-	 * Why the project the URL's `?project=` names couldn't be opened, shown
-	 * until dismissed or the next one opens — `ProjectUrlSync` sets it.
+	 * What the status bar says of the project the URL's `?project=` named
+	 * and the window didn't switch to — refused, or, reached by back or
+	 * forward, not open and offered for a reopen — until dismissed or the
+	 * next one opens. `ProjectUrlSync` sets it.
 	 */
-	url_refusal: string | null = $state.raw(null);
+	url_notice: ProjectUrlNotice | null = $state.raw(null);
 }

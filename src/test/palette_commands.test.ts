@@ -329,6 +329,21 @@ describe('the file mode', () => {
 		assert.deepEqual(labels(commands), ['/w/b.txt']);
 	});
 
+	test('lists the window’s project’s files and the app directory’s, not another project’s', () => {
+		const project = (root: string) => ({
+			root: parse_or_throw(DiskfileDirectoryPath, root),
+			name: root
+		});
+		app.projects.add(project('/p/'));
+		app.projects.add(project('/q/'));
+		write_diskfile(app, '/p/mine.md', '/p/');
+		write_diskfile(app, '/q/theirs.md', '/q/');
+		const paths = (): Array<string> => to_palette_file_entries(app).map((entry) => entry.path);
+		assert.deepEqual(paths(), ['/p/mine.md', '/w/a/x.md', '/w/b.txt']);
+		app.intents.project_activate({ root: parse_or_throw(DiskfileDirectoryPath, '/q/') });
+		assert.deepEqual(paths(), ['/q/theirs.md', '/w/a/x.md', '/w/b.txt']);
+	});
+
 	test('with no file indexed there is no "go to a file"', () => {
 		const empty = monkeypatch_zzz_for_tests(new Frontend());
 		assert.notInclude(labels(create_palette_commands(empty)), 'go to a file');

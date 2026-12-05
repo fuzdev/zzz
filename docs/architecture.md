@@ -311,9 +311,17 @@ The URL names the window's project: `?project=` is its root, `~/`-relative
 under the daemon's home, without the trailing slash (`?project=~/dev/zzz`;
 `project_url.ts`). `ProjectUrlSync` keeps the two one. A change of the
 param — a load, back or forward, a pasted link — switches the window: to
-the open project it names, or to one it opens first, as `?open=` opens one
-(the param then follows the opened project's root); a refused one is said
-in the status bar (`Projects.url_refusal`), the window keeping its project.
+the open project it names, or — when the page loaded with it — to one it
+opens first, as `?open=` opens one (the param then follows the opened
+project's root). Reached by back or forward, a project not open (closed
+since, say) isn't reopened on its own: the status bar offers it
+(`Projects.url_notice`, a "reopen" button calling `path_open`), since a
+reopen is the daemon's and every window sees it; the entry keeps naming
+it, so the reopen switches in place. A refused one is said there too, the
+param rewritten in place to the window's project, which it keeps either
+way. A notice lasts until the window's project moves; an offer ending
+without a switch — dismissed, or a refused reopen — rewrites the entry in
+place to the window's project.
 A switch with a gesture behind it — `project_activate`, showing another
 project's terminal, `path_open` — is a new history entry; one without (the
 first project of a load, the next after a close) and a link dropping the
@@ -362,7 +370,9 @@ leaves it there, and a new query or a switch of what it lists starts the
 list at the top; Up and Down move it, Enter or a click runs it, after
 closing the palette, so the command acts on the page as it was and lands in
 the recent intents after the close. "go to a file" switches the palette,
-still open, to the indexed files by path (the home directory as `~`; a match
+still open, to the indexed files by path — under the explorer's roots
+(`Diskfiles.explorer_roots`: the app directory, the scoped directories, the
+window's project), the home directory as `~`; a match
 at a name's start first), at most `PALETTE_FILES_MAX` of them with a count
 of the rest; one opens in a preview tab (`tab_open`) and shows the files
 page (`view_show`), and Backspace in an empty filter goes back to the

@@ -18,6 +18,7 @@
 	import { AUXBAR_BUTTON_FOCUS_KEY } from './Auxbar.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 	import { select_project_repo } from './repo_status_poll.svelte.ts';
+	import type { DiskfilePath } from './diskfile_types.ts';
 
 	/*
 
@@ -33,6 +34,15 @@
 	const active = $derived(app.projects.active);
 	const repo = $derived(active && select_project_repo(active));
 	const jobs_running = $derived(app.jobs.unfinished.length);
+	const url_notice = $derived(app.projects.url_notice);
+
+	/** Opens the project the URL named, switching to it — a refusal replaces the notice. */
+	const reopen = async (path: DiskfilePath, label: string): Promise<void> => {
+		const result = await app.intents.path_open({ path });
+		app.projects.url_notice = result.ok
+			? null
+			: { message: `can't open ${label}: ${result.error.message}`, reopen: null };
+	};
 	const terminals_running = $derived(
 		app.terminals.listed.filter((terminal) => terminal.running).length
 	);
@@ -80,17 +90,36 @@
 			</div>
 		{/snippet}
 	</PopoverButton>
-	{#if app.projects.url_refusal}
-		<span class="status-bar-item color_c_60">
-			<span class="ellipsis" role="alert" title={app.projects.url_refusal}>
-				{app.projects.url_refusal}
-			</span>
+	{#if url_notice}
+		<span class="status-bar-item" class:color_c_60={!url_notice.reopen}>
+			<!-- keyed, so an offer turning into a refusal inserts the alert fresh -->
+			{#key !!url_notice.reopen}
+				<span
+					class="ellipsis"
+					role={url_notice.reopen ? 'status' : 'alert'}
+					title={url_notice.message}
+				>
+					{url_notice.message}
+				</span>
+			{/key}
+			{#if url_notice.reopen}
+				{@const { path, label } = url_notice.reopen}
+				<button
+					type="button"
+					class="plain"
+					aria-label="reopen {label}"
+					title="reopen {label}"
+					onclick={() => void reopen(path, label)}
+				>
+					reopen
+				</button>
+			{/if}
 			<button
 				type="button"
 				class="plain"
-				aria-label="dismiss the URL's project error"
-				title="dismiss the URL's project error"
-				onclick={() => (app.projects.url_refusal = null)}
+				aria-label="dismiss the URL's project notice"
+				title="dismiss the URL's project notice"
+				onclick={() => (app.projects.url_notice = null)}
 			>
 				<Icon data={icon_close} />
 			</button>

@@ -8,7 +8,7 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { goto, pushState, replaceState } from '$app/navigation';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
-import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
+import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
 import ProjectUrlSync from '#lib/ProjectUrlSync.svelte';
 import { to_project_url, to_project_url_param } from '#lib/project_url.ts';
@@ -246,7 +246,96 @@ describe('the ?project= param', () => {
 		);
 		assert.strictEqual(app.projects.active?.root, C);
 		assert.deepEqual(history(), { params: ['~/c'], index: 0 }, 'rewritten in place');
-		assert.isNull(app.projects.url_refusal);
+		assert.isNull(app.projects.url_notice);
+	});
+
+	test('back onto a project closed since offers it, opening nothing, and a reopen lands in place', async () => {
+		app.projects.add(info(A));
+		const b = app.projects.add(info(B));
+		const open = vi.spyOn(app.projects, 'open');
+		await mount_at('http://localhost/files?project=~/a');
+		app.intents.project_activate({ root: B });
+		await settle();
+		app.intents.project_activate({ root: A });
+		await settle();
+		app.projects.remove(b.id);
+		fake_back(); // onto B's entry
+		await settle();
+		assert.strictEqual(open.mock.calls.length, 0, 'not reopened');
+		assert.strictEqual(app.projects.active?.root, A);
+		assert.deepEqual(app.projects.url_notice, {
+			message: "~/b isn't open",
+			reopen: { path: parse_or_throw(DiskfilePath, '/home/me/b'), label: '~/b' }
+		});
+		assert.deepEqual(history(), { params: ['~/a', '~/b', '~/a'], index: 1 }, 'the entry kept');
+
+		open.mockImplementation(() => {
+			const project = app.projects.add(info(B), { activate: false });
+			return Promise.resolve({
+				ok: true,
+				value: { project, focus: null, opened: true, rev: 1, refused: [] }
+			});
+		});
+		const writes = (): number =>
+			vi.mocked(pushState).mock.calls.length + vi.mocked(replaceState).mock.calls.length;
+		const written = writes();
+		const result = await app.intents.path_open({ path: app.projects.url_notice!.reopen!.path });
+		assert.ok(result.ok);
+		app.projects.url_notice = null; // as the status bar's reopen does on success
+		await settle();
+		assert.strictEqual(writes(), written, 'no write, not even in place');
+		assert.strictEqual(app.projects.active?.root, B);
+		assert.deepEqual(history(), { params: ['~/a', '~/b', '~/a'], index: 1 }, 'nothing written');
+		assert.isNull(app.projects.url_notice, 'the window moved');
+	});
+
+	test('an offer dismissed rewrites its entry in place to the window’s project', async () => {
+		app.projects.add(info(A));
+		const b = app.projects.add(info(B));
+		await mount_at('http://localhost/files?project=~/a');
+		app.intents.project_activate({ root: B });
+		await settle();
+		app.intents.project_activate({ root: A });
+		await settle();
+		app.projects.remove(b.id);
+		fake_back();
+		await settle();
+		assert.deepEqual(history(), { params: ['~/a', '~/b', '~/a'], index: 1 });
+		app.projects.url_notice = null; // the dismiss
+		await settle();
+		assert.deepEqual(history(), { params: ['~/a', '~/a', '~/a'], index: 1 });
+	});
+
+	test('a notice lasts until the window’s project moves', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		vi.spyOn(app.projects, 'open').mockResolvedValue({
+			ok: false,
+			error: { code: -32602, message: 'not a directory' }
+		});
+		await mount_at('http://localhost/files?project=~/nope');
+		assert.isNotNull(app.projects.url_notice, 'kept through its own rewrite');
+		app.intents.project_activate({ root: B });
+		await settle();
+		assert.isNull(app.projects.url_notice);
+	});
+
+	test('a reconnect’s session is no load: back onto a closed project still offers', async () => {
+		app.projects.add(info(A));
+		const b = app.projects.add(info(B));
+		const open = vi.spyOn(app.projects, 'open');
+		await mount_at('http://localhost/files?project=~/b');
+		app.intents.project_activate({ root: A });
+		await settle();
+		app.projects.remove(b.id);
+		app.session_status = 'pending';
+		await settle();
+		fake_back();
+		await settle();
+		app.session_status = 'success';
+		await settle();
+		assert.strictEqual(open.mock.calls.length, 0);
+		assert.strictEqual(app.projects.url_notice?.reopen?.label, '~/b');
 	});
 
 	test('a refused open is said, the window keeping its project', async () => {
@@ -258,9 +347,10 @@ describe('the ?project= param', () => {
 		await mount_at('http://localhost/files?project=~/nope');
 		assert.strictEqual(app.projects.active?.root, A);
 		assert.strictEqual(
-			app.projects.url_refusal,
+			app.projects.url_notice?.message,
 			"can't open the project in the URL, ~/nope: not a directory"
 		);
+		assert.isNull(app.projects.url_notice?.reopen);
 		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
 	});
 
@@ -269,7 +359,7 @@ describe('the ?project= param', () => {
 		const open = vi.spyOn(app.projects, 'open');
 		await mount_at('http://localhost/files?project=~other/x');
 		assert.strictEqual(open.mock.calls.length, 0);
-		assert.include(app.projects.url_refusal, 'only your own "~" is expanded');
+		assert.include(app.projects.url_notice?.message, 'only your own "~" is expanded');
 		assert.deepEqual(history().params, ['~/a']);
 	});
 
