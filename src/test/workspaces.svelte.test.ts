@@ -72,7 +72,7 @@ describe('the workspace', () => {
 		app.intents.pane_resize({ pane: 'nav', size: 300 });
 		app.intents.diskfile_details_toggle({ show: false });
 		app.intents.diff_split_toggle({ split: true });
-		app.intents.explorer_mode_set({ mode: 'tree' });
+		app.intents.explorer_mode_set({ mode: 'list' });
 
 		assert.deepEqual(app.intents.project_activate({ root: B }), { found: true });
 		const b = app.workspace;
@@ -83,7 +83,7 @@ describe('the workspace', () => {
 		assert.strictEqual(b.nav_width, 180);
 		assert.isTrue(b.show_diskfile_details);
 		assert.isFalse(b.diff_split);
-		assert.strictEqual(b.explorer_mode, 'list');
+		assert.strictEqual(b.explorer_mode, 'tree');
 		app.intents.pane_resize({ pane: 'nav', size: 200 });
 
 		app.intents.project_activate({ root: A });
@@ -95,7 +95,7 @@ describe('the workspace', () => {
 		assert.strictEqual(a.nav_width, 300);
 		assert.isFalse(a.show_diskfile_details);
 		assert.isTrue(a.diff_split);
-		assert.strictEqual(a.explorer_mode, 'tree');
+		assert.strictEqual(a.explorer_mode, 'list');
 		assert.strictEqual(app.workspaces.get(B)!.nav_width, 200);
 	});
 
@@ -139,6 +139,7 @@ describe('the explorer', () => {
 			['/z/', A]
 		);
 		app.intents.project_activate({ root: B });
+		app.workspace.set_explorer_mode('list');
 		assert.deepEqual(app.diskfiles.explorer_roots, [dir('/z/'), B]);
 		assert.deepEqual(
 			app.diskfiles.explorer_listed.map((record) => record.id),

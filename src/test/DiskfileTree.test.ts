@@ -53,17 +53,11 @@ const render = (): MountedExplorer => mount_explorer(app, cleanups);
 const render_tree = (): MountedExplorer => mount_tree(app, cleanups);
 
 describe('the mode switch', () => {
-	test('switches the list to the tree and back, and the sort toggle is the list’s', () => {
+	test('starts as the tree, switches to the list and back, and the sort toggle is the list’s', () => {
 		write('/w/a.md');
 		write('/w/b.md');
 		const { target } = render();
 		const button = mode_button(target);
-		assert.strictEqual(button.getAttribute('aria-pressed'), 'false');
-		assert.isNull(target.querySelector('[role="tree"]'));
-		assert.ok(target.querySelector('button[title="toggle sort controls"]'));
-
-		button.click();
-		flushSync();
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.strictEqual(button.getAttribute('aria-pressed'), 'true');
 		assert.ok(tree_el(target));
@@ -73,12 +67,19 @@ describe('the mode switch', () => {
 		button.click();
 		flushSync();
 		assert.strictEqual(app.workspace.explorer_mode, 'list');
+		assert.strictEqual(button.getAttribute('aria-pressed'), 'false');
 		assert.isNull(target.querySelector('[role="tree"]'));
+		assert.ok(target.querySelector('button[title="toggle sort controls"]'));
+
+		button.click();
+		flushSync();
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
+		assert.ok(tree_el(target));
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[
-				['explorer_mode_set', { mode: 'tree' }],
-				['explorer_mode_set', { mode: 'list' }]
+				['explorer_mode_set', { mode: 'list' }],
+				['explorer_mode_set', { mode: 'tree' }]
 			],
 			'each click is one intent'
 		);
@@ -306,6 +307,7 @@ describe('the tree’s window', () => {
 	test('a reveal made before the tree mounts scrolls to its row once it does', () => {
 		for (let i = 0; i < 40; i++) write(`/w/f${i}.md`);
 		const layout = stub_layout();
+		app.workspace.set_explorer_mode('list');
 		const { target } = render();
 		assert.isTrue(app.diskfiles.editor.tree.reveal('/w/f39.md'), 'in list mode');
 		assert.deepEqual(layout.scroll_calls, []);

@@ -32,13 +32,13 @@ afterEach(() => {
 
 describe('the explorer and markdown intents', () => {
 	test('`explorer_mode_set` sets the mode, the same mode twice staying put', () => {
-		assert.strictEqual(app.workspace.explorer_mode, 'list');
-		app.intents.explorer_mode_set({ mode: 'tree' });
-		assert.strictEqual(app.workspace.explorer_mode, 'tree');
-		app.intents.explorer_mode_set({ mode: 'tree' });
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		app.intents.explorer_mode_set({ mode: 'list' });
 		assert.strictEqual(app.workspace.explorer_mode, 'list');
+		app.intents.explorer_mode_set({ mode: 'list' });
+		assert.strictEqual(app.workspace.explorer_mode, 'list');
+		app.intents.explorer_mode_set({ mode: 'tree' });
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 	});
 
 	test('`file_reveal` shows the tree with the file active, its folders expanded', () => {

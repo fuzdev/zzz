@@ -181,27 +181,30 @@
 		{:else}
 			<ul class="unstyled">
 				{#each app.projects.items.values as project (project.id)}
+					{@const active = project.id === app.projects.active_id}
 					<li class="p_sm">
 						<div class="row gap_sm">
 							<button
 								type="button"
 								class="flex:1 text-align:left gap_sm"
-								class:selected={project.id === app.projects.active_id}
-								aria-pressed={project.id === app.projects.active_id}
+								class:selected={active}
+								aria-pressed={active}
 								onclick={() => app.intents.project_activate({ root: project.root })}
 							>
 								<Icon data={icon_project} />
 								<span class="flex:1">
 									<strong>{project.name}</strong>
-									<span class="text_50 font_size_sm font_family_mono ml_sm">{project.root}</span>
-									<small class="text_50 ml_sm">{KIND_LABELS[project.kind]}</small>
+									<span class="font_size_sm font_family_mono ml_sm" class:text_50={!active}>
+										{project.root}
+									</span>
+									<small class="ml_sm" class:text_50={!active}>{KIND_LABELS[project.kind]}</small>
 									{#if project.fallback}
-										<small class="text_50 block">
+										<small class="block" class:text_50={!active}>
 											{format_project_fallback(project.fallback)}
 										</small>
 									{/if}
 									{#if project.watch_status === 'degraded'}
-										<small class="text_50 block">{PROJECT_DEGRADED_NOTICE}</small>
+										<small class="block" class:text_50={!active}>{PROJECT_DEGRADED_NOTICE}</small>
 									{/if}
 								</span>
 							</button>

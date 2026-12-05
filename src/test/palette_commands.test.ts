@@ -87,7 +87,7 @@ describe('create_palette_commands', () => {
 	test('with no tab, only the commands that need none', () => {
 		const all = labels(create_palette_commands(app)).filter((l) => !l.startsWith('go '));
 		assert.deepEqual(all, [
-			'show the files as a tree',
+			'show the files as a list',
 			'hide the nav',
 			'show the auxbar',
 			'show the panel',
@@ -231,13 +231,13 @@ describe('create_palette_commands', () => {
 	test('running a command calls its intent with the input bound from app state', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
 		find('show the markdown source').run();
-		find('show the files as a tree').run();
+		find('show the files as a list').run();
 		find('reveal the file in the tree').run();
 		assert.deepEqual(
 			app.recent_intents.entries.slice(1).map((entry) => [entry.method, entry.input]),
 			[
 				['markdown_mode_set', { tab: to_file_tab_address(MD), mode: 'source' }],
-				['explorer_mode_set', { mode: 'tree' }],
+				['explorer_mode_set', { mode: 'list' }],
 				['file_reveal', { path: MD }]
 			]
 		);

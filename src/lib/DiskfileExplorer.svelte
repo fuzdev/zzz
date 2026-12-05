@@ -141,7 +141,7 @@
 				{/if}
 				<button
 					type="button"
-					class="plain sized_sm"
+					class="plain sized_sm selectable"
 					aria-label="show files as a tree"
 					title="show files as a tree"
 					aria-pressed={tree_mode}

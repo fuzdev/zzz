@@ -4,7 +4,7 @@
 	import { random_item } from '@fuzdev/fuz_util/random.ts';
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 	import { icon_double_chevron_left, icon_double_chevron_right } from '@fuzdev/fuz_ui/icons.ts';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import DiskfileExplorer from './DiskfileExplorer.svelte';
@@ -42,6 +42,20 @@
 	});
 
 	/**
+	 * Asks `tab`'s editor to take the focus once it mounts, dropping the ask
+	 * after this update if nothing took it — a view with no editor (audio, a
+	 * transcript, a cell-less tab) would leave it pending, to pull the focus
+	 * in later when the tab, keeping its id, previews another file.
+	 */
+	const focus_tab_editor = (tab: EditorTab): void => {
+		app.ui.pending_element_to_focus_key = tab.id;
+		void tick().then(() => {
+			if (app.ui.pending_element_to_focus_key === tab.id)
+				app.ui.pending_element_to_focus_key = null;
+		});
+	};
+
+	/**
 	 * Closes a tab — or asks first, for a file with a draft, and the close
 	 * dialog handles focus — then focuses the newly selected tab's editor, since
 	 * the removed tab (and its close button) would otherwise drop focus to `body`.
@@ -50,7 +64,23 @@
 		const result = app.intents.tab_close({ tab: tab.address, group: group.id }).result;
 		if (result !== 'closed') return; // asking first, or gone
 		const selected = group.selected_tab;
-		if (selected) app.ui.pending_element_to_focus_key = selected.id;
+		if (selected) focus_tab_editor(selected);
+	};
+
+	/**
+	 * Selects a tab and focuses its editor, as VS Code does — the editor
+	 * restores the tab's caret and selection, which a browser paints only in
+	 * a focused field.
+	 */
+	const select_tab = (tab: EditorTab): void => {
+		app.intents.tab_select({ tab: tab.address, group: group.id });
+		focus_tab_editor(tab);
+	};
+
+	/** Pins a preview tab (its double-click), the focus back in its editor. */
+	const pin_tab = (tab: EditorTab): void => {
+		app.intents.tab_pin({ tab: tab.address, group: group.id });
+		focus_tab_editor(tab);
 	};
 
 	/**
@@ -143,9 +173,9 @@
 							<div class="flex" {@attach tabs_reorderable.item({ index })}>
 								<EditorTabListitem
 									{tab}
-									onselect={(tab) => app.intents.tab_select({ tab: tab.address, group: group.id })}
+									onselect={select_tab}
 									onclose={close_tab}
-									onopen={(tab) => app.intents.tab_pin({ tab: tab.address, group: group.id })}
+									onopen={pin_tab}
 								/>
 							</div>
 						</li>

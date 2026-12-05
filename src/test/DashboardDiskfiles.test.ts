@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 
 import DashboardDiskfiles from '#lib/DashboardDiskfiles.svelte';
 import { DISKFILE_DETAILS_DRAWER_ID } from '#lib/DiskfileDetailsDrawer.svelte';
@@ -196,6 +196,81 @@ describe('closing a tab', () => {
 		await new Promise<void>((resolve) => queueMicrotask(resolve));
 		assert.isUndefined(app.diskfiles.find_editor_state(a.path));
 		assert.ok(app.diskfiles.find_editor_state(b.path));
+	});
+});
+
+describe('selecting a tab', () => {
+	/** The strip's tab button named `name`. */
+	const tab_button = (target: HTMLElement, name: string): HTMLElement => {
+		const button = target.querySelector<HTMLElement>(`[role="button"][aria-label^="Tab ${name}"]`);
+		assert.ok(button, name);
+		return button;
+	};
+
+	test('a click focuses its editor, its caret and selection restored', async () => {
+		const a = await write_file('/w/a.txt', 'alpha beta gamma');
+		const b = await write_file('/w/b.txt', 'one two three');
+		app.diskfiles.select(a.path, true);
+		app.diskfiles.select(b.path, true);
+		app.diskfiles.select(a.path);
+		const target = render();
+		const textarea = (): HTMLTextAreaElement => {
+			const el = target.querySelector('textarea');
+			assert.ok(el);
+			return el;
+		};
+		textarea().focus();
+		textarea().setSelectionRange(6, 10);
+
+		tab_button(target, 'b.txt').click();
+		flushSync();
+		assert.strictEqual(textarea().value, 'one two three');
+		assert.strictEqual(document.activeElement, textarea(), "b's editor takes the focus");
+
+		tab_button(target, 'a.txt').click();
+		flushSync();
+		const restored = textarea();
+		assert.strictEqual(restored.value, 'alpha beta gamma');
+		assert.strictEqual(document.activeElement, restored, 'focused, so the selection paints');
+		assert.strictEqual(restored.selectionStart, 6);
+		assert.strictEqual(restored.selectionEnd, 10);
+	});
+
+	test('a double-click pins a preview tab, the focus back in its editor', async () => {
+		const a = await write_file('/w/a.txt', 'alpha');
+		app.diskfiles.select(a.path);
+		const target = render();
+		const tab = tab_button(target, 'a.txt');
+		tab.focus(); // each click's mousedown focuses the tab
+		tab.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+		flushSync();
+		tab.focus();
+		tab.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+		flushSync();
+		assert.isFalse(app.diskfiles.editor.active_group.selected_tab?.is_preview, 'pinned');
+		assert.strictEqual(document.activeElement, target.querySelector('textarea'));
+	});
+
+	test('a tab with no editor leaves no focus pending to pull in later', async () => {
+		const wav = await write_file('/w/a.wav', 'RIFF');
+		const txt = await write_file('/w/b.txt', 'hello');
+		app.diskfiles.select(wav.path);
+		const target = render();
+		tab_button(target, 'a.wav').click();
+		flushSync();
+		await tick();
+		assert.isNull(app.ui.pending_element_to_focus_key, 'dropped once nothing took it');
+
+		// the explorer holds the focus as it previews a text file into the same tab
+		const outside = document.createElement('button');
+		document.body.append(outside);
+		cleanups.push(() => outside.remove());
+		outside.focus();
+		app.diskfiles.select(txt.path);
+		flushSync();
+		await tick();
+		assert.ok(target.querySelector('textarea'), 'the text file shows');
+		assert.strictEqual(document.activeElement, outside, 'the focus stays put');
 	});
 });
 

@@ -213,6 +213,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 	test('a file copies its path, its path from the innermost root, and its name', async () => {
 		app.scoped_dirs = ['/w/src/'];
 		write('/w/src/lib/x.ts', '/w/src/');
+		app.workspace.set_explorer_mode('list');
 		const target = render();
 		const row = target.querySelector<HTMLElement>('[role="button"].menuitem');
 		assert.ok(row, 'the list row');
@@ -226,6 +227,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 	test('reveal in tree from a list row shows the tree with the file active', async () => {
 		write('/w/a/b/x.md');
 		write('/w/c.md');
+		app.workspace.set_explorer_mode('list');
 		const target = render();
 		const row = Array.from(target.querySelectorAll<HTMLElement>('[role="button"].menuitem')).find(
 			(el) => el.textContent.includes('x.md')

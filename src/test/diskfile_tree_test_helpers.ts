@@ -98,13 +98,9 @@ export const mount_explorer = (
 	return { target, destroy };
 };
 
-/** Mounts the explorer and switches it to the tree with its header's mode switch. */
-export const mount_tree = (app: Frontend, cleanups: Array<() => void>): MountedExplorer => {
-	const mounted = mount_explorer(app, cleanups);
-	mode_button(mounted.target).click();
-	flushSync();
-	return mounted;
-};
+/** Mounts the explorer in its default mode, the tree. */
+export const mount_tree = (app: Frontend, cleanups: Array<() => void>): MountedExplorer =>
+	mount_explorer(app, cleanups);
 
 /** Every row's height in `stub_layout`. */
 const STUB_ROW_HEIGHT = 20;

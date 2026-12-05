@@ -67,7 +67,7 @@
 <footer class="status-bar" aria-label="status bar">
 	<button
 		type="button"
-		class="status-bar-item status-bar-fixed plain"
+		class="status-bar-item status-bar-fixed plain selectable"
 		aria-label={nav_title}
 		title={nav_title}
 		aria-pressed={app.workspace.show_nav}
@@ -142,7 +142,7 @@
 	<StatusBarConnection />
 	<button
 		type="button"
-		class="status-bar-item status-bar-fixed plain"
+		class="status-bar-item status-bar-fixed plain selectable"
 		aria-label={panel_title}
 		title={panel_title}
 		aria-pressed={app.workspace.show_panel}
@@ -153,7 +153,7 @@
 	</button>
 	<button
 		type="button"
-		class="status-bar-item status-bar-fixed plain"
+		class="status-bar-item status-bar-fixed plain selectable"
 		aria-label={auxbar_title}
 		title={auxbar_title}
 		aria-pressed={app.workspace.show_auxbar}
@@ -191,6 +191,10 @@
 		padding: var(--space_xs3) var(--space_xs);
 		font-size: inherit;
 		white-space: nowrap;
+	}
+	/* `selectable` draws a border on its own, which `plain` doesn't hide; only a pressed toggle shows one */
+	.status-bar :global(.status-bar-item.selectable:not([aria-pressed='true'])) {
+		border-color: transparent;
 	}
 	/* the toggles keep their size, so a narrow window shrinks the items between them instead */
 	.status-bar :global(.status-bar-fixed) {

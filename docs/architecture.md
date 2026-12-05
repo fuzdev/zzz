@@ -2208,7 +2208,8 @@ on one is lost when it scrolls away.
 ### The explorer's two modes
 
 The files page's explorer (`DiskfileExplorer`) shows the same files as a
-flat, sortable list (`DiskfileList`) or as a folder tree (`DiskfileTree`),
+folder tree (`DiskfileTree`, the default) or as a flat, sortable list
+(`DiskfileList`),
 switched by the folder toggle in its header (the `explorer_mode_set` intent,
 `Workspace.explorer_mode`); the sort controls belong to the list, and
 "collapse all" to the tree. Both show the window's project alone

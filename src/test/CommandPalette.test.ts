@@ -122,18 +122,18 @@ describe('CommandPalette', () => {
 		type(input, 'the file');
 		assert.deepEqual(
 			options(target).map((o) => o.textContent.trim()),
-			['show the files as a tree', 'hide the file details']
+			['show the files as a list', 'hide the file details']
 		);
-		assert.strictEqual(active_label(target), 'show the files as a tree');
+		assert.strictEqual(active_label(target), 'show the files as a list');
 		assert.isTrue(key(input, 'ArrowDown').defaultPrevented);
 		assert.strictEqual(active_label(target), 'hide the file details');
 		key(input, 'ArrowDown');
-		assert.strictEqual(active_label(target), 'show the files as a tree');
+		assert.strictEqual(active_label(target), 'show the files as a list');
 		key(input, 'ArrowUp');
 		assert.strictEqual(active_label(target), 'hide the file details');
 		// typing again starts from the top
 		type(input, 'the fil');
-		assert.strictEqual(active_label(target), 'show the files as a tree');
+		assert.strictEqual(active_label(target), 'show the files as a list');
 	});
 
 	test('Enter closes the palette and runs the active command, one intent each', () => {

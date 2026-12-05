@@ -24,13 +24,14 @@
 {#if app.projects.items.by_id.size > 0}
 	<ul class="unstyled">
 		{#each app.projects.items.values as project (project.id)}
+			{@const active = project.id === app.projects.active_id}
 			<li>
 				<button
 					type="button"
 					class="width:100% gap_sm"
-					class:selected={project.id === app.projects.active_id}
-					aria-pressed={project.id === app.projects.active_id}
-					title={project.id === app.projects.active_id
+					class:selected={active}
+					aria-pressed={active}
+					title={active
 						? `${project.root} is the active project`
 						: `make ${project.root} the active project`}
 					onclick={() => {
@@ -40,12 +41,12 @@
 				>
 					<span class="flex:1 text-align:left">
 						<span class="block">{project.name}</span>
-						<span class="block font_size_sm font_family_mono text_50">
+						<span class="block font_size_sm font_family_mono" class:text_50={!active}>
 							{project.root}
 						</span>
 					</span>
 					{#if project.watch_status === 'degraded'}
-						<small class="text_50" title={PROJECT_DEGRADED_NOTICE}>polled</small>
+						<small class:text_50={!active} title={PROJECT_DEGRADED_NOTICE}>polled</small>
 					{/if}
 				</button>
 			</li>

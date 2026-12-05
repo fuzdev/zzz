@@ -57,7 +57,7 @@ export const WorkspaceJson = cell_json_schema(
 		/** Whether diffs show the two versions side by side, shared by every diff. */
 		diff_split: with_default(boolean, false),
 		/** Whether the file explorer shows a list or a tree. */
-		explorer_mode: with_default(DiskfileExplorerMode, 'list'),
+		explorer_mode: with_default(DiskfileExplorerMode, 'tree'),
 		/** The panel's shown terminal, by its cell's id — see `Terminals.active`. */
 		active_terminal_id: with_default(nullable(Uuid), null),
 		/** The editor area's groups, left to right — one until splits. */

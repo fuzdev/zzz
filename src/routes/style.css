@@ -158,11 +158,6 @@ input.input-xs {
 	width: var(--drag_indicator_size);
 }
 
-/* TODO ? */
-/* .drag-over-invalid::before {
-	background-color: var(--palette_c_50);
-} */
-
 /* TODO upstream */
 .column-fixed {
 	width: var(--column_width, var(--distance_sm));
@@ -264,22 +259,6 @@ input.input-xs {
 /* TODO upstream but maybe not exactly like this, fixes the contextmenu active state */
 .plain.selectable.deselectable.menuitem.selected:active {
 	background-color: var(--shade_30);
-}
-
-/* TODO hacky for buttons as menuitems, fix upstream, need to think about composability of the classes if it even makes sense */
-button.menuitem.plain {
-	box-shadow: none !important;
-}
-/* TODO also hacky */
-button.menuitem.selected.plain {
-	--button_text_color: var(--text_80);
-}
-button.menuitem.plain:hover:not(.selected) {
-	background-color: var(--shade_60);
-}
-/* TODO hacky */
-button.menuitem[disabled] {
-	cursor: default;
 }
 
 /* TODO hacky, is like `.pane` but softer and without the semantics for dialogs, maybe these styles should replace .pane upstream? */
