@@ -468,7 +468,6 @@ export const ViewName = one_of([
 	'bots',
 	'capabilities',
 	'chats',
-	'docs',
 	'feeds',
 	'files',
 	'jobs',
@@ -1406,7 +1405,7 @@ export const view_show_action_spec = {
 	input: ViewShowInput,
 	output: fuz_void,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'navigation',
 	description:
 		"Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown."

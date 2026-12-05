@@ -3,9 +3,9 @@
  * backend, what the gate shows in place of the app, and where a login or
  * bootstrap returns to.
  *
- * The public routes (about and docs) are plain content, so a static build
- * served without the daemon still renders them — and prerenders them with
- * their content. Every other route needs the daemon: without one the gate
+ * The public route (about) is plain content, so a static build served
+ * without the daemon still renders it — and prerenders it with its
+ * content. Every other route needs the daemon: without one the gate
  * says so instead of showing a login form that can't work.
  *
  * @module
@@ -14,7 +14,7 @@
 import { create_context } from '@fuzdev/fuz_ui/context_helpers.ts';
 
 /** Routes that render without a session or a backend. */
-export const PUBLIC_ROUTE_PATHS = ['/about', '/docs'] as const;
+export const PUBLIC_ROUTE_PATHS = ['/about'] as const;
 
 /**
  * Whether `pathname` is a public route or below one. A `.html` suffix is

@@ -10,8 +10,8 @@ ChatGPT, and Gemini via BYOK.
 
 zzz has a single **Rust** backend: `crates/zzz_server` (Axum), whose
 `zzzd` binary also serves the frontend — a prerendered static SPA, no JS
-runtime in production. The about and docs routes are public; every other
-route sits behind the auth gate (./docs/architecture.md § Auth gate).
+runtime in production. The about route is public; every other route
+sits behind the auth gate (./docs/architecture.md § Auth gate).
 
 For coding conventions, see Skill(fuz-stack).
 

@@ -43,7 +43,6 @@ export const PALETTE_VIEWS: ReadonlyArray<ViewName> = [
 	'capabilities',
 	'actions',
 	'settings',
-	'docs',
 	'about'
 ];
 

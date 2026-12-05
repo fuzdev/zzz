@@ -9,7 +9,6 @@ import {
 	icon_capability,
 	icon_chat,
 	icon_file,
-	icon_info,
 	icon_log,
 	icon_model,
 	icon_prompt,
@@ -85,7 +84,6 @@ export const main_nav_items_default: Array<NavItem> = [
 		items: [
 			{ label: 'about', href: resolve('/about'), icon: logo_zzz },
 			{ label: 'capabilities', href: resolve('/capabilities'), icon: icon_capability },
-			{ label: 'docs', href: resolve('/docs'), icon: icon_info },
 			{ label: 'actions', href: resolve('/actions'), icon: icon_log },
 			{ label: 'settings', href: resolve('/settings'), icon: icon_settings }
 		]

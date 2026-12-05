@@ -278,7 +278,7 @@ a big registry's other entries cost nothing, a click reading it again); the runn
 (`RecorderIndicator`); the connection (`StatusBarConnection`, with a
 reconnect button once the server closed this socket as the account's oldest
 over the limit, which never reopens on its own); and the auxbar's toggle.
-The docs pages render outside the frame, so they have none of it. Each side
+Each side
 pane shows and hides by its intent (`nav_toggle`, `auxbar_toggle`) and sits
 beside a `PaneSplitter` — a focusable separator a
 drag or the arrow keys resize (Shift for a bigger step, Home and End to the
@@ -2196,8 +2196,8 @@ focus, fallbacks, and repo status in ./projects.md § Projects.
 
 ## Auth gate
 
-The about and docs routes are public: they render (and prerender) without
-a session or a backend, so a static-only build still shows them. Every
+The about route is public: it renders (and prerenders) without a session
+or a backend, so a static-only build still shows it. Every
 other route sits behind the root layout's auth gate
 (`src/lib/auth_gate.ts`) — a bootstrap or login form, or, when no zzz
 backend answers `/health`, a page saying the route needs the zzz daemon. A
@@ -2587,8 +2587,7 @@ Population, per capability:
   up it quietly doesn't). The microphone opens only from a click or key press
   in the UI — `Recorder.start` refuses without a user gesture, and no action
   the backend can send starts capture. While it may be open an indicator with
-  pause and stop shows in the status bar (`RecorderIndicator`; the docs
-  pages, outside the workbench, don't have it),
+  pause and stop shows in the status bar (`RecorderIndicator`),
   leaving the page asks first, and a session that ends (logout, or a recheck
   finding it revoked) closes it with the App. One recording at a time, per
   tab. The filer sees the file grow: it broadcasts a `change` with the new

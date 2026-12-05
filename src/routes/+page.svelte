@@ -18,8 +18,7 @@
 		</div>
 		<p>Zzz is a software garage for power users and devs.</p>
 		<p>
-			It's an early work in progress, see the <a href={resolve('/about')}>about page</a> and
-			<a href={resolve('/docs')}>docs</a>.
+			It's an early work in progress, see the <a href={resolve('/about')}>about page</a>.
 		</p>
 	</div>
 </section>

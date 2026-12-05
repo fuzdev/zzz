@@ -51,7 +51,6 @@
 	import { ProviderJson } from '#lib/provider.svelte.ts';
 	import create_zzz_config from '#lib/config.ts';
 	import { ModelJson } from '#lib/model.svelte.ts';
-	import { DOCS_PATH } from '@fuzdev/fuz_ui/docs_helpers.svelte.ts';
 	import { create_session_recheck } from '#lib/session_recheck.ts';
 	import {
 		backend_reachable_context,
@@ -69,7 +68,7 @@
 
 	const library_json = library_json_from_modules(pkg_json, modules);
 
-	// Auth state — gates every route but the public ones (about, docs) behind
+	// Auth state — gates every route but the public one (about) behind
 	// a session. Only the first check shows the gate's spinner: a later one
 	// (a login or bootstrap in flight, a recheck) keeps the form mounted.
 	const auth_state = auth_state_context.set(new AuthState());
@@ -107,7 +106,7 @@
 	// public routes read this to say what they're missing (the daemon, or a login)
 	backend_reachable_context.set(() => backend.reachable);
 
-	// TODO should load granularly when needed (/docs, /about), but currently the capabilities page uses the package json data, how better to get that? generate a more minimal metadata file?
+	// TODO should load granularly when needed, but currently the capabilities page uses the package json data, how better to get that? generate a more minimal metadata file?
 	library_context.set(new Library(library_json));
 	site_context.set(new SiteState({ icon: logo_zzz, pkg_json }));
 
@@ -240,16 +239,11 @@
 />
 
 {#if auth_state.verified && app}
-	<!-- TODO hacky, docs need to nest gracefully with abosolute positioning, or at least support offset vars -->
-	{#if page.url.pathname === DOCS_PATH || page.url.pathname.startsWith(DOCS_PATH + '/')}
+	<FrontendRoot {app}>
 		{@render children()}
-	{:else}
-		<FrontendRoot {app}>
-			{@render children()}
-		</FrontendRoot>
-	{/if}
+	</FrontendRoot>
 {:else if public_route}
-	<!-- about and docs need neither a session nor the daemon -->
+	<!-- about needs neither a session nor the daemon -->
 	{@render children()}
 {:else}
 	<div class="gate">
@@ -276,8 +270,7 @@
 				</Alert>
 			</div>
 			<p>
-				The <a href={resolve('/about')}>about page</a> and <a href={resolve('/docs')}>docs</a> work
-				without it.
+				The <a href={resolve('/about')}>about page</a> works without it.
 			</p>
 		{:else if gate_state === 'bootstrap'}
 			<h1>zzz</h1>

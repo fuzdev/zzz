@@ -8,14 +8,14 @@ import {
 } from '#lib/auth_gate.ts';
 
 describe('is_public_route', () => {
-	test('about and docs, and pages below them, are public', () => {
-		for (const pathname of ['/about', '/about/', '/docs', '/docs/', '/docs/api/foo.ts']) {
+	test('about, and pages below it, are public', () => {
+		for (const pathname of ['/about', '/about/', '/about/x']) {
 			assert.ok(is_public_route(pathname), pathname);
 		}
 	});
 
 	test('prerendered files served without clean URLs are public too', () => {
-		for (const pathname of ['/about.html', '/docs.html', '/docs/api.html']) {
+		for (const pathname of ['/about.html', '/about/x.html']) {
 			assert.ok(is_public_route(pathname), pathname);
 		}
 	});
@@ -28,7 +28,8 @@ describe('is_public_route', () => {
 			'/index.html',
 			'/aboutx',
 			'/aboutx.html',
-			'/docsx',
+			'/docs',
+			'/docs/api',
 			'/files/docs',
 			'/settings'
 		]) {

@@ -72,7 +72,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `tab_pin` (keep the preview tab open) — Make a file's preview tab permanent, and select it. Version: 1. History: layout
 - `tab_reopen_closed` (reopen the closed tab) — Reopen the most recently closed tab whose file is not open. Version: 1. History: layout
 - `tab_select` (select a tab) — Select a file's tab. Version: 1. History: navigation
-- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 1. History: navigation
+- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 2. History: navigation
 
 ## Cell classes (34)
 
