@@ -8,15 +8,19 @@
 import type { Component, Snippet } from 'svelte';
 
 import type { EditorTabAddress } from './action_specs.ts';
+import type { EditorTab } from './editor_tab.svelte.ts';
 import DiskfileTabView from './DiskfileTabView.svelte';
 import DiskfileTabContextmenu from './DiskfileTabContextmenu.svelte';
 
 /** One kind of tab's components, for an address of that kind. */
 export interface EditorTabView<TAddress extends EditorTabAddress> {
-	/** The tab's body, mounted while the tab is its group's selected one. */
-	readonly View: Component<{ address: TAddress }>;
+	/**
+	 * The tab's body, mounted while the tab is its group's selected one — given
+	 * the tab for its view state (`EditorTab`), and its `address`, narrowed to the kind.
+	 */
+	readonly View: Component<{ tab: EditorTab; address: TAddress }>;
 	/** Wraps the tab's strip item in the kind's context menu. */
-	readonly Contextmenu: Component<{ address: TAddress; children: Snippet }>;
+	readonly Contextmenu: Component<{ tab: EditorTab; address: TAddress; children: Snippet }>;
 }
 
 /** Every tab kind's components, by `kind`. */

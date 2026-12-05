@@ -19,6 +19,7 @@ import {
 	content_hash,
 	install_fake_disk,
 	type FakeDisk,
+	open_file_tab,
 	seed_diskfile
 } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
@@ -85,8 +86,9 @@ const open_submenu = async (target: HTMLElement, text: string): Promise<void> =>
 };
 
 describe('DiskfileContextmenu view submenu', () => {
-	test('opening the menu or choosing a mode creates no editing state; the choice is kept by path', async () => {
+	test("on a row, the submenu sets the mode of the file's tab, creating no editing state", async () => {
 		const a = await add_diskfile('/w/a.md', '# a');
+		const tab = open_file_tab(app, a.path);
 		const target = render(a);
 		open_menu(target);
 		await open_submenu(target, 'view');
@@ -98,21 +100,21 @@ describe('DiskfileContextmenu view submenu', () => {
 		await wait();
 		flushSync();
 		assert.isUndefined(app.diskfiles.find_editor_state(a.path));
-		assert.strictEqual(app.diskfiles.markdown_view_modes.get(a.path), 'preview');
+		assert.strictEqual(tab.markdown_mode, 'preview');
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
-			[['markdown_mode_set', { path: a.path, mode: 'preview' }]]
-		);
-		assert.strictEqual(
-			app.diskfiles.get_editor_state_at(a.path)?.markdown_view_mode_choice,
-			'preview',
-			'an editing state made later shows it'
+			[
+				[
+					'markdown_mode_set',
+					{ tab: tab.address, group: app.diskfiles.editor.active_group.id, mode: 'preview' }
+				]
+			]
 		);
 	});
 
-	test('the checkmark marks the choice kept by path', async () => {
+	test("the checkmark marks the tab's mode", async () => {
 		const a = await add_diskfile('/w/a.md', '# a');
-		app.diskfiles.markdown_view_modes.set(a.path, 'source');
+		open_file_tab(app, a.path).markdown_mode = 'source';
 		const target = render(a);
 		open_menu(target);
 		await open_submenu(target, 'view');
@@ -127,8 +129,17 @@ describe('DiskfileContextmenu view submenu', () => {
 		assert.isFalse(checked('split view'));
 	});
 
+	test('a file with no tab in the active group gets no view submenu', async () => {
+		const a = await add_diskfile('/w/a.md', '# a');
+		const target = render(a);
+		open_menu(target);
+		assert.ok(find_menuitem(target, 'file'));
+		assert.isUndefined(find_menuitem(target, 'view'));
+	});
+
 	test('only markdown files get the view submenu', async () => {
 		const a = await add_diskfile('/w/a.txt', 'a');
+		open_file_tab(app, a.path);
 		const target = render(a);
 		open_menu(target);
 		assert.ok(find_menuitem(target, 'file'));

@@ -9,6 +9,7 @@
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDetailsDrawer from './DiskfileDetailsDrawer.svelte';
 	import DiskfileEditorView from './DiskfileEditorView.svelte';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import Icon from './Icon.svelte';
 	import TranscriptSegments from './TranscriptSegments.svelte';
 	import DiskfileLoadingNotice from './DiskfileLoadingNotice.svelte';
@@ -34,9 +35,11 @@
 
 	const {
 		diskfile,
+		tab,
 		onmodified
 	}: {
 		diskfile: Diskfile;
+		tab: EditorTab;
 		onmodified?: (path: DiskfilePath) => void;
 	} = $props();
 
@@ -102,11 +105,11 @@
 </script>
 
 {#if loading}
-	<DiskfileContextmenu path={diskfile.path}>
+	<DiskfileContextmenu path={diskfile.path} {tab}>
 		<DiskfileLoadingNotice attrs={{ class: 'p_md' }} />
 	</DiskfileContextmenu>
 {:else if transcript}
-	<DiskfileContextmenu path={diskfile.path}>
+	<DiskfileContextmenu path={diskfile.path} {tab}>
 		<!-- a stacking context, so the details drawer's z-index (over the segments it slides across)
 		stays inside the view, under the status bar's popovers (`StatusBar`) -->
 		<div class="flex height:100% isolation:isolate">
@@ -208,7 +211,7 @@
 		</div>
 	</DiskfileContextmenu>
 {:else}
-	<DiskfileEditorView {diskfile} {onmodified} />
+	<DiskfileEditorView {diskfile} {tab} {onmodified} />
 {/if}
 
 <style>

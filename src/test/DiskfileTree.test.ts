@@ -26,7 +26,7 @@ import {
 	row_texts,
 	tree_el
 } from './diskfile_tree_test_helpers.ts';
-import { seed_diskfile } from './diskfile_test_helpers.ts';
+import { open_file_tab, seed_diskfile } from './diskfile_test_helpers.ts';
 
 /**
  * The file explorer's tree mode, driven as a user would: the mode switch in
@@ -164,7 +164,11 @@ describe('the tree’s ARIA', () => {
 		write('/w/b.md');
 		const { target } = render_tree();
 		assert.isTrue(open_contextmenu(find_row(target, 'b.md')), 'a file');
-		assert.deepEqual(menuitem_labels(), ['file', 'view']);
+		assert.deepEqual(menuitem_labels(), ['file'], 'no tab of it, so no view to set');
+		open_file_tab(app, '/w/b.md');
+		flushSync();
+		assert.isTrue(open_contextmenu(find_row(target, 'b.md')), 'a file with a tab');
+		assert.deepEqual(menuitem_labels(), ['file', 'view'], "its tab's view");
 		assert.isTrue(open_contextmenu(find_row(target, 'a')), 'a folder');
 		assert.deepEqual(menuitem_labels(), ['folder'], 'only its own entries, no other row’s');
 		assert.isTrue(open_contextmenu(find_row(target, '/w/')), 'a root');
@@ -235,7 +239,7 @@ describe('the tree’s keyboard', () => {
 		press(target, 'End');
 		assert.strictEqual(active_text(target), 'b.md');
 		assert.isTrue(menu_key());
-		assert.deepEqual(menuitem_labels(), ['file', 'view'], 'the file menu');
+		assert.deepEqual(menuitem_labels(), ['file'], 'the file menu');
 	});
 
 	test('it claims only the keys it handles, unmodified', () => {

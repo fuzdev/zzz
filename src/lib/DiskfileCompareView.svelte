@@ -6,6 +6,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import type { HistoryEntry } from './diskfile_history.svelte.ts';
 	import { lang_for_path } from './path_lang.ts';
 	import { DISKFILE_COMPARE_FOLD_MAX_LENGTH } from './diskfile_compare.ts';
@@ -14,11 +15,14 @@
 
 	const {
 		editor_state,
+		tab,
 		onclose,
 		attrs
 	}: {
-		/** The file compared — its `compare_base_content` to its `current_content`. */
+		/** The file compared — the tab's `compare_base_content` to its `current_content`. */
 		editor_state: DiskfileEditorState;
+		/** The tab comparing it (`EditorTab.compare_base`). */
+		tab: EditorTab;
 		/** Called after the user stops comparing here, e.g. to refocus the editor. */
 		onclose?: (() => void) | undefined;
 		attrs?: SvelteHTMLElements['div'] | undefined;
@@ -35,7 +39,7 @@
 
 	const path = $derived(editor_state.path);
 	const lang = $derived(lang_for_path(path));
-	const base_raw = $derived(editor_state.compare_base_content ?? '');
+	const base_raw = $derived(tab.compare_base_content ?? '');
 	const content = $derived(editor_state.current_content);
 	// the editor reads CRLF and CR as LF, so a base with them would show every line changed
 	// against an edit: the diff compares it as LF, as the textarea does, and a note says why
@@ -45,7 +49,7 @@
 	const save_converts = $derived(
 		cr_converted && (editor_state.original_content?.includes('\r') ?? false)
 	);
-	const selected_base = $derived(editor_state.compare_base_entry?.id ?? 'disk');
+	const selected_base = $derived(tab.compare_base_entry?.id ?? 'disk');
 	const split = $derived(app.workspace.diff_split);
 	// a large file's unchanged regions are left out, not folded, and its lines aren't
 	// highlighted, which halves the HTML a rewrite makes (see the constant)
@@ -75,7 +79,11 @@
 					const { value } = event.currentTarget;
 					// an entry gone from the history since the options rendered falls back to the disk
 					const entry = editor_state.content_history.find((e) => e.id === value);
-					app.intents.file_compare_set({ path, base: entry?.id ?? 'disk' });
+					app.intents.file_compare_set({
+						tab: tab.address,
+						group: tab.group.id,
+						base: entry?.id ?? 'disk'
+					});
 				}}
 			>
 				<option value="disk">
@@ -115,7 +123,7 @@
 			class="plain sized_sm"
 			title="stop comparing, back to the editor"
 			onclick={() => {
-				app.intents.file_compare_set({ path, base: null });
+				app.intents.file_compare_set({ tab: tab.address, group: tab.group.id, base: null });
 				// the editor shows again before `onclose` focuses it
 				flushSync();
 				onclose?.();

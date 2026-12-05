@@ -160,41 +160,75 @@ test('closing a project parks its workspace, tabs and layout, and reopening rest
 	assert.isTrue(app.diskfiles.is_acquired(A_X), 'its tabs hold their files again');
 });
 
-test("closing one project's tab of a file keeps its compare while a nested project's tab shows it", () => {
+test("each project's tab of a file keeps its own compare, under a nested root", () => {
 	const N = dir('/a/n/');
 	const N_F = at('/a/n/f.txt');
 	app.projects.add(plain_info(N));
 	write_diskfile(app, N_F, N);
 	app.intents.tab_open({ tab: { kind: 'file', path: N_F }, permanent: true });
+	const a_tab = app.diskfiles.editor.active_group.get({ kind: 'file', path: N_F })!;
 	app.intents.project_activate({ root: N });
 	app.intents.tab_open({ tab: { kind: 'file', path: N_F }, permanent: true });
-	app.diskfiles.set_compare_base(N_F, 'disk');
+	const n_tab = app.diskfiles.editor.active_group.get({ kind: 'file', path: N_F })!;
+	app.intents.file_compare_set({ tab: { kind: 'file', path: N_F }, base: 'disk' });
+	assert.notStrictEqual(a_tab, n_tab);
+	assert.isNull(a_tab.compare_base, "the outer project's tab doesn't compare");
 	app.intents.project_activate({ root: A });
 
 	app.intents.tab_close({ tab: { kind: 'file', path: N_F } });
 
-	assert.isTrue(app.diskfiles.compare_bases.has(N_F), "the nested project's tab still shows it");
-	app.intents.project_activate({ root: N });
-	app.intents.tab_close({ tab: { kind: 'file', path: N_F } });
-	assert.isFalse(app.diskfiles.compare_bases.has(N_F), 'its last tab closed');
+	assert.strictEqual(n_tab.compare_base, 'disk', "the nested project's tab still compares");
+	assert.isTrue(n_tab.comparing);
 });
 
-test("parking a project's tabs ends their files' compare, as closing them does, while a parent root keeps the file", () => {
+test("parking a project's tabs keeps their view state for its reopen, while a parent root keeps the file", () => {
 	const P = dir('/p/');
 	const Q = dir('/p/q/');
 	const Q_F = at('/p/q/f.txt');
+	const address = { kind: 'file', path: Q_F } as const;
 	app.projects.add(plain_info(P));
 	app.projects.add(plain_info(Q));
 	const f = write_diskfile(app, Q_F, Q);
 	app.intents.project_activate({ root: Q });
-	app.intents.tab_open({ tab: { kind: 'file', path: Q_F }, permanent: true });
-	app.diskfiles.set_compare_base(Q_F, 'disk');
+	app.intents.tab_open({ tab: address, permanent: true });
+	app.intents.file_compare_set({ tab: address, base: 'disk' });
+	app.intents.markdown_mode_set({ tab: address, mode: 'source' });
+	const tab = app.diskfiles.editor.active_group.get(address)!;
+	tab.preview_position = { scroll_top: 7, scroll_left: 0 };
 	app.intents.project_activate({ root: A });
 
 	app.projects.remove_by_root(Q);
 
 	assert.strictEqual(seed_diskfile(app, Q_F), f, 'the parent root still covers it');
-	assert.isFalse(app.diskfiles.compare_bases.has(Q_F));
+	app.projects.add(plain_info(Q));
+	app.intents.project_activate({ root: Q });
+	const restored = app.diskfiles.editor.active_group.get(address)!;
+	assert.notStrictEqual(restored, tab, 'a new cell, from the parked JSON');
+	assert.strictEqual(restored.compare_base, 'disk');
+	assert.strictEqual(restored.markdown_mode, 'source');
+	assert.deepEqual(restored.preview_position, { scroll_top: 7, scroll_left: 0 });
+});
+
+test("parking the shown project's workspace takes its shown tab's positions first", () => {
+	app.intents.project_activate({ root: A });
+	app.intents.tab_open({ tab: { kind: 'file', path: A_X }, permanent: true });
+	const tab = app.diskfiles.editor.active_group.get({ kind: 'file', path: A_X })!;
+	const position = {
+		selection_start: 2,
+		selection_end: 3,
+		selection_direction: 'forward',
+		scroll_top: 40,
+		scroll_left: 0
+	} as const;
+	// as a mounted view's capturer writes them (`attach_tab_text_position`)
+	tab.add_view_capturer(() => (tab.text_position = position));
+
+	app.projects.remove_by_root(A);
+
+	app.projects.add(plain_info(A));
+	app.intents.project_activate({ root: A });
+	const restored = app.diskfiles.editor.active_group.get({ kind: 'file', path: A_X })!;
+	assert.deepEqual(restored.text_position, position);
 });
 
 test("a rename follows a closed project's parked tab", () => {

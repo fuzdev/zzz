@@ -302,9 +302,10 @@ intents reach a hidden group by its id; `DiskfilesEditor.groups` is every
 open workspace's, which a file's holds (`has_file_tab`), a rename, and a
 delete follow. A newly opened project's workspace starts as a copy of the
 shown one's layout. A closed project's is **parked**: kept as JSON
-(`Workspace.to_json`, its groups' tabs by address) and its cells
-disposed, so its tabs let go of their files — a draft stays, dormant —
-and reopening the project restores it, tabs, selection, and layout; its
+(`Workspace.to_json`, its groups' tabs by address with their view state)
+and its cells disposed, so its tabs let go of their files — a draft stays,
+dormant — and reopening the project restores it, tabs (each with its
+markdown mode, compare, caret, and scroll), selection, and layout; its
 groups' closed-tab stacks and back / forward history and its explorer
 tree's expanded folders and active row aren't kept. A rename follows a
 parked tab (`Workspaces.move_parked_path`); a file deleted while its
@@ -1504,9 +1505,9 @@ markdown (`.md`, `.markdown`) `DiskfileMarkdownView`, and everything else the
 text editor (`DiskfileEditorView`). The markdown view is the text editor's
 twin over the same editing state: its source in `SourceEditor` (fuz_code's
 highlighted `CodeTextarea`) beside a live `MarkdownPreview`, or either alone —
-split, preview, or source, a mode chosen per file (the `markdown_mode_set`
-intent) and kept by path (`Diskfiles.markdown_view_modes`, outlasting the
-editing state),
+split, preview, or source, a mode chosen per tab (the `markdown_mode_set`
+intent) and kept by the tab (`EditorTab.markdown_mode`, so another tab of
+the file, or a new one, starts at the default),
 defaulting to the split, or to the preview when the content can't be
 loaded. Ctrl+Shift+1, 2, and 3 switch to split, preview, and
 source from anywhere on the page — the textarea included, since Ctrl+Shift
@@ -1521,16 +1522,32 @@ disk version, or any entry of the file's history, picked in the view — to
 the content being edited, unified or split (`Workspace.diff_split`, the
 `diff_split_toggle` intent, shared by every diff). It's opened by the
 `file_compare_set` intent — from the actions in the details, the conflict
-notice, or the palette — and its base is kept by path
-(`Diskfiles.compare_bases`), but as a look, not a preference: closing the
-file's last tab ends it, and so does settling a conflict when it leaves the
-compare nothing to show (a compare from a history entry stays). The editor
+notice, or the palette — and its base is kept by the tab
+(`EditorTab.compare_base`): a new tab of the file shows the editor, a
+reopened closed tab its compare again, and settling a conflict ends it when
+it leaves the compare nothing to show (a compare from a history entry
+stays). The editor
 stays mounted beneath it, hidden, so its undo survives. The diff is computed
 in the browser; above `DISKFILE_COMPARE_FOLD_MAX_LENGTH` a diff leaves its
 unchanged regions out rather than folding them, which would still render
 every line, and isn't highlighted. A base with CRLF or CR line endings is
 compared as LF, as the editor reads it, with a note saying whether saving
 converts the file's endings or only that version's differ.
+
+**Each tab keeps its view state** (`EditorTab`, VS Code's per-editor view
+state): the markdown mode and the compare above, and the text editor's
+caret, selection, and scroll — the markdown view's source pane's, and its
+preview's scroll. Only a group's selected tab is mounted, so a view writes
+the positions to its tab as it hides and restores them as it shows, once
+the content is in it (`editor_tab_view_position.svelte.ts`, attachments
+the views pass to `ContentEditor`, `SourceEditor`, and `MarkdownPreview`
+through their `attrs`) — a markdown mode switch, which unmounts a pane,
+keeps them too. A pane hidden under a compare restores once the compare
+ends, and a link to a heading drops them for the heading. The state is in the tab's JSON, so a closed project's
+parked workspace keeps it (its shown tab's positions taken first,
+`Workspace.capture_views`), and a reopened closed tab comes back with it;
+a preview tab reused for another file starts afresh (`EditorTab.reset_view`),
+a renamed file's tab keeps its own.
 
 Every file view keeps its details — the file's actions, info, and history —
 in one drawer at its right edge (`DiskfileDetailsDrawer`). The drawer is
@@ -1550,10 +1567,12 @@ is inert, and gone once its slide ends (at once with reduced motion). Each
 view's root is a stacking context (`isolation:isolate`), so the drawer's
 `z-index` over the panes, and the markdown source editor's own, stay inside
 the view.
-`DiskfileView` keys the view on the file, so a switch mounts a fresh one and
-nothing a view holds for its file — a caret, the outline's lights, a playback
-position — carries over to the next, and a return to a file shows it from
-its top. The markdown view parses the source once with `mdz_parse` and hands
+`DiskfileView` keys the view on the tab and the file, so a switch mounts a
+fresh one and nothing a view holds for its file — the outline's lights, a
+playback position — carries over to the next; a return to a tab restores
+its caret and scroll (per-tab view state, above), shown once the content is
+in and no compare covers the pane, and a followed link's heading wins over
+them. The markdown view parses the source once with `mdz_parse` and hands
 the nodes to the preview, the outline, and the link list.
 
 The outline lights where the reader is, as a docs page's links do
@@ -1720,10 +1739,9 @@ per-file editing state, the drafts store, and the metadata index:
   and it has nothing to keep (`can_drop`: no draft or other unsaved
   content, no discarded edit, no save under way, no heading to reveal) —
   closing a clean file's last tab drops it with the cell, and its saved and
-  disk history goes with it — or the diskfile is removed. A markdown view mode chosen is kept by
-  path (`Diskfiles.markdown_view_modes`), so it outlives the state; a
-  compare's base is kept by path too (`Diskfiles.compare_bases`), until
-  the file's last tab closes.
+  disk history goes with it — or the diskfile is removed. How a tab shows
+  the file — its markdown mode, compare, caret, and scroll — is the tab's
+  (`EditorTab`), not the state's.
   The `/files` editor, file-part editors, and tabs are views over it, so a
   tab switch or remount shows the same draft, selection, and save state; a
   file part sends its draft (see "What gets saved and sent")

@@ -10,10 +10,17 @@ import PartEditorForDiskfile from '#lib/PartEditorForDiskfile.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePart } from '#lib/part.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
-import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import {
+	flush_reads,
+	install_fake_disk,
+	open_file_tab,
+	with_file_tab,
+	type FakeDisk
+} from './diskfile_test_helpers.ts';
 
 /**
  * The file views show a diff (`DiskfileCompareView`) in place of the editor
@@ -22,6 +29,7 @@ import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_h
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 const PATH_TXT = parse_or_throw(DiskfilePath, '/w/a.txt');
+const TAB_TXT = to_file_tab_address(PATH_TXT);
 const PATH_MD = parse_or_throw(DiskfilePath, '/w/b.md');
 
 let app: Frontend;
@@ -59,7 +67,10 @@ afterEach(() => {
 const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement => {
 	const target = document.createElement('div');
 	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
+	const mounted = mount(FrontendContextHarness, {
+		target,
+		props: { app, component, props: with_file_tab(app, props) }
+	});
 	flushSync();
 	cleanups.push(() => {
 		void unmount(mounted);
@@ -116,13 +127,13 @@ describe('the compare view', () => {
 
 		assert.isNull(diff_of(target));
 		assert.isFalse(is_hidden(textarea_of(target)));
-		assert.isFalse(app.diskfiles.compare_bases.has(PATH_TXT));
+		assert.isNull(open_file_tab(app, PATH_TXT).compare_base);
 	});
 
 	test('a clean file says it has no changes', async () => {
 		const a = await disk.load(PATH_TXT, 'same');
 		const target = render(DiskfileEditorView, { diskfile: a });
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 		assert.isNull(diff_of(target));
 		assert.include(to_visible_text(target), 'no changes');
@@ -132,7 +143,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'one');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'two');
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 		assert.isFalse(diff_of(target)?.classList.contains('split'));
 
@@ -148,7 +159,7 @@ describe('the compare view', () => {
 		const editor_state = app.diskfiles.get_editor_state(a);
 		const entry = editor_state.history.add_entry('older');
 		type_into(textarea_of(target), 'mine');
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 
 		const select = target.querySelector('select');
@@ -157,7 +168,7 @@ describe('the compare view', () => {
 		select.dispatchEvent(new Event('change', { bubbles: true }));
 		flushSync();
 
-		assert.strictEqual(app.diskfiles.compare_bases.get(PATH_TXT), entry.id);
+		assert.strictEqual(open_file_tab(app, PATH_TXT).compare_base, entry.id);
 		assert.include(diff_of(target)?.querySelector('del')?.textContent, 'older');
 	});
 
@@ -199,7 +210,7 @@ describe('the compare view', () => {
 
 		click(find_buttons(alert, 'keep the disk version')[0]);
 
-		assert.isFalse(app.diskfiles.compare_bases.has(PATH_TXT));
+		assert.isNull(open_file_tab(app, PATH_TXT).compare_base);
 		assert.isNull(diff_of(target));
 		assert.isFalse(is_hidden(textarea_of(target)));
 	});
@@ -213,14 +224,14 @@ describe('the compare view', () => {
 		await disk.load(PATH_TXT, 'theirs');
 		await flush_reads();
 		flushSync();
-		app.intents.file_compare_set({ path: PATH_TXT, base: older.id });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: older.id });
 		flushSync();
 		const alert = target.querySelector<HTMLElement>('[role="alert"]');
 		assert.ok(alert);
 
 		click(find_buttons(alert, 'keep the disk version')[0]);
 
-		assert.strictEqual(app.diskfiles.compare_bases.get(PATH_TXT), older.id);
+		assert.strictEqual(open_file_tab(app, PATH_TXT).compare_base, older.id);
 		assert.include(diff_of(target)?.querySelector('ins')?.textContent, 'theirs');
 		assert.strictEqual(
 			document.activeElement,
@@ -259,7 +270,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'one\r\ntwo\r\nthree\r\n');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'one\nTWO\nthree\n');
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 
 		const diff = diff_of(target);
@@ -272,7 +283,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'one\r\ntwo\rthree\r\n');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'one\nTWO\nthree\n');
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 		assert.lengthOf(diff_of(target)?.querySelectorAll('del') ?? [], 1);
 		assert.lengthOf(diff_of(target)?.querySelectorAll('ins') ?? [], 1);
@@ -282,7 +293,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'one\r\ntwo\r\n');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'one\ntwo\n');
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 		const text = to_visible_text(target);
 		assert.include(text, 'only the line endings differ');
@@ -294,7 +305,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'one\ntwo\n');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		const older = app.diskfiles.get_editor_state(a).history.add_entry('one\r\ntwo\r\n');
-		app.intents.file_compare_set({ path: PATH_TXT, base: older.id });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: older.id });
 		flushSync();
 		const text = to_visible_text(target);
 		assert.include(text, "this version's CRLF or CR line endings are compared as LF");
@@ -308,7 +319,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, big);
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), big + 'added\n');
-		app.intents.file_compare_set({ path: PATH_TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
 		flushSync();
 
 		const diff = diff_of(target);

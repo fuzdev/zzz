@@ -398,15 +398,22 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	},
 
 	markdown_mode_set: {
-		execute: ({ data: { input } }) => ({
-			markdown: frontend.diskfiles.set_markdown_view_mode(input.path, input.mode)
-		})
+		execute: ({ data: { input } }) => {
+			const tab = to_input_group(frontend, input.group).get(input.tab);
+			if (!tab) return { found: false };
+			// kept whatever the file — a view that isn't markdown's reads none of it
+			tab.markdown_mode = input.mode;
+			return { found: true };
+		}
 	},
 
 	file_compare_set: {
-		execute: ({ data: { input } }) => ({
-			comparing: frontend.diskfiles.set_compare_base(input.path, input.base)
-		})
+		execute: ({ data: { input } }) => {
+			const tab = to_input_group(frontend, input.group).get(input.tab);
+			if (!tab) return { found: false };
+			tab.compare_base = input.base;
+			return { found: true };
+		}
 	},
 
 	path_open: {

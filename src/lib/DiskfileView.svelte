@@ -8,10 +8,16 @@
 	import DiskfileMarkdownView from './DiskfileMarkdownView.svelte';
 	import DiskfileTranscriptView from './DiskfileTranscriptView.svelte';
 	import type { DiskfileContentKind } from './diskfile_content_kind.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 
-	/** The props a file viewer is given — one that never modifies its file (audio) ignores `onmodified`. */
+	/**
+	 * The props a file viewer is given — one that never modifies its file (audio) ignores
+	 * `onmodified`, and one with no view state to keep ignores `tab`.
+	 */
 	export interface DiskfileViewerProps {
 		diskfile: Diskfile;
+		/** The tab showing the file, whose view state the viewer reads and keeps (`EditorTab`). */
+		tab: EditorTab;
 		onmodified?: (path: DiskfilePath) => void;
 	}
 
@@ -33,18 +39,21 @@
 
 	The one place that picks how a file is shown: by its content kind (`DISKFILE_VIEWERS`).
 
-	Keyed on the file, so a switch mounts a fresh view: what a view holds for the file it shows - a
-	caret, the outline's lights, a playback position, an error - never carries over to the next.
-	What should outlive a switch lives in app state (`DiskfileEditorState`, `Workspace`, `Ui`).
+	Keyed on the tab and the file, so a switch mounts a fresh view: what a view holds for the file it
+	shows - the outline's lights, a playback position, an error - never carries over to the next.
+	What should outlive a switch lives in app state: the file's editing (`DiskfileEditorState`), the
+	tab's view state - the markdown mode, the compare, the caret and scroll, saved as the view hides
+	and restored as it shows (`editor_tab_view_position.svelte.ts`) - and the layout (`Workspace`).
 
 	*/
 
-	const { diskfile, onmodified }: DiskfileViewerProps = $props();
+	const { diskfile, tab, onmodified }: DiskfileViewerProps = $props();
 
 	const Viewer = $derived(DISKFILE_VIEWERS[to_diskfile_content_kind(diskfile.path)]);
 </script>
 
-<!-- TODO remember each file's scroll and caret in its `DiskfileEditorState`, so a return to a tab picks up where it left off -->
-{#key diskfile}
-	<Viewer {diskfile} {onmodified} />
+{#key tab}
+	{#key diskfile}
+		<Viewer {diskfile} {tab} {onmodified} />
+	{/key}
 {/key}

@@ -7,6 +7,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { Diskfile } from './diskfile.svelte.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDetailsDrawer from './DiskfileDetailsDrawer.svelte';
 	import Icon from './Icon.svelte';
@@ -31,9 +32,12 @@
 	*/
 
 	const {
-		diskfile
+		diskfile,
+		tab
 	}: {
 		diskfile: Diskfile;
+		/** The tab showing the file — for its context menu; an audio file keeps no view state. */
+		tab: EditorTab;
 	} = $props();
 
 	const app = frontend_context.get();
@@ -124,7 +128,7 @@
 	};
 </script>
 
-<DiskfileContextmenu path={diskfile.path}>
+<DiskfileContextmenu path={diskfile.path} {tab}>
 	<!-- a stacking context, so the details drawer's z-index (over the player it slides across) stays
 	inside the view, under the status bar's popovers (`StatusBar`) -->
 	<div class="flex height:100% isolation:isolate">

@@ -34,7 +34,9 @@ import {
 	install_fake_disk,
 	type FakeDisk,
 	type HeldUpdateResult,
-	seed_diskfile
+	open_file_tab,
+	seed_diskfile,
+	with_file_tab
 } from './diskfile_test_helpers.ts';
 import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
 import { jsonrpc_error_messages } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
@@ -102,7 +104,10 @@ interface Rendered {
 const render = (component: Component<any>, props: Record<string, unknown>): Rendered => {
 	const target = document.createElement('div');
 	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
+	const mounted = mount(FrontendContextHarness, {
+		target,
+		props: { app, component, props: with_file_tab(app, props) }
+	});
 	flushSync();
 	let destroyed = false;
 	const destroy = (): void => {
@@ -182,6 +187,7 @@ describe('DiskfileEditorView', () => {
 	test('switching tabs keeps the draft, and an external change meanwhile is a conflict', async () => {
 		const a = await disk.load(PATH_A, 'v1');
 		const b = await disk.load(PATH_B, 'b');
+		open_file_tab(app, b.path);
 		const props = create_reactive_props<{ diskfile: Diskfile }>({ diskfile: a });
 		const view = render(DiskfileEditorView, props);
 		type_into(view.textarea(), 'my draft');

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { createAttachmentKey } from 'svelte/attachments';
 	import { slide } from 'svelte/transition';
 	import { inside_editable, is_editable, swallow } from '@fuzdev/fuz_util/dom.ts';
 	import { deep_equal } from '@fuzdev/fuz_util/deep_equal.ts';
@@ -11,6 +12,11 @@
 	import DiskfileInfo from './DiskfileInfo.svelte';
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import type { DiskfilePath } from './diskfile_types.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
+	import {
+		attach_tab_preview_position,
+		attach_tab_text_position
+	} from './editor_tab_view_position.svelte.ts';
 	import SourceEditor from './SourceEditor.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
 	import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
@@ -83,15 +89,18 @@
 
 	const {
 		diskfile,
+		tab,
 		onmodified
 	}: {
 		diskfile: Diskfile;
+		/** The tab showing the file: its mode, compare, caret, and scroll (`EditorTab`). */
+		tab: EditorTab;
 		onmodified?: (path: DiskfilePath) => void;
 	} = $props();
 
 	const app = frontend_context.get();
 
-	// app-level, so switching tabs or remounting keeps the draft, selection, save state, and mode
+	// app-level, so switching tabs or remounting keeps the draft, selection, and save state
 	const editor_state = $derived(app.diskfiles.get_editor_state(diskfile));
 
 	// loads the content on view — the editing state then keeps it current
@@ -99,7 +108,8 @@
 		void app.diskfiles.ensure_content(editor_state.diskfile);
 	});
 
-	const mode = $derived(editor_state.markdown_view_mode);
+	// the tab's, as are the compare and where each pane's caret and scroll were
+	const mode = $derived(tab.markdown_view_mode);
 	const lang = $derived(lang_for_path(diskfile.path) ?? 'md');
 
 	const MODE_ICONS: Record<MarkdownViewMode, SvgData> = {
@@ -171,13 +181,20 @@
 		if (!fragment) return;
 		editor_state.markdown_pending_fragment = null;
 		const index = headings.findIndex((heading) => heading.id === fragment);
-		if (index !== -1) reveal_heading(index);
+		if (index === -1) return;
+		// the link's heading is newer than where the tab was: the panes' restore, whether it ran
+		// already or runs after this, keeps none of it
+		untrack(() => {
+			tab.text_position = null;
+			tab.preview_position = null;
+		});
+		reveal_heading(index);
 	});
 
 	const set_mode = (next: MarkdownViewMode, move_focus: boolean): void => {
-		app.intents.markdown_mode_set({ path: diskfile.path, mode: next });
+		app.intents.markdown_mode_set({ tab: tab.address, group: tab.group.id, mode: next });
 		// keep the focus in the view: whichever pane it moves to takes it (see `focus_key` below)
-		if (move_focus) app.ui.pending_element_to_focus_key = diskfile.path;
+		if (move_focus) app.ui.pending_element_to_focus_key = tab.id;
 	};
 
 	const handle_keydown = (event: KeyboardEvent): void => {
@@ -374,6 +391,19 @@
 		scroll_sync.refresh();
 	});
 
+	// each pane's position is the tab's, restored once the content is in it and the pane is shown -
+	// a box hidden under a compare can't scroll - kept across a mode switch too, which unmounts the
+	// pane it hides
+	const is_pane_ready = (): boolean => editor_state.content_loaded && !tab.comparing;
+	const source_attrs = $derived({
+		class: 'height:100% border-radius:0 resize:none',
+		[createAttachmentKey()]: attach_tab_text_position(tab, is_pane_ready)
+	});
+	const preview_attrs = $derived({
+		class: 'flex:1 min-width:0',
+		[createAttachmentKey()]: attach_tab_preview_position(tab, is_pane_ready)
+	});
+
 	// TODO refactor, try to remove
 	$effect(() => {
 		if (editor_state.content_was_modified_by_user) {
@@ -384,7 +414,7 @@
 
 <svelte:document onkeydown={handle_keydown} />
 
-<DiskfileContextmenu path={diskfile.path}>
+<DiskfileContextmenu path={diskfile.path} {tab}>
 	<!-- a stacking context, so the drawer's z-index (over the panes it slides across, the editor's
 	textarea included) and the textarea's stay inside the view,
 	under the status bar's popovers (`StatusBar`) -->
@@ -439,22 +469,23 @@
 			<DiskfileConflictNotice
 				bind:this={conflict_notice}
 				{editor_state}
-				onresolve={() => (editor_state.comparing ? compare_view?.focus() : source_editor?.focus())}
-				compare
+				onresolve={() => (tab.comparing ? compare_view?.focus() : source_editor?.focus())}
+				{tab}
 				attrs={{ class: 'px_md py_xs' }}
 			/>
 			<DiskfileSaveErrorNotice {editor_state} attrs={{ class: 'px_md py_xs' }} />
-			{#if editor_state.comparing}
+			{#if tab.comparing}
 				<DiskfileCompareView
 					bind:this={compare_view}
 					{editor_state}
+					{tab}
 					onclose={() => source_editor?.focus()}
 					attrs={{ class: 'flex:1 min-height:0' }}
 				/>
 			{/if}
 			<!-- hidden while comparing, not unmounted, so the editor keeps its undo -->
 			<div
-				class="flex flex:1 min-height:0 {editor_state.comparing ? 'display:none' : ''}"
+				class="flex flex:1 min-height:0 {tab.comparing ? 'display:none' : ''}"
 				{@attach scroll_sync.attach}
 			>
 				{#if mode !== 'preview'}
@@ -464,7 +495,7 @@
 							bind:this={source_editor}
 							bind:value={() => source, (value) => (editor_state.current_content = value)}
 							{lang}
-							focus_key={diskfile.path}
+							focus_key={tab.id}
 							bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 							placeholder={editor_state.content_loaded
 								? format_placeholder(diskfile.path_relative)
@@ -473,7 +504,7 @@
 									: '[content not loaded]'}
 							readonly={!editor_state.can_edit}
 							wrapper_attrs={{ class: 'flex:1 min-height:0' }}
-							attrs={{ class: 'height:100% border-radius:0 resize:none' }}
+							attrs={source_attrs}
 							save_shortcut="page"
 							onsave={save}
 							oncaret={handle_caret}
@@ -487,11 +518,11 @@
 						{nodes}
 						{links}
 						path={diskfile.path}
-						focus_key={mode === 'preview' ? diskfile.path : null}
+						focus_key={mode === 'preview' ? tab.id : null}
 						bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 						caret_offset={mode === 'split' ? caret_offset : null}
 						onsourceclick={mode === 'split' ? handle_source_click : undefined}
-						attrs={{ class: 'flex:1 min-width:0' }}
+						attrs={preview_attrs}
 					/>
 				{/if}
 			</div>
@@ -505,7 +536,7 @@
 					{editor_state}
 					readonly={!editor_state.content_loaded}
 					delete_position="right"
-					compare
+					{tab}
 				/>
 			</div>
 

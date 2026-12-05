@@ -49,8 +49,8 @@
 	const close_tab = (tab: EditorTab): void => {
 		const result = app.intents.tab_close({ tab: tab.address, group: group.id }).result;
 		if (result !== 'closed') return; // asking first, or gone
-		const selected = group.selected_path;
-		if (selected) app.ui.pending_element_to_focus_key = selected;
+		const selected = group.selected_tab;
+		if (selected) app.ui.pending_element_to_focus_key = selected.id;
 	};
 
 	/**
@@ -175,7 +175,7 @@
 			<div class="flex:1 min-height:0">
 				{#if selected_tab}
 					{@const { View } = to_editor_tab_view(selected_tab.address)}
-					<View address={selected_tab.address} />
+					<View tab={selected_tab} address={selected_tab.address} />
 				{:else if diskfiles.index.size > 0}
 					<div class="box height:100%">
 						<p>

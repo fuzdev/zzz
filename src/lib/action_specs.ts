@@ -394,32 +394,6 @@ export type UiToggleOutput = Infer<typeof UiToggleOutput>;
 export const ExplorerModeSetInput = object({ mode: DiskfileExplorerMode });
 export type ExplorerModeSetInput = Infer<typeof ExplorerModeSetInput>;
 
-/** Input for `markdown_mode_set`: the markdown file, and the view mode to keep for it. */
-export const MarkdownModeSetInput = object({ path: DiskfilePath, mode: MarkdownViewMode });
-export type MarkdownModeSetInput = Infer<typeof MarkdownModeSetInput>;
-
-/** Output for `markdown_mode_set`: whether the path is a markdown file, so the mode was kept. */
-export const MarkdownModeSetOutput = object({ markdown: boolean });
-export type MarkdownModeSetOutput = Infer<typeof MarkdownModeSetOutput>;
-
-/**
- * Input for `file_compare_set`: the file, and what to compare its content
- * against — `'disk'` for the version on disk, a history entry's id for that
- * entry — or `null` to stop comparing.
- */
-export const FileCompareSetInput = object({
-	path: DiskfilePath,
-	base: nullable(DiskfileCompareBase)
-});
-export type FileCompareSetInput = Infer<typeof FileCompareSetInput>;
-
-/**
- * Output for `file_compare_set`: whether a compare base is set now — shown
- * once the file's content is loaded (`DiskfileEditorState.comparing`).
- */
-export const FileCompareSetOutput = object({ comparing: boolean });
-export type FileCompareSetOutput = Infer<typeof FileCompareSetOutput>;
-
 /** Input for `file_reveal`: a file's path, or a folder's with a trailing `/`. */
 export const FileRevealInput = object({ path: DiskfilePath });
 export type FileRevealInput = Infer<typeof FileRevealInput>;
@@ -534,9 +508,37 @@ export type TabOpenInput = Infer<typeof TabOpenInput>;
 export const TabInput = object({ tab: EditorTabAddress, group: optional(Uuid) });
 export type TabInput = Infer<typeof TabInput>;
 
-/** Output for `tab_select` and `tab_pin`: whether a tab with the address was there to act on. */
+/**
+ * Output for `tab_select`, `tab_pin`, `markdown_mode_set`, and
+ * `file_compare_set`: whether a tab with the address was there to act on.
+ */
 export const TabFoundOutput = object({ found: boolean });
 export type TabFoundOutput = Infer<typeof TabFoundOutput>;
+
+/**
+ * Input for `markdown_mode_set`: the tab, in `group` (the active group when
+ * omitted), and the markdown view mode to show its file in.
+ */
+export const MarkdownModeSetInput = object({
+	tab: EditorTabAddress,
+	group: optional(Uuid),
+	mode: MarkdownViewMode
+});
+export type MarkdownModeSetInput = Infer<typeof MarkdownModeSetInput>;
+
+/**
+ * Input for `file_compare_set`: the tab, in `group` (the active group when
+ * omitted), and what to compare its file's content against — `'disk'` for
+ * the version on disk, a history entry's id for that entry — or `null` to
+ * stop comparing. The diff shows once the content is loaded
+ * (`EditorTab.comparing`).
+ */
+export const FileCompareSetInput = object({
+	tab: EditorTabAddress,
+	group: optional(Uuid),
+	base: nullable(DiskfileCompareBase)
+});
+export type FileCompareSetInput = Infer<typeof FileCompareSetInput>;
 
 /**
  * Output for `tab_close`: `closed`, or `asking` — the file has a draft, so
@@ -1557,12 +1559,12 @@ export const markdown_mode_set_action_spec = {
 	auth: null,
 	side_effects: true,
 	input: MarkdownModeSetInput,
-	output: MarkdownModeSetOutput,
+	output: TabFoundOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
 	description:
-		"Choose a markdown file's view: its source beside a preview, the preview alone, or the source alone."
+		"Choose how a markdown file's tab shows it: its source beside a preview, the preview alone, or the source alone. Kept by the tab, so another tab of the file keeps its own."
 } satisfies IntentActionSpec;
 
 export const file_compare_set_action_spec = {
@@ -1573,12 +1575,12 @@ export const file_compare_set_action_spec = {
 	auth: null,
 	side_effects: true,
 	input: FileCompareSetInput,
-	output: FileCompareSetOutput,
+	output: TabFoundOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
 	description:
-		"Show a file's changes: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it."
+		"Show a file's changes in its tab: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it."
 } satisfies IntentActionSpec;
 
 export const path_open_action_spec = {

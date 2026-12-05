@@ -14,6 +14,8 @@ import {
 import { decode_snapshot_files, disknode_to_diskfile_json } from '#lib/diskfile_helpers.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import type { Frontend } from '#lib/frontend.svelte.ts';
+import type { EditorTab } from '#lib/editor_tab.svelte.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 
 /**
  * A file's content hash as the backend computes it (`diskfile_read`'s
@@ -323,3 +325,44 @@ export const seed_diskfile = (app: Frontend, path: string): Diskfile | undefined
 		diskfiles.upsert(record);
 		return diskfile;
 	});
+
+/**
+ * The tab of the file at `path` in the active group, opened (permanent) if
+ * it has none — what a file view is given (`DiskfileViewerProps.tab`).
+ * Untracked, so a test can call it in an effect.
+ */
+export const open_file_tab = (app: Frontend, path: string): EditorTab =>
+	untrack(() => {
+		const address = to_file_tab_address(path as DiskfilePath);
+		const group = app.diskfiles.editor.active_group;
+		return group.get(address) ?? group.open(address);
+	});
+
+/**
+ * `props` for a file view, given the tab of `props.diskfile` (`open_file_tab`,
+ * opened now) unless they name one. Read through getters, so a test that
+ * swaps `props.diskfile` on a `$state` object swaps the tab too — to the
+ * new file's tab in the active group, which the test opens first.
+ */
+export const with_file_tab = (
+	app: Frontend,
+	props: Record<string, unknown>
+): Record<string, unknown> => {
+	const diskfile = props.diskfile as Diskfile | undefined;
+	if (props.tab !== undefined || !diskfile) return props;
+	open_file_tab(app, diskfile.path);
+	const result: Record<string, unknown> = {};
+	for (const key of Object.keys(props)) {
+		Object.defineProperty(result, key, { get: () => props[key], enumerable: true });
+	}
+	Object.defineProperty(result, 'tab', {
+		get: () => {
+			const { path } = props.diskfile as Diskfile;
+			const tab = app.diskfiles.editor.active_group.get(to_file_tab_address(path));
+			if (!tab) throw Error(`no tab of ${path} in the active group — open one first`);
+			return tab;
+		},
+		enumerable: true
+	});
+	return result;
+};

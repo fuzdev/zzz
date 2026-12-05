@@ -11,15 +11,23 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
+import type { MarkdownViewMode } from '#lib/markdown_view_mode.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
-import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import {
+	flush_reads,
+	install_fake_disk,
+	open_file_tab,
+	with_file_tab,
+	type FakeDisk
+} from './diskfile_test_helpers.ts';
 
 /**
  * The markdown view is the editor view's twin over the same app-level state
  * (`Diskfiles.get_editor_state`), laid out as source and preview, with a
- * mode remembered per file.
+ * mode kept by its tab (`EditorTab.markdown_mode`).
  */
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
@@ -81,7 +89,10 @@ const delete_externally = (path: DiskfilePath): void => {
 const render = (component: Component<any>, props: Record<string, unknown>) => {
 	const target = document.createElement('div');
 	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
+	const mounted = mount(FrontendContextHarness, {
+		target,
+		props: { app, component, props: with_file_tab(app, props) }
+	});
 	flushSync();
 	let destroyed = false;
 	const destroy = (): void => {
@@ -132,6 +143,19 @@ const toggle_details = (): void => {
 	flushSync();
 };
 
+/** Sets the mode of `diskfile`'s tab, opening one if it has none — as the palette does, no group. */
+const set_mode = (diskfile: Diskfile, mode: MarkdownViewMode): void => {
+	const tab = open_file_tab(app, diskfile.path);
+	assert.deepEqual(app.intents.markdown_mode_set({ tab: tab.address, mode }), { found: true });
+};
+
+/** `markdown_mode_set`'s input as the view sends it: its tab, in its group. */
+const mode_input = (diskfile: Diskfile, mode: MarkdownViewMode) => ({
+	tab: to_file_tab_address(diskfile.path),
+	group: app.diskfiles.editor.active_group.id,
+	mode
+});
+
 const press_save = (target: EventTarget): void => {
 	target.dispatchEvent(
 		new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
@@ -158,7 +182,7 @@ describe('DiskfileMarkdownView', () => {
 		assert.isTrue(app.diskfiles.get_editor_state(a).has_unsaved_edits);
 	});
 
-	test('the chosen mode is remembered per file across remounts', async () => {
+	test('the chosen mode is the tab’s, kept across remounts', async () => {
 		const a = await disk.load(PATH_A, '# one');
 		const first = render(DiskfileMarkdownView, { diskfile: a });
 		click_button(first.target, 'preview');
@@ -168,7 +192,7 @@ describe('DiskfileMarkdownView', () => {
 
 		const second = render(DiskfileMarkdownView, { diskfile: a });
 		assert.isNull(second.textarea());
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'preview');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'preview');
 
 		click_button(second.target, 'source');
 		assert.ok(second.textarea());
@@ -176,8 +200,8 @@ describe('DiskfileMarkdownView', () => {
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[
-				['markdown_mode_set', { path: a.path, mode: 'preview' }],
-				['markdown_mode_set', { path: a.path, mode: 'source' }]
+				['markdown_mode_set', mode_input(a, 'preview')],
+				['markdown_mode_set', mode_input(a, 'source')]
 			],
 			'each click is one intent'
 		);
@@ -249,8 +273,8 @@ describe('DiskfileMarkdownView', () => {
 
 	test('in preview mode, a pending focus key is taken by the preview', async () => {
 		const a = await disk.load(PATH_A, '# a');
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
-		app.ui.pending_element_to_focus_key = a.path;
+		set_mode(a, 'preview');
+		app.ui.pending_element_to_focus_key = open_file_tab(app, a.path).id;
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		assert.isNull(app.ui.pending_element_to_focus_key);
 		const preview = view.target.querySelector('h1')?.closest('[tabindex="-1"]');
@@ -262,7 +286,7 @@ describe('DiskfileMarkdownView', () => {
 		const a = await disk.load(PATH_A, null);
 		const update = vi.spyOn(app.diskfiles, 'update');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'preview');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'preview');
 		assert.isNull(view.textarea());
 		press_save(document.body);
 		await wait();
@@ -330,25 +354,25 @@ describe('DiskfileMarkdownView mode shortcuts', () => {
 
 		const event = press_mode(textarea, 2);
 		assert.isTrue(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'preview');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'preview');
 		assert.isNull(view.textarea());
 		const preview = view.target.querySelector('h1')?.closest('[tabindex="-1"]');
 		assert.strictEqual(document.activeElement, preview, 'the preview took the focus');
 
 		press_mode(document.activeElement!, 3);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'source');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'source');
 		assert.strictEqual(document.activeElement, view.textarea());
 		assert.isNull(view.heading());
 
 		press_mode(document.activeElement!, 1);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'split');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'split');
 		assert.ok(view.heading());
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[
-				['markdown_mode_set', { path: a.path, mode: 'preview' }],
-				['markdown_mode_set', { path: a.path, mode: 'source' }],
-				['markdown_mode_set', { path: a.path, mode: 'split' }]
+				['markdown_mode_set', mode_input(a, 'preview')],
+				['markdown_mode_set', mode_input(a, 'source')],
+				['markdown_mode_set', mode_input(a, 'split')]
 			],
 			'each chord is one intent'
 		);
@@ -358,14 +382,14 @@ describe('DiskfileMarkdownView mode shortcuts', () => {
 		const a = await disk.load(PATH_A, '# a');
 		render(DiskfileMarkdownView, { diskfile: a });
 		press_mode(document.body, 3);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'source');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'source');
 
 		const input = document.createElement('input');
 		document.body.append(input);
 		cleanups.push(() => input.remove());
 		const event = press_mode(input, 2);
 		assert.isFalse(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'source');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'source');
 	});
 });
 
@@ -382,7 +406,7 @@ describe('DiskfileMarkdownView mode shortcut guards', () => {
 		render(DiskfileMarkdownView, { diskfile: a });
 		const event = press_mode(document.body, 3, { repeat: true });
 		assert.isTrue(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'split');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'split');
 		assert.strictEqual(app.recent_intents.entries.length, 0, 'no intent');
 	});
 
@@ -393,7 +417,7 @@ describe('DiskfileMarkdownView mode shortcut guards', () => {
 		button.focus();
 		const event = press_mode(button, 2);
 		assert.isTrue(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'preview');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'preview');
 		assert.strictEqual(document.activeElement, button);
 	});
 
@@ -406,7 +430,7 @@ describe('DiskfileMarkdownView mode shortcut guards', () => {
 		terminal.focus();
 		const event = press_mode(terminal, 2);
 		assert.isFalse(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'split');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'split');
 	});
 
 	test('a focused element inside a contenteditable elsewhere keeps its keys', async () => {
@@ -420,7 +444,7 @@ describe('DiskfileMarkdownView mode shortcut guards', () => {
 		inner.focus();
 		const event = press_mode(inner, 3);
 		assert.isFalse(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'split');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'split');
 	});
 
 	test('a modal dialog open over the page keeps the view as it is', async () => {
@@ -436,11 +460,11 @@ describe('DiskfileMarkdownView mode shortcut guards', () => {
 		});
 		const event = press_mode(document.body, 3);
 		assert.isFalse(event.defaultPrevented);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'split');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'split');
 
 		dialog.removeAttribute('open');
 		press_mode(document.body, 3);
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'source');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'source');
 	});
 });
 
@@ -486,7 +510,7 @@ describe('DiskfileMarkdownView outline and links', () => {
 
 	test('the drawer lists broken links; a click reveals the link', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		const section = Array.from(view.target.querySelectorAll('section')).find((el) =>
 			el.textContent.includes('broken links')
@@ -524,7 +548,7 @@ describe('DiskfileMarkdownView outline and links', () => {
 	test('a link from another file reveals its heading once this file shows', async () => {
 		const a = await disk.load(PATH_A, DOC);
 		const b = await disk.load(parse_or_throw(DiskfilePath, '/w/b.md'), '[to a](./a.md#part-two)');
-		app.intents.markdown_mode_set({ path: b.path, mode: 'preview' });
+		set_mode(b, 'preview');
 		const view = render(DiskfileView, {
 			get diskfile() {
 				return app.diskfiles.selected_file ?? b;
@@ -550,6 +574,41 @@ describe('DiskfileMarkdownView outline and links', () => {
 		assert.deepEqual(scrolls, ['H2']);
 		const textarea = view.textarea()!;
 		assert.strictEqual(textarea.selectionStart, DOC.indexOf('## Part Two'));
+	});
+
+	test("a link's heading wins over the position the file's tab kept", async () => {
+		const a = await disk.load(PATH_A, DOC);
+		const b = await disk.load(parse_or_throw(DiskfilePath, '/w/b.md'), '[to a](./a.md#part-two)');
+		const a_tab = open_file_tab(app, a.path);
+		a_tab.text_position = {
+			selection_start: 1,
+			selection_end: 1,
+			selection_direction: 'none',
+			scroll_top: 0,
+			scroll_left: 0
+		};
+		a_tab.preview_position = { scroll_top: 0, scroll_left: 0 };
+		set_mode(b, 'preview');
+		const view = render(DiskfileView, {
+			get diskfile() {
+				return app.diskfiles.selected_file ?? b;
+			}
+		});
+		const link = Array.from(view.target.querySelectorAll('a')).find(
+			(el) => el.textContent === 'to a'
+		);
+		assert.ok(link);
+		const original = Element.prototype.scrollIntoView as Element['scrollIntoView'] | undefined;
+		Element.prototype.scrollIntoView = () => undefined;
+		cleanups.push(() => {
+			if (original) Element.prototype.scrollIntoView = original;
+			else delete (Element.prototype as Partial<Element>).scrollIntoView;
+		});
+		link.click();
+		flushSync();
+		assert.strictEqual(app.diskfiles.selected_path, a.path);
+		assert.strictEqual(view.textarea()!.selectionStart, DOC.indexOf('## Part Two'));
+		assert.isNull(a_tab.preview_position, "the tab's kept scroll dropped for the heading");
 	});
 });
 
@@ -623,12 +682,12 @@ describe('DiskfileMarkdownView source sync', () => {
 
 	test('in preview mode a click is only a click, and nothing is marked', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		const h2 = find_by_text(view.target, 'h2', 'Part Two');
 		click(h2);
 		assert.isNull(view.textarea());
-		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'preview');
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'preview');
 		assert.isNull(marked(view.target));
 	});
 
@@ -861,7 +920,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 
 	test('in the preview alone, sections on screen are lit, and the topmost heading in view is current', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		const preview = lay_out_preview(view.target, 6);
 
@@ -879,7 +938,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 
 	test('a re-render re-reads the preview on the next frame', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		const preview = lay_out_preview(view.target, 6);
 		preview.scroll(DOC.indexOf('## B') + 1);
@@ -981,7 +1040,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 
 	test('in the source alone the caret says too', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'source' });
+		set_mode(a, 'source');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		move_caret(view.textarea()!, DOC.indexOf('see'));
 		run_frames();
@@ -990,7 +1049,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 
 	test('with the drawer closed, a scroll measures nothing', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		toggle_details();
 		const preview = lay_out_preview(view.target, 6);
@@ -1006,7 +1065,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 	test('a closing drawer measures nothing as its content slides out', async () => {
 		allow_motion();
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		toggle_details();
 		assert.ok(view.target.querySelector('.details-drawer-content'), 'still closing');
@@ -1018,7 +1077,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 
 	test('closing the drawer clears its lights, so it reopens with none stale', async () => {
 		const a = await disk.load(PATH_A, DOC);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
+		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		const preview = lay_out_preview(view.target, 6);
 		preview.scroll(DOC.indexOf('## B') + 1);
@@ -1040,6 +1099,9 @@ describe('DiskfileMarkdownView outline highlight', () => {
 		render(DiskfileView, {
 			get diskfile() {
 				return app.diskfiles.selected_file ?? a;
+			},
+			get tab() {
+				return app.diskfiles.editor.active_group.selected_tab ?? open_file_tab(app, a.path);
 			}
 		});
 
@@ -1059,8 +1121,8 @@ describe('DiskfileMarkdownView outline highlight', () => {
 	test('a file switch starts the outline afresh: the followed heading and lit sections too', async () => {
 		const a = await disk.load(PATH_A, DOC);
 		const b = await disk.load(PATH_B, DOC_B);
-		app.intents.markdown_mode_set({ path: a.path, mode: 'preview' });
-		app.intents.markdown_mode_set({ path: b.path, mode: 'preview' });
+		set_mode(a, 'preview');
+		set_mode(b, 'preview');
 		app.diskfiles.select(a.path, true);
 		const view = render_switching(a);
 		const preview = lay_out_preview(view.target, 6);

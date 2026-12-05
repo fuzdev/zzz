@@ -39,20 +39,22 @@
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
 	import ToggleButton from './ToggleButton.svelte';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 
 	const {
 		editor_state,
 		onresolve,
-		compare = false,
+		tab,
 		attrs
 	}: {
 		editor_state: DiskfileEditorState;
 		/**
-		 * Whether to offer comparing the two versions — only where the host
-		 * shows the diff (`DiskfileCompareView`) while the file is compared.
+		 * The tab the file shows in, when the host shows the diff
+		 * (`DiskfileCompareView`) while the tab compares — comparing the two
+		 * versions is offered only with one.
 		 */
-		compare?: boolean | undefined;
+		tab?: EditorTab | undefined;
 		/**
 		 * Called after the user overwrites or keeps the disk version (ending a
 		 * compare that has nothing left to show), e.g. to refocus the editor —
@@ -85,11 +87,8 @@
 	 * still showing what changed since.
 	 */
 	const resolve = (): void => {
-		if (
-			editor_state.comparing &&
-			editor_state.compare_base_content === editor_state.current_content
-		) {
-			app.intents.file_compare_set({ path: editor_state.path, base: null });
+		if (tab?.comparing && tab.compare_base_content === editor_state.current_content) {
+			app.intents.file_compare_set({ tab: tab.address, group: tab.group.id, base: null });
 			flushSync();
 		}
 		onresolve?.();
@@ -119,7 +118,7 @@
 		</small>
 		<div class="flex gap_xs mt_xs">
 			<!-- a file deleted on disk has no disk version to show, and the diff covers the editor -->
-			{#if !editor_state.diskfile.deleted_on_disk && !editor_state.comparing}
+			{#if !editor_state.diskfile.deleted_on_disk && !tab?.comparing}
 				<!-- sized to its wider label, so toggling doesn't shift the buttons after it -->
 				<ToggleButton
 					bind:active={() => editor_state.showing_disk, (v) => editor_state.set_showing_disk(v)}
@@ -133,19 +132,20 @@
 				/>
 			{/if}
 			<!-- a toggle that stays put, so the focus does too -->
-			{#if compare && !editor_state.diskfile.deleted_on_disk}
+			{#if tab && !editor_state.diskfile.deleted_on_disk}
 				<button
 					type="button"
 					class="sized_sm"
-					class:selected={editor_state.comparing}
-					aria-pressed={editor_state.comparing}
-					title={editor_state.comparing
+					class:selected={tab.comparing}
+					aria-pressed={tab.comparing}
+					title={tab.comparing
 						? 'stop comparing, back to the editor'
 						: `show the changes from the file on disk to ${yours}`}
 					onclick={() =>
 						app.intents.file_compare_set({
-							path: editor_state.path,
-							base: editor_state.comparing ? null : 'disk'
+							tab: tab.address,
+							group: tab.group.id,
+							base: tab.comparing ? null : 'disk'
 						})}
 				>
 					compare

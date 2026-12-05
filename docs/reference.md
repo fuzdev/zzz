@@ -53,11 +53,11 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `diff_split_toggle` (show diffs side by side or in one column) — Show diffs with the two versions side by side, or as one column of changes — a preference every diff shares. Version: 1. History: layout
 - `diskfile_details_toggle` (toggle the file details) — Toggle or set the visibility of the file views' details drawer. Version: 1. History: layout
 - `explorer_mode_set` (show the files as a list or a tree) — Show the file explorer as a flat list or a folder tree. Version: 1. History: layout
-- `file_compare_set` (compare the file) — Show a file's changes: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it. Version: 1. History: layout
+- `file_compare_set` (compare the file) — Show a file's changes in its tab: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it. Version: 2. History: layout
 - `file_rename` (rename the file) — Rename a file within its folder (`diskfile_rename`, carrying its transcripts), its tab, draft, history, and file parts following — refused for a file that's saving, recording, or not on disk, and onto a name open here. Version: 1. History: none
 - `file_reveal` (reveal the file in the tree) — Show the file explorer's tree and reveal a file or folder there: expand its folders and make its row active. Version: 1. History: navigation
 - `main_menu_toggle` (toggle the main menu) — Toggle or set the visibility of the main menu. Version: 1. History: layout
-- `markdown_mode_set` (choose the markdown view) — Choose a markdown file's view: its source beside a preview, the preview alone, or the source alone. Version: 1. History: layout
+- `markdown_mode_set` (choose the markdown view) — Choose how a markdown file's tab shows it: its source beside a preview, the preview alone, or the source alone. Kept by the tab, so another tab of the file keeps its own. Version: 2. History: layout
 - `nav_toggle` (toggle the nav) — Toggle or set the visibility of the nav, the frame's left pane. Version: 1. History: layout
 - `palette_toggle` (toggle the command palette) — Toggle or set the visibility of the command palette. Version: 1. History: none
 - `pane_resize` (resize a pane) — Set the size of one of the frame's panes — a side pane's width, the panel's height — clamped to its bounds; a splitter's drag ends in one call. Version: 1. History: layout

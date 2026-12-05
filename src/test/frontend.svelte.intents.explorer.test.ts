@@ -8,6 +8,7 @@ import { DiskfilePath } from '#lib/diskfile_types.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
+import { open_file_tab } from './diskfile_test_helpers.ts';
 
 const SOURCE_DIR = '/w/';
 const MD = parse_or_throw(DiskfilePath, '/w/a/b/x.md');
@@ -64,24 +65,29 @@ describe('the explorer and markdown intents', () => {
 		assert.strictEqual(entry?.outcome, 'applied', 'an expected no-op, not a failure');
 	});
 
-	test('`markdown_mode_set` keeps the mode by path, with no editing state made', () => {
-		assert.deepEqual(app.intents.markdown_mode_set({ path: MD, mode: 'source' }), {
-			markdown: true
+	test("`markdown_mode_set` sets the tab's mode, with no editing state made", () => {
+		const tab = open_file_tab(app, MD);
+		assert.deepEqual(app.intents.markdown_mode_set({ tab: tab.address, mode: 'source' }), {
+			found: true
 		});
 		assert.isUndefined(app.diskfiles.find_editor_state(MD));
-		assert.strictEqual(app.diskfiles.markdown_view_modes.get(MD), 'source');
-		assert.strictEqual(app.diskfiles.get_editor_state_at(MD)?.markdown_view_mode, 'source');
+		assert.strictEqual(tab.markdown_mode, 'source');
+		assert.strictEqual(tab.markdown_view_mode, 'source');
 	});
 
-	test('`markdown_mode_set` keeps nothing for a file that is not markdown', () => {
-		assert.deepEqual(app.intents.markdown_mode_set({ path: TXT, mode: 'preview' }), {
-			markdown: false
-		});
-		assert.strictEqual(app.diskfiles.markdown_view_modes.size, 0);
+	test('`markdown_mode_set` with no tab there keeps nothing', () => {
+		assert.deepEqual(
+			app.intents.markdown_mode_set({ tab: { kind: 'file', path: MD }, mode: 'preview' }),
+			{ found: false }
+		);
+		assert.isUndefined(app.diskfiles.editor.active_group.get({ kind: 'file', path: MD }));
 	});
 
 	test('`markdown_mode_set` refuses a mode that is not one', () => {
-		assert.throws(() => app.intents.markdown_mode_set({ path: MD, mode: 'sideways' as never }));
-		assert.strictEqual(app.diskfiles.markdown_view_modes.size, 0);
+		const tab = open_file_tab(app, MD);
+		assert.throws(() =>
+			app.intents.markdown_mode_set({ tab: tab.address, mode: 'sideways' as never })
+		);
+		assert.isNull(tab.markdown_mode);
 	});
 });

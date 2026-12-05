@@ -16,7 +16,7 @@ import { SerializableDisknode } from '#lib/diskfile_types.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test_helpers.ts';
 
 /**
  * Every file view's details sit in one drawer, which follows the app-wide
@@ -64,7 +64,10 @@ const write_file = (path: string, contents: string | null): Promise<Diskfile> =>
 const render = (component: Component<any>, props: Record<string, unknown>) => {
 	const target = document.createElement('div');
 	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
+	const mounted = mount(FrontendContextHarness, {
+		target,
+		props: { app, component, props: with_file_tab(app, props) }
+	});
 	flushSync();
 	let destroyed = false;
 	const destroy = (): void => {

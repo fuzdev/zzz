@@ -133,6 +133,8 @@ export class Workspaces {
 		const shown = this.active === workspace;
 		this.#by_root.delete(root);
 		if (shown && this.#by_root.size === 0) this.unscoped.copy_layout(workspace);
+		// the shown tab's caret and scroll, which its view writes only as it hides — after this
+		workspace.capture_views();
 		this.#parked.set(root, workspace.to_json());
 		workspace.dispose();
 	}

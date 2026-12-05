@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { slide } from 'svelte/transition';
+	import { createAttachmentKey } from 'svelte/attachments';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import DiskfileInfo from './DiskfileInfo.svelte';
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import type { DiskfilePath } from './diskfile_types.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
+	import { attach_tab_text_position } from './editor_tab_view_position.svelte.ts';
 	import ContentEditor from './ContentEditor.svelte';
 	import DiskfileActions from './DiskfileActions.svelte';
 	import DiskfileDetailsDrawer from './DiskfileDetailsDrawer.svelte';
@@ -23,9 +26,12 @@
 
 	const {
 		diskfile,
+		tab,
 		onmodified
 	}: {
 		diskfile: Diskfile;
+		/** The tab showing the file: its compare, caret, and scroll (`EditorTab`). */
+		tab: EditorTab;
 		onmodified?: (path: DiskfilePath) => void;
 	} = $props();
 
@@ -47,6 +53,16 @@
 	// a blocked save points at the conflict notice rather than doing nothing silently
 	const save = (): Promise<void> => save_from_view(editor_state, () => conflict_notice);
 
+	// the caret and scroll are the tab's, restored once the content is in the textarea and it's
+	// shown - hidden under a compare, it can't scroll
+	const textarea_attrs = $derived({
+		class: 'height:100% border-radius:0',
+		[createAttachmentKey()]: attach_tab_text_position(
+			tab,
+			() => editor_state.content_loaded && !tab.comparing
+		)
+	});
+
 	// TODO refactor, try to remove
 	$effect(() => {
 		if (editor_state.content_was_modified_by_user) {
@@ -55,7 +71,7 @@
 	});
 </script>
 
-<DiskfileContextmenu path={diskfile.path}>
+<DiskfileContextmenu path={diskfile.path} {tab}>
 	<!-- a stacking context, so the details drawer's z-index (over the editor it slides across) stays
 	inside the view, under the status bar's popovers (`StatusBar`) -->
 	<div class="flex height:100% isolation:isolate">
@@ -95,28 +111,29 @@
 			<DiskfileConflictNotice
 				bind:this={conflict_notice}
 				{editor_state}
-				onresolve={() => (editor_state.comparing ? compare_view?.focus() : content_editor?.focus())}
-				compare
+				onresolve={() => (tab.comparing ? compare_view?.focus() : content_editor?.focus())}
+				{tab}
 				attrs={{ class: 'px_md py_xs' }}
 			/>
 			<DiskfileSaveErrorNotice {editor_state} attrs={{ class: 'px_md py_xs' }} />
-			{#if editor_state.comparing}
+			{#if tab.comparing}
 				<DiskfileCompareView
 					bind:this={compare_view}
 					{editor_state}
+					{tab}
 					onclose={() => content_editor?.focus()}
 					attrs={{ class: 'flex:1 min-height:0' }}
 				/>
 			{/if}
 			<!-- hidden while comparing, not unmounted, so the textarea keeps its undo -->
-			<div class="flex:1 column {editor_state.comparing ? 'display:none' : ''}">
+			<div class="flex:1 column {tab.comparing ? 'display:none' : ''}">
 				<ContentEditor
 					bind:this={content_editor}
 					bind:content={
 						() => editor_state.shown_content,
 						(content) => (editor_state.current_content = content)
 					}
-					focus_key={diskfile.path}
+					focus_key={tab.id}
 					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					token_count={editor_state.current_token_count}
 					placeholder={editor_state.content_loaded
@@ -125,7 +142,7 @@
 							? ''
 							: '[content not loaded]'}
 					readonly={!editor_state.can_edit}
-					attrs={{ class: 'height:100% border-radius:0' }}
+					attrs={textarea_attrs}
 					save_shortcut="page"
 					onsave={save}
 				/>
@@ -140,7 +157,7 @@
 					{editor_state}
 					readonly={!editor_state.content_loaded}
 					delete_position="right"
-					compare
+					{tab}
 				/>
 			</div>
 

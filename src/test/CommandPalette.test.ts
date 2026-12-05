@@ -165,7 +165,10 @@ describe('CommandPalette', () => {
 		option.click();
 		flushSync();
 		assert.isFalse(app.ui.show_palette);
-		assert.strictEqual(app.diskfiles.markdown_view_modes.get(MD), 'source');
+		assert.strictEqual(
+			app.diskfiles.editor.active_group.get({ kind: 'file', path: MD })?.markdown_mode,
+			'source'
+		);
 	});
 
 	test('no match says so, and Enter does nothing', () => {

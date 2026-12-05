@@ -26,8 +26,8 @@
 
 	/** Focuses the editor of `group`'s selected tab — after a close, the next one. */
 	const focus_selected_editor = (group: EditorGroup): void => {
-		const path = group.selected_path;
-		if (path) app.ui.pending_element_to_focus_key = path;
+		const selected = group.selected_tab;
+		if (selected) app.ui.pending_element_to_focus_key = selected.id;
 	};
 
 	// set when a choice handles focus itself, so the lapse handling below stays out
@@ -96,14 +96,11 @@
 			untrack(() => {
 				const { group } = asked;
 				if (group.items.by_id.has(asked.id) && group.selected_tab_id === asked.id) {
-					app.ui.pending_element_to_focus_key = asked.path;
+					app.ui.pending_element_to_focus_key = asked.id;
 					// a project switch hid the question, not a lapse: the tab's editor isn't shown, so
 					// don't leave the key to take focus later (read after the flush, which a teardown can't)
 					queueMicrotask(() => {
-						if (
-							group !== editor.active_group &&
-							app.ui.pending_element_to_focus_key === asked.path
-						) {
+						if (group !== editor.active_group && app.ui.pending_element_to_focus_key === asked.id) {
 							app.ui.pending_element_to_focus_key = null;
 						}
 					});

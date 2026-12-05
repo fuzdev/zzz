@@ -10,6 +10,7 @@
 	import ClearRestoreButton from './ClearRestoreButton.svelte';
 	import ErrorMessage from './ErrorMessage.svelte';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { icon_delete, icon_paste } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import { delete_diskfile } from './diskfile_helpers.ts';
@@ -20,7 +21,7 @@
 		readonly = false,
 		auto_save = false,
 		delete_position,
-		compare = false
+		tab
 	}: {
 		diskfile: Diskfile;
 		editor_state: DiskfileEditorState;
@@ -32,10 +33,11 @@
 		 */
 		delete_position?: Position | undefined;
 		/**
-		 * Whether to offer comparing the file's versions — only where the host
-		 * shows the diff (`DiskfileCompareView`) while the file is compared.
+		 * The tab the file shows in, when the host shows the diff
+		 * (`DiskfileCompareView`) while the tab compares — comparing is offered
+		 * only with one.
 		 */
-		compare?: boolean | undefined;
+		tab?: EditorTab | undefined;
 	} = $props();
 
 	const app = frontend_context.get();
@@ -61,19 +63,20 @@
 		<ClearRestoreButton bind:value={editor_state.current_content} />
 	{/if}
 
-	{#if compare && editor_state.content_loaded}
+	{#if tab && editor_state.content_loaded}
 		<button
 			type="button"
 			class="plain sized_sm selectable"
-			class:selected={editor_state.comparing}
-			aria-pressed={editor_state.comparing}
-			title={editor_state.comparing
+			class:selected={tab.comparing}
+			aria-pressed={tab.comparing}
+			title={tab.comparing
 				? 'stop comparing, back to the editor'
 				: 'show the changes from the file on disk to the version you are editing'}
 			onclick={() =>
 				app.intents.file_compare_set({
-					path: diskfile.path,
-					base: editor_state.comparing ? null : 'disk'
+					tab: tab.address,
+					group: tab.group.id,
+					base: tab.comparing ? null : 'disk'
 				})}
 		>
 			compare

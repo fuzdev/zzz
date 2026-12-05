@@ -261,19 +261,6 @@ describe('an editing state with something to keep keeps its cell after the last 
 		await assert_kept(a, es, release);
 	});
 
-	test('not a markdown view mode chosen, which outlives it by path', async () => {
-		const { a, es, release } = await setup();
-		app.diskfiles.markdown_view_modes.set(a.path, 'preview');
-		release();
-		await microtask();
-		assert.isUndefined(app.diskfiles.find_editor_state(a.path), 'dropped');
-
-		const next = app.diskfiles.get_editor_state_at(a.path);
-		assert.ok(next);
-		assert.notStrictEqual(next, es);
-		assert.strictEqual(next.markdown_view_mode_choice, 'preview');
-	});
-
 	test('a fragment to reveal', async () => {
 		const { a, es, release } = await setup();
 		es.markdown_pending_fragment = 'heading';

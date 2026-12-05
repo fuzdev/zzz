@@ -64,12 +64,12 @@ describe('to_palette_recent_key', () => {
 		assert.strictEqual(to_palette_recent_key('tab_back', undefined), 'tab_back');
 		assert.strictEqual(to_palette_recent_key('tab_back', null), 'tab_back');
 		assert.strictEqual(
-			to_palette_recent_key('markdown_mode_set', { path: MD, mode: 'source' }),
-			to_palette_recent_key('markdown_mode_set', { mode: 'source', path: TXT })
+			to_palette_recent_key('markdown_mode_set', { tab: to_file_tab_address(MD), mode: 'source' }),
+			to_palette_recent_key('markdown_mode_set', { mode: 'source', tab: to_file_tab_address(TXT) })
 		);
 		assert.notStrictEqual(
-			to_palette_recent_key('markdown_mode_set', { path: MD, mode: 'source' }),
-			to_palette_recent_key('markdown_mode_set', { path: MD, mode: 'preview' })
+			to_palette_recent_key('markdown_mode_set', { tab: to_file_tab_address(MD), mode: 'source' }),
+			to_palette_recent_key('markdown_mode_set', { tab: to_file_tab_address(MD), mode: 'preview' })
 		);
 	});
 
@@ -157,11 +157,12 @@ describe('create_palette_commands', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
 		assert.notInclude(labels(create_palette_commands(app)), 'stop comparing the file');
 		find('compare the file with the disk').run();
-		assert.strictEqual(app.diskfiles.compare_bases.get(TXT), 'disk');
+		const tab = app.diskfiles.editor.active_group.get(to_file_tab_address(TXT));
+		assert.strictEqual(tab?.compare_base, 'disk');
 		const all = labels(create_palette_commands(app));
 		assert.notInclude(all, 'compare the file with the disk');
 		find('stop comparing the file').run();
-		assert.isFalse(app.diskfiles.compare_bases.has(TXT));
+		assert.isNull(tab?.compare_base);
 	});
 
 	test("an audio file's tab offers no compare, its view having no diff", () => {
@@ -186,7 +187,7 @@ describe('create_palette_commands', () => {
 
 	test('while comparing, the palette switches the diff between one column and two', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
-		app.intents.file_compare_set({ path: TXT, base: 'disk' });
+		app.intents.file_compare_set({ tab: to_file_tab_address(TXT), base: 'disk' });
 		find('show the diff side by side').run();
 		assert.isTrue(app.workspace.diff_split);
 		find('show the diff in one column').run();
@@ -235,12 +236,15 @@ describe('create_palette_commands', () => {
 		assert.deepEqual(
 			app.recent_intents.entries.slice(1).map((entry) => [entry.method, entry.input]),
 			[
-				['markdown_mode_set', { path: MD, mode: 'source' }],
+				['markdown_mode_set', { tab: to_file_tab_address(MD), mode: 'source' }],
 				['explorer_mode_set', { mode: 'tree' }],
 				['file_reveal', { path: MD }]
 			]
 		);
-		assert.strictEqual(app.diskfiles.markdown_view_modes.get(MD), 'source');
+		assert.strictEqual(
+			app.diskfiles.editor.active_group.get(to_file_tab_address(MD))?.markdown_mode,
+			'source'
+		);
 		// the opposite commands now
 		const all = labels(create_palette_commands(app));
 		assert.include(all, 'show the files as a list');

@@ -23,17 +23,15 @@
 	import DiskfileCopyPathEntries from './DiskfileCopyPathEntries.svelte';
 	import DiskfileHold from './DiskfileHold.svelte';
 	import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
-	import {
-		MARKDOWN_VIEW_MODES,
-		MARKDOWN_VIEW_MODE_LABELS,
-		to_default_markdown_view_mode
-	} from './markdown_view_mode.ts';
+	import { MARKDOWN_VIEW_MODES, MARKDOWN_VIEW_MODE_LABELS } from './markdown_view_mode.ts';
+	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { to_file_tab_address } from './tab_address.ts';
 
 	const {
 		path,
 		reveal_in_tree = false,
 		tree_row,
+		tab: tab_prop,
 		children,
 		...rest
 	}: OmitStrict<ComponentProps<typeof Contextmenu>, 'entries'> & {
@@ -49,6 +47,12 @@
 		 * there, inline (`DiskfileTreeState.start_rename`), not by a prompt.
 		 */
 		tree_row?: DiskfileTreeFileRow | undefined;
+		/**
+		 * The tab showing the file, when the menu is a tab's or its view's — the
+		 * "view" entries set its mode. Without one, they act on the file's tab
+		 * in the active group, and are left out when it has none.
+		 */
+		tab?: EditorTab | undefined;
 		children: Snippet;
 	} = $props();
 
@@ -190,19 +194,21 @@
 					<!-- TODO move, once the backend has an action for it -->
 				{/snippet}
 			</ContextmenuSubmenu>
-			{#if to_diskfile_content_kind(path) === 'markdown'}
-				{@const current_mode =
-					diskfiles.markdown_view_modes.get(path) ??
-					to_default_markdown_view_mode(diskfile?.content_status !== 'unloadable')}
-				<!-- a choice is kept by path, so no editing state is made for it -->
+			{@const view_tab = tab_prop ?? tab}
+			{#if view_tab && to_diskfile_content_kind(path) === 'markdown'}
+				<!-- the mode is the tab's (`EditorTab.markdown_mode`), so no editing state is made for it -->
 				<ContextmenuSubmenu icon={icon_view}>
 					view
 					{#snippet menu()}
 						{#each MARKDOWN_VIEW_MODES as mode (mode)}
 							<ContextmenuEntry
-								icon={mode === current_mode ? icon_checkmark : icon_view}
+								icon={mode === view_tab.markdown_view_mode ? icon_checkmark : icon_view}
 								run={() => {
-									app.intents.markdown_mode_set({ path, mode });
+									app.intents.markdown_mode_set({
+										tab: view_tab.address,
+										group: view_tab.group.id,
+										mode
+									});
 								}}
 							>
 								<span>{MARKDOWN_VIEW_MODE_LABELS[mode]}</span>

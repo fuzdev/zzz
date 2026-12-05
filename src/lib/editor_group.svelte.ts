@@ -14,7 +14,12 @@ import { create_uuid, Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
-import { EditorTab, EditorTabJson } from './editor_tab.svelte.ts';
+import {
+	EditorTab,
+	EditorTabJson,
+	to_editor_tab_view_json,
+	type EditorTabViewJson
+} from './editor_tab.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
@@ -79,7 +84,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	max_tab_history: number = $state.raw()!;
 
 	items: IndexedCollection<EditorTab> = new IndexedCollection({
-		// closed tabs kept in `recently_closed_tabs` are only read for their `address`
+		// closed tabs kept in `recently_closed_tabs` are only read for their address and view state
 		dispose_item: (tab) => {
 			to_editor_tab_kind(tab.address).release(this.app, tab.address, tab);
 			tab.dispose();
@@ -438,11 +443,16 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Creates a new tab at `address`.
 	 * If insert_after is provided, the new tab will be positioned after that tab in the order.
 	 */
-	#create_tab(address: EditorTabAddress, insert_after?: Uuid | null): EditorTab {
+	#create_tab(
+		address: EditorTabAddress,
+		insert_after?: Uuid | null,
+		view?: EditorTabViewJson
+	): EditorTab {
 		const new_tab = new EditorTab({
 			app: this.app,
 			group: this,
 			json: {
+				...view,
 				id: create_uuid(),
 				address
 			}
@@ -484,8 +494,10 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 				this.preview_tab_id = null;
 			}
 
-			// the new address held before the old let go
+			// the new address held before the old let go; what the tab showed the last address
+			// with (its view state) doesn't carry over
 			const previous = current_preview.address;
+			current_preview.reset_view();
 			current_preview.address = address;
 			to_editor_tab_kind(address).hold(this.app, address, current_preview);
 			to_editor_tab_kind(previous).release(this.app, previous, current_preview);
@@ -670,7 +682,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 
 	/**
 	 * Reopens the most recently closed tab whose address isn't open, as a
-	 * permanent tab, and selects it. Like VS Code's "reopen closed editor", a
+	 * permanent tab with the view state it closed with (`to_editor_tab_view_json`),
+	 * and selects it. Like VS Code's "reopen closed editor", a
 	 * closed tab whose address is open again is skipped and dropped, so a
 	 * reopen never duplicates a tab.
 	 *
@@ -680,7 +693,11 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		let closed_tab: EditorTab | undefined;
 		while ((closed_tab = this.recently_closed_tabs.pop())) {
 			if (this.has(closed_tab.address)) continue;
-			const new_tab = this.#create_tab(closed_tab.address);
+			const new_tab = this.#create_tab(
+				closed_tab.address,
+				undefined,
+				to_editor_tab_view_json(closed_tab)
+			);
 			this.select_tab(new_tab.id);
 			return new_tab;
 		}

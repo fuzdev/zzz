@@ -129,6 +129,15 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 		for (const group of this.groups.splice(0)) group.dispose();
 	}
 
+	/**
+	 * Writes the shown tabs' views' positions to their tabs
+	 * (`EditorTab.capture_view`) — before the JSON is taken with the views
+	 * still mounted, as a closing project's workspace is parked.
+	 */
+	capture_views(): void {
+		for (const group of this.groups) group.selected_tab?.capture_view();
+	}
+
 	/** Disposes the groups too, so their tabs let go of what they held. */
 	override dispose(): void {
 		this.#clear_groups();

@@ -7,6 +7,8 @@ import { flushSync, mount, unmount } from 'svelte';
 import DiskfileView from '#lib/DiskfileView.svelte';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
+import { EditorTab } from '#lib/editor_tab.svelte.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
@@ -80,7 +82,16 @@ describe('identity by path across a replaced cell', () => {
 
 	test('DiskfileView remounts when its cell is replaced at the same path', async () => {
 		const stale = await load('v1');
-		const props = create_reactive_props<{ diskfile: Diskfile }>({ diskfile: stale });
+		// a tab no group lists, so nothing holds the file and the filer's delete forgets its cell
+		const tab = new EditorTab({
+			app,
+			group: app.diskfiles.editor.active_group,
+			json: { address: to_file_tab_address(PATH_A) }
+		});
+		const props = create_reactive_props<{ diskfile: Diskfile; tab: EditorTab }>({
+			diskfile: stale,
+			tab
+		});
 		const target = document.createElement('div');
 		document.body.append(target);
 		const mounted = mount(FrontendContextHarness, {

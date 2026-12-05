@@ -34,7 +34,7 @@
 	const label = $derived(presentation.label);
 </script>
 
-<Contextmenu address={tab.address}>
+<Contextmenu {tab} address={tab.address}>
 	<div class="editor-tab-container" class:selected={tab.is_selected} class:preview={tab.is_preview}>
 		<div
 			role="button"

@@ -22,7 +22,7 @@ import {
 import { HISTORY_LABEL_DISK_CHANGE } from '#lib/diskfile_editor_state.svelte.ts';
 
 import { run_in_effect } from './reactive_test_helpers.svelte.ts';
-import { content_hash, seed_diskfile } from './diskfile_test_helpers.ts';
+import { content_hash, open_file_tab, seed_diskfile } from './diskfile_test_helpers.ts';
 
 /**
  * Contents on demand: a diskfile seeded from a disknode (metadata only) is
@@ -643,14 +643,14 @@ describe('the markdown view mode', () => {
 		const path = to_path('notes.md');
 		app.diskfiles.add_initial([metadata(path)]);
 		const diskfile = get(path);
-		const editor_state = app.diskfiles.get_editor_state(diskfile);
-		assert.strictEqual(editor_state.markdown_view_mode, 'split', 'unrequested');
+		const tab = open_file_tab(app, path);
+		assert.strictEqual(tab.markdown_view_mode, 'split', 'unrequested');
 		const loading = app.diskfiles.ensure_content(diskfile);
-		assert.strictEqual(editor_state.markdown_view_mode, 'split', 'loading');
+		assert.strictEqual(tab.markdown_view_mode, 'split', 'loading');
 		await wait();
 		await answer(path, read_ok(null, 'too_large'));
 		await loading;
-		assert.strictEqual(editor_state.markdown_view_mode, 'preview');
+		assert.strictEqual(tab.markdown_view_mode, 'preview');
 	});
 });
 

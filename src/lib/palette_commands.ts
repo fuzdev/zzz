@@ -16,11 +16,7 @@ import { prompt_rename_diskfile } from './diskfile_helpers.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
-import {
-	MARKDOWN_VIEW_MODES,
-	MARKDOWN_VIEW_MODE_LABELS,
-	to_default_markdown_view_mode
-} from './markdown_view_mode.ts';
+import { MARKDOWN_VIEW_MODES, MARKDOWN_VIEW_MODE_LABELS } from './markdown_view_mode.ts';
 import type { RecentIntent } from './recent_intents.svelte.ts';
 import { to_view_url } from './nav.ts';
 import { to_keymap_labels } from './keymap.ts';
@@ -169,7 +165,7 @@ export const create_palette_commands = (
 		add_intent('tab_close', { tab: selected_tab.address });
 	}
 	// the selected file
-	if (path) {
+	if (selected_tab && path) {
 		// the name is asked for, so the command runs the prompt, which calls the intent
 		if (diskfiles.can_rename(path)) {
 			add_command('file_rename', intent_labels.get('file_rename') ?? 'rename the file', () => {
@@ -182,15 +178,23 @@ export const create_palette_commands = (
 			(kind === 'other' || kind === 'markdown') &&
 			diskfiles.peek(path)?.content_status !== 'unloadable'
 		) {
-			if (diskfiles.compare_bases.has(path)) {
-				add_intent('file_compare_set', { path, base: null }, 'stop comparing the file');
+			if (selected_tab.compare_base !== null) {
+				add_intent(
+					'file_compare_set',
+					{ tab: selected_tab.address, base: null },
+					'stop comparing the file'
+				);
 				add_intent(
 					'diff_split_toggle',
 					{ split: !workspace.diff_split },
 					workspace.diff_split ? 'show the diff in one column' : 'show the diff side by side'
 				);
 			} else {
-				add_intent('file_compare_set', { path, base: 'disk' }, 'compare the file with the disk');
+				add_intent(
+					'file_compare_set',
+					{ tab: selected_tab.address, base: 'disk' },
+					'compare the file with the disk'
+				);
 			}
 		}
 	}
@@ -209,15 +213,12 @@ export const create_palette_commands = (
 		add_command('tree_collapse_all', 'collapse all folders', () => tree.collapse_all());
 
 	// the markdown view
-	if (path && to_diskfile_content_kind(path) === 'markdown') {
-		const current =
-			diskfiles.markdown_view_modes.get(path) ??
-			to_default_markdown_view_mode(diskfiles.peek(path)?.content_status !== 'unloadable');
+	if (selected_tab && path && to_diskfile_content_kind(path) === 'markdown') {
 		for (const mode of MARKDOWN_VIEW_MODES) {
-			if (mode === current) continue;
+			if (mode === selected_tab.markdown_view_mode) continue;
 			add_intent(
 				'markdown_mode_set',
-				{ path, mode },
+				{ tab: selected_tab.address, mode },
 				`show the markdown ${MARKDOWN_VIEW_MODE_LABELS[mode]}`
 			);
 		}

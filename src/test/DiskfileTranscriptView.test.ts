@@ -12,7 +12,12 @@ import DiskfileTranscriptView from '#lib/DiskfileTranscriptView.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import {
+	flush_reads,
+	install_fake_disk,
+	with_file_tab,
+	type FakeDisk
+} from './diskfile_test_helpers.ts';
 
 /**
  * The transcript view reads its audio's metadata — the cell kept for a
@@ -68,7 +73,11 @@ const render = async (path: string = TRANSCRIPT): Promise<void> => {
 	const transcript = await disk.load(path, transcript_json());
 	mounted = mount(FrontendContextHarness, {
 		target,
-		props: { app, component: DiskfileTranscriptView, props: { diskfile: transcript } }
+		props: {
+			app,
+			component: DiskfileTranscriptView,
+			props: with_file_tab(app, { diskfile: transcript })
+		}
 	});
 	flushSync();
 };

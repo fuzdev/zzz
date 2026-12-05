@@ -10,7 +10,12 @@ import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import type { DiskfilePart } from '#lib/part.svelte.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import {
+	flush_reads,
+	install_fake_disk,
+	open_file_tab,
+	type FakeDisk
+} from './diskfile_test_helpers.ts';
 
 /**
  * A rename moves everything here that follows a file — its cell, draft,
@@ -99,13 +104,14 @@ describe('Diskfiles.rename', () => {
 		assert_followed(draft_id, part);
 	});
 
-	test('a compare follows the file', async () => {
-		app.intents.file_compare_set({ path: A, base: 'disk' });
+	test("the file's tab keeps its compare", async () => {
+		const tab = open_file_tab(app, A);
+		app.intents.file_compare_set({ tab: tab.address, base: 'disk' });
 		const renaming = app.diskfiles.rename(A, 'b.txt');
 		reply.resolve(moved([A, B]));
 		await renaming;
-		assert.strictEqual(app.diskfiles.compare_bases.get(B), 'disk');
-		assert.isFalse(app.diskfiles.compare_bases.has(A));
+		assert.strictEqual(app.diskfiles.editor.active_group.get({ kind: 'file', path: B }), tab);
+		assert.strictEqual(tab.compare_base, 'disk');
 	});
 
 	test('the filer first, in either order: nothing reads as deleted', async () => {
