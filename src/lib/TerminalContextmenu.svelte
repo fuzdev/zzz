@@ -45,7 +45,7 @@
 	{#if get_terminal_text}
 		<ContextmenuEntryCopyToClipboard content={get_terminal_text} label="copy output" />
 	{/if}
-	<!-- a bare shell (`Terminals.open_shell`) has no command to copy -->
+	<!-- a bare shell (`terminal_open`) has no command to copy -->
 	{#if display_command}
 		<ContextmenuEntryCopyToClipboard content={'$ ' + display_command} label="copy command" />
 	{/if}

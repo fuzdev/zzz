@@ -1214,6 +1214,43 @@ describe('keyboard input', () => {
 		assert.deepEqual(t.sent, ['a', 'A', '\x03', '\t', '\x17', ESC, `${ESC}[15~`, '\r']);
 	});
 
+	test('a key the host keeps (pass_key) is neither sent nor prevented, nor its keyup', async () => {
+		const asked: Array<string> = [];
+		const t = await mount_typing({
+			props: {
+				pass_key: (event) => {
+					asked.push(event.key);
+					return event.key === '`' && event.ctrlKey;
+				}
+			}
+		});
+		assert.isFalse(press(t.root, 'Backquote', '`', { ctrlKey: true }).defaultPrevented);
+		assert.isFalse(
+			press(t.root, 'Backquote', '`', { ctrlKey: true, type: 'keyup' }).defaultPrevented
+		);
+		assert.isTrue(press(t.root, 'Backquote', '`').defaultPrevented, 'only the kept chord');
+		assert.isTrue(press(t.root, 'KeyJ', 'j', { ctrlKey: true }).defaultPrevented);
+		assert.deepEqual(t.sent, ['`', '\n']);
+		// asked only of a keydown the view would take: not a keyup, nor the browser's own keys
+		press(t.root, 'KeyV', 'V', { ctrlKey: true, shiftKey: true });
+		assert.deepEqual(asked, ['`', '`', 'j']);
+	});
+
+	test('a pass_key that throws is reported, and the key taken', async () => {
+		const errors: Array<unknown> = [];
+		const t = await mount_typing({
+			props: {
+				pass_key: () => {
+					throw new Error('host bug');
+				},
+				onerror: (error) => errors.push(error)
+			}
+		});
+		assert.isTrue(press(t.root, 'KeyA', 'a').defaultPrevented);
+		assert.deepEqual(t.sent, ['a']);
+		assert.strictEqual(errors.length, 1);
+	});
+
 	test('with accepts_input off, keys are neither sent nor prevented; it still draws', async () => {
 		const t = await mount_typing({ props: { accepts_input: false } });
 		t.root.focus();

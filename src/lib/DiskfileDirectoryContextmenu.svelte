@@ -59,7 +59,7 @@
 		icon={icon_terminal}
 		run={() => {
 			// a terminal's `cwd` without the folder's trailing slash
-			void app.terminals.open_shell(row.path.slice(0, -1));
+			app.intents.terminal_open({ cwd: row.path.slice(0, -1) });
 		}}
 	>
 		<span>open terminal here</span>

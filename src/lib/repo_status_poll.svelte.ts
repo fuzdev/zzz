@@ -268,13 +268,32 @@ export const select_project_repo = (project: ProjectRepoSelection): ProjectRepo 
 		case 'git_repo':
 			return { key: null };
 		case 'registry': {
-			const focused = project.entries.filter((entry) => project.focused.includes(entry.dir));
-			const entry = focused.find((entry) => entry.dir === project.last_focus) ?? focused[0] ?? null;
+			const entry = select_registry_entry(project);
 			return entry && { key: entry.key };
 		}
 		case 'plain_dir':
 			return null;
 	}
+};
+
+/** A registry's entry the status bar shows: its last open focused while still focused, else its first focused. */
+const select_registry_entry = (
+	project: ProjectRepoSelection
+): { key: string; dir: DiskfileDirectoryPath } | null => {
+	const focused = project.entries.filter((entry) => project.focused.includes(entry.dir));
+	return focused.find((entry) => entry.dir === project.last_focus) ?? focused[0] ?? null;
+};
+
+/**
+ * Where a new terminal starts for a project: a registry's repo the status
+ * bar shows (`select_project_repo`), else the project's root — without the
+ * directory's trailing slash, as a terminal's `cwd` takes it.
+ */
+export const to_project_terminal_cwd = (
+	project: ProjectRepoSelection & { root: DiskfileDirectoryPath }
+): string => {
+	const dir = (project.kind === 'registry' && select_registry_entry(project)?.dir) || project.root;
+	return dir.slice(0, -1) || '/';
 };
 
 /** `repo`'s status among `statuses`, once read. */

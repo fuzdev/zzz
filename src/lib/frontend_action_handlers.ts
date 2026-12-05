@@ -7,6 +7,7 @@ import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
 import { goto_unless_current, to_view_url } from './nav.ts';
+import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 // TODO stubbing out a lot of these
 
@@ -225,6 +226,75 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	pane_resize: {
 		execute: ({ data: { input } }) => ({ size: frontend.ui.resize_pane(input.pane, input.size) })
+	},
+
+	panel_toggle: {
+		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_panel(input?.show) })
+	},
+
+	terminal_toggle: {
+		execute: ({ data: { input } }) => {
+			const { terminals, ui } = frontend;
+			// omitted, VS Code's toggle: away from the focused panel, else to its terminal
+			const show = input?.show ?? !(ui.show_panel && is_focus_in_terminal_panel());
+			if (!show) return { show: ui.toggle_panel(false) };
+			const { active } = terminals;
+			if (active) terminals.show(active);
+			else terminals.open();
+			return { show: true };
+		}
+	},
+
+	terminal_open: {
+		execute: ({ data: { input } }) => ({ id: frontend.terminals.open({ cwd: input?.cwd }).id })
+	},
+
+	terminal_preset_run: {
+		execute: ({ data: { input } }) => ({
+			id: frontend.terminals.run_preset(input.preset_id)?.id ?? null
+		})
+	},
+
+	terminal_select: {
+		execute: ({ data: { input } }) => {
+			const terminal = frontend.terminals.items.get(input.id);
+			if (terminal) frontend.terminals.show(terminal);
+			return { found: !!terminal };
+		}
+	},
+
+	terminal_restart: {
+		execute: async ({ data: { input } }) => {
+			const { terminals } = frontend;
+			const terminal = terminals.items.get(input.id);
+			if (!terminal) return { found: false };
+			await terminals.restart(terminal);
+			// a close that failed leaves the old process running; a spawn that failed is recorded
+			if (terminal.status === 'failed' || terminal.error_message !== null) {
+				throw new ThrownJsonrpcError(
+					JSONRPC_ERROR_CODES.internal_error,
+					terminal.error_message ?? 'the terminal did not restart'
+				);
+			}
+			return { found: true };
+		}
+	},
+
+	terminal_remove: {
+		execute: async ({ data: { input } }) => {
+			const { terminals } = frontend;
+			const terminal = terminals.items.get(input.id);
+			if (!terminal) return { found: false };
+			await terminals.remove(terminal);
+			// kept when its close failed, so the process stays reachable
+			if (terminals.items.has(terminal.id)) {
+				throw new ThrownJsonrpcError(
+					JSONRPC_ERROR_CODES.internal_error,
+					terminal.error_message ?? 'the terminal was not removed'
+				);
+			}
+			return { found: true };
+		}
 	},
 
 	diff_split_toggle: {

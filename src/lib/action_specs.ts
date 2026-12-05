@@ -339,7 +339,8 @@ export type CompletionProgressInput = Infer<typeof CompletionProgressInput>;
 
 /**
  * Input for the show / hide intents (`main_menu_toggle`, `palette_toggle`,
- * `nav_toggle`, `auxbar_toggle`, `diskfile_details_toggle`). Optional — omit it to toggle,
+ * `nav_toggle`, `auxbar_toggle`, `panel_toggle`, `terminal_toggle`,
+ * `diskfile_details_toggle`). Optional — omit it to toggle,
  * pass `{show}` to set.
  */
 export const UiToggleInput = optional(object({ show: optional(boolean) }));
@@ -479,7 +480,6 @@ export const ViewName = one_of([
 	'repos',
 	'settings',
 	'tabs',
-	'terminals',
 	'views'
 ]);
 export type ViewName = Infer<typeof ViewName>;
@@ -512,20 +512,52 @@ export const TabCloseResolveOutput = object({
 });
 export type TabCloseResolveOutput = Infer<typeof TabCloseResolveOutput>;
 
-/** A frame pane a splitter resizes: the nav on the left, the auxbar on the right. */
-export const PaneName = one_of(['nav', 'auxbar']);
+/**
+ * A frame pane a splitter resizes: the nav on the left, the auxbar on the
+ * right — each by its width — and the panel below the main area, by its height.
+ */
+export const PaneName = one_of(['nav', 'auxbar', 'panel']);
 export type PaneName = Infer<typeof PaneName>;
 
 /**
- * Input for `pane_resize`: the pane and its width in CSS pixels, clamped to
- * the pane's bounds (`PANE_WIDTHS`).
+ * Input for `pane_resize`: the pane and its size in CSS pixels — a side
+ * pane's width, the panel's height — clamped to the pane's bounds
+ * (`PANE_SIZES`).
  */
 export const PaneResizeInput = object({ pane: PaneName, size: number });
 export type PaneResizeInput = Infer<typeof PaneResizeInput>;
 
-/** Output for `pane_resize`: the width the pane took, after clamping. */
+/** Output for `pane_resize`: the size the pane took, after clamping. */
 export const PaneResizeOutput = object({ size: number });
 export type PaneResizeOutput = Infer<typeof PaneResizeOutput>;
+
+/** Input for the intents that address one panel terminal by its cell's id. */
+export const TerminalIdInput = object({ id: Uuid });
+export type TerminalIdInput = Infer<typeof TerminalIdInput>;
+
+/** Output for `terminal_select`, `terminal_restart`, and `terminal_remove`: whether the panel has the terminal. */
+export const TerminalFoundOutput = object({ found: boolean });
+export type TerminalFoundOutput = Infer<typeof TerminalFoundOutput>;
+
+/**
+ * Input for `terminal_open`: the folder the shell starts in, absolute —
+ * omitted, the active project's focused repo, else its root, else the
+ * daemon's own folder.
+ */
+export const TerminalOpenInput = optional(
+	object({
+		cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path')))
+	})
+);
+export type TerminalOpenInput = Infer<typeof TerminalOpenInput>;
+
+/** Output for `terminal_open` and `terminal_preset_run`: the panel terminal's cell id, `null` for an unknown preset. */
+export const TerminalOpenOutput = object({ id: nullable(Uuid) });
+export type TerminalOpenOutput = Infer<typeof TerminalOpenOutput>;
+
+/** Input for `terminal_preset_run`: the preset, by its id. */
+export const TerminalPresetRunInput = object({ preset_id: Uuid });
+export type TerminalPresetRunInput = Infer<typeof TerminalPresetRunInput>;
 
 /** Input for `diff_split_toggle`. Optional — omit it to toggle, pass `{split}` to set. */
 export const DiffSplitToggleInput = optional(object({ split: optional(boolean) }));
@@ -1115,6 +1147,117 @@ export const auxbar_toggle_action_spec = {
 	description: "Toggle or set the visibility of the auxbar, the frame's right pane."
 } satisfies IntentActionSpec;
 
+export const panel_toggle_action_spec = {
+	method: 'panel_toggle',
+	kind: 'local_call',
+	label: 'toggle the panel',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: UiToggleInput,
+	output: UiToggleOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		"Toggle or set the visibility of the panel, the frame's bottom pane, where the terminals are."
+} satisfies IntentActionSpec;
+
+export const terminal_toggle_action_spec = {
+	method: 'terminal_toggle',
+	kind: 'local_call',
+	label: 'toggle the terminal',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: UiToggleInput,
+	output: UiToggleOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		'Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal.'
+} satisfies IntentActionSpec;
+
+export const terminal_open_action_spec = {
+	method: 'terminal_open',
+	kind: 'local_call',
+	label: 'open a new terminal',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: TerminalOpenInput,
+	output: TerminalOpenOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		"Start a shell in a new panel terminal and focus it — by default in the active project's focused repo, else its root."
+} satisfies IntentActionSpec;
+
+export const terminal_preset_run_action_spec = {
+	method: 'terminal_preset_run',
+	kind: 'local_call',
+	label: 'run a terminal preset',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: TerminalPresetRunInput,
+	output: TerminalOpenOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		"Run a preset as the panel's terminal named for it: focus it if it's running, restart it if it ended, else start it."
+} satisfies IntentActionSpec;
+
+export const terminal_select_action_spec = {
+	method: 'terminal_select',
+	kind: 'local_call',
+	label: 'show a terminal',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: TerminalIdInput,
+	output: TerminalFoundOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description: 'Make a panel terminal the active one, showing the panel, and focus it.'
+} satisfies IntentActionSpec;
+
+export const terminal_restart_action_spec = {
+	method: 'terminal_restart',
+	kind: 'local_call',
+	label: 'restart a terminal',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: TerminalIdInput,
+	output: TerminalFoundOutput,
+	async: true,
+	version: 1,
+	history: 'none',
+	description:
+		"Close a panel terminal's process if it's running, then start its command again in a fresh process."
+} satisfies IntentActionSpec;
+
+export const terminal_remove_action_spec = {
+	method: 'terminal_remove',
+	kind: 'local_call',
+	label: 'remove a terminal',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: TerminalIdInput,
+	output: TerminalFoundOutput,
+	async: true,
+	version: 1,
+	history: 'none',
+	description:
+		"Close a panel terminal's process if it's running, then remove it from the panel — kept if the close fails, so the process stays reachable."
+} satisfies IntentActionSpec;
+
 export const pane_resize_action_spec = {
 	method: 'pane_resize',
 	kind: 'local_call',
@@ -1128,7 +1271,7 @@ export const pane_resize_action_spec = {
 	version: 1,
 	history: 'layout',
 	description:
-		"Set the width of one of the frame's side panes, clamped to its bounds — a splitter's drag ends in one call."
+		"Set the size of one of the frame's panes — a side pane's width, the panel's height — clamped to its bounds; a splitter's drag ends in one call."
 } satisfies IntentActionSpec;
 
 export const diff_split_toggle_action_spec = {
@@ -1405,7 +1548,7 @@ export const view_show_action_spec = {
 	input: ViewShowInput,
 	output: fuz_void,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'navigation',
 	description:
 		"Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown."
@@ -1642,6 +1785,13 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 	nav_toggle_action_spec,
 	auxbar_toggle_action_spec,
 	pane_resize_action_spec,
+	panel_toggle_action_spec,
+	terminal_toggle_action_spec,
+	terminal_open_action_spec,
+	terminal_preset_run_action_spec,
+	terminal_select_action_spec,
+	terminal_restart_action_spec,
+	terminal_remove_action_spec,
 	diff_split_toggle_action_spec,
 	diskfile_details_toggle_action_spec,
 	tab_open_action_spec,

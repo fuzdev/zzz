@@ -18,6 +18,7 @@
 	import { prompt_create_diskfile } from './diskfile_helpers.ts';
 	import type { DiskfilePath } from './diskfile_types.ts';
 	import { to_keyed_move } from './list_helpers.ts';
+	import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
 
 	const app = frontend_context.get();
 	const { diskfiles, capabilities } = app;
@@ -66,7 +67,8 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (is_editable(e.target)) {
+		// a key a terminal took, or one whose target is a terminal taking keys, is the terminal's
+		if (e.defaultPrevented || is_editable(e.target) || is_fuz_terminal_key_target(e.target)) {
 			return;
 		}
 

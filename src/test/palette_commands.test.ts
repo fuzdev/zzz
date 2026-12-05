@@ -81,9 +81,32 @@ describe('create_palette_commands', () => {
 			'show the files as a tree',
 			'hide the nav',
 			'show the auxbar',
+			'show the panel',
+			'open a new terminal',
+			'run the terminal preset echo hello world',
+			'run the terminal preset check',
+			'run the terminal preset build',
+			'run the terminal preset dev',
 			'hide the file details',
 			'show the main menu'
 		]);
+	});
+
+	test('the terminals: each not shown, and the shown one while the panel hides', () => {
+		const a = app.terminals.add({ command: 'a' });
+		const b = app.terminals.add({ command: 'b' });
+		assert.includeMembers(labels(create_palette_commands(app)), [
+			'show the terminal $ a',
+			'show the terminal $ b'
+		]);
+		app.intents.terminal_select({ id: b.id });
+		const all = labels(create_palette_commands(app));
+		assert.include(all, 'show the terminal $ a');
+		assert.notInclude(all, 'show the terminal $ b', 'shown already');
+		assert.include(all, 'hide the panel');
+		const command = create_palette_commands(app).find((c) => c.label === 'show the terminal $ a');
+		command!.run();
+		assert.strictEqual(app.terminals.active, a);
 	});
 
 	test("a markdown file's tab adds its tab, reveal, and the modes not shown", () => {

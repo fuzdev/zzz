@@ -34,6 +34,13 @@ export const ActionMethod = one_of([
 	'nav_toggle',
 	'auxbar_toggle',
 	'pane_resize',
+	'panel_toggle',
+	'terminal_toggle',
+	'terminal_open',
+	'terminal_preset_run',
+	'terminal_select',
+	'terminal_restart',
+	'terminal_remove',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -130,6 +137,13 @@ export const LocalCallActionMethod = one_of([
 	'nav_toggle',
 	'auxbar_toggle',
 	'pane_resize',
+	'panel_toggle',
+	'terminal_toggle',
+	'terminal_open',
+	'terminal_preset_run',
+	'terminal_select',
+	'terminal_restart',
+	'terminal_remove',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -180,6 +194,13 @@ export const FrontendActionMethod = one_of([
 	'nav_toggle',
 	'auxbar_toggle',
 	'pane_resize',
+	'panel_toggle',
+	'terminal_toggle',
+	'terminal_open',
+	'terminal_preset_run',
+	'terminal_select',
+	'terminal_restart',
+	'terminal_remove',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -411,6 +432,23 @@ export interface FrontendActionsApi {
 	nav_toggle: (input?: ActionCallInputs['nav_toggle']) => ActionOutputs['nav_toggle'];
 	auxbar_toggle: (input?: ActionCallInputs['auxbar_toggle']) => ActionOutputs['auxbar_toggle'];
 	pane_resize: (input: ActionCallInputs['pane_resize']) => ActionOutputs['pane_resize'];
+	panel_toggle: (input?: ActionCallInputs['panel_toggle']) => ActionOutputs['panel_toggle'];
+	terminal_toggle: (
+		input?: ActionCallInputs['terminal_toggle']
+	) => ActionOutputs['terminal_toggle'];
+	terminal_open: (input?: ActionCallInputs['terminal_open']) => ActionOutputs['terminal_open'];
+	terminal_preset_run: (
+		input: ActionCallInputs['terminal_preset_run']
+	) => ActionOutputs['terminal_preset_run'];
+	terminal_select: (input: ActionCallInputs['terminal_select']) => ActionOutputs['terminal_select'];
+	terminal_restart: (
+		input: ActionCallInputs['terminal_restart'],
+		options?: RpcClientCallOptions
+	) => Promise<Result<{ value: ActionOutputs['terminal_restart'] }, { error: JsonrpcErrorObject }>>;
+	terminal_remove: (
+		input: ActionCallInputs['terminal_remove'],
+		options?: RpcClientCallOptions
+	) => Promise<Result<{ value: ActionOutputs['terminal_remove'] }, { error: JsonrpcErrorObject }>>;
 	diff_split_toggle: (
 		input?: ActionCallInputs['diff_split_toggle']
 	) => ActionOutputs['diff_split_toggle'];

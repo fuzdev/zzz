@@ -44,7 +44,7 @@ registered too but omitted here — they belong to the shared runtime, not zzz
 - `transcription_create` — Queue a transcription of an audio file by the local speech model, and return its job. The transcript is written beside the file as `<name>.<model>.transcript.json`; fails with `conflict` (`already_exists`) if that model's transcript is already there. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 - `transcription_progress` — Segments a running transcription just decoded — a preview; the transcript file is written when the job succeeds. Kind: remote_notification. Initiator: backend. Auth: public
 
-## Intents (24)
+## Intents (31)
 
 UI intents — `local_call` specs called through `app.intents`, run in the
 page, never sent over the wire. History: what a later undo makes of them.
@@ -60,7 +60,8 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `markdown_mode_set` (choose the markdown view) — Choose a markdown file's view: its source beside a preview, the preview alone, or the source alone. Version: 1. History: layout
 - `nav_toggle` (toggle the nav) — Toggle or set the visibility of the nav, the frame's left pane. Version: 1. History: layout
 - `palette_toggle` (toggle the command palette) — Toggle or set the visibility of the command palette. Version: 1. History: none
-- `pane_resize` (resize a pane) — Set the width of one of the frame's side panes, clamped to its bounds — a splitter's drag ends in one call. Version: 1. History: layout
+- `pane_resize` (resize a pane) — Set the size of one of the frame's panes — a side pane's width, the panel's height — clamped to its bounds; a splitter's drag ends in one call. Version: 1. History: layout
+- `panel_toggle` (toggle the panel) — Toggle or set the visibility of the panel, the frame's bottom pane, where the terminals are. Version: 1. History: layout
 - `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab on the files page. Version: 1. History: none
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
 - `tab_back` (go back) — Go back to the file the selection last left: select its tab, or preview it if its tab closed. Version: 1. History: navigation
@@ -72,7 +73,13 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `tab_pin` (keep the preview tab open) — Make a file's preview tab permanent, and select it. Version: 1. History: layout
 - `tab_reopen_closed` (reopen the closed tab) — Reopen the most recently closed tab whose file is not open. Version: 1. History: layout
 - `tab_select` (select a tab) — Select a file's tab. Version: 1. History: navigation
-- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 2. History: navigation
+- `terminal_open` (open a new terminal) — Start a shell in a new panel terminal and focus it — by default in the active project's focused repo, else its root. Version: 1. History: layout
+- `terminal_preset_run` (run a terminal preset) — Run a preset as the panel's terminal named for it: focus it if it's running, restart it if it ended, else start it. Version: 1. History: layout
+- `terminal_remove` (remove a terminal) — Close a panel terminal's process if it's running, then remove it from the panel — kept if the close fails, so the process stays reachable. Version: 1. History: none
+- `terminal_restart` (restart a terminal) — Close a panel terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
+- `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it. Version: 1. History: layout
+- `terminal_toggle` (toggle the terminal) — Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal. Version: 1. History: layout
+- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 3. History: navigation
 
 ## Cell classes (34)
 

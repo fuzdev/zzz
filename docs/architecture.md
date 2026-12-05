@@ -267,9 +267,9 @@ meaning changes; and `history` —
 ### The frame and the keymap
 
 `Dashboard` lays the app out as a grid: the **nav** on the left, the main
-area the routes render in, and the **auxbar** on the right (`Auxbar`, the
-open projects to switch the active one), over a row kept for the panel and
-the **status bar** (`StatusBar`). The status bar holds, left to right, the
+area the routes render in with the **panel** under it (`TerminalPanel`,
+below), and the **auxbar** on the right (`Auxbar`, the open projects to
+switch the active one), over the **status bar** (`StatusBar`). The status bar holds, left to right, the
 nav's toggle; the project switcher (the active project, its popover the
 auxbar's list, `ProjectList`); the active project's git status
 (`StatusBarGit` — a checkout's, or a registry's focused entry, polled
@@ -277,23 +277,26 @@ alone through `project_status`'s `key` while shown and the tab visible, so
 a big registry's other entries cost nothing, a click reading it again); the running jobs; the recorder while the microphone may be open
 (`RecorderIndicator`); the connection (`StatusBarConnection`, with a
 reconnect button once the server closed this socket as the account's oldest
-over the limit, which never reopens on its own); and the auxbar's toggle.
-Each side
-pane shows and hides by its intent (`nav_toggle`, `auxbar_toggle`) and sits
-beside a `PaneSplitter` — a focusable separator a
-drag or the arrow keys resize (Shift for a bigger step, Home and End to the
-bounds, a double click back to the initial width). A drag previews its
-width in the component and ends in one `pane_resize` call, so the recent
-intents hold one entry per resize; `Ui` clamps each width to `PANE_WIDTHS`.
-None of it persists yet.
+over the limit, which never reopens on its own); the panel's toggle, with
+the count of running terminals; and the auxbar's toggle. Each pane shows
+and hides by its intent (`nav_toggle`, `auxbar_toggle`, `panel_toggle`)
+and sits beside a `PaneSplitter` — a focusable separator a drag or the
+arrow keys along its axis resize (Shift for a bigger step, Home and End to
+the bounds, a double click back to the initial size): a side pane's width,
+the panel's height. A drag previews its size in the component and ends in
+one `pane_resize` call, so the recent intents hold one entry per resize;
+`Ui` clamps each size to `PANE_SIZES`. None of it persists yet.
 
 The global chords are data (`KEYMAP` in `keymap.ts`): each binding is a
 chord, the intent it calls, the label the UI shows, and where it applies
 (`when`). One handler (`handle_keymap_keydown`) runs them in the capture
-phase on `window`: Ctrl+K and Ctrl+Space toggle the palette from anywhere
-but a terminal taking keys, and backtick and `~` toggle the nav and the
-auxbar anywhere but a text field or a terminal taking keys, and only
-without Ctrl, Alt, or Meta (AltGr typing the symbol aside). A symbol's
+phase on `window`: Ctrl+K and Ctrl+Space toggle the palette and Ctrl+J the
+panel from anywhere but a terminal taking keys; backtick and `~` toggle the
+nav and the auxbar anywhere but a text field or a terminal taking keys, and
+only without Ctrl, Alt, or Meta (AltGr typing the symbol aside); and
+Ctrl+backtick toggles the terminal (`terminal_toggle`) from anywhere, a
+terminal included — the one chord a terminal yields, which `TerminalView`
+passes to its emulator as the host's `pass_key` (`is_terminal_yield_key`). A symbol's
 Shift is part of its character and a letter's is matched exactly; no chord
 acts on a key an input method holds. The palette shows each command's
 chords from the same table, as the panes' buttons do in their titles.
@@ -709,10 +712,24 @@ User types in a focused FuzTerminal (TerminalView.svelte), or pastes from its co
 ```
 
 Terminal state lives in app-level Cells, not components: `app.terminals`
-(`Terminals`, a collection of `Terminal` cells) and `app.terminal_presets`
-(`TerminalPresets`, seeded once with the default presets). Views come and
-go — navigating away from the terminals page leaves the processes running
-and their output buffering, and coming back reattaches to them.
+(`Terminals`, the panel's terminals in order and the shown one,
+`active`) and `app.terminal_presets` (`TerminalPresets`, seeded once with
+the default presets). The **panel** (`TerminalPanel`, in the frame's panel
+row) shows one terminal beside the list of them all, under a toolbar: a new
+terminal, the presets (run, add, delete), a restart of the shown one, and
+the panel's hide. Each terminal's view (`TerminalPanelView`) stays mounted
+while it's hidden — and while the panel is, which `Dashboard` lays over the
+main area's bottom at its size, invisible and inert — so its emulator keeps
+parsing at the size it shows at, and showing it replays nothing. The
+intents: `terminal_open` starts a shell, by default in the active project's
+focused repo, else its root (`to_project_terminal_cwd`); `terminal_preset_run`
+runs a preset as its one terminal — shown if it's running, restarted if it
+ended, else started; `terminal_select`, `terminal_restart`, and
+`terminal_remove` act on a terminal by its cell's id; `terminal_toggle`
+(Ctrl+backtick) shows the panel with its terminal focused (a new one if
+there's none), or from the focused panel hides it, the focus going back to
+where it came from. Focus is the DOM's, so a cell asks for it
+(`Terminals.focus_requests`) and the panel focuses the view.
 
 - **Output** — each `Terminal` keeps a bounded buffer of its output (about
   the most recent 1M characters, oldest dropped first, trimmed at a line or
@@ -786,7 +803,7 @@ and their output buffering, and coming back reattaches to them.
   size the same way; the view calls it with its size in cells when its
   emulator is created and whenever its box or font changes.
 - **The view** — `TerminalView` fills the height its host gives it (the
-  terminals page gives each run a fixed height) and lays the emulator's box
+  panel's box) and lays the emulator's box
   over a stretched flex item absolutely, so the box has a definite size. It
   hosts one `FuzTerminal`, whose module comes from
   `load_fuz_terminal_module` (`fuz_terminal_module.ts`):
@@ -807,8 +824,7 @@ and their output buffering, and coming back reattaches to them.
   so a terminal whose process ended leaves keys — Tab included — to the
   browser. It never takes focus on its own: a click or Tab focuses it. A
   view taking keys marks its root (`data-fuz-terminal-keys`), and the
-  workbench's keymap (`keymap.ts`: ``
-  ` ``, `~`, Ctrl+K and Ctrl+Space) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the palette's chords excepted there). The app's other global key handlers are on pages that host no terminal, and a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
+  workbench's keymap (`keymap.ts`) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the chords with Ctrl excepted there) — all but Ctrl+backtick, which the view yields (`pass_key`). The app's other global key handlers (the files page's Ctrl+Q tab chords, the tabs page's, the markdown view's mode chords) run beside the panel's terminals, which every page hosts, so each leaves a key a terminal took (`defaultPrevented`) or whose target is one (`is_fuz_terminal_key_target`) alone; a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
 - **Status** — `starting` → `running` → `exited` (natural exit via the
   `terminal_exited` broadcast, with its code) or `closed` (the user's
   `terminal_close`, with the code from its response, or `null` if the process
@@ -2116,8 +2132,8 @@ A file's menu (`DiskfileContextmenu`, on list
 and tree rows, tabs, and the file views) copies the file's absolute path, its
 path relative to the innermost indexed root holding it (the same from any row
 showing it, `to_diskfile_copy_paths`), and its name; opens a terminal in its
-folder, unless the file is deleted on disk (a shell with that `cwd`, shown on
-the terminals page and named by its folder, since it runs no command); and, on
+folder, unless the file is deleted on disk (`terminal_open` with that `cwd`,
+shown in the panel and named by its folder, since it runs no command); and, on
 list rows and tabs, reveals it in the tree (the `file_reveal` intent,
 `DiskfilesEditor.reveal_in_tree`: switches the explorer to the tree,
 expands its folders, makes its row active, and scrolls to it). A folder
@@ -2498,7 +2514,7 @@ Population, per capability:
   takes only an absolute `cwd`, and `terminal_close` only `SIGTERM` (the
   default) or `SIGKILL`. The frontend's terminal list is in-memory, so a page
   reload loses it while the backend processes keep running. A view mounted
-  later (coming back to the terminals page, a restart's fresh view, a reopen)
+  later (a restart's fresh view, a reopen)
   is replayed from the cell's output buffer (`TERMINAL_OUTPUT_MAX_LENGTH`),
   not from an earlier view's scrollback, and keeps the newest of it up to its
   scrollback limit (`TERMINAL_SCROLLBACK_MAX_BYTES`) — the buffer usually

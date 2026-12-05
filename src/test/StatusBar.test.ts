@@ -118,6 +118,31 @@ describe('the status bar', () => {
 		);
 	});
 
+	test("the panel's toggle shows and hides it, counting the running terminals", () => {
+		mount_bar();
+		const toggle = button_by_label('show the panel');
+		assert.strictEqual(toggle.getAttribute('aria-pressed'), 'false');
+		assert.strictEqual(toggle.getAttribute('aria-label'), 'show the panel [Ctrl+J]');
+		assert.strictEqual(toggle.textContent.trim(), '', 'no count with none running');
+		app.terminals.add({ command: 'a', status: 'running' });
+		app.terminals.add({ command: 'b', status: 'running' });
+		app.terminals.add({ command: 'c', status: 'exited' });
+		flushSync();
+		assert.strictEqual(toggle.textContent.trim(), '2');
+		assert.strictEqual(
+			toggle.getAttribute('aria-label'),
+			'show the panel — 2 terminals running [Ctrl+J]'
+		);
+		toggle.click();
+		flushSync();
+		assert.isTrue(app.ui.show_panel);
+		assert.strictEqual(button_by_label('hide the panel').getAttribute('aria-pressed'), 'true');
+		assert.deepEqual(
+			app.recent_intents.entries.map((entry) => entry.method),
+			['panel_toggle']
+		);
+	});
+
 	test('the auxbar toggle takes focus handed back from the closing auxbar', () => {
 		mount_bar();
 		app.ui.pending_element_to_focus_key = AUXBAR_BUTTON_FOCUS_KEY;

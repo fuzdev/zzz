@@ -357,7 +357,8 @@ const FUZ_TERMINAL_ZOOM_KEYS: ReadonlySet<string> = new Set(['=', '+', '-', '_',
  * included. The program never sees these; every other key the encoder has
  * bytes for is the program's, Tab, Escape, Ctrl+C, Ctrl+W, and Ctrl+digit
  * included — except a copy chord while there's a selection to copy
- * (`is_fuz_terminal_copy_key`).
+ * (`is_fuz_terminal_copy_key`), and the keys the host keeps
+ * (`FuzTerminalOptions.pass_key`).
  *
  * C and V are matched by the layout's character, or, when the layout's isn't
  * a Latin letter (Cyrillic, say), by the physical key. The zoom keys are
@@ -371,8 +372,7 @@ const FUZ_TERMINAL_ZOOM_KEYS: ReadonlySet<string> = new Set(['=', '+', '-', '_',
  */
 // TODO: paste on Ctrl+Shift+V once the view takes the browser's paste events
 // (a hidden textarea); Shift+Insert joins the pass-through then (other
-// browser terminals leave it to the browser as paste); a host override of
-// which keys pass through
+// browser terminals leave it to the browser as paste)
 export const should_fuz_terminal_pass_key = (
 	event: FuzTerminalKeyboardEvent,
 	platform: FuzTerminalKeyPlatform

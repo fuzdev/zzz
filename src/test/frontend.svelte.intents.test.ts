@@ -10,7 +10,7 @@ import { is_intent_action_spec } from '#lib/intent_spec.ts';
 import { Frontend, type FrontendOptions } from '#lib/frontend.svelte.ts';
 import { RecentIntents } from '#lib/recent_intents.svelte.ts';
 import { handle_keymap_keydown } from '#lib/keymap.ts';
-import { PANE_WIDTHS } from '#lib/ui.svelte.ts';
+import { PANE_SIZES } from '#lib/ui.svelte.ts';
 import { create_frontend_action_handlers } from '#lib/frontend_action_handlers.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -44,7 +44,9 @@ describe('the intent roster', () => {
 				spec.async,
 				spec.method === 'path_open' ||
 					spec.method === 'tab_close_resolve' ||
-					spec.method === 'file_rename',
+					spec.method === 'file_rename' ||
+					spec.method === 'terminal_restart' ||
+					spec.method === 'terminal_remove',
 				spec.method
 			);
 			assert.ok(spec.label.length && spec.label === spec.label.toLowerCase(), spec.method);
@@ -242,6 +244,7 @@ describe('the Ui intents', () => {
 		const cases = [
 			['nav_toggle', () => app.ui.show_nav],
 			['auxbar_toggle', () => app.ui.show_auxbar],
+			['panel_toggle', () => app.ui.show_panel],
 			['diskfile_details_toggle', () => app.ui.show_diskfile_details]
 		] as const;
 		for (const [method, read] of cases) {
@@ -253,27 +256,31 @@ describe('the Ui intents', () => {
 		}
 	});
 
-	test('pane_resize sets a pane width, clamped to its bounds and rounded', () => {
+	test('pane_resize sets a pane size, clamped to its bounds and rounded', () => {
 		const app = create_app();
 		assert.deepEqual(app.intents.pane_resize({ pane: 'nav', size: 300.4 }), { size: 300 });
 		assert.strictEqual(app.ui.nav_width, 300);
 		assert.deepEqual(app.intents.pane_resize({ pane: 'nav', size: 1 }), {
-			size: PANE_WIDTHS.nav.min
+			size: PANE_SIZES.nav.min
 		});
 		assert.deepEqual(app.intents.pane_resize({ pane: 'auxbar', size: 1e6 }), {
-			size: PANE_WIDTHS.auxbar.max
+			size: PANE_SIZES.auxbar.max
 		});
-		assert.strictEqual(app.ui.auxbar_width, PANE_WIDTHS.auxbar.max);
-		assert.strictEqual(app.ui.nav_width, PANE_WIDTHS.nav.min, 'each pane its own width');
+		assert.strictEqual(app.ui.auxbar_width, PANE_SIZES.auxbar.max);
+		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.min, 'each pane its own width');
 		assert.throws(() => app.intents.pane_resize({ pane: 'nav', size: Number.NaN }));
-		assert.strictEqual(app.ui.nav_width, PANE_WIDTHS.nav.min, 'a refused input changes nothing');
-		assert.throws(() => app.intents.pane_resize({ pane: 'panel', size: 100 } as never));
+		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.min, 'a refused input changes nothing');
+		assert.deepEqual(app.intents.pane_resize({ pane: 'panel', size: 1 }), {
+			size: PANE_SIZES.panel.min
+		});
+		assert.strictEqual(app.ui.panel_height, PANE_SIZES.panel.min, "the panel's height");
+		assert.throws(() => app.intents.pane_resize({ pane: 'sidebar', size: 100 } as never));
 	});
 
 	test('the keymap calls them, and they land in the recent intents', () => {
 		const app = create_app();
-		const press = (key: string): boolean =>
-			handle_keymap_keydown(new KeyboardEvent('keydown', { key, cancelable: true }), app);
+		const press = (key: string, init: KeyboardEventInit = {}): boolean =>
+			handle_keymap_keydown(new KeyboardEvent('keydown', { key, cancelable: true, ...init }), app);
 		const nav = app.ui.show_nav;
 		assert.ok(press('`'));
 		assert.strictEqual(app.ui.show_nav, !nav);
@@ -281,11 +288,14 @@ describe('the Ui intents', () => {
 		assert.isTrue(app.ui.show_auxbar);
 		assert.isFalse(press('Escape'), 'Escape is no chord: the auxbar is a pane, not an overlay');
 		assert.isTrue(app.ui.show_auxbar);
+		assert.ok(press('j', { ctrlKey: true }));
+		assert.isTrue(app.ui.show_panel);
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[
 				['nav_toggle', undefined],
-				['auxbar_toggle', undefined]
+				['auxbar_toggle', undefined],
+				['panel_toggle', undefined]
 			]
 		);
 	});

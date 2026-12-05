@@ -13,6 +13,7 @@
 	import type { DiskfilePath } from './diskfile_types.ts';
 	import SourceEditor from './SourceEditor.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
+	import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
 	import MarkdownOutline from './MarkdownOutline.svelte';
 	import MarkdownBrokenLinks from './MarkdownBrokenLinks.svelte';
 	import { to_markdown_headings, to_markdown_links } from './markdown_links.ts';
@@ -189,6 +190,8 @@
 		if (has_open_modal_dialog()) return;
 		// an input elsewhere on the page, like a field in the auxbar, keeps its keys
 		const target = event.target instanceof Node ? event.target : null;
+		// a terminal taking keys keeps them, the ones it encodes nothing for included
+		if (is_fuz_terminal_key_target(target)) return;
 		const inside = !!target && !!root_el?.contains(target);
 		if (
 			!inside &&

@@ -277,6 +277,41 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'pane_resize', 'execute', 'handling'>
 		) => ActionOutputs['pane_resize'];
 	};
+	panel_toggle?: {
+		execute?: (
+			action_event: TypedActionEvent<'panel_toggle', 'execute', 'handling'>
+		) => ActionOutputs['panel_toggle'];
+	};
+	terminal_toggle?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_toggle', 'execute', 'handling'>
+		) => ActionOutputs['terminal_toggle'];
+	};
+	terminal_open?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_open', 'execute', 'handling'>
+		) => ActionOutputs['terminal_open'];
+	};
+	terminal_preset_run?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_preset_run', 'execute', 'handling'>
+		) => ActionOutputs['terminal_preset_run'];
+	};
+	terminal_select?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_select', 'execute', 'handling'>
+		) => ActionOutputs['terminal_select'];
+	};
+	terminal_restart?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_restart', 'execute', 'handling'>
+		) => ActionOutputs['terminal_restart'] | Promise<ActionOutputs['terminal_restart']>;
+	};
+	terminal_remove?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_remove', 'execute', 'handling'>
+		) => ActionOutputs['terminal_remove'] | Promise<ActionOutputs['terminal_remove']>;
+	};
 	diff_split_toggle?: {
 		execute?: (
 			action_event: TypedActionEvent<'diff_split_toggle', 'execute', 'handling'>

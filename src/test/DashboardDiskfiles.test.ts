@@ -14,6 +14,7 @@ import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk, seed_diskfile } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
 
 /**
  * The files page's header: the tabs, then the details toggle for the file
@@ -195,5 +196,42 @@ describe('closing a tab', () => {
 		await new Promise<void>((resolve) => queueMicrotask(resolve));
 		assert.isUndefined(app.diskfiles.find_editor_state(a.path));
 		assert.ok(app.diskfiles.find_editor_state(b.path));
+	});
+});
+
+describe("the files page's tab chords", () => {
+	const press = (target: EventTarget, init: KeyboardEventInit): KeyboardEvent => {
+		const event = new KeyboardEvent('keydown', {
+			key: 'q',
+			ctrlKey: true,
+			bubbles: true,
+			cancelable: true,
+			...init
+		});
+		target.dispatchEvent(event);
+		flushSync();
+		return event;
+	};
+
+	test("Ctrl+Q closes the selected tab, but not from a terminal's keys", async () => {
+		const a = await write_file('/w/a.txt', 'hello');
+		app.diskfiles.select(a.path, true);
+		const target = render();
+		const terminal = target.appendChild(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		assert.isFalse(press(terminal, {}).defaultPrevented, "a terminal's key is the terminal's");
+		// one a terminal took (`preventDefault`) from anywhere, an exited view's root among them
+		const taken = new KeyboardEvent('keydown', {
+			key: 'q',
+			ctrlKey: true,
+			bubbles: true,
+			cancelable: true
+		});
+		target.addEventListener('keydown', (e) => e.preventDefault(), { once: true });
+		target.dispatchEvent(taken);
+		flushSync();
+		assert.ok(app.diskfiles.editor.tabs.selected_tab, 'still open');
+		assert.ok(press(document.body, {}).defaultPrevented);
+		assert.isUndefined(app.diskfiles.editor.tabs.selected_tab ?? undefined, 'closed');
 	});
 });

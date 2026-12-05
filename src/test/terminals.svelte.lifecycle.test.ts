@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { test, describe, beforeEach, assert, vi } from 'vitest';
+import { test, describe, beforeEach, assert } from 'vitest';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
+import { TERMINAL_PANEL_ATTRIBUTE } from '#lib/terminal_panel.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
@@ -15,14 +16,6 @@ import {
 	stub_terminal_api,
 	type StubbedTerminalCall
 } from './terminal_test_helpers.ts';
-
-// `open_shell` shows the terminals page from the files page
-const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
-vi.mock('$app/navigation', () => navigation);
-vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/files') },
-	navigating: { complete: null as Promise<void> | null }
-}));
 
 let app: Frontend;
 let calls: Array<StubbedTerminalCall>;
@@ -369,37 +362,39 @@ describe('Terminals.remove', () => {
 	});
 });
 
-describe('Terminals.open_shell', () => {
-	beforeEach(() => {
-		navigation.goto.mockClear();
-	});
-
-	test('spawns a shell in the folder, typing nothing, and shows the terminals page', async () => {
-		const opened = app.terminals.open_shell('/w/a');
+describe('the panel intents', () => {
+	test('terminal_open spawns a shell where asked, typing nothing, and shows it focused', async () => {
+		const focus_requests = app.terminals.focus_requests;
+		const { id } = app.intents.terminal_open({ cwd: '/w/a' });
 		assert.deepEqual(last_call('terminal_create').input, {
 			command: 'sh',
 			args: [],
 			cwd: '/w/a'
 		});
-		assert.deepEqual(
-			navigation.goto.mock.calls.map((call) => call[0]),
-			['/terminals']
-		);
+		const terminal = app.terminals.items.get(id!)!;
+		assert.strictEqual(app.terminals.active, terminal);
+		assert.isTrue(app.ui.show_panel);
+		assert.strictEqual(app.terminals.focus_requests, focus_requests + 1);
 		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
-		const terminal = await opened;
+		await flush();
 		assert.strictEqual(terminal.status, 'running');
 		assert.strictEqual(terminal.display_label, 'shell in /w/a', 'named by its folder');
 		assert.strictEqual(calls_of(calls, 'terminal_data_send').length, 0);
 	});
 
+	test('terminal_open with no project starts in the daemon’s folder', () => {
+		app.intents.terminal_open();
+		assert.deepEqual(last_call('terminal_create').input, { command: 'sh', args: [] });
+	});
+
 	test('a failed spawn names the folder, not an empty command', async () => {
-		const opened = app.terminals.open_shell('/w/gone');
+		const { id } = app.intents.terminal_open({ cwd: '/w/gone' });
 		last_call('terminal_create').resolve(
 			result_error(JSONRPC_ERROR_CODES.internal_error, 'no such directory')
 		);
-		const terminal = await opened;
+		await flush();
 		assert.strictEqual(
-			terminal.error_message,
+			app.terminals.items.get(id!)!.error_message,
 			'failed to start a shell in /w/gone: no such directory'
 		);
 	});
@@ -407,5 +402,143 @@ describe('Terminals.open_shell', () => {
 	test('a terminal with a command is named by it', () => {
 		const terminal = app.terminals.add({ command: 'ls', args: [' -la'], cwd: '/w/a' });
 		assert.strictEqual(terminal.display_label, '$ ls -la');
+	});
+
+	test('terminal_preset_run starts the preset, focuses it while it runs, restarts it once ended', async () => {
+		const preset = app.terminal_presets.add({
+			name: 'check',
+			command: 'gro',
+			args: ['check'],
+			cwd: '/w/a'
+		});
+		const { id } = app.intents.terminal_preset_run({ preset_id: preset.id });
+		const terminal = app.terminals.items.get(id!)!;
+		assert.strictEqual(terminal.preset_id, preset.id);
+		assert.deepEqual(last_call('terminal_create').input, { command: 'sh', args: [], cwd: '/w/a' });
+		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
+		await flush();
+		assert.strictEqual(last_call('terminal_data_send').input.data, 'gro check\n');
+
+		app.intents.terminal_open({ cwd: '/w/b' });
+		assert.notStrictEqual(app.terminals.active, terminal);
+		const creates = calls_of(calls, 'terminal_create').length;
+		assert.deepEqual(app.intents.terminal_preset_run({ preset_id: preset.id }), { id });
+		assert.strictEqual(app.terminals.active, terminal, 'running, it is shown');
+		assert.strictEqual(calls_of(calls, 'terminal_create').length, creates, 'not run twice');
+
+		terminal.receive_exited(0);
+		assert.deepEqual(app.intents.terminal_preset_run({ preset_id: preset.id }), { id });
+		assert.strictEqual(terminal.status, 'starting', 'ended, the same terminal runs again');
+		assert.strictEqual(app.terminals.items.size, 2);
+		assert.strictEqual(calls_of(calls, 'terminal_create').length, creates + 1);
+
+		assert.deepEqual(app.intents.terminal_preset_run({ preset_id: create_uuid() }), { id: null });
+	});
+
+	test('terminal_select shows a terminal; an unknown one is not found', () => {
+		const a = app.terminals.add({ command: 'a' });
+		app.terminals.add({ command: 'b' });
+		assert.strictEqual(app.terminals.active, a, 'with none chosen, the first');
+		const b = app.terminals.items.values[1]!;
+		assert.deepEqual(app.intents.terminal_select({ id: b.id }), { found: true });
+		assert.strictEqual(app.terminals.active, b);
+		assert.isTrue(app.ui.show_panel);
+		assert.deepEqual(app.intents.terminal_select({ id: create_uuid() }), { found: false });
+		assert.strictEqual(app.terminals.active, b);
+	});
+
+	test('terminal_remove of the shown terminal shows the next, else the one before', async () => {
+		const [a, b, c] = ['a', 'b', 'c'].map((command) =>
+			app.terminals.add({ command, status: 'exited' })
+		);
+		app.intents.terminal_select({ id: b!.id });
+		assert.isTrue((await app.intents.terminal_remove({ id: b!.id })).ok);
+		assert.strictEqual(app.terminals.active, c);
+		await app.intents.terminal_remove({ id: c!.id });
+		assert.strictEqual(app.terminals.active, a);
+		await app.intents.terminal_remove({ id: a!.id });
+		assert.strictEqual(app.terminals.active, undefined);
+		assert.strictEqual(app.terminals.active_id, null);
+		const result = await app.intents.terminal_remove({ id: a!.id });
+		assert.ok(result.ok);
+		assert.deepEqual(result.value, { found: false });
+	});
+
+	test('a remove or restart whose close fails is the intent’s error', async () => {
+		const terminal = app.terminals.add({ command: 'ls' });
+		terminal.start(create_uuid());
+		const removing = app.intents.terminal_remove({ id: terminal.id });
+		last_call('terminal_close').resolve(result_error(JSONRPC_ERROR_CODES.internal_error, 'stuck'));
+		const removed = await removing;
+		assert.isFalse(removed.ok);
+		assert.include(removed.error.message, 'stuck');
+		assert.ok(app.terminals.items.has(terminal.id), 'kept, so the process stays reachable');
+
+		const restarting = app.intents.terminal_restart({ id: terminal.id });
+		last_call('terminal_close').resolve(result_error(JSONRPC_ERROR_CODES.internal_error, 'stuck'));
+		const restarted = await restarting;
+		assert.isFalse(restarted.ok);
+		assert.strictEqual(terminal.status, 'running');
+	});
+
+	test('a restart whose spawn fails is the intent’s error', async () => {
+		const terminal = app.terminals.add({ command: 'ls', status: 'exited' });
+		const restarting = app.intents.terminal_restart({ id: terminal.id });
+		last_call('terminal_create').resolve(
+			result_error(JSONRPC_ERROR_CODES.internal_error, 'no pty')
+		);
+		const result = await restarting;
+		assert.isFalse(result.ok);
+		assert.include(result.error.message, 'no pty');
+	});
+
+	test('terminal_preset_run passes over its terminal while it closes, starting another', () => {
+		const preset = app.terminal_presets.add({ name: 'p', command: 'p' });
+		const closing = app.terminals.add({ command: 'p', preset_id: preset.id });
+		closing.start(create_uuid());
+		void closing.close();
+		assert.isTrue(closing.closing);
+		const { id } = app.intents.terminal_preset_run({ preset_id: preset.id });
+		assert.notStrictEqual(id, closing.id);
+		assert.strictEqual(app.terminals.items.size, 2);
+	});
+
+	test('terminal_restart respawns the terminal', async () => {
+		const terminal = app.terminals.add({ command: 'ls', status: 'exited' });
+		const restarting = app.intents.terminal_restart({ id: terminal.id });
+		assert.strictEqual(terminal.status, 'starting');
+		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
+		const result = await restarting;
+		assert.ok(result.ok);
+		assert.deepEqual(result.value, { found: true });
+		assert.strictEqual(terminal.status, 'running');
+	});
+
+	test('terminal_toggle shows the shown terminal, or opens one, and hides the panel when asked', () => {
+		assert.deepEqual(app.intents.terminal_toggle(), { show: true });
+		assert.strictEqual(app.terminals.items.size, 1, 'none to show, so one opens');
+		assert.isTrue(app.ui.show_panel);
+		assert.deepEqual(app.intents.terminal_toggle({ show: false }), { show: false });
+		assert.isFalse(app.ui.show_panel);
+		const focus_requests = app.terminals.focus_requests;
+		assert.deepEqual(app.intents.terminal_toggle(), { show: true });
+		assert.strictEqual(app.terminals.items.size, 1, 'the one there is shown');
+		assert.strictEqual(app.terminals.focus_requests, focus_requests + 1);
+	});
+
+	test('terminal_toggle hides the panel when the focus is in it', () => {
+		app.intents.panel_toggle({ show: true });
+		const panel = document.createElement('div');
+		panel.setAttribute(TERMINAL_PANEL_ATTRIBUTE, '');
+		const button = document.createElement('button');
+		panel.append(button);
+		document.body.append(panel);
+		try {
+			button.focus();
+			assert.deepEqual(app.intents.terminal_toggle(), { show: false });
+			assert.isFalse(app.ui.show_panel);
+		} finally {
+			panel.remove();
+		}
 	});
 });

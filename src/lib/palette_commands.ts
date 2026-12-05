@@ -35,7 +35,6 @@ export const PALETTE_VIEWS: ReadonlyArray<ViewName> = [
 	'prompts',
 	'files',
 	'projects',
-	'terminals',
 	'recordings',
 	'jobs',
 	'models',
@@ -219,6 +218,31 @@ export const create_palette_commands = (
 		{ show: !ui.show_auxbar },
 		ui.show_auxbar ? 'hide the auxbar' : 'show the auxbar'
 	);
+	add_intent(
+		'panel_toggle',
+		{ show: !ui.show_panel },
+		ui.show_panel ? 'hide the panel' : 'show the panel'
+	);
+
+	// the terminals
+	add_intent('terminal_open', undefined, 'open a new terminal');
+	for (const preset of app.terminal_presets.items.values) {
+		add_intent(
+			'terminal_preset_run',
+			{ preset_id: preset.id },
+			`run the terminal preset ${preset.name || preset.command}`
+		);
+	}
+	const { active } = app.terminals;
+	for (const terminal of app.terminals.items.values) {
+		if (terminal === active && ui.show_panel) continue;
+		add_intent(
+			'terminal_select',
+			{ id: terminal.id },
+			`show the terminal ${terminal.display_label}`
+		);
+	}
+
 	add_intent(
 		'diskfile_details_toggle',
 		{ show: !ui.show_diskfile_details },

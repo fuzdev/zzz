@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Test harness: mounts `TerminalView` under test emulator deps, remounted per
-	// process as `TerminalRunItem` does, handing back the parent's text getter
+	// process as `TerminalPanelView` does, handing back the parent's text getter
 	// and paste.
 	import { untrack } from 'svelte';
 

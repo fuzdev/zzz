@@ -17,6 +17,7 @@
 	import BrowserTabContent from './BrowserTabContent.svelte';
 	import BrowserTabListitem from './BrowserTabListitem.svelte';
 	import { Reorderable } from '#lib/reorderable.svelte.ts';
+	import { is_fuz_terminal_key_target } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
 
 	const {
 		browser,
@@ -31,7 +32,8 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (is_editable(e.target)) {
+		// a key a terminal took, or one whose target is a terminal taking keys, is the terminal's
+		if (e.defaultPrevented || is_editable(e.target) || is_fuz_terminal_key_target(e.target)) {
 			return;
 		}
 

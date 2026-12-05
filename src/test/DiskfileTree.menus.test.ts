@@ -82,9 +82,11 @@ const open_menu = async (row: HTMLElement, submenu: string): Promise<void> => {
 /** A spy on spawning terminals, which records each `cwd` and spawns nothing. */
 const spy_terminals = (): Array<string | undefined> => {
 	const cwds: Array<string | undefined> = [];
-	vi.spyOn(app.terminals, 'create').mockImplementation((json) => {
-		cwds.push(json.cwd);
-		return Promise.resolve(app.terminals.add(json));
+	vi.spyOn(app.terminals, 'open').mockImplementation((json) => {
+		cwds.push(json?.cwd);
+		const terminal = app.terminals.add(json);
+		app.terminals.show(terminal);
+		return terminal;
 	});
 	return cwds;
 };
@@ -139,17 +141,17 @@ describe('the folder contextmenu', () => {
 		assert.deepEqual(copied, ['/w/src/lib', 'lib', 'lib', 'lib']);
 	});
 
-	test('open terminal here spawns a shell in the folder and shows the terminals', async () => {
+	test('open terminal here opens a shell in the folder in the panel', async () => {
 		write('/w/a/x.md');
 		const cwds = spy_terminals();
 		const target = render_tree();
 		await open_menu(find_row(target, 'a'), 'folder');
 		await choose_menuitem('open terminal here');
 		assert.deepEqual(cwds, ['/w/a']);
-		assert.deepEqual(
-			navigation.goto.mock.calls.map((call) => call[0]),
-			['/terminals']
-		);
+		assert.isTrue(app.ui.show_panel);
+		const last = app.recent_intents.entries.at(-1);
+		assert.deepEqual([last?.method, last?.input], ['terminal_open', { cwd: '/w/a' }]);
+		assert.deepEqual(navigation.goto.mock.calls, [], 'no page to go to');
 	});
 
 	test('expand all below and collapse all below', async () => {
@@ -287,9 +289,9 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		await open_menu(find_row(target, 'x.md'), 'file');
 		await choose_menuitem('open terminal in its folder');
 		assert.deepEqual(cwds, ['/w/a']);
-		assert.deepEqual(
-			navigation.goto.mock.calls.map((call) => call[0]),
-			['/terminals']
-		);
+		assert.isTrue(app.ui.show_panel);
+		const last = app.recent_intents.entries.at(-1);
+		assert.deepEqual([last?.method, last?.input], ['terminal_open', { cwd: '/w/a' }]);
+		assert.deepEqual(navigation.goto.mock.calls, [], 'no page to go to');
 	});
 });

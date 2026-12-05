@@ -6,7 +6,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import PaneSplitter from '#lib/PaneSplitter.svelte';
 import type { PaneName } from '#lib/action_specs.ts';
-import { PANE_WIDTHS } from '#lib/ui.svelte.ts';
+import { PANE_SIZES } from '#lib/ui.svelte.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -17,7 +17,7 @@ let app: Frontend;
 let target: HTMLElement;
 let mounted: ReturnType<typeof mount> | null;
 let previews: Array<number | null>;
-/** The width the pane renders at, as `Dashboard` measures it — `null` for the app's own. */
+/** The size the pane renders at, as `Dashboard` measures it — `null` for the app's own. */
 let rendered: number | null;
 
 beforeEach(() => {
@@ -42,8 +42,15 @@ const render = (pane: PaneName): HTMLElement => {
 			component: PaneSplitter,
 			props: {
 				pane,
-				get width() {
-					return rendered ?? (pane === 'nav' ? app.ui.nav_width : app.ui.auxbar_width);
+				get size() {
+					return (
+						rendered ??
+						(pane === 'nav'
+							? app.ui.nav_width
+							: pane === 'auxbar'
+								? app.ui.auxbar_width
+								: app.ui.panel_height)
+					);
 				},
 				label: `resize the ${pane}`,
 				onpreview: (w: number | null) => previews.push(w)
@@ -66,8 +73,20 @@ const key = (el: HTMLElement, init: KeyboardEventInit): KeyboardEvent => {
 };
 
 /** jsdom has no `PointerEvent`, so a `MouseEvent` carries its fields. */
-const pointer = (el: HTMLElement, type: string, clientX: number, pointerId = 1): void => {
-	const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 });
+const pointer = (
+	el: HTMLElement,
+	type: string,
+	clientX: number,
+	pointerId = 1,
+	clientY = 0
+): void => {
+	const event = new MouseEvent(type, {
+		bubbles: true,
+		cancelable: true,
+		clientX,
+		clientY,
+		button: 0
+	});
 	Object.defineProperty(event, 'pointerId', { value: pointerId });
 	el.dispatchEvent(event);
 	flushSync();
@@ -84,9 +103,9 @@ describe('PaneSplitter', () => {
 		assert.strictEqual(el.tabIndex, 0);
 		assert.strictEqual(el.getAttribute('aria-orientation'), 'vertical');
 		assert.strictEqual(el.getAttribute('aria-label'), 'resize the nav');
-		assert.strictEqual(el.getAttribute('aria-valuenow'), String(PANE_WIDTHS.nav.initial));
-		assert.strictEqual(el.getAttribute('aria-valuemin'), String(PANE_WIDTHS.nav.min));
-		assert.strictEqual(el.getAttribute('aria-valuemax'), String(PANE_WIDTHS.nav.max));
+		assert.strictEqual(el.getAttribute('aria-valuenow'), String(PANE_SIZES.nav.initial));
+		assert.strictEqual(el.getAttribute('aria-valuemin'), String(PANE_SIZES.nav.min));
+		assert.strictEqual(el.getAttribute('aria-valuemax'), String(PANE_SIZES.nav.max));
 	});
 
 	test('the arrow keys step the nav the way they point, Shift further, Home and End to the bounds', () => {
@@ -98,9 +117,9 @@ describe('PaneSplitter', () => {
 		assert.strictEqual(app.ui.nav_width, start + 16 - 64);
 		assert.strictEqual(el.getAttribute('aria-valuenow'), String(app.ui.nav_width));
 		key(el, { key: 'Home' });
-		assert.strictEqual(app.ui.nav_width, PANE_WIDTHS.nav.min);
+		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.min);
 		key(el, { key: 'End' });
-		assert.strictEqual(app.ui.nav_width, PANE_WIDTHS.nav.max);
+		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.max);
 		assert.strictEqual(resizes().length, 4, 'one intent per key');
 	});
 
@@ -147,7 +166,7 @@ describe('PaneSplitter', () => {
 		pointer(el, 'pointerdown', 500);
 		pointer(el, 'pointermove', -5000);
 		pointer(el, 'pointerup', -5000);
-		assert.strictEqual(app.ui.auxbar_width, PANE_WIDTHS.auxbar.max);
+		assert.strictEqual(app.ui.auxbar_width, PANE_SIZES.auxbar.max);
 	});
 
 	test("a cancelled drag, another pointer, or a drag that doesn't move resizes nothing", () => {
@@ -179,11 +198,30 @@ describe('PaneSplitter', () => {
 		assert.deepEqual(resizes(), []);
 	});
 
+	test('the panel, below the main area, grows upward on the vertical axis', () => {
+		const el = render('panel');
+		assert.strictEqual(el.getAttribute('aria-orientation'), 'horizontal');
+		const start = app.ui.panel_height;
+		key(el, { key: 'ArrowUp' });
+		assert.strictEqual(app.ui.panel_height, start + 16);
+		key(el, { key: 'ArrowDown', shiftKey: true });
+		assert.strictEqual(app.ui.panel_height, start + 16 - 64);
+		assert.isFalse(key(el, { key: 'ArrowLeft' }).defaultPrevented, 'the other axis is not its');
+		pointer(el, 'pointerdown', 0, 1, 500);
+		pointer(el, 'pointermove', 900, 1, 470);
+		pointer(el, 'pointerup', 900, 1, 470);
+		assert.strictEqual(app.ui.panel_height, start + 16 - 64 + 30, 'only the vertical move counts');
+		pointer(el, 'pointerdown', 0, 1, 500);
+		pointer(el, 'pointermove', 0, 1, 50_000);
+		pointer(el, 'pointerup', 0, 1, 50_000);
+		assert.strictEqual(app.ui.panel_height, PANE_SIZES.panel.min);
+	});
+
 	test('a double click restores the initial width', () => {
 		const el = render('nav');
 		app.intents.pane_resize({ pane: 'nav', size: 300 });
 		el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 		flushSync();
-		assert.strictEqual(app.ui.nav_width, PANE_WIDTHS.nav.initial);
+		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.initial);
 	});
 });

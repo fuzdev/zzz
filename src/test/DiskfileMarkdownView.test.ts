@@ -10,6 +10,7 @@ import DiskfileView from '#lib/DiskfileView.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
+import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -394,6 +395,18 @@ describe('DiskfileMarkdownView mode shortcut guards', () => {
 		assert.isTrue(event.defaultPrevented);
 		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'preview');
 		assert.strictEqual(document.activeElement, button);
+	});
+
+	test('a terminal taking keys keeps them, even one it encodes nothing for', async () => {
+		const a = await disk.load(PATH_A, '# a');
+		render(DiskfileMarkdownView, { diskfile: a });
+		const terminal = add_outside(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		terminal.tabIndex = 0;
+		terminal.focus();
+		const event = press_mode(terminal, 2);
+		assert.isFalse(event.defaultPrevented);
+		assert.strictEqual(app.diskfiles.get_editor_state(a).markdown_view_mode, 'split');
 	});
 
 	test('a focused element inside a contenteditable elsewhere keeps its keys', async () => {

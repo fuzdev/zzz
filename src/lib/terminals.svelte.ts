@@ -1,6 +1,12 @@
-import { array, with_default_fn, type Infer, type InferInput } from '@fuzdev/fuz_schema/schema.ts';
-import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
-import { resolve } from '$app/paths';
+import {
+	array,
+	nullable,
+	with_default,
+	with_default_fn,
+	type Infer,
+	type InferInput
+} from '@fuzdev/fuz_schema/schema.ts';
+import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { Terminal, TerminalJson, type TerminalJsonInput } from './terminal.svelte.ts';
@@ -8,11 +14,13 @@ import { create_collection_decoder } from './cell_helpers.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import { TerminalOutputBuffer } from './terminal_helpers.ts';
-import { goto_unless_current } from './nav.ts';
+import { to_project_terminal_cwd } from './repo_status_poll.svelte.ts';
 
 export const TerminalsJson = cell_json_schema(
 	{
-		items: with_default_fn(array(TerminalJson), () => [])
+		items: with_default_fn(array(TerminalJson), () => []),
+		/** The panel's shown terminal, by its cell's id. */
+		active_id: with_default(nullable(Uuid), null)
 	},
 	'Terminals'
 );
@@ -20,6 +28,12 @@ export type TerminalsJson = Infer<typeof TerminalsJson>;
 export type TerminalsJsonInput = InferInput<typeof TerminalsJson>;
 
 export interface TerminalsOptions extends CellOptions<typeof TerminalsJson> {}
+
+/** What a new terminal is made from: its command, where it starts, and its preset. */
+export type TerminalCreateJson = Pick<
+	TerminalJsonInput,
+	'name' | 'command' | 'args' | 'cwd' | 'preset_id'
+>;
 
 /** Max terminal ids whose early output is held while a spawn is in flight. */
 const UNCLAIMED_MAX = 16;
@@ -40,8 +54,8 @@ interface UnclaimedTerminal {
 }
 
 /**
- * App-level collection of terminal runs — outlives the views that render them,
- * so navigating away and back reattaches to live terminals and their output.
+ * The panel's terminals, in its order, and the one it shows — app-level, so
+ * they outlive the views that render them.
  *
  * Every terminal spawns a shell (`sh`) and types its command line into it,
  * so the session stays alive for follow-up input.
@@ -57,6 +71,21 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	readonly items: IndexedCollection<Terminal> = new IndexedCollection({
 		dispose_item: (terminal) => terminal.dispose()
 	});
+
+	/** The panel's shown terminal, by its cell's id — see `active`. */
+	active_id: Uuid | null = $state.raw()!;
+
+	/** The panel's shown terminal: `active_id`'s, else the first, if any. */
+	readonly active: Terminal | undefined = $derived(
+		(this.active_id && this.items.get(this.active_id)) || this.items.values[0]
+	);
+
+	/**
+	 * Bumped to ask the panel to focus its shown terminal's view
+	 * (`request_focus`) — focus is the DOM's, so the panel answers it.
+	 * Transient, not serialized.
+	 */
+	focus_requests: number = $state.raw(0);
 
 	/** Terminals by their current backend `terminal_id`, for routing notifications. */
 	readonly #by_terminal_id: Map<Uuid, Terminal> = new Map();
@@ -106,26 +135,84 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	 * Adds a terminal and spawns its process. A spawn failure is recorded on the
 	 * terminal (`status: 'failed'` + `error_message`), so this doesn't reject.
 	 */
-	async create(
-		json: Pick<TerminalJsonInput, 'name' | 'command' | 'args' | 'cwd' | 'preset_id'>
-	): Promise<Terminal> {
-		const terminal = this.add({ ...json, status: 'starting' });
-		this.#queue_command_line(terminal);
-		await this.#spawn(terminal);
+	async create(json: TerminalCreateJson): Promise<Terminal> {
+		const { terminal, spawned } = this.#start(json);
+		await spawned;
 		return terminal;
 	}
 
 	/**
-	 * Spawns a shell in the directory `cwd`, with no command typed, and shows
-	 * it on the terminals page, where a terminal started from its command
-	 * input shows — "open a terminal here" from a file or folder elsewhere.
+	 * Adds a terminal, spawning its process without waiting on it, and shows
+	 * it (`show`). The `terminal_open` intent's implementation — UI calls
+	 * `app.intents.terminal_open`, not this.
 	 *
-	 * @param cwd - an absolute path
+	 * @param json - with no `cwd`, the active project's (`default_cwd`)
 	 */
-	open_shell(cwd: string): Promise<Terminal> {
-		const created = this.create({ cwd });
-		void goto_unless_current(resolve('/terminals'));
-		return created;
+	open(json: TerminalCreateJson = {}): Terminal {
+		const { terminal } = this.#start({ ...json, cwd: json.cwd ?? this.default_cwd() });
+		this.show(terminal);
+		return terminal;
+	}
+
+	/**
+	 * Runs a preset as the panel's terminal named for it: shows its terminal
+	 * if it's running or starting, restarts it if it ended, else opens one.
+	 * The `terminal_preset_run` intent's implementation — UI calls
+	 * `app.intents.terminal_preset_run`, not this.
+	 *
+	 * @returns the preset's terminal, or `undefined` for an unknown preset
+	 */
+	run_preset(preset_id: Uuid): Terminal | undefined {
+		const preset = this.app.terminal_presets.items.get(preset_id);
+		if (!preset) return undefined;
+		const ran = this.items.values.filter((terminal) => terminal.preset_id === preset_id);
+		// one closing is on its way out (a remove, a restart), so it's not the one to show
+		const live = ran.find(
+			(terminal) =>
+				!terminal.closing && (terminal.status === 'running' || terminal.status === 'starting')
+		);
+		if (live) {
+			this.show(live);
+			return live;
+		}
+		const ended = ran.find((terminal) => !terminal.closing);
+		if (ended) {
+			void this.restart(ended);
+			this.show(ended);
+			return ended;
+		}
+		return this.open({
+			name: preset.name,
+			command: preset.command,
+			args: preset.args,
+			cwd: preset.cwd,
+			preset_id: preset.id
+		});
+	}
+
+	/**
+	 * Makes `terminal` the panel's shown one, shows the panel, and asks for
+	 * the terminal's view to be focused.
+	 */
+	show(terminal: Terminal): void {
+		this.active_id = terminal.id;
+		this.app.ui.toggle_panel(true);
+		this.request_focus();
+	}
+
+	/** Asks the panel to focus its shown terminal's view (`focus_requests`). */
+	request_focus(): void {
+		this.focus_requests++;
+	}
+
+	/**
+	 * Where a terminal starts when nothing says: the active project's
+	 * focused repo, else its root (`to_project_terminal_cwd`); `undefined`
+	 * without one, the daemon's own folder.
+	 */
+	default_cwd(): string | undefined {
+		const project = this.app.projects.active;
+		return project && to_project_terminal_cwd(project);
 	}
 
 	/**
@@ -154,6 +241,12 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			if (terminal.status === 'running') return;
 		}
 		this.#unindex(terminal);
+		if (this.active_id === terminal.id) {
+			// the panel shows the next one, else the one before
+			const { values } = this.items;
+			const index = values.indexOf(terminal);
+			this.active_id = (values[index + 1] ?? values[index - 1])?.id ?? null;
+		}
 		this.items.remove(terminal.id);
 	}
 
@@ -163,6 +256,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	clear(): void {
 		this.items.clear();
 		this.#by_terminal_id.clear();
+		this.active_id = null;
 	}
 
 	/**
@@ -265,6 +359,13 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		this.clear();
 		this.#unclaimed.clear();
 		super.dispose();
+	}
+
+	/** Adds a terminal and starts spawning its process — `spawned` settles once the spawn did. */
+	#start(json: TerminalCreateJson): { terminal: Terminal; spawned: Promise<void> } {
+		const terminal = this.add({ ...json, status: 'starting' });
+		this.#queue_command_line(terminal);
+		return { terminal, spawned: this.#spawn(terminal) };
 	}
 
 	async #spawn(terminal: Terminal): Promise<void> {

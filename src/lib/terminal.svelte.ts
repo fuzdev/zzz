@@ -131,7 +131,7 @@ export class Terminal extends Cell<typeof TerminalJson> {
 
 	/**
 	 * What the terminal is called where it's shown: `$` and its command line,
-	 * or for a bare shell (`Terminals.open_shell`), which types no command, the
+	 * or for a bare shell (`terminal_open`), which types no command, the
 	 * folder it started in.
 	 */
 	readonly display_label: string = $derived(

@@ -4,6 +4,8 @@ import { test, describe, assert, afterEach } from 'vitest';
 
 import {
 	KEYMAP,
+	find_keymap_binding,
+	is_terminal_yield_key,
 	PALETTE_SHORTCUTS,
 	handle_keymap_keydown,
 	matches_key_chord,
@@ -17,6 +19,9 @@ interface TestApp extends KeymapApp {
 	show_nav: boolean;
 	show_auxbar: boolean;
 	show_palette: boolean;
+	show_panel: boolean;
+	/** How many times the terminal was toggled. */
+	terminal_toggles: number;
 }
 
 const create_ui = (): TestApp => {
@@ -24,13 +29,20 @@ const create_ui = (): TestApp => {
 		show_nav: false,
 		show_auxbar: false,
 		show_palette: false,
+		show_panel: false,
+		terminal_toggles: 0,
 		get ui() {
 			return ui;
 		},
 		intents: {
 			auxbar_toggle: (input) => ({ show: (ui.show_auxbar = input?.show ?? !ui.show_auxbar) }),
 			nav_toggle: (input) => ({ show: (ui.show_nav = input?.show ?? !ui.show_nav) }),
-			palette_toggle: (input) => ({ show: (ui.show_palette = input?.show ?? !ui.show_palette) })
+			palette_toggle: (input) => ({ show: (ui.show_palette = input?.show ?? !ui.show_palette) }),
+			panel_toggle: (input) => ({ show: (ui.show_panel = input?.show ?? !ui.show_panel) }),
+			terminal_toggle: () => {
+				ui.terminal_toggles++;
+				return { show: true };
+			}
 		}
 	};
 	return ui;
@@ -101,11 +113,59 @@ describe('handle_keymap_keydown', () => {
 		const button = add(document.createElement('button'));
 		for (const key of ['`', '~']) {
 			for (const init of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+				// Ctrl+backtick is the terminal's own chord
+				if (key === '`' && init.ctrlKey) continue;
 				const { event, ran } = press(button, key, ui, init);
 				assert.isFalse(ran || event.defaultPrevented, `${key} ${JSON.stringify(init)}`);
 			}
 		}
 		assert.isFalse(ui.show_nav || ui.show_auxbar);
+		assert.strictEqual(ui.terminal_toggles, 0);
+	});
+
+	test('Ctrl+J toggles the panel, from a text field too, but a terminal keeps it', () => {
+		const ui = create_ui();
+		const button = add(document.createElement('button'));
+		assert.ok(press(button, 'j', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.isTrue(ui.show_panel);
+		const input = add(document.createElement('input'));
+		assert.isTrue(press(input, 'j', ui, { ctrlKey: true }).ran);
+		assert.isFalse(ui.show_panel);
+		assert.isFalse(press(button, 'j', ui).ran, 'a bare j is no chord');
+		assert.isFalse(press(button, 'J', ui, { ctrlKey: true, shiftKey: true }).ran);
+		const terminal = add(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		const { event, ran } = press(terminal, 'j', ui, { ctrlKey: true });
+		assert.isFalse(ran || event.defaultPrevented, 'a newline for the program');
+		assert.isFalse(ui.show_panel);
+	});
+
+	test('Ctrl+backtick toggles the terminal from anywhere, a terminal taking keys included', () => {
+		const ui = create_ui();
+		const terminal = add(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		const input = add(document.createElement('input'));
+		for (const target of [terminal, input, add(document.createElement('button'))]) {
+			assert.ok(press(target, '`', ui, { ctrlKey: true }).event.defaultPrevented);
+		}
+		assert.strictEqual(ui.terminal_toggles, 3);
+		assert.isTrue(is_terminal_yield_key(new KeyboardEvent('keydown', { key: '`', ctrlKey: true })));
+		for (const init of [{}, { ctrlKey: true, shiftKey: false, key: 'k' }, { altKey: true }]) {
+			const event = new KeyboardEvent('keydown', { key: '`', ...init });
+			assert.isFalse(is_terminal_yield_key(event), JSON.stringify(init));
+		}
+	});
+
+	test('a backtick typed through AltGr is the bare one: the nav, or in a terminal the program', () => {
+		const altgr = (event: KeyboardEvent): KeyboardEvent => {
+			Object.defineProperty(event, 'getModifierState', {
+				value: (key: string) => key === 'AltGraph'
+			});
+			return event;
+		};
+		const event = altgr(new KeyboardEvent('keydown', { key: '`', ctrlKey: true, altKey: true }));
+		assert.strictEqual(find_keymap_binding(event)?.method, 'nav_toggle');
+		assert.isFalse(is_terminal_yield_key(event));
 	});
 
 	test('a text field keeps its keys', () => {
@@ -251,6 +311,24 @@ describe('handle_keymap_keydown', () => {
 		});
 		assert.ok(press(button, 'k', ui, { ctrlKey: true }).event.defaultPrevented);
 		assert.isFalse(ui.show_palette);
+		assert.ok(press(button, '`', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.strictEqual(ui.terminal_toggles, 0, 'nor does the terminal toggle under it');
+		assert.isTrue(press(button, 'j', ui, { ctrlKey: true }).ran, 'a pane still toggles');
+		assert.isTrue(ui.show_panel);
+	});
+
+	test('a held chord toggles once, its repeats swallowed', () => {
+		const ui = create_ui();
+		const button = add(document.createElement('button'));
+		press(button, 'j', ui, { ctrlKey: true });
+		for (const key of ['j', '`']) {
+			const { event, ran } = press(button, key, ui, { ctrlKey: true, repeat: true });
+			assert.isTrue(ran && event.defaultPrevented, key);
+		}
+		press(button, '`', ui, { repeat: true });
+		assert.isTrue(ui.show_panel);
+		assert.strictEqual(ui.terminal_toggles, 0);
+		assert.isFalse(ui.show_nav);
 	});
 });
 
@@ -302,5 +380,6 @@ describe('the keymap as data', () => {
 		assert.strictEqual(PALETTE_SHORTCUTS, 'Ctrl+K or Ctrl+Space');
 		assert.strictEqual(to_keymap_title_suffix('nav_toggle'), ' [backtick `]');
 		assert.strictEqual(to_keymap_title_suffix('main_menu_toggle'), '');
+		assert.strictEqual(to_keymap_title_suffix('panel_toggle'), ' [Ctrl+J]');
 	});
 });

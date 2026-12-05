@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import PopoverButton from '@fuzdev/fuz_app/ui/PopoverButton.svelte';
-	import { icon_arrow_left, icon_arrow_right, icon_desk } from '@fuzdev/fuz_ui/icons.ts';
+	import {
+		icon_arrow_left,
+		icon_arrow_right,
+		icon_desk,
+		icon_terminal
+	} from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -17,7 +22,7 @@
 
 	The status bar, the frame's bottom row (`Dashboard` places it): the nav's toggle, the project
 	switcher, the active project's git status, running jobs, the recorder while the microphone is
-	live, the connection, and the auxbar's toggle.
+	live, the connection, the panel's toggle with its running terminals, and the auxbar's toggle.
 
 	*/
 
@@ -26,9 +31,19 @@
 	const active = $derived(app.projects.active);
 	const repo = $derived(active && select_project_repo(active));
 	const jobs_running = $derived(app.jobs.unfinished.length);
+	const terminals_running = $derived(
+		app.terminals.items.values.filter((terminal) => terminal.running).length
+	);
 
 	const nav_title = $derived(
 		(app.ui.show_nav ? 'hide the nav' : 'show the nav') + to_keymap_title_suffix('nav_toggle')
+	);
+	const panel_title = $derived(
+		(app.ui.show_panel ? 'hide the panel' : 'show the panel') +
+			(terminals_running === 0
+				? ''
+				: ` — ${terminals_running} ${terminals_running === 1 ? 'terminal' : 'terminals'} running`) +
+			to_keymap_title_suffix('panel_toggle')
 	);
 	const auxbar_title = $derived(
 		(app.ui.show_auxbar ? 'hide the auxbar' : 'show the auxbar') +
@@ -77,6 +92,17 @@
 	{/if}
 	<RecorderIndicator recorder={app.recorder} />
 	<StatusBarConnection />
+	<button
+		type="button"
+		class="status-bar-item status-bar-fixed plain"
+		aria-label={panel_title}
+		title={panel_title}
+		aria-pressed={app.ui.show_panel}
+		onclick={() => app.intents.panel_toggle()}
+	>
+		<Icon data={icon_terminal} />
+		{#if terminals_running > 0}{terminals_running}{/if}
+	</button>
 	<button
 		type="button"
 		class="status-bar-item status-bar-fixed plain"

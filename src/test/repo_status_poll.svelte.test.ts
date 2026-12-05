@@ -10,6 +10,7 @@ import {
 	RepoStatusPoll,
 	select_project_repo,
 	to_project_repo_status,
+	to_project_terminal_cwd,
 	type FetchProjectStatus,
 	type ProjectRepoSelection
 } from '#lib/repo_status_poll.svelte.ts';
@@ -391,6 +392,26 @@ describe('select_project_repo and to_project_repo_status', () => {
 		);
 		assert.isNull(to_project_repo_status({ key: 'app' }, new Map()));
 		assert.isNull(to_project_repo_status({ key: null }, new Map()));
+	});
+});
+
+describe('to_project_terminal_cwd', () => {
+	const APP = '/home/me/dev/app/' as DiskfileDirectoryPath;
+	const base = { entries: [{ key: 'app', dir: APP }], focused: [APP], last_focus: null };
+
+	test("a registry's shown repo, else its root; a checkout's or a directory's root", () => {
+		assert.strictEqual(
+			to_project_terminal_cwd({ ...base, kind: 'registry', root: ROOT }),
+			'/home/me/dev/app'
+		);
+		assert.strictEqual(
+			to_project_terminal_cwd({ ...base, kind: 'registry', focused: [], root: ROOT }),
+			'/home/me/dev',
+			'a registry focusing none starts at its root'
+		);
+		for (const kind of ['git_repo', 'plain_dir'] as const) {
+			assert.strictEqual(to_project_terminal_cwd({ ...base, kind, root: ROOT }), '/home/me/dev');
+		}
 	});
 });
 

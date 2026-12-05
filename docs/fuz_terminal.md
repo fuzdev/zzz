@@ -424,8 +424,10 @@ keydown ─ FuzTerminalState.handle_key
   the OS's and the browser's shortcuts; Ctrl+Shift+C and Ctrl+Shift+V,
   reserved for copy and paste; and, except on macOS, the browser's page
   zoom: Ctrl with `=`, `+`, `-`, `_`, or `0`, Shift or not, the numpad's
-  `+`, `-`, and `0` included (`should_fuz_terminal_pass_key`, one function
-  so a host override can be added). The zoom keys are matched by the
+  `+`, `-`, and `0` included (`should_fuz_terminal_pass_key`); and any key
+  the host keeps (`pass_key`, asked of each keydown the view would take —
+  zzz's `TerminalView` keeps Ctrl+backtick, its workbench's
+  `terminal_toggle`; one that throws is reported and the key taken). The zoom keys are matched by the
   layout's character, so on a German layout Ctrl with the `+` key passes
   and Ctrl+ß doesn't. With Alt held they stay the program's: Windows reports
   AltGr as Ctrl+Alt, and browsers don't zoom on Ctrl+Alt. On macOS the
@@ -510,7 +512,7 @@ accessible name; `accepts_input` (default on — off, a key is neither encoded
 nor prevented, so the browser's default runs, and the cursor is drawn
 hollow, as when unfocused: hollow rather than hidden, so where the program
 left it stays visible; drawing, selection, copy, resizing, and replies to
-queries go on); and the callbacks `ondata` (bytes for the PTY: the keys
+queries go on); `pass_key`, the keydowns the host keeps (above); and the callbacks `ondata` (bytes for the PTY: the keys
 typed, and the terminal's replies), `onresize`
 (the size in cells, at creation and on each change), `ontitle`, `onbell`,
 `onstatus`, and `onerror`. `module` and `scrollback_max_bytes` are read once,

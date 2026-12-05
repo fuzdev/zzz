@@ -15,13 +15,18 @@
 	import Auxbar from './Auxbar.svelte';
 	import PaneSplitter from './PaneSplitter.svelte';
 	import StatusBar from './StatusBar.svelte';
+	import TerminalPanel from './TerminalPanel.svelte';
 	import { handle_keymap_keydown } from './keymap.ts';
 
 	/*
 
 	The frame: a grid of the nav, the main area, and the auxbar, each side pane
-	beside a splitter, over a row for the panel (an empty slot until it lands)
-	and the status bar. The routes render in the main area.
+	beside a splitter, with the panel and its splitter under the main area, over
+	the status bar. The routes render in the main area.
+
+	The hidden panel stays mounted, laid over the main area's bottom at its
+	size, invisible and inert, so its terminals keep parsing at the size they
+	show at.
 
 	*/
 
@@ -36,17 +41,23 @@
 	// a splitter's drag shows its width here before it ends in one `pane_resize`
 	let nav_preview: number | null = $state.raw(null);
 	let auxbar_preview: number | null = $state.raw(null);
+	let panel_preview: number | null = $state.raw(null);
 	const nav_width = $derived(nav_preview ?? app.ui.nav_width);
 	const auxbar_width = $derived(auxbar_preview ?? app.ui.auxbar_width);
+	const panel_height = $derived(panel_preview ?? app.ui.panel_height);
 	// what the panes render at, which a narrow window holds under the app's widths (the CSS cap) —
 	// the splitters work from it, so a key or a drag moves what's on screen (0 before layout)
 	let nav_rendered = $state.raw(0);
 	let auxbar_rendered = $state.raw(0);
+	let panel_rendered = $state.raw(0);
 	const nav_splitter_width = $derived(
 		nav_rendered ? Math.min(app.ui.nav_width, nav_rendered) : app.ui.nav_width
 	);
 	const auxbar_splitter_width = $derived(
 		auxbar_rendered ? Math.min(app.ui.auxbar_width, auxbar_rendered) : app.ui.auxbar_width
+	);
+	const panel_splitter_height = $derived(
+		panel_rendered ? Math.min(app.ui.panel_height, panel_rendered) : app.ui.panel_height
 	);
 
 	let futureclicks = $state.raw(0);
@@ -81,7 +92,12 @@
 
 <svelte:window onkeydowncapture={(e) => handle_keymap_keydown(e, app)} />
 
-<div class="dashboard" style:--nav_width="{nav_width}px" style:--auxbar_width="{auxbar_width}px">
+<div
+	class="dashboard"
+	style:--nav_width="{nav_width}px"
+	style:--auxbar_width="{auxbar_width}px"
+	style:--panel_height="{panel_height}px"
+>
 	{#if app.ui.show_nav}
 		<div class="dashboard-nav" bind:offsetWidth={nav_rendered}>
 			<!-- TODO refactor -->
@@ -148,7 +164,7 @@
 		<div class="dashboard-nav-splitter">
 			<PaneSplitter
 				pane="nav"
-				width={nav_splitter_width}
+				size={nav_splitter_width}
 				label="resize the nav"
 				onpreview={(w) => (nav_preview = w)}
 			/>
@@ -157,11 +173,29 @@
 	<div class="dashboard-main">
 		{@render children()}
 	</div>
+	{#if app.ui.show_panel}
+		<div class="dashboard-panel-splitter">
+			<PaneSplitter
+				pane="panel"
+				size={panel_splitter_height}
+				label="resize the panel"
+				onpreview={(h) => (panel_preview = h)}
+			/>
+		</div>
+	{/if}
+	<div
+		class="dashboard-panel"
+		class:hidden={!app.ui.show_panel}
+		inert={!app.ui.show_panel}
+		bind:offsetHeight={panel_rendered}
+	>
+		<TerminalPanel />
+	</div>
 	{#if app.ui.show_auxbar}
 		<div class="dashboard-auxbar-splitter">
 			<PaneSplitter
 				pane="auxbar"
-				width={auxbar_splitter_width}
+				size={auxbar_splitter_width}
 				label="resize the auxbar"
 				onpreview={(w) => (auxbar_preview = w)}
 			/>
@@ -182,9 +216,10 @@
 		inset: 0;
 		display: grid;
 		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-		grid-template-rows: minmax(0, 1fr) auto auto;
+		grid-template-rows: minmax(0, 1fr) auto auto auto;
 		grid-template-areas:
 			'nav nav-splitter main auxbar-splitter auxbar'
+			'nav nav-splitter panel-splitter auxbar-splitter auxbar'
 			'nav nav-splitter panel auxbar-splitter auxbar'
 			'status status status status status';
 	}
@@ -202,6 +237,24 @@
 		grid-area: main;
 		min-width: 0;
 		min-height: 0;
+	}
+	.dashboard-panel-splitter {
+		grid-area: panel-splitter;
+		display: grid;
+	}
+	.dashboard-panel {
+		grid-area: panel;
+		min-width: 0;
+		/* a pane never takes more than its share of a short window */
+		height: min(var(--panel_height), 70vh);
+	}
+	/* hidden, laid over the main area's bottom at its size: an absolutely placed grid item's box
+	is its grid area, so it keeps the main area's width */
+	.dashboard-panel.hidden {
+		grid-area: main;
+		position: absolute;
+		inset: auto 0 0 0;
+		visibility: hidden;
 	}
 	.dashboard-auxbar-splitter {
 		grid-area: auxbar-splitter;

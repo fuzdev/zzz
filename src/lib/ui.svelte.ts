@@ -10,22 +10,26 @@ import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { PaneName } from './action_specs.ts';
 
-/** A side pane's width in CSS pixels: what it starts at, and the bounds a resize is clamped to. */
-export interface PaneWidthBounds {
+/**
+ * A pane's size in CSS pixels — a side pane's width, the panel's height:
+ * what it starts at, and the bounds a resize is clamped to.
+ */
+export interface PaneSizeBounds {
 	readonly initial: number;
 	readonly min: number;
 	readonly max: number;
 }
 
-/** The frame's side panes' widths (`pane_resize`), in CSS pixels. */
-export const PANE_WIDTHS: Readonly<Record<PaneName, PaneWidthBounds>> = {
+/** The frame's panes' sizes (`pane_resize`), in CSS pixels. */
+export const PANE_SIZES: Readonly<Record<PaneName, PaneSizeBounds>> = {
 	nav: { initial: 180, min: 120, max: 480 },
-	auxbar: { initial: 260, min: 200, max: 640 }
+	auxbar: { initial: 260, min: 200, max: 640 },
+	panel: { initial: 280, min: 100, max: 1200 }
 };
 
-/** Clamp `size` to `pane`'s bounds, rounded to a whole pixel; a non-finite size is the pane's initial width. */
-export const clamp_pane_width = (pane: PaneName, size: number): number => {
-	const { initial, min, max } = PANE_WIDTHS[pane];
+/** Clamp `size` to `pane`'s bounds, rounded to a whole pixel; a non-finite size is the pane's initial size. */
+export const clamp_pane_size = (pane: PaneName, size: number): number => {
+	const { initial, min, max } = PANE_SIZES[pane];
 	if (!Number.isFinite(size)) return initial;
 	return Math.min(max, Math.max(min, Math.round(size)));
 };
@@ -35,13 +39,15 @@ export const UiJson = cell_json_schema(
 		show_main_dialog: with_default(boolean, false),
 		show_palette: with_default(boolean, false),
 		show_nav: with_default(boolean, true),
-		nav_width: with_default(number, PANE_WIDTHS.nav.initial),
+		nav_width: with_default(number, PANE_SIZES.nav.initial),
 		tutorial_for_database: with_default(boolean, true),
 		tutorial_for_chats: with_default(boolean, true),
 		tutorial_for_prompts: with_default(boolean, true),
 		tutorial_for_diskfiles: with_default(boolean, true),
 		show_auxbar: with_default(boolean, false),
-		auxbar_width: with_default(number, PANE_WIDTHS.auxbar.initial),
+		auxbar_width: with_default(number, PANE_SIZES.auxbar.initial),
+		show_panel: with_default(boolean, false),
+		panel_height: with_default(number, PANE_SIZES.panel.initial),
 		/** Every file view's details drawer, a layout preference shared by every file. */
 		show_diskfile_details: with_default(boolean, true),
 		/** Whether diffs show the two versions side by side, a preference shared by every diff. */
@@ -64,6 +70,8 @@ export class Ui extends Cell<typeof UiJson> {
 	tutorial_for_diskfiles: boolean = $state.raw()!;
 	show_auxbar: boolean = $state.raw()!;
 	auxbar_width: number = $state.raw()!;
+	show_panel: boolean = $state.raw()!;
+	panel_height: number = $state.raw()!;
 	show_diskfile_details: boolean = $state.raw()!;
 	diff_split: boolean = $state.raw()!;
 
@@ -114,16 +122,35 @@ export class Ui extends Cell<typeof UiJson> {
 	}
 
 	/**
-	 * Set a side pane's width, clamped to its bounds. The `pane_resize`
-	 * intent's implementation — UI calls `app.intents.pane_resize`, not this.
+	 * Toggle the panel's visibility. The `panel_toggle` intent's
+	 * implementation — UI calls `app.intents.panel_toggle`, not this.
+	 */
+	toggle_panel(value: boolean = !this.show_panel): boolean {
+		this.show_panel = value;
+		return value;
+	}
+
+	/**
+	 * Set a pane's size — a side pane's width, the panel's height — clamped
+	 * to its bounds. The `pane_resize` intent's implementation — UI calls
+	 * `app.intents.pane_resize`, not this.
 	 *
-	 * @returns the width the pane took
+	 * @returns the size the pane took
 	 */
 	resize_pane(pane: PaneName, size: number): number {
-		const width = clamp_pane_width(pane, size);
-		if (pane === 'nav') this.nav_width = width;
-		else this.auxbar_width = width;
-		return width;
+		const clamped = clamp_pane_size(pane, size);
+		switch (pane) {
+			case 'nav':
+				this.nav_width = clamped;
+				break;
+			case 'auxbar':
+				this.auxbar_width = clamped;
+				break;
+			case 'panel':
+				this.panel_height = clamped;
+				break;
+		}
+		return clamped;
 	}
 
 	/**

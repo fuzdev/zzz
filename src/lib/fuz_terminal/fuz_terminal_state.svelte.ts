@@ -139,6 +139,14 @@ export interface FuzTerminalOptions {
 	 */
 	accepts_input?: boolean;
 	/**
+	 * Whether the host keeps a keydown the view would otherwise take — its own
+	 * shortcut, say, which it handles on the way out. A key it keeps is
+	 * neither encoded nor prevented, as the browser's own pass-through keys
+	 * aren't (`should_fuz_terminal_pass_key`), and its keyup isn't encoded
+	 * either. Called for each keydown the view would take.
+	 */
+	pass_key?: (event: FuzTerminalKeyboardEvent) => boolean;
+	/**
 	 * Bytes for the PTY, in order: the keys typed into the focused view, and
 	 * the terminal's replies to the program's queries.
 	 */
@@ -453,6 +461,7 @@ export class FuzTerminalState {
 		} else {
 			if (is_fuz_terminal_key_composing(event)) return false;
 			if (should_fuz_terminal_pass_key(event, this.#deps.key_platform)) return false;
+			if (this.#call_pass_key(event)) return false;
 			this.#held_keys.add(event.code);
 			action = event.repeat ? 'repeat' : 'press';
 		}
@@ -921,6 +930,18 @@ export class FuzTerminalState {
 		this.#queue.length = 0;
 		this.status = status;
 		if (!this.#destroyed) this.#call_host(() => this.#options().onstatus?.(status));
+	}
+
+	/** The host's `pass_key` for `event` — one that throws is reported, and the key taken. */
+	#call_pass_key(event: FuzTerminalKeyboardEvent): boolean {
+		const { pass_key } = this.#options();
+		if (!pass_key) return false;
+		try {
+			return pass_key(event);
+		} catch (error) {
+			this.#report(error);
+			return false;
+		}
 	}
 
 	/** Call a host callback outside a write, so an exception it throws is reported, not thrown. */

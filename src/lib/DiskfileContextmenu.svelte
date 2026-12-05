@@ -147,7 +147,7 @@
 						<ContextmenuEntry
 							icon={icon_terminal}
 							run={() => {
-								void app.terminals.open_shell(to_parent_dir(path));
+								app.intents.terminal_open({ cwd: to_parent_dir(path) });
 							}}
 						>
 							<span>open terminal in its folder</span>

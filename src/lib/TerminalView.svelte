@@ -16,6 +16,7 @@
 	import { TERMINAL_SCROLLBACK_MAX_BYTES } from './terminal_helpers.ts';
 	import { paste_terminal_text, type TerminalPasteOutcome } from './terminal_paste.ts';
 	import { TerminalViewLink } from './terminal_view_link.ts';
+	import { is_terminal_yield_key } from './keymap.ts';
 
 	const {
 		terminal,
@@ -101,6 +102,9 @@
 	// browser (Tab moves focus on) rather than taking them only to drop them
 	const accepts_input = $derived(terminal.status === 'running' || terminal.status === 'starting');
 
+	/** Move focus to the terminal. */
+	export const focus = (): void => view?.focus();
+
 	const reopen = (): void => {
 		status = { kind: 'loading' };
 		generation++;
@@ -158,6 +162,7 @@
 					scrollback_max_bytes={TERMINAL_SCROLLBACK_MAX_BYTES}
 					label="terminal: {terminal.display_label}"
 					{accepts_input}
+					pass_key={is_terminal_yield_key}
 					ondata={(data) => link?.send(data)}
 					onresize={(size) => link?.resize(size)}
 					onstatus={(next) => {

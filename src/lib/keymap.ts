@@ -2,13 +2,16 @@
  * The workbench's keymap: each global chord as data — the chord, the intent
  * it calls, and where it applies — run by one handler in the capture phase
  * on `window` (`Dashboard`), so it wins over whatever has focus. Ctrl+K and
- * Ctrl+Space toggle the command palette, backtick the nav, `~` the auxbar.
+ * Ctrl+Space toggle the command palette, backtick the nav, `~` the auxbar,
+ * Ctrl+J the panel, and Ctrl+backtick the terminal.
  *
  * A key meant for what has focus is left alone: a terminal view that takes
- * keys (`is_fuz_terminal_key_target`) keeps every key — a backtick, a `~`,
- * Ctrl+K (kill-line), Ctrl+Space (NUL) — since any may be the program's. A
- * text field keeps the printable keys, but not the palette's chords: they
- * open it from anywhere but a terminal (a binding's `when`).
+ * keys (`is_fuz_terminal_key_target`) keeps every key but one — a backtick,
+ * a `~`, Ctrl+K (kill-line), Ctrl+Space (NUL), Ctrl+J (a newline) — since
+ * any may be the program's. The one is Ctrl+backtick, which a terminal
+ * yields (`always`, `is_terminal_yield_key`), so the focus can leave it. A
+ * text field keeps the printable keys, but not the chords with Ctrl: they
+ * act from anywhere but a terminal (a binding's `when`).
  *
  * @module
  */
@@ -42,13 +45,15 @@ export interface KeyChord {
 }
 
 /** The intents a chord calls — each with no input, so a chord toggles. */
-export type KeymapMethod = 'palette_toggle' | 'nav_toggle' | 'auxbar_toggle';
+export type KeymapMethod =
+	'palette_toggle' | 'nav_toggle' | 'auxbar_toggle' | 'panel_toggle' | 'terminal_toggle';
 
 /**
- * Where a binding applies: `not_in_terminal` everywhere but a terminal view
- * taking keys, `not_in_text` nowhere a text field or a terminal has focus.
+ * Where a binding applies: `always` everywhere, a terminal view taking keys
+ * included; `not_in_terminal` everywhere but such a view; `not_in_text`
+ * nowhere a text field or a terminal has focus.
  */
-export type KeymapWhen = 'not_in_terminal' | 'not_in_text';
+export type KeymapWhen = 'always' | 'not_in_terminal' | 'not_in_text';
 
 /** One chord of the keymap. */
 export interface KeymapBinding {
@@ -61,7 +66,9 @@ export interface KeymapBinding {
 
 /**
  * The keymap, first match wins. Ctrl+Space is an input method switch on
- * some systems, so Ctrl+K comes first.
+ * some systems, so Ctrl+K comes first. Ctrl+backtick follows the bare
+ * backtick, so a backtick typed with AltGr (which some systems report with
+ * Ctrl) is the bare one — and in a terminal, the program's.
  */
 export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 	{
@@ -77,7 +84,19 @@ export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 		when: 'not_in_terminal'
 	},
 	{ chord: { key: '`' }, label: 'backtick `', method: 'nav_toggle', when: 'not_in_text' },
-	{ chord: { key: '~' }, label: '~', method: 'auxbar_toggle', when: 'not_in_text' }
+	{ chord: { key: '~' }, label: '~', method: 'auxbar_toggle', when: 'not_in_text' },
+	{
+		chord: { key: 'j', ctrl: true },
+		label: 'Ctrl+J',
+		method: 'panel_toggle',
+		when: 'not_in_terminal'
+	},
+	{
+		chord: { key: '`', ctrl: true },
+		label: 'Ctrl+backtick `',
+		method: 'terminal_toggle',
+		when: 'always'
+	}
 ];
 
 /** The labels of the chords bound to `method`, in keymap order. */
@@ -158,9 +177,17 @@ export const is_key_composing = (event: {
 	readonly keyCode?: number;
 }): boolean => event.isComposing || event.key === 'Process' || event.keyCode === 229;
 
+/**
+ * Whether a key is one a terminal view yields to the workbench — a binding
+ * that applies `always` — passed to its views as their `pass_key`.
+ */
+export const is_terminal_yield_key = (event: KeyChordEvent): boolean =>
+	find_keymap_binding(event)?.when === 'always';
+
 /** Whether a binding leaves a key at `target` to it. */
 export const is_keymap_excluded = (when: KeymapWhen, target: EventTarget | null): boolean =>
-	is_fuz_terminal_key_target(target) || (when === 'not_in_text' && is_editable(target));
+	when !== 'always' &&
+	(is_fuz_terminal_key_target(target) || (when === 'not_in_text' && is_editable(target)));
 
 /** What the keymap reads (the app's `Ui`) and calls (its intents). */
 export interface KeymapApp {
@@ -192,6 +219,10 @@ export const handle_keymap_keydown = (event: KeyboardEvent, app: KeymapApp): boo
 		return true;
 	}
 	swallow(event);
+	// a held chord toggles once; the terminal's, which spawns and moves the focus, waits out a
+	// modal dialog, whose inert page would refuse the focus
+	if (event.repeat) return true;
+	if (binding.method === 'terminal_toggle' && has_open_modal_dialog()) return true;
 	app.intents[binding.method]();
 	return true;
 };
