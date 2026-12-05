@@ -30,11 +30,11 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		receive_response: ({ data: { output } }) => {
 			// counts only — the full snapshot (every indexed file) would be
 			// retained by devtools on every load
-			const { files, projects, terminal_ids } = output.data;
+			const { files, projects, terminals } = output.data;
 			console.log('[frontend_action_handlers] session loaded:', {
 				files: files.length,
 				projects: projects.length,
-				terminals: terminal_ids.length
+				terminals: terminals.length
 			});
 		},
 		receive_error: ({ data: { error } }) => {

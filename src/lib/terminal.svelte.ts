@@ -253,6 +253,23 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	}
 
 	/**
+	 * Takes up a process this client didn't start: one the daemon lists
+	 * (`session_load`) that no terminal here has — the reload's, or another
+	 * window's. Its output so far is gone, so a view replays only the
+	 * "earlier output truncated" line; its acks hold until its first chunk
+	 * on this connection says where that connection's output starts, as
+	 * after a reconnect (`receive_socket_connect`).
+	 *
+	 * @param terminal_id - the backend PTY's id
+	 * @param exited - an exit that arrived before the adoption, recorded instead of starting
+	 */
+	adopt(terminal_id: Uuid, exited: { exit_code: number | null } | null = null): void {
+		this.output.mark_dropped();
+		this.#ack_floor = null;
+		this.start(terminal_id, exited);
+	}
+
+	/**
 	 * Records a failed spawn.
 	 */
 	fail(error_message: string): void {

@@ -776,7 +776,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		});
 
 		this.terminals.reconcile(
-			new Set(data.terminal_ids),
+			data.terminals,
 			changes?.running_terminal_ids ?? this.terminals.running_terminal_ids(),
 			restarted ? TERMINAL_LOST_TO_RESTART_MESSAGE : TERMINAL_LOST_WHILE_DISCONNECTED_MESSAGE
 		);

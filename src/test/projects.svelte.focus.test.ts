@@ -93,7 +93,7 @@ beforeEach(() => {
 		file_roots: [parse_or_throw(DiskfileDirectoryPath, '/zzz/'), DEV],
 		provider_status: [],
 		projects: [],
-		terminal_ids: [],
+		terminals: [],
 		jobs: [],
 		projects_rev: 1,
 		server_instance_id: create_uuid()

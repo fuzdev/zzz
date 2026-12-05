@@ -45,7 +45,7 @@ const create_session = (files: Array<SerializableDisknode> = []): SessionLoadDat
 	provider_status: [],
 	projects: [],
 	projects_rev: 1,
-	terminal_ids: [],
+	terminals: [],
 	jobs: [],
 	server_instance_id: SERVER_INSTANCE_ID
 });

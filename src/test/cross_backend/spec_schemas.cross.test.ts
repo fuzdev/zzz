@@ -272,7 +272,14 @@ describe('zzz spec schemas cross-backend', () => {
 
 			// a long-lived terminal for input, resize, and close
 			const cat = (await ws_call_and_check(ws, terminal_create_action_spec, {
-				command: 'cat'
+				command: 'cat',
+				// a populated display, so the snapshot below checks a listed one against the schema
+				display: {
+					name: 'cat',
+					command: 'cat',
+					args: [],
+					preset_id: '6f1c2a4e-8b3d-4c5e-9a7f-0b1c2d3e4f50'
+				}
 			})) as { terminal_id: string };
 			await ws_call_and_check(ws, terminal_data_send_action_spec, {
 				terminal_id: cat.terminal_id,
@@ -297,7 +304,10 @@ describe('zzz spec schemas cross-backend', () => {
 			const session = (await call_and_check(fixture, session_load_action_spec)) as Infer<
 				typeof session_load_action_spec.output
 			>;
-			assert.include(session.data.terminal_ids, cat.terminal_id);
+			assert.include(
+				session.data.terminals.map((info) => info.terminal_id),
+				cat.terminal_id
+			);
 			await ws_call_and_check(ws, terminal_close_action_spec, { terminal_id: cat.terminal_id });
 		} finally {
 			await ws.close();

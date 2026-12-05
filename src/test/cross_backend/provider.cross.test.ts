@@ -96,7 +96,7 @@ describe('provider + session cross-backend', () => {
 			);
 		}
 
-		assert.deepEqual(data.terminal_ids, [], 'a fresh account has no terminals');
+		assert.deepEqual(data.terminals, [], 'a fresh account has no terminals');
 		assert.match(data.server_instance_id as string, /^[0-9a-f-]{36}$/);
 	});
 

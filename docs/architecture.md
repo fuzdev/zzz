@@ -844,9 +844,22 @@ discarded. Restart
 closes a running terminal (and gives up if the close fails, rather than
 orphan a live process), then spawns a fresh process into the same cell with
 a new `terminal_id` and cleared output. Removing a terminal closes it if
-running, then disposes the cell. The terminal list is in-memory: a page
-reload loses it while the backend PTYs keep running (`session_load` lists
-their ids, but reattaching would also need their commands and output).
+running, then disposes the cell. The terminal list is in page memory, and
+the daemon's list is the truth it's rebuilt from: `terminal_create` sends
+the terminal's `display` (its name, command line, and preset — the daemon
+spawns a shell and never reads it; omitted for a bare shell or past its
+bounds), which the daemon keeps with the `cwd` and lists in `session_load`'s
+`terminals`, in the order they were created. Each snapshot adopts the listed
+terminals no cell here has (`Terminals.reconcile`, `Terminal.adopt`) — after
+a reload, or another window's — so no process runs unseen and unacked (the
+flood an orphaned terminal made). An adopted terminal's earlier output is
+gone (the daemon keeps none), so its view starts with the "earlier output
+truncated" line, and its acks wait for its first chunk on this connection,
+as after a reconnect. Adoption waits out a spawn in flight, whose terminal
+the snapshot may list before its reply names it, and never takes back a terminal a stale snapshot still lists that this client
+let go (removed, restarted, or abandoned mid-spawn) or saw end while no
+terminal here held it. Every window of an account adopts all
+its terminals.
 
 A terminal the backend no longer has becomes `lost`, with an `error_message`
 saying why, and its queued input is dropped: when `terminal_data_send` or
@@ -1996,7 +2009,8 @@ backoff. `receive_session` reconciles rather than adds:
   other loaded file drops its content; one that changed while disconnected
   shows the change, or a conflict under a draft.
 - **Terminals** running when the request went out that the snapshot's
-  `terminal_ids` lacks become `lost` (`Terminals.reconcile`).
+  `terminals` lacks become `lost`, and the ones it lists that none here has
+  are adopted (`Terminals.reconcile`).
 - **Jobs** are replaced with the snapshot's `jobs` (`Jobs.reconcile`): they
   live on the backend, so its list is the truth, and after a restart it's
   empty. A running transcription's preview segments aren't in the snapshot —
@@ -2450,12 +2464,18 @@ Population, per capability:
   down, which never arrives, so acking it could leave the terminal paused for
   good. Between a reconnect and that announce reaching the backend — about a
   round trip after the first chunk — the output is unpaced. Output for a
-  terminal this tab doesn't show — another tab's, or one left running by a
-  reload — is dropped unacked, so a flood from one closes this tab's socket
-  once it falls the outbound budget behind, and again after each reconnect
-  while the flood lasts. Nothing times a stalled client out: a tab that stays
-  connected and stops acking (its JavaScript frozen) keeps the terminals it
-  alone shows blocked until it resumes or its socket closes
+  terminal this tab doesn't hold — one another window started since this
+  tab's last `session_load` — is dropped unacked, so a flood from one whose
+  window closed closes this tab's socket once it falls the outbound budget
+  behind; the reconnect's snapshot adopts it, and this tab paces it from
+  then on. Nothing times a stalled client out: a tab that stays connected
+  and stops acking (its JavaScript frozen) keeps the terminals it alone
+  shows blocked until it resumes or its socket closes
+- **Every window holds every terminal** — each adopts all of its account's
+  terminals (until one writer per workspace), so a terminal another window
+  closes stays `running` here (a close sends no `terminal_exited`) until
+  this window sends to it (`lost`) or reconnects, and two windows showing
+  one terminal both answer its queries and set its size
 - **Compares are diffed and rendered whole, in the browser** — a large
   file's compare leaves out unchanged regions and highlighting, but a
   rewrite of most of its lines (a reformat, a re-indent) still renders tens
@@ -2512,8 +2532,8 @@ Population, per capability:
   `terminal_data_send` / `terminal_resize` / `terminal_close` act as if it
   didn't exist (`not_found`, as for an unknown or ended id). `terminal_create`
   takes only an absolute `cwd`, and `terminal_close` only `SIGTERM` (the
-  default) or `SIGKILL`. The frontend's terminal list is in-memory, so a page
-  reload loses it while the backend processes keep running. A view mounted
+  default) or `SIGKILL`. A page reload picks the backend's terminals back up
+  from `session_load`, without their earlier output. A view mounted
   later (a restart's fresh view, a reopen)
   is replayed from the cell's output buffer (`TERMINAL_OUTPUT_MAX_LENGTH`),
   not from an earlier view's scrollback, and keeps the newest of it up to its

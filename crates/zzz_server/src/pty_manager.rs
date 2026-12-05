@@ -42,12 +42,13 @@ use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use fuz_http::deserialize_optional_wire_uuid;
 use fuz_pty::{Pty, PtyError, ReadResult, WaitResult};
 use fuz_realtime::{ConnectionId, ConnectionRegistry};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::io::unix::AsyncFd;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{Notify, RwLock, mpsc, oneshot, watch};
@@ -450,11 +451,49 @@ struct CloseRequest {
     kill_after: Duration,
 }
 
+/// What the client calls a terminal: its name, the command line it types
+/// into the shell, and the preset it ran.
+///
+/// The daemon keeps it and lists it (`session_load`,
+/// [`PtyManager::terminals_for_account`]) so a reloaded client can show the
+/// terminals it picks back up, and never reads it. The handler bounds it
+/// (`terminal_display`). Twin of `TerminalDisplay` in `action_specs.ts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TerminalDisplay {
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_wire_uuid",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preset_id: Option<Uuid>,
+}
+
+/// One of an account's terminals as `session_load` lists it. Twin of
+/// `TerminalInfo` in `action_specs.ts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TerminalInfo {
+    pub terminal_id: String,
+    /// The directory it started in, when its creator named one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display: Option<TerminalDisplay>,
+}
+
 /// Handles to a running terminal's task, held in the manager's map.
 struct TerminalEntry {
     /// The account that created the terminal — the only one that sees its
     /// output or can drive it.
     owner: Uuid,
+    /// Where it comes in the order terminals were registered — the order
+    /// [`PtyManager::terminals_for_account`] lists them in.
+    seq: u64,
+    cwd: Option<String>,
+    display: Option<TerminalDisplay>,
     input: mpsc::Sender<QueuedInput>,
     input_budget: Arc<InputBudget>,
     size: watch::Sender<(u16, u16)>,
@@ -533,17 +572,21 @@ fn register_master(
 /// process exits on its own, to the owning account's sockets.
 pub struct PtyManager {
     terminals: RwLock<HashMap<String, TerminalEntry>>,
+    /// The next [`TerminalEntry::seq`].
+    next_seq: AtomicU64,
 }
 
 impl PtyManager {
     pub fn new() -> Self {
         Self {
             terminals: RwLock::new(HashMap::new()),
+            next_seq: AtomicU64::new(0),
         }
     }
 
     /// Spawn a new PTY process owned by the account `owner`, start its I/O
-    /// task, and register it under `terminal_id` in `app.pty_manager`.
+    /// task, and register it under `terminal_id` in `app.pty_manager`, with
+    /// its `cwd` and `display` kept for the listing.
     ///
     /// The child's environment is zzzd's minus secrets (`terminal_env`).
     ///
@@ -566,12 +609,17 @@ impl PtyManager {
         command: &str,
         args: &[String],
         cwd: Option<&str>,
+        display: Option<TerminalDisplay>,
     ) -> Result<(), TerminalSpawnError> {
-        let terminal_id = terminal_id.to_owned();
-        let command = command.to_owned();
-        let args = args.to_vec();
-        let cwd = cwd.map(str::to_owned);
-        tokio::spawn(spawn_terminal(app, owner, terminal_id, command, args, cwd))
+        let spawn = TerminalSpawn {
+            owner,
+            terminal_id: terminal_id.to_owned(),
+            command: command.to_owned(),
+            args: args.to_vec(),
+            cwd: cwd.map(str::to_owned),
+            display,
+        };
+        tokio::spawn(spawn_terminal(app, spawn))
             .await
             .map_err(|e| TerminalSpawnError::Failed(format!("spawn task failed: {e}")))?
     }
@@ -661,19 +709,28 @@ impl PtyManager {
         Ok(())
     }
 
-    /// The ids of `owner`'s terminals, sorted — including ones whose process
-    /// just exited (their `terminal_exited` is on its way).
-    pub async fn terminal_ids_for_account(&self, owner: Uuid) -> Vec<String> {
-        let mut ids: Vec<String> = self
-            .terminals
-            .read()
-            .await
+    /// `owner`'s terminals, in the order they were registered — including
+    /// ones whose process just exited (their `terminal_exited` is on its
+    /// way).
+    pub async fn terminals_for_account(&self, owner: Uuid) -> Vec<TerminalInfo> {
+        let terminals = self.terminals.read().await;
+        let mut owned: Vec<(u64, TerminalInfo)> = terminals
             .iter()
             .filter(|(_, entry)| entry.owner == owner)
-            .map(|(terminal_id, _)| terminal_id.clone())
+            .map(|(terminal_id, entry)| {
+                (
+                    entry.seq,
+                    TerminalInfo {
+                        terminal_id: terminal_id.clone(),
+                        cwd: entry.cwd.clone(),
+                        display: entry.display.clone(),
+                    },
+                )
+            })
             .collect();
-        ids.sort_unstable();
-        ids
+        drop(terminals);
+        owned.sort_unstable_by_key(|(seq, _)| *seq);
+        owned.into_iter().map(|(_, info)| info).collect()
     }
 
     /// Close a terminal: send `signal`, hang up the session, and return the
@@ -793,24 +850,36 @@ impl std::fmt::Debug for PtyManager {
     }
 }
 
-/// The body of `PtyManager::spawn`, run as its own task.
-async fn spawn_terminal(
-    app: Arc<App>,
+/// What `PtyManager::spawn` starts, owned for its task.
+struct TerminalSpawn {
     owner: Uuid,
     terminal_id: String,
     command: String,
     args: Vec<String>,
     cwd: Option<String>,
-) -> Result<(), TerminalSpawnError> {
+    display: Option<TerminalDisplay>,
+}
+
+/// The body of `PtyManager::spawn`, run as its own task.
+async fn spawn_terminal(app: Arc<App>, spawn: TerminalSpawn) -> Result<(), TerminalSpawnError> {
+    let TerminalSpawn {
+        owner,
+        terminal_id,
+        command,
+        args,
+        cwd,
+        display,
+    } = spawn;
     let env = terminal_env(std::env::vars_os());
 
     // fork + waiting on the child's exec report are blocking syscalls
+    let spawn_cwd = cwd.clone();
     let pty = tokio::task::spawn_blocking(move || {
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         Pty::spawn(
             &command,
             &arg_refs,
-            cwd.as_deref(),
+            spawn_cwd.as_deref(),
             Some(&env),
             DEFAULT_COLS,
             DEFAULT_ROWS,
@@ -862,10 +931,14 @@ async fn spawn_terminal(
         close_rx,
         app: Arc::clone(&app),
     }));
+    let seq = app.pty_manager.next_seq.fetch_add(1, Ordering::Relaxed);
     terminals.insert(
         terminal_id,
         TerminalEntry {
             owner,
+            seq,
+            cwd,
+            display,
             input: input_tx,
             input_budget,
             size: size_tx,
@@ -1385,6 +1458,9 @@ mod tests {
             terminal_id.to_owned(),
             TerminalEntry {
                 owner,
+                seq: manager.next_seq.fetch_add(1, Ordering::Relaxed),
+                cwd: None,
+                display: None,
                 input: input_tx,
                 input_budget: Arc::new(InputBudget::new(INPUT_QUEUE_MAX_BYTES)),
                 size: size_tx,
@@ -2012,18 +2088,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn terminal_ids_are_listed_per_account() {
+    async fn terminals_are_listed_per_account_in_registration_order() {
         let manager = PtyManager::new();
         let owner = Uuid::new_v4();
         let other = Uuid::new_v4();
         let _b = insert_fake(&manager, "b", owner).await;
-        let _a = insert_fake(&manager, "a", owner).await;
         let _c = insert_fake(&manager, "c", other).await;
-        assert_eq!(manager.terminal_ids_for_account(owner).await, ["a", "b"]);
-        assert_eq!(manager.terminal_ids_for_account(other).await, ["c"]);
+        let _a = insert_fake(&manager, "a", owner).await;
+        let ids = |infos: Vec<TerminalInfo>| -> Vec<String> {
+            infos.into_iter().map(|info| info.terminal_id).collect()
+        };
+        assert_eq!(ids(manager.terminals_for_account(owner).await), ["b", "a"]);
+        assert_eq!(ids(manager.terminals_for_account(other).await), ["c"]);
         assert!(
             manager
-                .terminal_ids_for_account(Uuid::new_v4())
+                .terminals_for_account(Uuid::new_v4())
                 .await
                 .is_empty()
         );
@@ -2064,14 +2143,80 @@ mod tests {
             "zzz-no-such-command-for-this-test",
             &[],
             None,
+            None,
         )
         .await;
         assert_eq!(result, Err(TerminalSpawnError::CommandNotFound));
         assert!(
             app.pty_manager
-                .terminal_ids_for_account(owner)
+                .terminals_for_account(owner)
                 .await
                 .is_empty()
+        );
+    }
+
+    /// A spawned terminal is listed with the `cwd` and display it was
+    /// spawned with, which the daemon keeps but never reads.
+    #[tokio::test]
+    async fn a_spawned_terminal_is_listed_with_its_cwd_and_display() {
+        let app = test_app();
+        let owner = Uuid::new_v4();
+        let terminal_id = Uuid::new_v4().to_string();
+        let display = TerminalDisplay {
+            name: "check".to_owned(),
+            command: "gro".to_owned(),
+            args: vec!["check".to_owned()],
+            preset_id: Some(Uuid::new_v4()),
+        };
+        PtyManager::spawn(
+            Arc::clone(&app),
+            owner,
+            &terminal_id,
+            "sh",
+            &[],
+            Some("/"),
+            Some(display.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            app.pty_manager.terminals_for_account(owner).await,
+            [TerminalInfo {
+                terminal_id: terminal_id.clone(),
+                cwd: Some("/".to_owned()),
+                display: Some(display),
+            }]
+        );
+        app.pty_manager
+            .close(owner, &terminal_id, libc::SIGKILL)
+            .await
+            .unwrap();
+        assert!(
+            app.pty_manager
+                .terminals_for_account(owner)
+                .await
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_display_serializes_without_an_absent_preset() {
+        let info = TerminalInfo {
+            terminal_id: "t1".to_owned(),
+            cwd: None,
+            display: Some(TerminalDisplay {
+                name: String::new(),
+                command: "ls".to_owned(),
+                args: vec![],
+                preset_id: None,
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(&info).unwrap(),
+            serde_json::json!({
+                "terminal_id": "t1",
+                "display": {"name": "", "command": "ls", "args": []},
+            })
         );
     }
 }

@@ -13,7 +13,9 @@ export const ZZZ_ID_ACCESS_EXEMPTIONS: Readonly<Record<string, string>> = {
 	'diskfile_update.expected_hash':
 		'an optimistic-concurrency precondition compared with the hash of a file the caller can already read',
 	'completion_create._meta.progressToken':
-		"a correlation id the client chooses; progress goes to the caller's own connection"
+		"a correlation id the client chooses; progress goes to the caller's own connection",
+	'terminal_create.display.preset_id':
+		'a client-side preset id the daemon stores and lists back to its owner, never resolving it'
 };
 
 /** The kinds zzz's mounting gives the spine's `delegated` fields: it keeps the default offer predicate. */

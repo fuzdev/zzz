@@ -1,6 +1,7 @@
 import {
 	array,
 	nullable,
+	parse,
 	with_default,
 	with_default_fn,
 	type Infer,
@@ -15,6 +16,7 @@ import { IndexedCollection } from './indexed_collection.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import { TerminalOutputBuffer } from './terminal_helpers.ts';
 import { to_project_terminal_cwd } from './repo_status_poll.svelte.ts';
+import { TerminalDisplay, type TerminalInfo } from './action_specs.ts';
 
 export const TerminalsJson = cell_json_schema(
 	{
@@ -44,6 +46,9 @@ const UNCLAIMED_MAX = 16;
  */
 const UNCLAIMED_OUTPUT_MAX_LENGTH = 64 * 1024;
 
+/** Max terminal ids remembered as gone, so a snapshot listing one is never adopted back. */
+const GONE_MAX = 256;
+
 /** Output and exit that arrived for a terminal id before its `terminal_create` resolved. */
 interface UnclaimedTerminal {
 	output: TerminalOutputBuffer;
@@ -60,12 +65,9 @@ interface UnclaimedTerminal {
  * Every terminal spawns a shell (`sh`) and types its command line into it,
  * so the session stays alive for follow-up input.
  *
- * After a reconnect, `reconcile` marks the terminals the backend no longer has
- * as `lost` (from the `session_load` snapshot's `terminal_ids`).
- *
- * TODO the list is in-memory, so a page reload loses it while the backend PTYs
- * keep running — `session_load` lists their ids, but reattaching would also
- * need their commands and output.
+ * Each `session_load` snapshot reconciles them (`reconcile`): a terminal the
+ * backend no longer has becomes `lost`, and one it lists that none here has —
+ * a reload's, another window's — is adopted, so no process runs unseen.
  */
 export class Terminals extends Cell<typeof TerminalsJson> {
 	readonly items: IndexedCollection<Terminal> = new IndexedCollection({
@@ -100,6 +102,17 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	 * the creating account, so another tab's terminals show up here too.
 	 */
 	readonly #unclaimed: Map<Uuid, UnclaimedTerminal> = new Map();
+
+	/**
+	 * Backend ids known gone here: let go by this client (removed,
+	 * restarted, or abandoned mid-spawn), or ended while no terminal here
+	 * held them — a snapshot read before may still list them, and they're
+	 * never adopted back. Bounded (`GONE_MAX`), oldest forgotten first.
+	 */
+	readonly #gone: Set<Uuid> = new Set();
+
+	/** The latest snapshot's terminals, held for adoption while a spawn is in flight. */
+	#adoption_pending: ReadonlyArray<TerminalInfo> | null = null;
 
 	constructor(options: TerminalsOptions) {
 		super(TerminalsJson, options);
@@ -294,6 +307,9 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		if (unclaimed) {
 			unclaimed.exited = true;
 			unclaimed.exit_code = exit_code;
+		} else {
+			// a snapshot already in flight may list it — it's not to be adopted
+			this.#mark_gone(terminal_id);
 		}
 	}
 
@@ -329,19 +345,25 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	/**
 	 * Reconciles with the backend's live terminals from a session snapshot: a
 	 * running terminal it doesn't list is marked `lost`, since its
-	 * `terminal_exited` (if any) was missed.
+	 * `terminal_exited` (if any) was missed; one it lists that no terminal
+	 * here has is adopted (`Terminal.adopt`), in the snapshot's order after
+	 * the ones held. While a spawn is in flight, adoption waits for it to
+	 * settle — the snapshot may list the spawning terminal before its
+	 * `terminal_create` reply names it — and then takes the latest
+	 * snapshot's.
 	 *
-	 * @param live_terminal_ids - the snapshot's `terminal_ids`
+	 * @param live - the snapshot's `terminals`
 	 * @param known_terminal_ids - the ids running when the snapshot was
 	 *   requested; only these are judged, since a terminal started after the
 	 *   request may postdate the snapshot
 	 * @param reason - the lost terminals' `error_message`
 	 */
 	reconcile(
-		live_terminal_ids: ReadonlySet<Uuid>,
+		live: ReadonlyArray<TerminalInfo>,
 		known_terminal_ids: ReadonlySet<Uuid>,
 		reason: string
 	): void {
+		const live_terminal_ids: Set<Uuid> = new Set(live.map((info) => info.terminal_id));
 		for (const terminal of this.items.values) {
 			const { terminal_id } = terminal;
 			if (
@@ -353,11 +375,18 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 				terminal.mark_lost(reason);
 			}
 		}
+		if (this.#creating > 0) {
+			this.#adoption_pending = live;
+		} else {
+			this.#adopt(live);
+		}
 	}
 
 	override dispose(): void {
 		this.clear();
 		this.#unclaimed.clear();
+		this.#gone.clear();
+		this.#adoption_pending = null;
 		super.dispose();
 	}
 
@@ -371,10 +400,12 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	async #spawn(terminal: Terminal): Promise<void> {
 		this.#creating++;
 		try {
+			const display = to_terminal_display(terminal);
 			const result = await this.app.api.terminal_create({
 				command: 'sh',
 				args: [],
-				...(terminal.cwd === undefined ? {} : { cwd: terminal.cwd })
+				...(terminal.cwd === undefined ? {} : { cwd: terminal.cwd }),
+				...(display ? { display } : {})
 			});
 			if (!result.ok) {
 				const what = terminal.display_command
@@ -389,6 +420,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 
 			// removed while starting — don't leave the process running unreachable
 			if (!this.items.has(terminal.id)) {
+				this.#mark_gone(terminal_id);
 				if (!unclaimed?.exited)
 					void this.app.api.terminal_close({ terminal_id, signal: 'SIGTERM' });
 				return;
@@ -403,7 +435,16 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			terminal.start(terminal_id, unclaimed?.exited ? { exit_code: unclaimed.exit_code } : null);
 		} finally {
 			this.#creating--;
-			if (this.#creating === 0) this.#unclaimed.clear();
+			if (this.#creating === 0) {
+				// the waiting adoption takes what arrived for its terminals meanwhile
+				const pending = this.#adoption_pending;
+				this.#adoption_pending = null;
+				if (pending) this.#adopt(pending);
+				for (const [terminal_id, unclaimed] of this.#unclaimed) {
+					if (unclaimed.exited) this.#mark_gone(terminal_id);
+				}
+				this.#unclaimed.clear();
+			}
 		}
 	}
 
@@ -438,6 +479,64 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	#unindex(terminal: Terminal): void {
 		if (terminal.terminal_id && this.#by_terminal_id.get(terminal.terminal_id) === terminal) {
 			this.#by_terminal_id.delete(terminal.terminal_id);
+			this.#mark_gone(terminal.terminal_id);
+		}
+	}
+
+	/** Remembers `terminal_id` as gone (`#gone`). */
+	#mark_gone(terminal_id: Uuid): void {
+		this.#gone.delete(terminal_id);
+		this.#gone.add(terminal_id);
+		if (this.#gone.size > GONE_MAX) {
+			const oldest = this.#gone.values().next().value;
+			if (oldest !== undefined) this.#gone.delete(oldest);
+		}
+	}
+
+	/**
+	 * Adopts each of `live` that no terminal here has and isn't known gone,
+	 * with what arrived for it while a spawn was in flight (`#unclaimed`):
+	 * its output, and its exit.
+	 */
+	#adopt(live: ReadonlyArray<TerminalInfo>): void {
+		for (const { terminal_id, cwd, display } of live) {
+			if (this.#by_terminal_id.has(terminal_id) || this.#gone.has(terminal_id)) continue;
+			const unclaimed = this.#unclaimed.get(terminal_id);
+			this.#unclaimed.delete(terminal_id);
+			const terminal = this.add({
+				name: display?.name ?? '',
+				command: display?.command ?? '',
+				args: display?.args ?? [],
+				cwd,
+				preset_id: display?.preset_id ?? null,
+				status: 'starting'
+			});
+			this.#by_terminal_id.set(terminal_id, terminal);
+			terminal.adopt(terminal_id, unclaimed?.exited ? { exit_code: unclaimed.exit_code } : null);
+			// after the adopt, so its first chunk says where this connection's output starts
+			if (unclaimed?.output.text) {
+				terminal.receive_output(unclaimed.output.text, unclaimed.sent_bytes);
+			}
 		}
 	}
 }
+
+/**
+ * What `terminal_create` keeps of a terminal to list it later
+ * (`TerminalDisplay`): its name, command line, and preset — none for a bare
+ * shell, and none when it's past the daemon's bounds, so a long command
+ * line still runs, coming back after a reload as a bare shell.
+ */
+export const to_terminal_display = (
+	terminal: Pick<Terminal, 'name' | 'command' | 'args' | 'preset_id'>
+): TerminalDisplay | undefined => {
+	const { name, command, args, preset_id } = terminal;
+	if (!name && !command && !args.length && !preset_id) return undefined;
+	const parsed = parse(TerminalDisplay, {
+		name,
+		command,
+		args,
+		...(preset_id ? { preset_id } : {})
+	});
+	return parsed.ok ? parsed.value : undefined;
+};

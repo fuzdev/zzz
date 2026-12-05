@@ -6,6 +6,7 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { TERMINAL_PANEL_ATTRIBUTE } from '#lib/terminal_panel.ts';
+import { TERMINAL_DISPLAY_TEXT_MAX_LENGTH } from '#lib/action_specs.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
@@ -32,7 +33,11 @@ describe('Terminals.create', () => {
 		const created = app.terminals.create({ command: 'echo', args: ['hi'] });
 		const terminal = app.terminals.items.values[0]!;
 		assert.strictEqual(terminal.status, 'starting');
-		assert.deepEqual(last_call('terminal_create').input, { command: 'sh', args: [] });
+		assert.deepEqual(last_call('terminal_create').input, {
+			command: 'sh',
+			args: [],
+			display: { name: '', command: 'echo', args: ['hi'] }
+		});
 
 		const terminal_id = create_uuid();
 		last_call('terminal_create').resolve(result_ok({ terminal_id }));
@@ -414,7 +419,12 @@ describe('the panel intents', () => {
 		const { id } = app.intents.terminal_preset_run({ preset_id: preset.id });
 		const terminal = app.terminals.items.get(id!)!;
 		assert.strictEqual(terminal.preset_id, preset.id);
-		assert.deepEqual(last_call('terminal_create').input, { command: 'sh', args: [], cwd: '/w/a' });
+		assert.deepEqual(last_call('terminal_create').input, {
+			command: 'sh',
+			args: [],
+			cwd: '/w/a',
+			display: { name: 'check', command: 'gro', args: ['check'], preset_id: preset.id }
+		});
 		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
 		await flush();
 		assert.strictEqual(last_call('terminal_data_send').input.data, 'gro check\n');
@@ -540,5 +550,123 @@ describe('the panel intents', () => {
 		} finally {
 			panel.remove();
 		}
+	});
+});
+
+describe('adopting the backend’s terminals', () => {
+	const info = (terminal_id: string, display?: object, cwd?: string) => ({
+		terminal_id: terminal_id as never,
+		...(cwd === undefined ? {} : { cwd }),
+		...(display === undefined ? {} : { display: display as never })
+	});
+
+	test('a listed terminal none here has is adopted, named by its display, in the list’s order', async () => {
+		const preset_id = create_uuid();
+		const [t1, t2] = [create_uuid(), create_uuid()];
+		app.terminals.reconcile(
+			[info(t1, { name: 'check', command: 'gro', args: ['check'], preset_id }, '/w/a'), info(t2)],
+			new Set(),
+			'lost'
+		);
+		const [a, b] = app.terminals.items.values;
+		assert.strictEqual(a!.terminal_id, t1);
+		assert.strictEqual(a!.status, 'running');
+		assert.strictEqual(a!.display_label, '$ gro check');
+		assert.strictEqual(a!.preset_id, preset_id);
+		assert.strictEqual(a!.cwd, '/w/a');
+		assert.isTrue(a!.output.dropped, 'its earlier output is gone, and a view says so');
+		assert.strictEqual(b!.display_label, 'shell in the daemon’s folder');
+		assert.strictEqual(app.terminals.get_by_terminal_id(t2), b);
+
+		// listed again, it's the same one
+		app.terminals.reconcile([info(t1), info(t2)], new Set([t1, t2]), 'lost');
+		assert.strictEqual(app.terminals.items.size, 2);
+
+		// its acks wait for the first chunk on this connection, which says where that output starts
+		await flush();
+		assert.strictEqual(calls_of(calls, 'terminal_ack').length, 0);
+		app.terminals.receive_output(t1, 'x', 5000);
+		await flush();
+		assert.deepEqual(
+			calls_of(calls, 'terminal_ack').map((call) => call.input),
+			[{ terminal_id: t1, bytes: 5000 }]
+		);
+	});
+
+	test('adoption waits out a spawn in flight, so the spawning terminal isn’t taken twice', async () => {
+		const created = app.terminals.create({ command: 'ls' });
+		const terminal_id = create_uuid();
+		const other = create_uuid();
+		app.terminals.reconcile([info(terminal_id), info(other)], new Set(), 'lost');
+		assert.strictEqual(app.terminals.items.size, 1, 'nothing adopted while spawning');
+		last_call('terminal_create').resolve(result_ok({ terminal_id }));
+		await created;
+		assert.strictEqual(app.terminals.items.size, 2);
+		assert.strictEqual(app.terminals.items.values[0]!.terminal_id, terminal_id);
+		assert.strictEqual(app.terminals.items.values[1]!.terminal_id, other);
+	});
+
+	test('one that exited before its snapshot arrived is not adopted as running', () => {
+		const terminal_id = create_uuid();
+		app.terminals.receive_exited(terminal_id, 0);
+		app.terminals.reconcile([info(terminal_id)], new Set(), 'lost');
+		assert.strictEqual(app.terminals.items.size, 0);
+	});
+
+	test('a waiting adoption takes the output and exit that arrived during the spawn', async () => {
+		const created = app.terminals.create({ command: 'ls' });
+		const [exited, running, unlisted] = [create_uuid(), create_uuid(), create_uuid()];
+		app.terminals.reconcile([info(exited), info(running)], new Set(), 'lost');
+		app.terminals.receive_output(exited, 'bye', 3);
+		app.terminals.receive_exited(exited, 7);
+		app.terminals.receive_output(running, 'hi', 2000);
+		app.terminals.receive_exited(unlisted, 0);
+		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
+		await created;
+		const adopted_exited = app.terminals.get_by_terminal_id(exited)!;
+		assert.strictEqual(adopted_exited.status, 'exited');
+		assert.strictEqual(adopted_exited.exit_code, 7);
+		assert.include(adopted_exited.output.text, 'bye');
+		const adopted_running = app.terminals.get_by_terminal_id(running)!;
+		assert.strictEqual(adopted_running.status, 'running');
+		assert.include(adopted_running.output.text, 'hi');
+		await flush();
+		assert.deepEqual(
+			calls_of(calls, 'terminal_ack')
+				.map((call) => call.input)
+				.filter((input) => input.terminal_id === running),
+			[{ terminal_id: running, bytes: 2000 }],
+			'its held output says where this connection’s starts'
+		);
+		// an exit for one no snapshot listed is gone, so a later stale one doesn't adopt it
+		app.terminals.reconcile([info(unlisted)], new Set(), 'lost');
+		assert.isUndefined(app.terminals.get_by_terminal_id(unlisted));
+	});
+
+	test('a terminal this client removed is never adopted back from a stale snapshot', async () => {
+		const created = app.terminals.create({ command: 'ls' });
+		const terminal_id = create_uuid();
+		last_call('terminal_create').resolve(result_ok({ terminal_id }));
+		const terminal = await created;
+		const removing = app.terminals.remove(terminal);
+		last_call('terminal_close').resolve(result_ok({ exit_code: 0 }));
+		await removing;
+		app.terminals.reconcile([info(terminal_id)], new Set(), 'lost');
+		assert.strictEqual(app.terminals.items.size, 0);
+	});
+
+	test('a spawn sends its display, none for a bare shell, none past the bounds', () => {
+		const preset_id = create_uuid();
+		void app.terminals.create({ name: 'n', command: 'gro', args: ['check'], preset_id });
+		assert.deepEqual(last_call('terminal_create').input.display, {
+			name: 'n',
+			command: 'gro',
+			args: ['check'],
+			preset_id
+		});
+		void app.terminals.create({ cwd: '/w' });
+		assert.notProperty(last_call('terminal_create').input, 'display');
+		void app.terminals.create({ command: 'x'.repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH + 1) });
+		assert.notProperty(last_call('terminal_create').input, 'display', 'the command still runs');
 	});
 });

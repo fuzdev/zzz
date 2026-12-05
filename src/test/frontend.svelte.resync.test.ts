@@ -70,7 +70,7 @@ const create_session = (data: Partial<SessionLoadData> = {}): SessionLoadData =>
 	provider_status: [],
 	projects: [],
 	projects_rev: 1,
-	terminal_ids: [],
+	terminals: [],
 	jobs: [],
 	server_instance_id,
 	...data
@@ -1435,10 +1435,27 @@ describe('terminal reconcile', () => {
 		const kept = add_running_terminal();
 		const gone = add_running_terminal();
 
-		await load({ terminal_ids: [kept.terminal_id!] });
+		await load({ terminals: [{ terminal_id: kept.terminal_id! }] });
 		assert.strictEqual(kept.status, 'running');
 		assert.strictEqual(gone.status, 'lost');
 		assert.strictEqual(gone.error_message, TERMINAL_LOST_WHILE_DISCONNECTED_MESSAGE);
+	});
+
+	test('a reload picks up the backend’s terminals it lists, in their order', async () => {
+		const [first, second] = [create_uuid(), create_uuid()];
+		await load({
+			terminals: [
+				{ terminal_id: first, cwd: '/w', display: { name: '', command: 'gro', args: ['dev'] } },
+				{ terminal_id: second }
+			]
+		});
+		assert.deepEqual(
+			app.terminals.items.values.map((t) => [t.terminal_id, t.status, t.display_label]),
+			[
+				[first, 'running', '$ gro dev'],
+				[second, 'running', 'shell in the daemon’s folder']
+			]
+		);
 	});
 
 	test('a restarted backend loses every terminal, with a message saying so', async () => {
@@ -1458,7 +1475,7 @@ describe('terminal reconcile', () => {
 		await load();
 		const loaded = app.load_session();
 		const started = add_running_terminal();
-		await succeed(1, { terminal_ids: [] });
+		await succeed(1, { terminals: [] });
 		assert.ok(await loaded);
 		assert.strictEqual(started.status, 'running');
 	});

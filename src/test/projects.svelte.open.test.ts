@@ -64,7 +64,7 @@ beforeEach(() => {
 		provider_status: [],
 		projects: [],
 		projects_rev: 1,
-		terminal_ids: [],
+		terminals: [],
 		jobs: [],
 		server_instance_id: create_uuid()
 	};

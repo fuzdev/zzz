@@ -6,6 +6,7 @@ import {
 	integer,
 	literal,
 	loose_object,
+	max_length,
 	max_value,
 	message,
 	min_value,
@@ -89,6 +90,44 @@ export const PingOutput = object({
 });
 export type PingOutput = Infer<typeof PingOutput>;
 
+/** The most UTF-16 code units in a `TerminalDisplay`'s `name`. */
+export const TERMINAL_DISPLAY_NAME_MAX_LENGTH = 256;
+
+/** The most UTF-16 code units in a `TerminalDisplay`'s `command` and in each of its `args`. */
+export const TERMINAL_DISPLAY_TEXT_MAX_LENGTH = 4096;
+
+/** The most `args` in a `TerminalDisplay`. */
+export const TERMINAL_DISPLAY_ARGS_MAX_LENGTH = 64;
+
+/**
+ * What the client calls a terminal: its name, the command line it types into
+ * the shell (which `terminal_create`'s own `command` and `args` don't say —
+ * that's the shell), and its preset. The daemon keeps it for as long as the
+ * terminal runs and lists it in `session_load`, so a reloaded client can show
+ * the terminals it picks back up; it never reads it. Bounded, since it's
+ * held. Twin of `TerminalDisplay` in `crates/zzz_server`.
+ */
+export const TerminalDisplay = object({
+	name: pipe(string, max_length(TERMINAL_DISPLAY_NAME_MAX_LENGTH)),
+	command: pipe(string, max_length(TERMINAL_DISPLAY_TEXT_MAX_LENGTH)),
+	args: pipe(
+		array(pipe(string, max_length(TERMINAL_DISPLAY_TEXT_MAX_LENGTH))),
+		max_length(TERMINAL_DISPLAY_ARGS_MAX_LENGTH)
+	),
+	preset_id: optional(Uuid)
+});
+export type TerminalDisplay = Infer<typeof TerminalDisplay>;
+
+/** One of the caller's terminals as `session_load` lists it. Twin of `TerminalInfo` in `crates/zzz_server`. */
+export const TerminalInfo = object({
+	terminal_id: Uuid,
+	/** The directory it started in, when its creator named one. */
+	cwd: optional(string),
+	/** What its creator called it (`terminal_create`'s `display`). */
+	display: optional(TerminalDisplay)
+});
+export type TerminalInfo = Infer<typeof TerminalInfo>;
+
 /**
  * Inner payload of `session_load`. The fields here are the actual session
  * snapshot — files and the roots they cover, scoped dirs, provider status,
@@ -129,8 +168,8 @@ export const SessionLoadData = object({
 	 * this reply.
 	 */
 	projects_rev: ProjectRev,
-	/** Backend ids of the caller's live terminals. */
-	terminal_ids: array(Uuid),
+	/** The caller's live terminals, in the order they were created. */
+	terminals: array(TerminalInfo),
 	/** The caller's jobs, oldest first — running, queued, and recent finished ones. */
 	jobs: array(JobSnapshot),
 	/**
@@ -585,7 +624,9 @@ export const TerminalCreateInput = object({
 	command: string,
 	args: with_default_fn(array(string), () => []),
 	/** The working directory — absolute, never resolved against the daemon's own. */
-	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path')))
+	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path'))),
+	/** What the client calls the terminal, which the daemon keeps and lists (`session_load`). */
+	display: optional(TerminalDisplay)
 });
 export type TerminalCreateInput = Infer<typeof TerminalCreateInput>;
 
@@ -1593,7 +1634,7 @@ export const terminal_create_action_spec = {
 	async: true,
 	error_reasons: [ERROR_INVALID_PATH, ERROR_TERMINAL_COMMAND_NOT_FOUND],
 	description:
-		'Spawn a PTY process and return the terminal ID. A `cwd` must be absolute (`invalid_params` otherwise); a `command` that does not exist is `invalid_params` with `terminal_command_not_found`.'
+		'Spawn a PTY process and return the terminal ID. A `cwd` must be absolute (`invalid_params` otherwise); a `command` that does not exist is `invalid_params` with `terminal_command_not_found`. The `cwd` and `display` are kept for `session_load` to list.'
 } satisfies RequestResponseActionSpec;
 
 export const terminal_data_send_action_spec = {

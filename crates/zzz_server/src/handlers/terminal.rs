@@ -10,7 +10,8 @@ use fuz_actions::ActionContext;
 use fuz_auth::{AuditEmitter, AuditEventType, AuditLogEvent};
 use fuz_http::{
     JsonrpcError, deserialize_wire_int, deserialize_wire_uuid, internal_error,
-    internal_error_with_source, invalid_params, not_found, parse_strict_params, queue_overflow,
+    internal_error_with_source, invalid_input_params, invalid_params, not_found,
+    parse_strict_params, queue_overflow,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,7 +19,9 @@ use uuid::Uuid;
 
 use crate::handlers::filesystem::ERROR_INVALID_PATH;
 use crate::handlers::{App, caller_account_id};
-use crate::pty_manager::{PtyManager, TerminalNotFound, TerminalSpawnError, TerminalWriteError};
+use crate::pty_manager::{
+    PtyManager, TerminalDisplay, TerminalNotFound, TerminalSpawnError, TerminalWriteError,
+};
 
 /// Error reason: `terminal_create`'s `command` doesn't exist — twin of
 /// `ERROR_TERMINAL_COMMAND_NOT_FOUND` in `src/lib/terminal_helpers.ts`,
@@ -45,6 +48,56 @@ struct TerminalCreateInput {
     args: Vec<String>,
     #[serde(default)]
     cwd: Option<String>,
+    #[serde(default)]
+    display: Option<TerminalDisplay>,
+}
+
+/// The most UTF-16 code units in a [`TerminalDisplay`]'s `name` — twin of
+/// `TERMINAL_DISPLAY_NAME_MAX_LENGTH` in `src/lib/action_specs.ts`.
+pub const TERMINAL_DISPLAY_NAME_MAX_LENGTH: usize = 256;
+
+/// The most UTF-16 code units in a [`TerminalDisplay`]'s `command` and in
+/// each of its `args` — twin of `TERMINAL_DISPLAY_TEXT_MAX_LENGTH`.
+pub const TERMINAL_DISPLAY_TEXT_MAX_LENGTH: usize = 4096;
+
+/// The most `args` in a [`TerminalDisplay`] — twin of
+/// `TERMINAL_DISPLAY_ARGS_MAX_LENGTH`.
+pub const TERMINAL_DISPLAY_ARGS_MAX_LENGTH: usize = 64;
+
+/// Check a `terminal_create` `display`, which the daemon keeps for as long
+/// as the terminal runs: bounded as the TS schema bounds it, its strings
+/// measured in UTF-16 code units as a JS `length` is.
+fn terminal_display(
+    display: Option<TerminalDisplay>,
+) -> Result<Option<TerminalDisplay>, JsonrpcError> {
+    let Some(display) = display else {
+        return Ok(None);
+    };
+    let too_long = |text: &str, max: usize| text.encode_utf16().nth(max).is_some();
+    if too_long(&display.name, TERMINAL_DISPLAY_NAME_MAX_LENGTH) {
+        return Err(invalid_input_params(
+            &format!("'display.name' is longer than {TERMINAL_DISPLAY_NAME_MAX_LENGTH}"),
+            None,
+        ));
+    }
+    if display.args.len() > TERMINAL_DISPLAY_ARGS_MAX_LENGTH {
+        return Err(invalid_input_params(
+            &format!("'display.args' has more than {TERMINAL_DISPLAY_ARGS_MAX_LENGTH} items"),
+            None,
+        ));
+    }
+    if std::iter::once(&display.command)
+        .chain(&display.args)
+        .any(|text| too_long(text, TERMINAL_DISPLAY_TEXT_MAX_LENGTH))
+    {
+        return Err(invalid_input_params(
+            &format!(
+                "'display.command' and each of 'display.args' must be at most {TERMINAL_DISPLAY_TEXT_MAX_LENGTH} long"
+            ),
+            None,
+        ));
+    }
+    Ok(Some(display))
 }
 
 #[derive(Deserialize)]
@@ -204,14 +257,15 @@ pub fn register_account_removal_listener(emitter: &AuditEmitter, app: &Arc<App>)
 }
 
 /// `terminal_create` — spawn a PTY running `command` for the caller and
-/// return its `terminal_id`.
+/// return its `terminal_id`. Its `cwd` and `display` are kept for
+/// `session_load`'s listing.
 ///
 /// # Errors
 ///
 /// `unauthenticated` when the request carries no account; `invalid_params`
-/// for a malformed input, a relative `cwd`, or a `command` that doesn't
-/// exist ([`ERROR_TERMINAL_COMMAND_NOT_FOUND`]); an internal error when the
-/// spawn fails otherwise.
+/// for a malformed input, a relative `cwd`, a `display` past its bounds, or
+/// a `command` that doesn't exist ([`ERROR_TERMINAL_COMMAND_NOT_FOUND`]); an
+/// internal error when the spawn fails otherwise.
 pub async fn terminal_create(
     params: Value,
     ctx: ActionContext<'_>,
@@ -219,15 +273,27 @@ pub async fn terminal_create(
 ) -> Result<Value, JsonrpcError> {
     let owner = caller_account_id(&ctx.auth)?;
     let TerminalCreateInput {
-        command, args, cwd, ..
+        command,
+        args,
+        cwd,
+        display,
     } = parse_strict_params(params)?;
     let cwd = terminal_cwd(cwd.as_deref())?;
+    let display = terminal_display(display)?;
 
     let terminal_id = Uuid::new_v4().to_string();
 
-    PtyManager::spawn(Arc::clone(&app), owner, &terminal_id, &command, &args, cwd)
-        .await
-        .map_err(|e| terminal_spawn_error(&e, &command))?;
+    PtyManager::spawn(
+        Arc::clone(&app),
+        owner,
+        &terminal_id,
+        &command,
+        &args,
+        cwd,
+        display,
+    )
+    .await
+    .map_err(|e| terminal_spawn_error(&e, &command))?;
 
     serde_json::to_value(TerminalCreateResult { terminal_id })
         .map_err(|e| internal_error_with_source("serialization failed", &e))
@@ -424,6 +490,79 @@ mod tests {
                 Some(&json!(ERROR_INVALID_PATH)),
                 "{cwd:?}"
             );
+        }
+    }
+
+    /// A `display` is decoded strictly and bounded as the TS schema bounds
+    /// it, counting UTF-16 code units: at each bound it's kept, one past it
+    /// refused.
+    #[test]
+    fn terminal_display_is_strict_and_bounded() {
+        let create = |display: Value| -> Result<Option<TerminalDisplay>, JsonrpcError> {
+            let input: TerminalCreateInput =
+                parse_strict_params(json!({ "command": "sh", "display": display }))?;
+            terminal_display(input.display)
+        };
+        let display = |name: &str, command: &str, args: Vec<String>| json!({ "name": name, "command": command, "args": args });
+        let kept = create(json!({
+            "name": "check",
+            "command": "gro",
+            "args": ["check"],
+            "preset_id": "6f1c2a4e-8b3d-4c5e-9a7f-0b1c2d3e4f50",
+        }))
+        .unwrap()
+        .unwrap();
+        assert_eq!(kept.command, "gro");
+        assert!(kept.preset_id.is_some());
+        assert_eq!(
+            create(display("", "ls", vec![]))
+                .unwrap()
+                .unwrap()
+                .preset_id,
+            None
+        );
+        // a character outside the BMP is two code units, as in JS
+        let astral = "😀".repeat(TERMINAL_DISPLAY_NAME_MAX_LENGTH / 2);
+        let at_bounds = [
+            display(&astral, "", vec![]),
+            display("", &"x".repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH), vec![]),
+            display(
+                "",
+                "",
+                vec![
+                    "y".repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH);
+                    TERMINAL_DISPLAY_ARGS_MAX_LENGTH
+                ],
+            ),
+        ];
+        for value in at_bounds {
+            assert!(create(value).is_ok());
+        }
+        let past_bounds = [
+            display(&format!("{astral}x"), "", vec![]),
+            display(
+                "",
+                &"x".repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH + 1),
+                vec![],
+            ),
+            display(
+                "",
+                "",
+                vec!["y".repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH + 1)],
+            ),
+            display(
+                "",
+                "",
+                vec![String::new(); TERMINAL_DISPLAY_ARGS_MAX_LENGTH + 1],
+            ),
+            json!({ "name": "", "command": "", "args": [], "extra": 1 }),
+            json!({ "name": "", "command": "", "args": [], "preset_id": null }),
+            json!({ "name": "", "command": "", "args": [], "preset_id": "not-a-uuid" }),
+            json!({ "command": "", "args": [] }),
+        ];
+        for value in past_bounds {
+            let error = create(value.clone()).expect_err(&value.to_string());
+            assert_eq!(error.code, JsonrpcErrorCode::InvalidParams, "{value}");
         }
     }
 

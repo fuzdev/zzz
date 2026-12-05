@@ -23,6 +23,11 @@ import {
 	ERROR_TERMINAL_COMMAND_NOT_FOUND,
 	TERMINAL_ACK_THRESHOLD_BYTES
 } from '#lib/terminal_helpers.ts';
+import {
+	TERMINAL_DISPLAY_ARGS_MAX_LENGTH,
+	TERMINAL_DISPLAY_NAME_MAX_LENGTH,
+	TERMINAL_DISPLAY_TEXT_MAX_LENGTH
+} from '#lib/action_specs.ts';
 
 const handle = inject_backend_handle();
 const setup_test = default_cross_process_setup(handle);
@@ -40,10 +45,15 @@ const to_json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 /** An `rpc_call` reply without its headers — for comparing replies. */
 const reply_of = (res: object): unknown => to_json({ ...res, headers: undefined });
 
-/** The `terminal_ids` of a `session_load` result. */
+/** The `terminals` of a `session_load` result. */
+const session_terminals = (result: unknown): Array<Record<string, unknown>> =>
+	((result as Record<string, unknown>).data as Record<string, unknown>).terminals as Array<
+		Record<string, unknown>
+	>;
+
+/** The ids of a `session_load` result's `terminals`, in its order. */
 const session_terminal_ids = (result: unknown): Array<string> =>
-	((result as Record<string, unknown>).data as Record<string, unknown>)
-		.terminal_ids as Array<string>;
+	session_terminals(result).map((info) => info.terminal_id as string);
 
 const open_ws = async (): Promise<WsClient> => {
 	const fixture = await setup_test();
@@ -345,6 +355,94 @@ describe('terminal cross-backend', () => {
 		assert.deepEqual(session_terminal_ids(session.result), []);
 	});
 
+	test('terminal_create_keeps_its_cwd_and_display_for_session_load_in_order', async () => {
+		const fixture = await setup_test();
+		const call = (method: string, params?: unknown) =>
+			rpc_call({
+				app: fixture.transport,
+				path: handle.config.rpc_path,
+				method,
+				params,
+				headers: fixture.create_session_headers()
+			});
+		const display = {
+			name: 'check',
+			command: 'gro',
+			args: ['check'],
+			preset_id: '6f1c2a4e-8b3d-4c5e-9a7f-0b1c2d3e4f50'
+		};
+		const ids: Array<string> = [];
+		try {
+			for (const params of [
+				{ command: 'sh', cwd: '/', display },
+				{ command: 'sh' },
+				{ command: 'sh', display: { name: '', command: 'ls', args: [] } }
+			]) {
+				const res = await call('terminal_create', params);
+				assert.ok(res.ok, JSON.stringify(res));
+				ids.push((res.result as { terminal_id: string }).terminal_id);
+			}
+			const session = await call('session_load');
+			assert.ok(session.ok, JSON.stringify(session));
+			assert.deepEqual(session_terminals(session.result), [
+				{ terminal_id: ids[0], cwd: '/', display },
+				{ terminal_id: ids[1] },
+				{ terminal_id: ids[2], display: { name: '', command: 'ls', args: [] } }
+			]);
+		} finally {
+			for (const terminal_id of ids) {
+				await call('terminal_close', { terminal_id, signal: 'SIGKILL' });
+			}
+		}
+	});
+
+	test('terminal_create_refuses_a_display_past_its_bounds_or_shape', async () => {
+		const fixture = await setup_test();
+		const base = { name: '', command: '', args: [] };
+		for (const display of [
+			{ ...base, name: 'x'.repeat(TERMINAL_DISPLAY_NAME_MAX_LENGTH + 1) },
+			{ ...base, command: 'x'.repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH + 1) },
+			{ ...base, args: Array.from({ length: TERMINAL_DISPLAY_ARGS_MAX_LENGTH + 1 }, () => '') },
+			{ ...base, extra: true },
+			{ ...base, preset_id: null },
+			{ name: '', command: '' }
+		]) {
+			const res = await rpc_call({
+				app: fixture.transport,
+				path: handle.config.rpc_path,
+				method: 'terminal_create',
+				params: { command: 'sh', display },
+				headers: fixture.create_session_headers()
+			});
+			assert.ok(!res.ok, JSON.stringify(display).slice(0, 80));
+			assert.equal(res.error.code, -32602);
+		}
+		// at the bounds, kept
+		const at_bounds = {
+			name: '😀'.repeat(TERMINAL_DISPLAY_NAME_MAX_LENGTH / 2),
+			command: 'x'.repeat(TERMINAL_DISPLAY_TEXT_MAX_LENGTH),
+			args: []
+		};
+		const res = await rpc_call({
+			app: fixture.transport,
+			path: handle.config.rpc_path,
+			method: 'terminal_create',
+			params: { command: 'sh', display: at_bounds },
+			headers: fixture.create_session_headers()
+		});
+		assert.ok(res.ok, JSON.stringify(res).slice(0, 200));
+		await rpc_call({
+			app: fixture.transport,
+			path: handle.config.rpc_path,
+			method: 'terminal_close',
+			params: {
+				terminal_id: (res.result as { terminal_id: string }).terminal_id,
+				signal: 'SIGKILL'
+			},
+			headers: fixture.create_session_headers()
+		});
+	});
+
 	test('terminal_data_send_missing', async () => {
 		const fixture = await setup_test();
 		const res = await rpc_call({
@@ -613,6 +711,62 @@ describe('terminal cross-backend', () => {
 			await ws.close();
 		}
 	});
+
+	test('a_reload_adopts_a_flooding_terminal_and_paces_it_without_losing_its_socket', async () => {
+		const fixture = await setup_test();
+		const connect = async (): Promise<WsClient> => {
+			const ws = await create_ws_transport({
+				base_url: handle.config.base_url,
+				ws_path: handle.config.ws_path,
+				cookies: fixture.transport.cookies()
+			});
+			await ws.request('_warmup', 'ping', undefined);
+			return ws;
+		};
+		// the window before the reload: it starts a flood, is paced against it, and goes away
+		const before = await connect();
+		const terminal_id = await create_terminal(before, 'trl-1', {
+			command: 'sh',
+			args: ['-c', 'yes zzz-flood']
+		});
+		await before.request('trl-2', 'terminal_ack', { terminal_id, bytes: 0 });
+		await before.close();
+
+		const after = await connect();
+		try {
+			const session = await after.request<Record<string, unknown>>('trl-3', 'session_load', {});
+			const listed = (session.data as { terminals: Array<{ terminal_id: string }> }).terminals;
+			assert.deepEqual(
+				listed.map((info) => info.terminal_id),
+				[terminal_id],
+				'the snapshot lists it'
+			);
+			// adopted, the client acks from its first chunk on this connection
+			await after.wait_for((msg) => is_notification(msg, 'terminal_data', terminal_id), 10_000);
+			await after.request('trl-4', 'terminal_ack', {
+				terminal_id,
+				bytes: terminal_sent_bytes(after, terminal_id)
+			});
+			// paced against this connection, it stops once the window fills
+			let stalled = terminal_sent_bytes(after, terminal_id);
+			for (let still_ms = 0, waited_ms = 0; still_ms < 1000; waited_ms += 50) {
+				assert.isBelow(waited_ms, 15_000, 'the adopted flood never paused');
+				await sleep(50);
+				const sent = terminal_sent_bytes(after, terminal_id);
+				still_ms = sent === stalled ? still_ms + 50 : 0;
+				stalled = sent;
+			}
+			// and the socket outlived it
+			assert.isNull(
+				await after.request('trl-5', 'terminal_resize', { terminal_id, cols: 80, rows: 24 })
+			);
+		} finally {
+			await after
+				.request('trl-6', 'terminal_close', { terminal_id, signal: 'SIGKILL' })
+				.catch(() => undefined);
+			await after.close();
+		}
+	}, 30_000);
 
 	test('terminal_output_nobody_acknowledges_is_not_paced', async () => {
 		const ws = await open_ws();

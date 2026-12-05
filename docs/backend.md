@@ -617,8 +617,11 @@ commands):
   resize still answers, an ack that leaves less than the frontend's ack
   threshold outstanding resumes it, and acking lets the rest through; several
   windows of output reach a client that never acks, or acks only over HTTP),
-  `session_load`'s `terminal_ids` (running listed; exited, closed,
-  and other accounts' not), and a self-deleted account's terminal processes
+  `session_load`'s `terminals` (running listed with their `cwd` and
+  `display`, in creation order; exited, closed, and other accounts' not; a
+  `display` past its bounds or shape refused), a reload's connection taking
+  over a flooding terminal (listed by `session_load`, paced once it acks its
+  first chunk, its socket kept open), and a self-deleted account's terminal processes
   being reaped.
 - **`provider.cross.test.ts`** — `provider_load_status` (no-key status) plus `session_load`
   (zzz_dir file listing with size and no contents, the contents read with
@@ -1360,7 +1363,12 @@ commands):
   indirection). `PtyManager` in `App` runs one task per terminal that
   exclusively owns the PTY master (`tokio::io::unix::AsyncFd` over a
   `PtyHandle` newtype — `AsRawFd` is a safe impl, so no `unsafe` here) and the
-  child pid:
+  child pid. Each entry also keeps its `cwd`, the client's `display`
+  (`TerminalDisplay`: a name, command line, and preset id the daemon never
+  reads, bounded by the handler as the TS schema bounds it, in UTF-16 code
+  units), and its registration order, for `session_load`'s `terminals`
+  (`PtyManager::terminals_for_account`) — how a reloaded client picks its
+  terminals back up:
   - **Output** is readiness-driven (no polling) and decoded with
     `utf8_stream::Utf8StreamDecoder` so a multibyte character split across
     reads isn't mangled. `AsyncFd` readiness doesn't spend tokio's coop
@@ -1427,7 +1435,7 @@ commands):
     `terminal_close` from any other
     account behave exactly as for an unknown id (no effect, same reply — see
     below), so a terminal's existence isn't observable across accounts.
-    `session_load` lists only the caller's terminal ids. A successful
+    `session_load` lists only the caller's terminals. A successful
     `account_delete` / `account_purge` audit event closes the target account's
     terminals (`handlers::terminal::register_account_removal_listener`,
     beside the spine's revocation guard). Creation itself is open

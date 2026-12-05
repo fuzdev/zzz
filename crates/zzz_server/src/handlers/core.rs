@@ -21,6 +21,7 @@ use crate::filer::{FilerSnapshot, SnapshotFiles};
 use crate::handlers::{App, caller_account_id};
 use crate::job_manager::JobSnapshot;
 use crate::project_manager::{OpenProject, ProjectInfo};
+use crate::pty_manager::TerminalInfo;
 
 #[derive(Serialize)]
 struct PingResult {
@@ -50,16 +51,39 @@ struct SessionLoadData {
     /// between can show in them, and on a socket its `project_changed`
     /// arrives before this reply.
     projects_rev: u64,
-    /// The caller's live terminals.
-    terminal_ids: Vec<String>,
+    /// The caller's live terminals, in the order they were registered.
+    terminals: Vec<TerminalInfo>,
     /// The caller's jobs, oldest first.
     jobs: Vec<JobSnapshot>,
     server_instance_id: String,
 }
 
 /// The non-file part of a `session_load` response, budgeted on top of the
-/// files' size hint (roots, dirs, projects, provider status, terminal ids).
+/// files' size hint (roots, dirs, projects, provider status, jobs); the
+/// terminals' share grows with their displays (`terminals_size_hint`).
 const SESSION_LOAD_OVERHEAD: usize = 4096;
+
+/// About what a terminal's listing costs besides its strings: its id, the
+/// keys, quotes, and commas.
+const SESSION_LOAD_TERMINAL_OVERHEAD: usize = 128;
+
+/// About the JSON length of `terminals`, as `session_load` lists them — a
+/// capacity hint, so close is enough (escapes aside, a string's JSON is its
+/// bytes and two quotes).
+fn terminals_size_hint(terminals: &[TerminalInfo]) -> usize {
+    terminals
+        .iter()
+        .map(|info| {
+            let strings = info.cwd.as_ref().map_or(0, String::len)
+                + info.display.as_ref().map_or(0, |display| {
+                    display.name.len()
+                        + display.command.len()
+                        + display.args.iter().map(|arg| arg.len() + 3).sum::<usize>()
+                });
+            SESSION_LOAD_TERMINAL_OVERHEAD + strings
+        })
+        .sum()
+}
 
 #[derive(Serialize)]
 struct SessionLoadResult {
@@ -98,7 +122,7 @@ pub async fn ping(
 /// after a reconnect: open projects, the file tree of every permanent filer
 /// and every one those projects keep (rescanned for consistency) with its
 /// root, `scoped_dirs`, provider status, the caller's
-/// live terminal ids, and `App::instance_id`.
+/// live terminals, and `App::instance_id`.
 ///
 /// The response carries every indexed file's metadata — not its contents,
 /// which a client reads with `diskfile_read` — and a large tree makes it
@@ -135,7 +159,7 @@ pub async fn session_load(
     // share one rescan per filer.
     app.filer_manager.rescan_all().await;
     let FilerSnapshot { roots, files } = app.filer_manager.snapshot(&published.filers).await;
-    let terminal_ids = app.pty_manager.terminal_ids_for_account(owner).await;
+    let terminals = app.pty_manager.terminals_for_account(owner).await;
     let jobs = app.job_manager.jobs_for_account(owner);
 
     let mut provider_status = Vec::new();
@@ -147,7 +171,8 @@ pub async fn session_load(
     }
 
     let files = SnapshotFiles::new(files);
-    let size_hint = files.json_size_hint() + SESSION_LOAD_OVERHEAD;
+    let size_hint =
+        files.json_size_hint() + SESSION_LOAD_OVERHEAD + terminals_size_hint(&terminals);
     let result = SessionLoadResult {
         data: SessionLoadData {
             files,
@@ -162,7 +187,7 @@ pub async fn session_load(
             provider_status,
             projects,
             projects_rev: published.rev,
-            terminal_ids,
+            terminals,
             jobs,
             server_instance_id: app.instance_id.to_string(),
         },
@@ -216,7 +241,11 @@ mod tests {
                     .to_info(),
                 ],
                 projects_rev: 9,
-                terminal_ids: vec!["t1".to_owned()],
+                terminals: vec![TerminalInfo {
+                    terminal_id: "t1".to_owned(),
+                    cwd: Some("/w".to_owned()),
+                    display: None,
+                }],
                 jobs: vec![],
                 server_instance_id: "00000000-0000-4000-8000-000000000000".to_owned(),
             },
@@ -251,10 +280,36 @@ mod tests {
                     "rev": 7,
                 }],
                 "projects_rev": 9,
-                "terminal_ids": ["t1"],
+                "terminals": [{"terminal_id": "t1", "cwd": "/w"}],
                 "jobs": [],
                 "server_instance_id": "00000000-0000-4000-8000-000000000000",
             }})
         );
+    }
+
+    /// The terminals' size hint covers their serialized listing, so the
+    /// response buffer isn't regrown for them.
+    #[test]
+    fn terminals_size_hint_covers_their_listing() {
+        use crate::pty_manager::TerminalDisplay;
+        let terminals = vec![
+            TerminalInfo {
+                terminal_id: "6f1c2a4e-8b3d-4c5e-9a7f-0b1c2d3e4f50".to_owned(),
+                cwd: Some("/home/me/dev/zzz".to_owned()),
+                display: Some(TerminalDisplay {
+                    name: "n".repeat(256),
+                    command: "c".repeat(4096),
+                    args: vec!["a".to_owned(); 64],
+                    preset_id: Some(uuid::Uuid::nil()),
+                }),
+            },
+            TerminalInfo {
+                terminal_id: "6f1c2a4e-8b3d-4c5e-9a7f-0b1c2d3e4f51".to_owned(),
+                cwd: None,
+                display: None,
+            },
+        ];
+        let listed = serde_json::to_string(&terminals).unwrap().len();
+        assert!(terminals_size_hint(&terminals) >= listed);
     }
 }
