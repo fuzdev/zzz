@@ -46,7 +46,6 @@
 	import { SiteState, site_context } from '@fuzdev/fuz_ui/site.svelte.ts';
 	import { logo_zzz } from '#lib/logos.ts';
 	import { library_json_from_modules } from '@fuzdev/fuz_util/library_json.ts';
-	import { modules } from 'virtual:svelte-docinfo';
 	import pkg_json from 'virtual:pkg.json';
 	import { ProviderJson } from '#lib/provider.svelte.ts';
 	import create_zzz_config from '#lib/config.ts';
@@ -66,7 +65,9 @@
 
 	const { children, params } = $props();
 
-	const library_json = library_json_from_modules(pkg_json, modules);
+	// the package's own fields alone (the about and capabilities pages read them) — no
+	// modules, so the client bundle carries none of svelte-docinfo's analysis
+	const library_json = library_json_from_modules(pkg_json, []);
 
 	// Auth state — gates every route but the public one (about) behind
 	// a session. Only the first check shows the gate's spinner: a later one
@@ -106,7 +107,6 @@
 	// public routes read this to say what they're missing (the daemon, or a login)
 	backend_reachable_context.set(() => backend.reachable);
 
-	// TODO should load granularly when needed, but currently the capabilities page uses the package json data, how better to get that? generate a more minimal metadata file?
 	library_context.set(new Library(library_json));
 	site_context.set(new SiteState({ icon: logo_zzz, pkg_json }));
 

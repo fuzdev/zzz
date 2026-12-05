@@ -155,6 +155,7 @@ export default defineConfig(({ mode }) => ({
 			prerender: { handleUnseenRoutes: 'ignore' },
 			version: { name: execSync('git rev-parse HEAD').toString().trim() }
 		}),
+		// kept for its duplicate-export gate (the flat namespace); nothing imports its virtual module
 		svelte_docinfo({ onDuplicates: 'throw' }),
 		vite_plugin_fuz_css(),
 		vite_plugin_pkg_json()
