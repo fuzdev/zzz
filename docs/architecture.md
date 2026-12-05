@@ -268,9 +268,19 @@ meaning changes; and `history` —
 
 `Dashboard` lays the app out as a grid: the **nav** on the left, the main
 area the routes render in, and the **auxbar** on the right (`Auxbar`, the
-open projects to switch the active one), over rows kept for the panel and
-the status bar. Each side pane shows and hides by its intent (`nav_toggle`,
-`auxbar_toggle`) and sits beside a `PaneSplitter` — a focusable separator a
+open projects to switch the active one), over a row kept for the panel and
+the **status bar** (`StatusBar`). The status bar holds, left to right, the
+nav's toggle; the project switcher (the active project, its popover the
+auxbar's list, `ProjectList`); the active project's git status
+(`StatusBarGit` — a checkout's, or a registry's focused entry, polled
+alone through `project_status`'s `key` while shown and the tab visible, so
+a big registry's other entries cost nothing, a click reading it again); the running jobs; the recorder while the microphone may be open
+(`RecorderIndicator`); the connection (`StatusBarConnection`, with a
+reconnect button once the server closed this socket as the account's oldest
+over the limit, which never reopens on its own); and the auxbar's toggle.
+The docs pages render outside the frame, so they have none of it. Each side
+pane shows and hides by its intent (`nav_toggle`, `auxbar_toggle`) and sits
+beside a `PaneSplitter` — a focusable separator a
 drag or the arrow keys resize (Shift for a bigger step, Home and End to the
 bounds, a double click back to the initial width). A drag previews its
 width in the component and ends in one `pane_resize` call, so the recent
@@ -870,8 +880,9 @@ data, the key mapping, drawing, the host API, and the view's wiring — are in
 
 `Recorder` (`recorder.svelte.ts`) is an app-level cell that records the
 microphone to a file on disk. Being app-level, a recording carries on across
-route changes; `RecorderIndicator` in the root layout shows it — status,
-duration, pause and stop — on every page while the microphone may be open.
+route changes; `RecorderIndicator` in the status bar shows it — status,
+duration, pause and stop — on every workbench page while the microphone may
+be open.
 
 It's two layers. `AudioCapture` (`audio_capture.svelte.ts`) owns the
 microphone — the user-gesture check, the format, `MediaRecorder`, pause and
@@ -924,8 +935,8 @@ user gesture is in effect (`navigator.userActivation`; a browser without
 that API can't be asked, and is let through) — so it follows a click or a
 key press, and nothing the backend sends can open the microphone.
 `Recorder.active` is true from the permission prompt until the recording is
-saved; while it is, the indicator shows on every page and leaving the page
-asks first (`confirm_unload_while_recording`). Disposing the app — a logout,
+saved; while it is, the indicator shows in the status bar and leaving the
+page asks first (`confirm_unload_while_recording`). Disposing the app — a logout,
 a session found revoked — closes the microphone and doesn't finalize; the
 chunks the uploader already holds, and the last one the browser hands over
 as it stops, are still sent. A track that ends on its own (the device
@@ -1435,10 +1446,7 @@ first render or a remount starts in place, unanimated. Closing, the content
 is inert, and gone once its slide ends (at once with reduced motion). Each
 view's root is a stacking context (`isolation:isolate`), so the drawer's
 `z-index` over the panes, and the markdown source editor's own, stay inside
-the view, under the frame's fixed buttons. The auxbar's show button is
-fixed over the header's right end while the auxbar is hidden, so the header
-ends with an invisible copy of it that keeps the toggle and the tabs out
-from under it.
+the view.
 `DiskfileView` keys the view on the file, so a switch mounts a fresh one and
 nothing a view holds for its file — a caret, the outline's lights, a playback
 position — carries over to the next, and a return to a file shows it from
@@ -2221,10 +2229,11 @@ accounts from each other.
 - The daemon's own git calls (resolving a project, the ignore rule,
   `project_status`) never run hooks, an fsmonitor, or background
   maintenance, but `project_status` runs `git status` in each present
-  registry entry, which runs the clean filters a repo's config defines on
-  files whose stat changed — the same exposure as `repos status` or a
-  git-aware shell prompt. Only the registry's resolved, confined entries
-  are probed, never an unregistered directory.
+  registry entry, or a checkout project's root, which runs the clean
+  filters a repo's config defines on files whose stat changed — the same
+  exposure as `repos status` or a git-aware shell prompt. Only a registry's
+  resolved, confined entries and an open checkout's root are probed, never
+  an unregistered directory.
 - Terminal output and control — and jobs — are scoped to the account that
   created them, and a deleted or purged account's terminals are closed and
   its jobs cancelled — but that
@@ -2578,7 +2587,8 @@ Population, per capability:
   up it quietly doesn't). The microphone opens only from a click or key press
   in the UI — `Recorder.start` refuses without a user gesture, and no action
   the backend can send starts capture. While it may be open an indicator with
-  pause and stop shows on every page (`RecorderIndicator` in the root layout),
+  pause and stop shows in the status bar (`RecorderIndicator`; the docs
+  pages, outside the workbench, don't have it),
   leaving the page asks first, and a session that ends (logout, or a recheck
   finding it revoked) closes it with the App. One recording at a time, per
   tab. The filer sees the file grow: it broadcasts a `change` with the new

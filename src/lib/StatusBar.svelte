@@ -1,0 +1,133 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import PopoverButton from '@fuzdev/fuz_app/ui/PopoverButton.svelte';
+	import { icon_arrow_left, icon_arrow_right, icon_desk } from '@fuzdev/fuz_ui/icons.ts';
+
+	import { frontend_context } from './frontend.svelte.ts';
+	import Icon from './Icon.svelte';
+	import ProjectList from './ProjectList.svelte';
+	import RecorderIndicator from './RecorderIndicator.svelte';
+	import StatusBarGit from './StatusBarGit.svelte';
+	import StatusBarConnection from './StatusBarConnection.svelte';
+	import { AUXBAR_BUTTON_FOCUS_KEY } from './Auxbar.svelte';
+	import { to_keymap_title_suffix } from './keymap.ts';
+	import { select_project_repo } from './repo_status_poll.svelte.ts';
+
+	/*
+
+	The status bar, the frame's bottom row (`Dashboard` places it): the nav's toggle, the project
+	switcher, the active project's git status, running jobs, the recorder while the microphone is
+	live, the connection, and the auxbar's toggle.
+
+	*/
+
+	const app = frontend_context.get();
+
+	const active = $derived(app.projects.active);
+	const repo = $derived(active && select_project_repo(active));
+	const jobs_running = $derived(app.jobs.unfinished.length);
+
+	const nav_title = $derived(
+		(app.ui.show_nav ? 'hide the nav' : 'show the nav') + to_keymap_title_suffix('nav_toggle')
+	);
+	const auxbar_title = $derived(
+		(app.ui.show_auxbar ? 'hide the auxbar' : 'show the auxbar') +
+			to_keymap_title_suffix('auxbar_toggle')
+	);
+</script>
+
+<footer class="status-bar" aria-label="status bar">
+	<button
+		type="button"
+		class="status-bar-item status-bar-fixed plain"
+		aria-label={nav_title}
+		title={nav_title}
+		aria-pressed={app.ui.show_nav}
+		onclick={() => app.intents.nav_toggle()}
+	>
+		<Icon data={app.ui.show_nav ? icon_arrow_left : icon_arrow_right} />
+	</button>
+	<PopoverButton
+		position="top"
+		align="start"
+		popover_container_attrs={{ class: 'min-width:0 display:flex' }}
+		class="status-bar-item plain"
+		title={active ? `${active.root} — switch projects` : 'open a project'}
+	>
+		<span class="ellipsis">{active?.name ?? 'no project'}</span>
+		<span aria-hidden="true">▾</span>
+		{#snippet popover_content(popover)}
+			<div class="status-bar-popover p_sm shade_00 shadow_bottom_md border_radius_xs">
+				<ProjectList onpick={() => popover.hide()} />
+			</div>
+		{/snippet}
+	</PopoverButton>
+	{#if active && repo}
+		<!-- a new poll for each repo shown -->
+		{#key `${active.root} ${repo.key}`}
+			<StatusBarGit root={active.root} {repo} />
+		{/key}
+	{/if}
+	<div class="flex:1"></div>
+	{#if jobs_running > 0}
+		<a class="status-bar-item" href={resolve('/jobs')} title="the jobs page">
+			{jobs_running}
+			{jobs_running === 1 ? 'job' : 'jobs'}
+		</a>
+	{/if}
+	<RecorderIndicator recorder={app.recorder} />
+	<StatusBarConnection />
+	<button
+		type="button"
+		class="status-bar-item status-bar-fixed plain"
+		aria-label={auxbar_title}
+		title={auxbar_title}
+		aria-pressed={app.ui.show_auxbar}
+		onclick={() => app.intents.auxbar_toggle()}
+		{@attach (el) => {
+			if (app.ui.pending_element_to_focus_key === AUXBAR_BUTTON_FOCUS_KEY) {
+				app.ui.pending_element_to_focus_key = null;
+				el.focus();
+			}
+		}}
+	>
+		<Icon data={icon_desk} />
+	</button>
+</footer>
+
+<style>
+	.status-bar {
+		display: flex;
+		align-items: center;
+		gap: var(--space_xs);
+		min-width: 0;
+		padding: 0 var(--space_xs);
+		font-size: var(--font_size_sm);
+		background: var(--shade_10);
+		border-top: var(--border_width) solid var(--border_color);
+	}
+	/* the bar's items: compact, one line, shrinking before they wrap */
+	.status-bar :global(.status-bar-item) {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space_xs);
+		min-width: 0;
+		min-height: 0;
+		height: auto;
+		padding: var(--space_xs3) var(--space_xs);
+		font-size: inherit;
+		white-space: nowrap;
+	}
+	/* the toggles keep their size, so a narrow window shrinks the items between them instead */
+	.status-bar :global(.status-bar-fixed) {
+		flex-shrink: 0;
+		min-width: auto;
+	}
+	.status-bar-popover {
+		min-width: 240px;
+		max-width: min(480px, 90vw);
+		max-height: 60vh;
+		overflow: auto;
+		border: var(--border_width) solid var(--border_color);
+	}
+</style>

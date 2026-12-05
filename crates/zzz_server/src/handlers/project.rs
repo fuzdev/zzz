@@ -40,19 +40,24 @@ use crate::project_manager::{
     EntryState, FocusRefused, FocusedFiles, LifecycleError, OpenEntry, OpenFallback, OpenKind,
     OpenProject, Opened, ProjectInfo,
 };
-use crate::repo_status::{PollRefused, RegistrySource, RepoStatusInfo};
+use crate::repo_status::{PollRefused, RepoStatusInfo, StatusSource};
 
 /// `project_close` of a root that isn't an open project (`invalid_params`)
 /// — e.g. one a restart forgot, which a client can then drop locally.
 pub const ERROR_PROJECT_NOT_OPEN: &str = "project_not_open";
 
-/// `repo_focus` / `repo_unfocus` / `project_status` on a project that isn't
-/// a registry (`invalid_params`): a checkout's or plain directory's one focus is its
+/// `repo_focus` / `repo_unfocus` on a project that isn't a registry
+/// (`invalid_params`): a checkout's or plain directory's one focus is its
 /// root, kept while it's open.
 pub const ERROR_PROJECT_NOT_REGISTRY: &str = "project_not_registry";
 
+/// `project_status` on a plain directory (`invalid_params`): it holds no
+/// repo to read.
+pub const ERROR_PROJECT_NOT_REPO: &str = "project_not_repo";
+
 /// `repo_focus` / `repo_unfocus` of a directory that's none of the project's
-/// registry entries (`invalid_params`).
+/// registry entries, or `project_status` of a `key` that's none of its
+/// entries (`invalid_params`).
 pub const ERROR_REPO_NOT_IN_PROJECT: &str = "repo_not_in_project";
 
 /// `repo_focus` of a registry entry that isn't present as the project last
@@ -103,14 +108,18 @@ struct RepoInput {
     dir: String,
 }
 
-/// Input for `project_status`: an open registry project's root, and whether
-/// to re-probe every entry now.
+/// Input for `project_status`: an open registry's or checkout's root,
+/// whether to re-probe now, and optionally the one entry to poll.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectStatusInput {
     root: String,
     #[serde(default)]
     refresh: bool,
+    /// One entry alone, by key: only it is stamped, probed, and reported; a
+    /// refused entry's key answers none.
+    #[serde(default)]
+    key: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -557,14 +566,17 @@ pub async fn project_open(
     };
     let fresh = to_open_project(&project, focus.as_deref(), fuz_sys::rfc3339_now())?;
     // held for its repo status once the open commits
-    let registry = match &project.kind {
-        ProjectKind::Registry { entries, .. } => Some(RegistrySource::new(&project.root, entries)),
-        ProjectKind::GitRepo | ProjectKind::PlainDir => None,
+    let status = match &project.kind {
+        ProjectKind::Registry { entries, .. } => {
+            Some(StatusSource::registry(&project.root, entries))
+        }
+        ProjectKind::GitRepo => Some(StatusSource::checkout(&project.root)),
+        ProjectKind::PlainDir => None,
     };
 
     // Run to completion in its own task, so a caller that goes away mid-open
     // can't leave filers running for a project that never opened.
-    tokio::spawn(open_project(app, fresh, focus, requested, registry))
+    tokio::spawn(open_project(app, fresh, focus, requested, status))
         .await
         .map_err(|e| internal_error_with_source("failed to open project", &e))?
 }
@@ -575,7 +587,7 @@ async fn open_project(
     fresh: OpenProject,
     focus: Option<String>,
     requested: Vec<String>,
-    registry: Option<RegistrySource>,
+    status: Option<StatusSource>,
 ) -> Result<ActionOutput, JsonrpcError> {
     let Opened {
         landed,
@@ -583,7 +595,7 @@ async fn open_project(
         refused,
     } = app
         .projects
-        .open_with_registry(&app, fresh, &requested, registry)
+        .open_with_registry(&app, fresh, &requested, status)
         .await
         .map_err(|e| lifecycle_error(OPEN_PROJECT, &e, None))?;
     for FocusRefused { dir, error } in &refused {
@@ -822,8 +834,9 @@ pub async fn repo_unfocus(
     .map_err(|e| internal_error_with_source("serialization failed", &e))
 }
 
-/// `project_status` — every entry's tier-1 git status for the open registry
-/// project at `root` ([`crate::repo_status`]).
+/// `project_status` — the tier-1 git status of the open project at `root`
+/// ([`crate::repo_status`]): every entry of a registry, or a checkout's one,
+/// keyed by its root's name.
 ///
 /// What's known now, with the probes of the stale entries started, never
 /// awaited. Refused entries are left out; missing ones say so.
@@ -834,14 +847,14 @@ pub async fn repo_unfocus(
 /// # Errors
 ///
 /// `invalid_params` for a malformed input, a root that names no open project
-/// (`project_not_open`), or one that isn't a registry
-/// (`project_not_registry`).
+/// (`project_not_open`), a plain directory (`project_not_repo`), or a `key`
+/// that's none of its entries (`repo_not_in_project`).
 pub async fn project_status(
     params: Value,
     _ctx: ActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
-    let ProjectStatusInput { root, refresh } = parse_strict_params(params)?;
+    let ProjectStatusInput { root, refresh, key } = parse_strict_params(params)?;
     let root = with_trailing_slash(root);
     let published = app.projects.published();
     // refused without forgetting: an open of the root in flight may have
@@ -852,21 +865,25 @@ pub async fn project_status(
             Some(ERROR_PROJECT_NOT_OPEN),
         ));
     };
-    if !matches!(project.kind, OpenKind::Registry { .. }) {
+    if matches!(project.kind, OpenKind::PlainDir) {
         return Err(invalid_params(
-            &format!("{root} isn't a registry project"),
-            Some(ERROR_PROJECT_NOT_REGISTRY),
+            &format!("{root} isn't a repo"),
+            Some(ERROR_PROJECT_NOT_REPO),
         ));
     }
     let entries = app
         .repo_status
-        .poll(&app.git, &root, refresh)
+        .poll_key(&app.git, &root, refresh, key.as_deref())
         .await
-        .map_err(|PollRefused::Unknown| {
-            invalid_params(
+        .map_err(|refused| match refused {
+            PollRefused::Unknown => invalid_params(
                 &format!("no status is held for {root}"),
                 Some(ERROR_PROJECT_NOT_OPEN),
-            )
+            ),
+            PollRefused::UnknownKey => invalid_params(
+                &format!("{root} has no entry {}", key.as_deref().unwrap_or_default()),
+                Some(ERROR_REPO_NOT_IN_PROJECT),
+            ),
         })?;
     serde_json::to_value(ProjectStatusResult { entries })
         .map_err(|e| internal_error_with_source("serialization failed", &e))

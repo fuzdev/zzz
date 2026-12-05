@@ -845,6 +845,19 @@ describe('project registry cross-backend', () => {
 			],
 			'the refused entry is left out'
 		);
+		// one entry alone, by key; a key that's none of its entries is refused
+		const keyed = await call(fixture, 'project_status', { root, key: 'site' });
+		assert.ok(keyed.ok, JSON.stringify(keyed));
+		const keyed_parsed = parse(ProjectStatusOutput, keyed.result);
+		assert.ok(keyed_parsed.ok);
+		assert.deepEqual(
+			keyed_parsed.value.entries.map((e) => e.key),
+			['site']
+		);
+		const unknown = await call(fixture, 'project_status', { root, key: 'nope' });
+		assert.ok(!unknown.ok);
+		assert.include(JSON.stringify(unknown), 'repo_not_in_project');
+
 		const status = settled[0]!;
 		assert.strictEqual(status.branch, 'main');
 		assert.strictEqual(status.uncommitted.unstaged, 0);
@@ -860,16 +873,67 @@ describe('project registry cross-backend', () => {
 		);
 		assert.strictEqual(edited[0]!.state, 'ok');
 
-		// a plain directory isn't a registry, and a closed root isn't open
+		// a plain directory holds no repo, and a closed root isn't open
 		const scratch = await open_project(fixture, join(dev, 'scratch'));
 		assert.strictEqual(scratch.project.kind, 'plain_dir');
 		const plain = await call(fixture, 'project_status', { root: scratch.project.root });
 		assert.ok(!plain.ok);
-		assert.include(JSON.stringify(plain), 'project_not_registry');
+		assert.include(JSON.stringify(plain), 'project_not_repo');
 		const closed = await call(fixture, 'project_close', { root });
 		assert.ok(closed.ok, JSON.stringify(closed));
 		const gone = await call(fixture, 'project_status', { root });
 		assert.ok(!gone.ok);
 		assert.include(JSON.stringify(gone), 'project_not_open');
+	});
+	test("project_status reads a checkout project's one entry and follows an edit", async () => {
+		const fixture = await setup_test();
+		const repo = join(home, `checkout_${randomUUID()}`);
+		onTestFinished(() => rm(repo, { recursive: true, force: true }));
+		await mkdir(repo, { recursive: true });
+		await chmod(repo, 0o755);
+		await writeFile(join(repo, 'a.ts'), 'a', 'utf-8');
+		await git(['init', '-q', '-b', 'main'], repo);
+		await git(['add', '.'], repo);
+		await git(
+			[
+				'-c',
+				'user.name=t',
+				'-c',
+				'user.email=t@example.com',
+				'-c',
+				'commit.gpgsign=false',
+				'commit',
+				'-q',
+				'-m',
+				'one'
+			],
+			repo
+		);
+		const { project } = await open_project(fixture, join(repo, 'a.ts'));
+		assert.strictEqual(project.kind, 'git_repo');
+
+		const settled = await poll_status(fixture, project.root, (entries) =>
+			entries.every((e) => !e.probing && e.state !== 'pending')
+		);
+		assert.strictEqual(settled.length, 1);
+		const status = settled[0]!;
+		assert.strictEqual(
+			status.key,
+			repo.slice(repo.lastIndexOf('/') + 1),
+			"keyed by the root's name"
+		);
+		assert.strictEqual(status.state, 'ok');
+		assert.strictEqual(status.branch, 'main');
+		assert.isNull(status.on_branch);
+		assert.strictEqual(status.followed?.kind, 'untracked', 'no upstream');
+		assert.deepEqual(status.needs_human, []);
+
+		await writeFile(join(repo, 'a.ts'), 'edited', 'utf-8');
+		const edited = await poll_status(
+			fixture,
+			project.root,
+			(entries) => entries[0]!.uncommitted.unstaged === 1 && !entries[0]!.probing
+		);
+		assert.strictEqual(edited[0]!.state, 'ok');
 	});
 });

@@ -1,23 +1,22 @@
 <script module lang="ts">
-	/** `Ui.pending_element_to_focus_key` value that hands focus back to the auxbar's show button. */
+	/** `Ui.pending_element_to_focus_key` value that hands focus back to the status bar's auxbar toggle. */
 	export const AUXBAR_BUTTON_FOCUS_KEY = 'auxbar_button';
 </script>
 
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
 
-	import { resolve } from '$app/paths';
 	import { icon_close, icon_project } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import Icon from './Icon.svelte';
-	import { PROJECT_DEGRADED_NOTICE } from './project_helpers.ts';
+	import ProjectList from './ProjectList.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 
 	/*
 
 	The auxbar, the frame's right pane (`Dashboard` places it): the open projects, to switch
-	the active one — until the status bar's switcher, and a view of its own.
+	the active one, as the status bar's switcher lists them — until a view of its own.
 
 	*/
 
@@ -25,8 +24,8 @@
 
 	const hide_title = `hide the auxbar${to_keymap_title_suffix('auxbar_toggle')}`;
 
-	// the show button is removed while the auxbar shows, so opening it from the button would drop
-	// focus to `body` — take it instead, and on close hand it back to the button if it was inside
+	// opened with focus nowhere (`body`), take it; on close, hand it back to the status bar's
+	// toggle if it was inside, as removing the pane would drop it to `body`
 	const manage_focus: Attachment<HTMLElement> = (el) => {
 		const focus_dropped = (): boolean =>
 			!document.activeElement || document.activeElement === document.body;
@@ -68,37 +67,7 @@
 				<Icon data={icon_close} />
 			</button>
 		</div>
-		{#if app.projects.items.by_id.size > 0}
-			<ul class="unstyled">
-				{#each app.projects.items.values as project (project.id)}
-					<li>
-						<button
-							type="button"
-							class="width:100% gap_sm"
-							class:selected={project.id === app.projects.active_id}
-							aria-pressed={project.id === app.projects.active_id}
-							title={project.id === app.projects.active_id
-								? `${project.root} is the active project`
-								: `make ${project.root} the active project`}
-							onclick={() => app.intents.project_activate({ root: project.root })}
-						>
-							<span class="flex:1 text-align:left">
-								<span class="block">{project.name}</span>
-								<span class="block font_size_sm font_family_mono text_50">
-									{project.root}
-								</span>
-							</span>
-							{#if project.watch_status === 'degraded'}
-								<small class="text_50" title={PROJECT_DEGRADED_NOTICE}>polled</small>
-							{/if}
-						</button>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="text_50">no projects open</p>
-		{/if}
-		<p><a href={resolve('/projects')}>open and close projects</a></p>
+		<ProjectList />
 	</section>
 </aside>
 

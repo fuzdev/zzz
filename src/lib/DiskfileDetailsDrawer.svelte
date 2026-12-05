@@ -19,8 +19,8 @@
 	right edge, the drawer's width whether open or not, so nothing in it re-wraps, and clips the
 	panel, which slides in from beyond that edge and back out over it - closing, across the panes
 	that have already widened. Its `z-index` is over the panes, so the view's root is a stacking
-	context (`isolation:isolate`), which keeps it under the frame's fixed buttons
-	(`Dashboard`).
+	context (`isolation:isolate`), which keeps it under the status bar's popovers
+	(`StatusBar`).
 
 	*/
 

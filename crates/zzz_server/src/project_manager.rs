@@ -58,7 +58,7 @@ use crate::filer::{
     FilerConfig, FilerDepth, FilerLifetime, IgnoredPaths, SerializableDisknode, WatchStatus,
 };
 use crate::handlers::App;
-use crate::repo_status::RegistrySource;
+use crate::repo_status::StatusSource;
 
 // -- State ----------------------------------------------------------------------
 
@@ -845,11 +845,13 @@ impl ProjectManager {
         self.open_with_registry(app, fresh, requested, None).await
     }
 
-    /// [`Self::open`], also holding `registry` — the resolve's entries, for a
-    /// registry project — for its repo status
-    /// (`RepoStatusManager::set_registry`) once the open commits, under the
-    /// lock, so it follows the commit order: a close of the root that commits
-    /// first can't drop it, and one that commits after drops it.
+    /// [`Self::open`], also holding `status` — what the project's git status
+    /// reads: a registry's entries, or a checkout's root — for its repo
+    /// status (`RepoStatusManager::set_source`) once the open commits, under
+    /// the lock, so it follows the commit order: a close of the root that
+    /// commits first can't drop it, and one that commits after drops it.
+    /// `None` (a plain directory) drops what an earlier open of the root
+    /// held, as it was a registry or a checkout then.
     ///
     /// # Errors
     ///
@@ -859,7 +861,7 @@ impl ProjectManager {
         app: &Arc<App>,
         fresh: OpenProject,
         requested: &[String],
-        registry: Option<RegistrySource>,
+        status: Option<StatusSource>,
     ) -> Result<Opened, LifecycleError> {
         let (wanted, mut refused) = check_requested(&fresh, requested);
 
@@ -923,11 +925,13 @@ impl ProjectManager {
         // whether the open committed, not the commit's result: a failed
         // notify still committed it, and a failed filer start committed
         // nothing (a reopen's root then holds the previous project)
-        if let Some(source) = registry
-            && !matches!(committed, Err(LifecycleError::Filer { .. }))
+        if !matches!(committed, Err(LifecycleError::Filer { .. }))
             && projects.contains_key(&project.root)
         {
-            app.repo_status.set_registry(&project.root, source);
+            match status {
+                Some(source) => app.repo_status.set_source(&project.root, source),
+                None => app.repo_status.forget(&project.root),
+            }
         }
         committed?;
         // as committed: stamped, with the ignored paths the commit read
@@ -1656,18 +1660,29 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_registry_open_holds_its_status_source_until_its_close() {
+    async fn an_open_holds_its_status_source_until_its_close_or_a_plain_reopen() {
         let tmp = TempDir::new();
         tmp.write("w/README.md");
         let app = inert_app();
         let root = tmp.key("w/");
-        let source = || RegistrySource::new(Path::new(&root), &[]);
+        let source = || StatusSource::registry(Path::new(&root), &[]);
         app.projects
             .open_with_registry(&app, registry_at(&root, &[], &[]), &[], Some(source()))
             .await
             .unwrap();
         assert!(app.repo_status.poll(&app.git, &root, false).await.is_ok());
         app.projects.close(&app, &root).await.unwrap();
+        assert!(app.repo_status.poll(&app.git, &root, false).await.is_err());
+
+        app.projects
+            .open_with_registry(&app, registry_at(&root, &[], &[]), &[], Some(source()))
+            .await
+            .unwrap();
+        // a reopen resolving no repo (a plain directory now) drops what it held
+        app.projects
+            .open_with_registry(&app, registry_at(&root, &[], &[]), &[], None)
+            .await
+            .unwrap();
         assert!(app.repo_status.poll(&app.git, &root, false).await.is_err());
 
         app.projects

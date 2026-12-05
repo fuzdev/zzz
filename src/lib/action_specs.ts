@@ -724,11 +724,13 @@ export const RepoUnfocusOutput = object({
 });
 export type RepoUnfocusOutput = Infer<typeof RepoUnfocusOutput>;
 
-/** Input for `project_status`: an open registry project's root. */
+/** Input for `project_status`: an open registry's or checkout's root. */
 export const ProjectStatusInput = object({
 	root: DiskfileDirectoryPath,
-	/** Re-probe every present entry now, not only the stale ones. */
-	refresh: optional(boolean)
+	/** Re-probe every polled present entry now, not only the stale ones. */
+	refresh: optional(boolean),
+	/** One entry alone, by key: only it is stamped, probed, and reported; a refused entry's key answers none. */
+	key: optional(string)
 });
 export type ProjectStatusInput = Infer<typeof ProjectStatusInput>;
 
@@ -753,9 +755,12 @@ export const RepoRelationJson = object({
 });
 export type RepoRelationJson = Infer<typeof RepoRelationJson>;
 
-/** A registry entry's tier-1 git status, from local refs — twin of `RepoStatusInfo`. */
+/**
+ * A registry entry's or checkout project's tier-1 git status, from local
+ * refs — twin of `RepoStatusInfo`.
+ */
 export const RepoStatusJson = object({
-	/** The entry's key in its registry table. */
+	/** The entry's key in its registry table; a checkout's, its root's name. */
 	key: string,
 	state: RepoStatusState,
 	/** Whether a probe of it is in flight. */
@@ -765,7 +770,7 @@ export const RepoStatusJson = object({
 	/** The branch the checkout is on; null when detached or not read. */
 	branch: nullable(string),
 	detached: boolean,
-	/** Whether it's on the branch the entry follows; null when it follows none. */
+	/** Whether it's on the branch the entry follows; null when it follows none, as a checkout does. */
 	on_branch: nullable(boolean),
 	uncommitted: object({
 		staged: safe_integer,
@@ -775,14 +780,18 @@ export const RepoStatusJson = object({
 	}),
 	/** An operation stopped mid-way (`rebase`, `cherry_pick`, …). */
 	in_progress: nullable(string),
-	/** The followed branch's relation to origin, when compared. */
+	/**
+	 * The followed branch's relation to origin, when compared; a checkout's,
+	 * its branch's to its upstream (`untracked` with none), null when detached.
+	 */
 	followed: nullable(RepoRelationJson),
 	stashes: safe_integer,
 	/** The newest fetch's time (unix seconds). */
 	fetched_at: nullable(safe_integer),
 	/**
 	 * Why `repos sync` would leave it to a person, by kind — but the primary
-	 * checkout's operation, which `in_progress` says.
+	 * checkout's operation, which `in_progress` says. Empty for a checkout,
+	 * which has no entry to judge it against, and whose `in_progress` is null.
 	 */
 	needs_human: array(string),
 	/** What failed, for a failed probe. */
@@ -790,7 +799,7 @@ export const RepoStatusJson = object({
 });
 export type RepoStatusJson = Infer<typeof RepoStatusJson>;
 
-/** Output for `project_status`: every entry but the refused, in registry order. */
+/** Output for `project_status`: every entry but the refused, in registry order; a checkout's one. */
 export const ProjectStatusOutput = object({
 	entries: array(RepoStatusJson)
 });
@@ -1595,7 +1604,7 @@ export const project_status_action_spec = {
 	output: ProjectStatusOutput,
 	async: true,
 	description:
-		"Each entry's git status for an open registry project, from local refs (no fetch) — what's known now, with probes of the stale entries started, never awaited: poll while showing it and the statuses fill in. An entry is stale when its git dir's refs, HEAD, index, or stash moved, its focused checkout saw edits, it was never probed, `refresh` is set, or (one per poll) its status is a minute old. Refuses a root that isn't open (`invalid_params` / `project_not_open`) and a project that isn't a registry (`project_not_registry`)."
+		"The git status of an open project, from local refs (no fetch): each entry of a registry, or a checkout's one, keyed by its root's name — what's known now, with probes of the stale entries started, never awaited: poll while showing it and the statuses fill in. An entry is stale when its git dir's refs, HEAD, index, or stash moved, its focused checkout saw edits, it was never probed, `refresh` is set, or (one per poll) its status is a minute old. With `key`, that entry alone is stamped, probed, and reported — what a view showing one repo polls. Refuses a root that isn't open (`invalid_params` / `project_not_open`), a plain directory (`project_not_repo`), and a `key` that's none of its entries (`repo_not_in_project`)."
 } satisfies RequestResponseActionSpec;
 
 export const repo_files_action_spec = {

@@ -8,9 +8,8 @@
 
 	/*
 
-	Says the microphone is live, on every page, with the controls to pause and stop —
-	and afterward, why a recording failed. Takes the recorder as a prop
-	because it renders outside `FrontendRoot`, so that the docs pages have it too.
+	The status bar's recorder item: says the microphone is live, with the controls to pause and
+	stop — and afterward, why a recording failed.
 
 	*/
 
@@ -26,7 +25,7 @@
 </script>
 
 {#if status !== 'idle' || error !== null}
-	<div class="recorder-indicator panel shade_10 border_radius_xs" role="status">
+	<div class="recorder-indicator status-bar-item" role="status">
 		{#if status === 'starting'}
 			<span class="dot"></span>
 			<span>opening the microphone…</span>
@@ -79,7 +78,7 @@
 			<span>saving the recording…</span>
 			<span class="font_family_mono">{duration_text}</span>
 		{:else if error !== null}
-			<span class="color_c_60">recording: {error}</span>
+			<span class="color_c_60 ellipsis" title={error}>recording: {error}</span>
 			<button
 				type="button"
 				class="plain sized_sm"
@@ -96,15 +95,10 @@
 
 <style>
 	.recorder-indicator {
-		position: fixed;
-		bottom: var(--space_lg);
-		right: var(--space_lg);
-		z-index: 2;
 		display: flex;
 		align-items: center;
 		gap: var(--space_sm);
-		max-width: calc(100% - 2 * var(--space_lg));
-		padding: var(--space_xs) var(--space_sm);
+		min-width: 0;
 	}
 	.dot {
 		flex-shrink: 0;

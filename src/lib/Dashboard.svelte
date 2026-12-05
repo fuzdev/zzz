@@ -4,24 +4,24 @@
 	import { page } from '$app/state';
 	import { onNavigate } from '$app/navigation';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import Icon from './Icon.svelte';
 	import { slide } from 'svelte/transition';
 
-	import { icon_arrow_left, icon_arrow_right, icon_desk, icon_tab } from '@fuzdev/fuz_ui/icons.ts';
+	import { icon_tab } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { logo_zzz } from './logos.ts';
 	import NavLink from './NavLink.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { main_nav_items_default, to_nav_link_href } from './nav.ts';
-	import Auxbar, { AUXBAR_BUTTON_FOCUS_KEY } from './Auxbar.svelte';
+	import Auxbar from './Auxbar.svelte';
 	import PaneSplitter from './PaneSplitter.svelte';
-	import { handle_keymap_keydown, to_keymap_title_suffix } from './keymap.ts';
+	import StatusBar from './StatusBar.svelte';
+	import { handle_keymap_keydown } from './keymap.ts';
 
 	/*
 
 	The frame: a grid of the nav, the main area, and the auxbar, each side pane
-	beside a splitter, over rows for the panel and the status bar (empty slots
-	until their parts land). The routes render in the main area.
+	beside a splitter, over a row for the panel (an empty slot until it lands)
+	and the status bar. The routes render in the main area.
 
 	*/
 
@@ -77,11 +77,6 @@
 
 		return nav_items;
 	});
-
-	const nav_button_title = $derived(
-		(app.ui.show_nav ? 'hide the nav' : 'show the nav') + to_keymap_title_suffix('nav_toggle')
-	);
-	const auxbar_button_title = `show the auxbar — switch projects${to_keymap_title_suffix('auxbar_toggle')}`;
 </script>
 
 <svelte:window onkeydowncapture={(e) => handle_keymap_keydown(e, app)} />
@@ -176,36 +171,9 @@
 		</div>
 	{/if}
 
-	<!-- the nav's toggle - TODO the status bar takes it -->
-	<button
-		type="button"
-		class="fixed bottom:0 left:0 icon-button plain border-radius:0 border_top_right_radius_md"
-		aria-label={nav_button_title}
-		title={nav_button_title}
-		onclick={() => app.intents.nav_toggle()}
-	>
-		<Icon data={app.ui.show_nav ? icon_arrow_left : icon_arrow_right} />
-	</button>
-
-	<!-- the auxbar's show button - the files header reserves its footprint with a copy of its
-	classes and icon (`DashboardDiskfiles`), so a change here goes there too -->
-	{#if !app.ui.show_auxbar}
-		<button
-			type="button"
-			class="fixed top:0 right:0 icon-button plain border-radius:0 border_bottom_left_radius_md"
-			aria-label="show the auxbar"
-			title={auxbar_button_title}
-			onclick={() => app.intents.auxbar_toggle()}
-			{@attach (el) => {
-				if (app.ui.pending_element_to_focus_key === AUXBAR_BUTTON_FOCUS_KEY) {
-					app.ui.pending_element_to_focus_key = null;
-					el.focus();
-				}
-			}}
-		>
-			<Icon data={icon_desk} />
-		</button>
-	{/if}
+	<div class="dashboard-status">
+		<StatusBar />
+	</div>
 </div>
 
 <style>
@@ -237,6 +205,11 @@
 	}
 	.dashboard-auxbar-splitter {
 		grid-area: auxbar-splitter;
+	}
+	.dashboard-status {
+		grid-area: status;
+		min-width: 0;
+		display: grid;
 	}
 	.dashboard-auxbar {
 		grid-area: auxbar;

@@ -1,6 +1,10 @@
 /**
- * Polls `project_status` for one open registry project while something
- * shows it.
+ * Polls `project_status` for one open registry or checkout project while
+ * something shows it.
+ *
+ * Without a `key`, every poll stamps each of the project's present entries
+ * daemon-side; with one, that entry alone is stamped, probed, swept, and
+ * reported.
  *
  * Each poll answers at once with what the daemon knows and starts probes of
  * the stale entries (the daemon's `repo_status` module), so a poll soon
@@ -23,6 +27,7 @@ import type {
 	RepoStatusJson
 } from './action_specs.ts';
 import type { DiskfileDirectoryPath } from './diskfile_types.ts';
+import type { ProjectKind } from './project_types.ts';
 
 /** How soon to poll again while an entry is probing. */
 export const POLL_PROBING_MS = 1000;
@@ -38,17 +43,21 @@ export type FetchProjectStatus = (
 /** What a `RepoStatusPoll` polls, and how. */
 export interface RepoStatusPollOptions {
 	root: DiskfileDirectoryPath;
+	/** One entry alone, by key — what a view showing one repo polls; every entry without it. */
+	key?: string;
 	fetch_status: FetchProjectStatus;
 }
 
 /**
- * The statuses of one registry's entries, kept fresh while started: stopped
- * and started again as its view hides and shows, keeping what it last read.
+ * The statuses of one project's entries — a registry's, or a checkout's
+ * one — kept fresh while started: stopped and started again as its view
+ * hides and shows, keeping what it last read.
  */
 export class RepoStatusPoll {
 	readonly root: DiskfileDirectoryPath;
+	readonly key: string | undefined;
 
-	/** The latest status of each entry, by registry key; refused entries are absent. */
+	/** The latest status of each entry, by key (a registry's, or a checkout's root name); refused entries are absent. */
 	statuses: ReadonlyMap<string, RepoStatusJson> = $state.raw(new Map());
 
 	/** Why the last poll failed, if it did. */
@@ -70,6 +79,7 @@ export class RepoStatusPoll {
 
 	constructor(options: RepoStatusPollOptions) {
 		this.root = options.root;
+		this.key = options.key;
 		this.#fetch_status = options.fetch_status;
 	}
 
@@ -103,9 +113,10 @@ export class RepoStatusPoll {
 		let error: string | null = null;
 		let entries: Array<RepoStatusJson> | null = null;
 		try {
-			const result = await this.#fetch_status(
-				refresh ? { root: this.root, refresh: true } : { root: this.root }
-			);
+			const input: ProjectStatusInput = { root: this.root };
+			if (this.key !== undefined) input.key = this.key;
+			if (refresh) input.refresh = true;
+			const result = await this.#fetch_status(input);
 			if (result.ok) {
 				ok = true;
 				entries = result.value.entries;
@@ -229,5 +240,81 @@ const is_said_already = (kind: string, status: RepoStatusJson): boolean => {
 			return status.followed?.kind === 'untracked';
 		default:
 			return false;
+	}
+};
+
+/** What the status bar reads to pick a project's repo (`select_project_repo`). */
+export interface ProjectRepoSelection {
+	kind: ProjectKind;
+	entries: ReadonlyArray<{ key: string; dir: DiskfileDirectoryPath }>;
+	focused: ReadonlyArray<DiskfileDirectoryPath>;
+	last_focus: DiskfileDirectoryPath | null;
+}
+
+/** Which of a project's repos the status bar shows (`select_project_repo`). */
+export interface ProjectRepo {
+	/** A registry entry's key; `null` for a checkout's one entry, which needs none. */
+	key: string | null;
+}
+
+/**
+ * The repo the status bar shows for a project: a checkout's one; a
+ * registry's entry its last open focused while it's still focused, else its
+ * first focused entry in registry order; `null` for a plain directory or a
+ * registry focusing none — nothing to poll.
+ */
+export const select_project_repo = (project: ProjectRepoSelection): ProjectRepo | null => {
+	switch (project.kind) {
+		case 'git_repo':
+			return { key: null };
+		case 'registry': {
+			const focused = project.entries.filter((entry) => project.focused.includes(entry.dir));
+			const entry = focused.find((entry) => entry.dir === project.last_focus) ?? focused[0] ?? null;
+			return entry && { key: entry.key };
+		}
+		case 'plain_dir':
+			return null;
+	}
+};
+
+/** `repo`'s status among `statuses`, once read. */
+export const to_project_repo_status = (
+	repo: ProjectRepo,
+	statuses: ReadonlyMap<string, RepoStatusJson>
+): RepoStatusJson | null =>
+	(repo.key === null ? statuses.values().next().value : statuses.get(repo.key)) ?? null;
+
+/** A repo status as the status bar prints it: the branch, then the rest. */
+export interface StatusBarGitLabel {
+	/** The branch, `detached`, or what stands in for it while there's none to read. */
+	head: string;
+	/**
+	 * `format_repo_status`'s summary, less the branch the head already says — kept for a
+	 * registry entry off its followed branch, where it says whose relation `followed` is.
+	 */
+	summary: string;
+}
+
+/** The status bar's label for `status` (`StatusBarGitLabel`). */
+export const format_status_bar_git = (status: RepoStatusJson): StatusBarGitLabel => {
+	switch (status.state) {
+		case 'pending':
+			return { head: '…', summary: '' };
+		case 'missing':
+			return { head: 'missing', summary: '' };
+		case 'not_a_repo':
+			return { head: 'not a repo', summary: '' };
+		case 'failed':
+			return { head: 'status failed', summary: '' };
+		case 'ok':
+			return {
+				head: status.detached ? 'detached' : (status.branch ?? '…'),
+				// the head says the branch, so the summary's "on <branch>" would repeat it — but off
+				// a registry entry's followed branch, it's what says `followed` is that branch's, not
+				// the head's, so it stays (detached, it would only repeat "detached")
+				summary: format_repo_status(
+					status.on_branch === false && !status.detached ? status : { ...status, on_branch: null }
+				)
+			};
 	}
 };

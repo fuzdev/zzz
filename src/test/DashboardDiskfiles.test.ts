@@ -17,7 +17,7 @@ import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 
 /**
  * The files page's header: the tabs, then the details toggle for the file
- * shown, then room for the auxbar's fixed show button while the auxbar is hidden.
+ * shown.
  */
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
@@ -88,10 +88,6 @@ const render = () => {
 const details_button = (target: HTMLElement): HTMLButtonElement | null =>
 	target.querySelector<HTMLButtonElement>(`button[aria-controls="${DISKFILE_DETAILS_DRAWER_ID}"]`);
 
-/** The invisible copy of the auxbar's show button that reserves its footprint. */
-const auxbar_placeholder = (target: HTMLElement): HTMLButtonElement | null =>
-	target.querySelector<HTMLButtonElement>('button.visibility\\:hidden');
-
 describe('DashboardDiskfiles header', () => {
 	test('the details toggle shows only with a file view', async () => {
 		await write_file('/w/a.txt', 'hello');
@@ -140,31 +136,7 @@ describe('DashboardDiskfiles header', () => {
 		assert.ok(target.querySelector('.details-drawer-content'));
 	});
 
-	test("the auxbar's show button keeps its room in the header only while it shows", async () => {
-		const a = await write_file('/w/a.txt', 'hello');
-		app.diskfiles.select(a.path, true);
-		const target = render();
-		const placeholder = auxbar_placeholder(target);
-		assert.ok(placeholder, "the auxbar's show button shows");
-		assert.strictEqual(placeholder.previousElementSibling, details_button(target), 'after it');
-		assert.strictEqual(placeholder.getAttribute('aria-hidden'), 'true');
-		assert.strictEqual(placeholder.tabIndex, -1);
-		assert.isTrue(placeholder.disabled);
-		// the same classes as the auxbar's show button's in `Dashboard`, so the same size
-		for (const c of ['icon-button', 'plain', 'border-radius:0', 'border_bottom_left_radius_md']) {
-			assert.isTrue(placeholder.classList.contains(c), c);
-		}
-
-		app.ui.toggle_auxbar(true);
-		flushSync();
-		assert.isNull(auxbar_placeholder(target), 'the auxbar shows, its button gone');
-
-		app.ui.toggle_auxbar(false);
-		flushSync();
-		assert.ok(auxbar_placeholder(target));
-	});
-
-	test("with tabs but no file view, the auxbar's show button keeps its room, and no toggle shows", async () => {
+	test('with tabs but no file view, no toggle shows', async () => {
 		const a = await write_file('/w/a.txt', 'hello');
 		app.diskfiles.select(a.path, true);
 		const target = render();
@@ -175,27 +147,23 @@ describe('DashboardDiskfiles header', () => {
 		flushSync();
 		assert.strictEqual(app.diskfiles.editor.tabs.ordered_tabs.length, 1);
 		assert.isNull(details_button(target), 'no file view, no toggle');
-		assert.ok(auxbar_placeholder(target), "the tabs still run under the auxbar's show button");
 
 		// a selected tab whose file is gone — one opened for a path nothing is known at
 		app.diskfiles.select(parse_or_throw(DiskfilePath, '/gone/x.ts'));
 		flushSync();
 		assert.include(target.textContent, 'this tab has no diskfile');
 		assert.isNull(details_button(target));
-		assert.ok(auxbar_placeholder(target));
 	});
 
-	test('the toggle and the placeholder sit at the top, not stretched to the tabs', async () => {
+	test('the toggle sits at the top, not stretched to the tabs', async () => {
 		const a = await write_file('/w/a.txt', 'hello');
 		app.diskfiles.select(a.path, true);
 		const target = render();
 		assert.isTrue(details_button(target)?.classList.contains('align-self:flex-start'));
-		assert.isTrue(auxbar_placeholder(target)?.classList.contains('align-self:flex-start'));
 	});
 
-	test('with no tabs, the header reserves nothing', () => {
+	test('with no tabs, no toggle shows', () => {
 		const target = render();
-		assert.isNull(auxbar_placeholder(target));
 		assert.isNull(details_button(target));
 	});
 });

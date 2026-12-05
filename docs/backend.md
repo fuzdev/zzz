@@ -489,8 +489,10 @@ commands):
   cloned opens as the checkout, `unregistered`, from a path in it and from
   its root alike — the root with its focus requested, as a reopen asks;
   `project_status` fills in each present entry's git status and follows an
-  edit, refusing a plain directory (`project_not_registry`) and a closed
-  root (`project_not_open`).
+  edit, polls one entry alone by `key` (refusing an unknown one,
+  `repo_not_in_project`), and a checkout project's one (keyed by its root's name, with no
+  upstream `untracked`), refusing a plain directory (`project_not_repo`)
+  and a closed root (`project_not_open`).
 - **`filesystem.cross.test.ts`** — `diskfile_read` (a text file whole with
   its size and `mtime`, read through to the disk — a same-length rewrite read
   at once, a file in an ignored directory the filer never indexes — a file
@@ -988,8 +990,9 @@ commands):
   or refused → `forbidden`, all `repo_not_present`; a repo whose listing
   fails otherwise → as for `project_open`'s focused directory, the message
   `failed to focus repo: …`. `project_status` of a root that isn't open →
-  `invalid_params` / `project_not_open`, of a checkout or plain directory →
-  `invalid_params` / `project_not_registry`. `repo_files` of a root that
+  `invalid_params` / `project_not_open`, of a plain directory →
+  `invalid_params` / `project_not_repo`, with a `key` that's none of its
+  entries → `invalid_params` / `repo_not_in_project`. `repo_files` of a root that
   isn't open → `invalid_params` / `project_not_open`, of a directory the
   project doesn't focus → `invalid_params` / `repo_not_focused`
   (`handlers::project::ERROR_REPO_NOT_FOCUSED`) — never an empty answer,

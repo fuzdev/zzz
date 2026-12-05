@@ -4,10 +4,14 @@ import type { ProjectStatusInput, RepoStatusJson } from '#lib/action_specs.ts';
 import type { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
 import {
 	format_repo_status,
+	format_status_bar_git,
 	POLL_IDLE_MS,
 	POLL_PROBING_MS,
 	RepoStatusPoll,
-	type FetchProjectStatus
+	select_project_repo,
+	to_project_repo_status,
+	type FetchProjectStatus,
+	type ProjectRepoSelection
 } from '#lib/repo_status_poll.svelte.ts';
 
 const ROOT = '/home/me/dev/' as DiskfileDirectoryPath;
@@ -336,5 +340,115 @@ describe('format_repo_status', () => {
 			'constructor',
 			'an unknown kind, never an object built-in'
 		);
+	});
+});
+
+describe('select_project_repo and to_project_repo_status', () => {
+	const APP = '/home/me/dev/app/' as DiskfileDirectoryPath;
+	const SITE = '/home/me/dev/site/' as DiskfileDirectoryPath;
+	const statuses = new Map([
+		['app', status({ key: 'app' })],
+		['site', status({ key: 'site', branch: 'dev' })]
+	]);
+	const registry = (overrides: Partial<ProjectRepoSelection>): ProjectRepoSelection => ({
+		kind: 'registry',
+		entries: [
+			{ key: 'app', dir: APP },
+			{ key: 'site', dir: SITE }
+		],
+		focused: [SITE, APP],
+		last_focus: null,
+		...overrides
+	});
+
+	test("a checkout's one status, whatever its key", () => {
+		const repo = select_project_repo({
+			kind: 'git_repo',
+			entries: [],
+			focused: [ROOT],
+			last_focus: null
+		});
+		assert.deepEqual(repo, { key: null });
+		const one = new Map([['zzz', status({ key: 'zzz' })]]);
+		assert.strictEqual(to_project_repo_status(repo!, one)?.key, 'zzz');
+	});
+
+	test("a registry's last focus while focused, else its first focused entry in registry order", () => {
+		assert.deepEqual(select_project_repo(registry({ last_focus: SITE })), { key: 'site' });
+		assert.deepEqual(select_project_repo(registry({})), { key: 'app' });
+		assert.deepEqual(
+			select_project_repo(registry({ focused: [SITE], last_focus: APP })),
+			{ key: 'site' },
+			'a last focus since unfocused is passed over'
+		);
+		assert.strictEqual(to_project_repo_status({ key: 'site' }, statuses)?.branch, 'dev');
+	});
+
+	test('none for a registry focusing nothing or a plain directory, and no status not yet read', () => {
+		assert.isNull(select_project_repo(registry({ focused: [] })));
+		assert.isNull(
+			select_project_repo({ kind: 'plain_dir', entries: [], focused: [ROOT], last_focus: null })
+		);
+		assert.isNull(to_project_repo_status({ key: 'app' }, new Map()));
+		assert.isNull(to_project_repo_status({ key: null }, new Map()));
+	});
+});
+
+describe('RepoStatusPoll with a key', () => {
+	test('asks for its entry alone, a refresh included', async () => {
+		const { calls, fetch_status } = create_fetch([[status()]]);
+		const poll = new RepoStatusPoll({ root: ROOT, key: 'app', fetch_status });
+		poll.start();
+		await vi.advanceTimersByTimeAsync(0);
+		poll.refresh();
+		await vi.advanceTimersByTimeAsync(0);
+		poll.stop();
+		assert.deepEqual(calls, [
+			{ root: ROOT, key: 'app' },
+			{ root: ROOT, key: 'app', refresh: true }
+		]);
+	});
+});
+
+describe('format_status_bar_git', () => {
+	test('the branch, then the summary without repeating it but where it says whose relation', () => {
+		assert.deepEqual(
+			format_status_bar_git(
+				status({
+					branch: 'feature',
+					on_branch: false,
+					uncommitted: { staged: 0, unstaged: 2, untracked: 0, conflicted: 0 },
+					followed: { kind: 'ahead', ahead: 1, behind: 0 }
+				})
+			),
+			{ head: 'feature', summary: 'on feature, 2 unstaged, ahead 1' },
+			"off its followed branch, the summary says so: `followed` is the followed branch's"
+		);
+		assert.deepEqual(
+			format_status_bar_git(
+				status({
+					uncommitted: { staged: 0, unstaged: 2, untracked: 0, conflicted: 0 },
+					followed: { kind: 'ahead', ahead: 1, behind: 0 }
+				})
+			),
+			{ head: 'main', summary: '2 unstaged, ahead 1' }
+		);
+		assert.deepEqual(
+			format_status_bar_git(status({ branch: null, detached: true, on_branch: false })),
+			{ head: 'detached', summary: '' }
+		);
+		assert.deepEqual(
+			format_status_bar_git(
+				status({ on_branch: null, followed: { kind: 'untracked', ahead: 0, behind: 0 } })
+			),
+			{ head: 'main', summary: 'no upstream' }
+		);
+	});
+
+	test('what stands in for a branch while there is none to read', () => {
+		assert.strictEqual(format_status_bar_git(status({ state: 'pending' })).head, '…');
+		assert.strictEqual(format_status_bar_git(status({ state: 'missing' })).head, 'missing');
+		assert.strictEqual(format_status_bar_git(status({ state: 'not_a_repo' })).head, 'not a repo');
+		assert.strictEqual(format_status_bar_git(status({ state: 'failed' })).head, 'status failed');
 	});
 });

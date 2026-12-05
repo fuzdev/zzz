@@ -384,7 +384,7 @@
 <DiskfileContextmenu path={diskfile.path}>
 	<!-- a stacking context, so the drawer's z-index (over the panes it slides across, the editor's
 	textarea included) and the textarea's stay inside the view,
-	under the frame's fixed buttons (`Dashboard`) -->
+	under the status bar's popovers (`StatusBar`) -->
 	<div class="flex height:100% isolation:isolate" bind:this={root_el}>
 		<div class="flex:1 width_atleast_sm height:100% column">
 			<div class="row gap_xs px_md py_xs">

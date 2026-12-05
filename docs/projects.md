@@ -314,7 +314,11 @@ in its `focus`.
 state from local refs — the branch when it isn't the followed one, an
 operation in progress, uncommitted counts, distance from origin, stashes —
 read as `repos status` reads it, no fetch (`project_status`,
-`crates/zzz_server/src/repo_status.rs`). A poll never waits on git: it
+`crates/zzz_server/src/repo_status.rs`). The status bar shows the active
+project's: a registry's focused entry, polled alone (`key`, so the rest
+are neither stamped nor swept), or a checkout's own, read as `git status`
+reports it — the branch, uncommitted counts, stashes, and its distance
+from its upstream, with no reasons and no operation in progress. A poll never waits on git: it
 answers with what the daemon knows and starts probes of the stale entries,
 so the page (`RepoStatusPoll`) polls while it's shown and the tab is
 visible, faster while a probe runs. An entry is stale when something under
@@ -326,8 +330,9 @@ its status is past the sweep age, which is how an unfocused repo edited by
 another program catches up. A "refresh status" button re-probes every
 entry at once; a failed poll shows its error above the list. The status
 line of a present repo uses `repos status`'s words, the reasons `repos
-sync` would leave it to a person included. Only registry projects have status; the daemon
-holds each registry's resolved entries while it's open, set and dropped
+sync` would leave it to a person included. A plain directory has no
+status; the daemon holds what a registry or checkout project's status
+reads (its resolved entries, or its root) while it's open, set and dropped
 under the projects lock with the open and close.
 
 ## Root scope
