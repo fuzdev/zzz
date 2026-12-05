@@ -550,15 +550,25 @@ export class DiskfileTreeState {
 	/**
 	 * The expanded folders, by path with a trailing `/` — for a compact row
 	 * opened as one, every folder in its chain (see `set_expanded`). Roots
-	 * aren't in it; see `collapsed_roots`.
+	 * aren't in it; see `collapsed_roots`. The window's workspace's
+	 * (`Workspace.tree_expanded`), so each project keeps its own.
 	 */
-	readonly expanded: SvelteSet<string> = new SvelteSet();
+	get expanded(): SvelteSet<string> {
+		return this.app.workspace.tree_expanded;
+	}
 
-	/** Roots start expanded; these are the ones collapsed. */
-	readonly collapsed_roots: SvelteSet<string> = new SvelteSet();
+	/** Roots start expanded; these are the ones collapsed — the workspace's. */
+	get collapsed_roots(): SvelteSet<string> {
+		return this.app.workspace.tree_collapsed_roots;
+	}
 
-	/** The `key` of the row the keyboard acts on — see `active_row`. */
-	active_key: string | null = $state.raw(null);
+	/** The `key` of the row the keyboard acts on — see `active_row`. The workspace's. */
+	get active_key(): string | null {
+		return this.app.workspace.tree_active_key;
+	}
+	set active_key(value: string | null) {
+		this.app.workspace.tree_active_key = value;
+	}
 
 	/**
 	 * Follows a renamed file: when its row is the active one (under any root),
@@ -567,6 +577,7 @@ export class DiskfileTreeState {
 	 *
 	 * @mutates this.active_key
 	 */
+	// TODO acts on the shown workspace's tree alone — a rename landing after a project switch leaves the other's active row on the old path (persistence, rung 8 slice 8)
 	move_path(from: string, to: string): void {
 		const { active_key } = this;
 		if (active_key === null) return;
@@ -672,7 +683,7 @@ export class DiskfileTreeState {
 	 * that's shown.
 	 */
 	readonly rows: Array<DiskfileTreeRow> = $derived.by(() => {
-		const rows = to_diskfile_tree_rows(this.app.diskfiles.indexed_roots, this.#source);
+		const rows = to_diskfile_tree_rows(this.app.diskfiles.explorer_roots, this.#source);
 		const { naming } = this;
 		if (naming?.kind === 'create') {
 			const parent_key = to_diskfile_tree_row_key(naming.root, naming.dir);
@@ -1201,7 +1212,7 @@ export class DiskfileTreeState {
 			this.scroll_request++;
 			return true;
 		}
-		const root = to_innermost_root(path, this.app.diskfiles.indexed_roots);
+		const root = to_innermost_root(path, this.app.diskfiles.explorer_roots);
 		if (!root) return false;
 		const dirs = to_file_directories(path.endsWith('/') ? path.slice(0, -1) : path, root);
 		const parent = dirs[0];

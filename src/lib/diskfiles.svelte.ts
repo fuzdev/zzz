@@ -217,7 +217,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	});
 
 	/**
-	 * The files the explorer lists: the records on disk, plus a record for
+	 * Every file held: the records on disk, plus a record for
 	 * each file deleted on disk (`remove_by_path`) or uncovered
 	 * (`release_uncovered`) but kept for a draft or a tab
 	 * (`listed_unindexed`), so each stays reachable. A kept file's record is
@@ -227,6 +227,18 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		const listed = this.on_disk.slice();
 		for (const diskfile of this.listed_unindexed) listed.push(diskfile_to_disknode(diskfile));
 		return listed;
+	});
+
+	/**
+	 * The files the explorer's list shows: `listed`, scoped to
+	 * `explorer_roots`, and those under no open root — a closed project's
+	 * kept draft, say — which no project's list would show otherwise.
+	 */
+	readonly explorer_listed: Array<SerializableDisknode> = $derived.by(() => {
+		const { explorer_roots, indexed_roots } = this;
+		return this.listed.filter(
+			(record) => is_under_any(record.id, explorer_roots) || !is_under_any(record.id, indexed_roots)
+		);
 	});
 
 	/**
@@ -1539,6 +1551,20 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	});
 
 	/**
+	 * The directories the file explorer shows as roots — `indexed_roots`
+	 * scoped to the window's project: the app directory, the scoped dirs,
+	 * and the active project's root.
+	 */
+	readonly explorer_roots: ReadonlyArray<DiskfileDirectoryPath> = $derived.by(() => {
+		const { zzz_dir, scoped_dirs, projects } = this.app;
+		const roots: Array<DiskfileDirectoryPath> = zzz_dir ? [zzz_dir] : [];
+		roots.push(...scoped_dirs);
+		const project = projects.active;
+		if (project) roots.push(project.root);
+		return roots;
+	});
+
+	/**
 	 * The cells kept off the index — deleted on disk or uncovered — by id
 	 * — see `listed_unindexed`.
 	 */
@@ -1552,9 +1578,6 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	readonly listed_unindexed: Array<Diskfile> = $derived(
 		Array.from(this.#unindexed_files.values()).filter((diskfile) => this.#is_held(diskfile))
 	);
-
-	/** How many files `listed` holds, without building it. */
-	readonly listed_count: number = $derived(this.index.size + this.listed_unindexed.length);
 
 	/**
 	 * Marks `diskfile` gone from disk, or back — the one writer of

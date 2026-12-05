@@ -138,7 +138,7 @@ describe('the compare view', () => {
 
 		click(find_buttons(target, 'split')[0]);
 
-		assert.isTrue(app.ui.diff_split);
+		assert.isTrue(app.workspace.diff_split);
 		assert.isTrue(diff_of(target)?.classList.contains('split'));
 	});
 

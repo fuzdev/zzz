@@ -11,8 +11,8 @@
 	/*
 
 	A file view's details - its actions, info, and history - in a drawer at the view's right edge,
-	open while `Ui.show_diskfile_details` is, a layout preference shared by every file. The files
-	header's toggle writes it, and the drawer follows.
+	open while `Workspace.show_diskfile_details` is, a layout preference shared by every file in the
+	project's workspace. The files header's toggle writes it, and the drawer follows.
 
 	The wrapper takes the drawer's width in the flow, or none, at once, so the panes beside it resize
 	once per toggle rather than reflowing every frame. The content sits out of the flow at the view's
@@ -37,10 +37,10 @@
 	// mounts off the drawer's edge. The first render doesn't animate, since the content starts in
 	// place, and neither does a remount, as on a file switch (each file mounts a fresh view, see
 	// `DiskfileView`)
-	let open = $state.raw(app.ui.show_diskfile_details);
+	let open = $state.raw(app.workspace.show_diskfile_details);
 	// the drawer's content renders until its close animation ends - closing, it's inert as it slides
 	// out; closed, it's gone
-	let content_shown = $state.raw(app.ui.show_diskfile_details);
+	let content_shown = $state.raw(app.workspace.show_diskfile_details);
 	// the part of the content that slides, whose `transform` transition is the drawer's animation -
 	// set and cleared with its mount, so it's never a detached element
 	let panel_el: HTMLElement | undefined = $state.raw();
@@ -53,7 +53,7 @@
 	// reruns this) a layout read styles it there before the drawer opens, so its move into place
 	// transitions. A reopen mid-close mounts nothing and moves the panel back from where it is
 	$effect(() => {
-		const next = app.ui.show_diskfile_details;
+		const next = app.workspace.show_diskfile_details;
 		const panel = panel_el;
 		untrack(() => {
 			if (!next) {

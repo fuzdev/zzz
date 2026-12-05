@@ -259,7 +259,7 @@ test('settle_recreated, the flag setters, a direct remove, and a decoded reset',
 	assert_index(['/dev/r/c.ts']);
 });
 
-test('on_disk, listed, listed_count, and has_path follow the records and the held cells', () => {
+test('on_disk, listed, and has_path follow the records and the held cells', () => {
 	app.diskfiles.add_initial([node('/dev/r/a.ts'), node('/dev/r/b.ts')]);
 	app.diskfiles.select(at('/dev/r/b.ts'), true); // a tab holds it
 	app.diskfiles.remove_by_path('/dev/r/b.ts');
@@ -271,7 +271,6 @@ test('on_disk, listed, listed_count, and has_path follow the records and the hel
 		app.diskfiles.listed.map((record) => record.id),
 		['/dev/r/a.ts', '/dev/r/b.ts']
 	);
-	assert.strictEqual(app.diskfiles.listed_count, 2);
 	assert.ok(app.diskfiles.has_path('/dev/r/a.ts'));
 	assert.ok(app.diskfiles.has_path('/dev/r/b.ts'), 'a held file is known though off disk');
 	assert.ok(!app.diskfiles.has_path('/dev/r/c.ts'));

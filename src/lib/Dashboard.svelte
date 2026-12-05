@@ -42,22 +42,26 @@
 	let nav_preview: number | null = $state.raw(null);
 	let auxbar_preview: number | null = $state.raw(null);
 	let panel_preview: number | null = $state.raw(null);
-	const nav_width = $derived(nav_preview ?? app.ui.nav_width);
-	const auxbar_width = $derived(auxbar_preview ?? app.ui.auxbar_width);
-	const panel_height = $derived(panel_preview ?? app.ui.panel_height);
+	const nav_width = $derived(nav_preview ?? app.workspace.nav_width);
+	const auxbar_width = $derived(auxbar_preview ?? app.workspace.auxbar_width);
+	const panel_height = $derived(panel_preview ?? app.workspace.panel_height);
 	// what the panes render at, which a narrow window holds under the app's widths (the CSS cap) —
 	// the splitters work from it, so a key or a drag moves what's on screen (0 before layout)
 	let nav_rendered = $state.raw(0);
 	let auxbar_rendered = $state.raw(0);
 	let panel_rendered = $state.raw(0);
 	const nav_splitter_width = $derived(
-		nav_rendered ? Math.min(app.ui.nav_width, nav_rendered) : app.ui.nav_width
+		nav_rendered ? Math.min(app.workspace.nav_width, nav_rendered) : app.workspace.nav_width
 	);
 	const auxbar_splitter_width = $derived(
-		auxbar_rendered ? Math.min(app.ui.auxbar_width, auxbar_rendered) : app.ui.auxbar_width
+		auxbar_rendered
+			? Math.min(app.workspace.auxbar_width, auxbar_rendered)
+			: app.workspace.auxbar_width
 	);
 	const panel_splitter_height = $derived(
-		panel_rendered ? Math.min(app.ui.panel_height, panel_rendered) : app.ui.panel_height
+		panel_rendered
+			? Math.min(app.workspace.panel_height, panel_rendered)
+			: app.workspace.panel_height
 	);
 
 	let futureclicks = $state.raw(0);
@@ -98,7 +102,7 @@
 	style:--auxbar_width="{auxbar_width}px"
 	style:--panel_height="{panel_height}px"
 >
-	{#if app.ui.show_nav}
+	{#if app.workspace.show_nav}
 		<div class="dashboard-nav" bind:offsetWidth={nav_rendered}>
 			<!-- TODO refactor -->
 			<div class="p_sm">
@@ -173,7 +177,7 @@
 	<div class="dashboard-main">
 		{@render children()}
 	</div>
-	{#if app.ui.show_panel}
+	{#if app.workspace.show_panel}
 		<div class="dashboard-panel-splitter">
 			<PaneSplitter
 				pane="panel"
@@ -185,13 +189,13 @@
 	{/if}
 	<div
 		class="dashboard-panel"
-		class:hidden={!app.ui.show_panel}
-		inert={!app.ui.show_panel}
+		class:hidden={!app.workspace.show_panel}
+		inert={!app.workspace.show_panel}
 		bind:offsetHeight={panel_rendered}
 	>
 		<TerminalPanel />
 	</div>
-	{#if app.ui.show_auxbar}
+	{#if app.workspace.show_auxbar}
 		<div class="dashboard-auxbar-splitter">
 			<PaneSplitter
 				pane="auxbar"

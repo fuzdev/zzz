@@ -77,10 +77,10 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `terminal_preset_run` (run a terminal preset) — Run a preset as the panel's terminal named for it: focus it if it's running, restart it if it ended, else start it. Version: 1. History: layout
 - `terminal_remove` (remove a terminal) — Close a panel terminal's process if it's running, then remove it from the panel — kept if the close fails, so the process stays reachable. Version: 1. History: none
 - `terminal_restart` (restart a terminal) — Close a panel terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
-- `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it. Version: 1. History: layout
+- `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it — one the panel lists, the window's project's or no project's. Version: 1. History: layout
 - `terminal_toggle` (toggle the terminal) — Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal. Version: 1. History: layout
 - `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 3. History: navigation
 
-## Cell classes (34)
+## Cell classes (35)
 
-`Action`, `Actions`, `Capabilities`, `Chat`, `Chats`, `Diskfile`, `DiskfileHistory`, `DiskfilePart`, `Diskfiles`, `DiskfilesEditor`, `DiskfileTab`, `DiskfileTabs`, `Job`, `Jobs`, `Model`, `Models`, `Parts`, `Project`, `Projects`, `Prompt`, `Prompts`, `Provider`, `Providers`, `Recorder`, `Terminal`, `TerminalPreset`, `TerminalPresets`, `Terminals`, `TextPart`, `Thread`, `Threads`, `Time`, `Turn`, `Ui`
+`Action`, `Actions`, `Capabilities`, `Chat`, `Chats`, `Diskfile`, `DiskfileHistory`, `DiskfilePart`, `Diskfiles`, `DiskfilesEditor`, `DiskfileTab`, `DiskfileTabs`, `Job`, `Jobs`, `Model`, `Models`, `Parts`, `Project`, `Projects`, `Prompt`, `Prompts`, `Provider`, `Providers`, `Recorder`, `Terminal`, `TerminalPreset`, `TerminalPresets`, `Terminals`, `TextPart`, `Thread`, `Threads`, `Time`, `Turn`, `Ui`, `Workspace`

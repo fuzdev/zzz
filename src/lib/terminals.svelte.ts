@@ -1,13 +1,11 @@
 import {
 	array,
-	nullable,
 	parse,
-	with_default,
 	with_default_fn,
 	type Infer,
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
-import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { Terminal, TerminalJson, type TerminalJsonInput } from './terminal.svelte.ts';
@@ -17,12 +15,11 @@ import { cell_json_schema } from './cell_types.ts';
 import { TerminalOutputBuffer } from './terminal_helpers.ts';
 import { to_project_terminal_cwd } from './repo_status_poll.svelte.ts';
 import { TerminalDisplay, type TerminalInfo } from './action_specs.ts';
+import type { DiskfileDirectoryPath } from './diskfile_types.ts';
 
 export const TerminalsJson = cell_json_schema(
 	{
-		items: with_default_fn(array(TerminalJson), () => []),
-		/** The panel's shown terminal, by its cell's id. */
-		active_id: with_default(nullable(Uuid), null)
+		items: with_default_fn(array(TerminalJson), () => [])
 	},
 	'Terminals'
 );
@@ -59,8 +56,9 @@ interface UnclaimedTerminal {
 }
 
 /**
- * The panel's terminals, in its order, and the one it shows — app-level, so
- * they outlive the views that render them.
+ * Every terminal, in spawn order — app-level, so they outlive the views that
+ * render them. The panel lists the window's project's (`listed`) and shows
+ * the one its workspace picked (`active`).
  *
  * Every terminal spawns a shell (`sh`) and types its command line into it,
  * so the session stays alive for follow-up input.
@@ -74,13 +72,27 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		dispose_item: (terminal) => terminal.dispose()
 	});
 
-	/** The panel's shown terminal, by its cell's id — see `active`. */
-	active_id: Uuid | null = $state.raw()!;
+	/**
+	 * The terminals the panel lists, in spawn order: those whose cwd the
+	 * active project's root holds — nested open projects' included — and
+	 * those no open project holds (`is_terminal_listed`).
+	 */
+	readonly listed: Array<Terminal> = $derived.by(() => {
+		const roots = this.app.projects.items.values.map((project) => project.root);
+		const active_root = this.app.projects.active?.root ?? null;
+		return this.items.values.filter((terminal) =>
+			is_terminal_listed(terminal.cwd, active_root, roots)
+		);
+	});
 
-	/** The panel's shown terminal: `active_id`'s, else the first, if any. */
-	readonly active: Terminal | undefined = $derived(
-		(this.active_id && this.items.get(this.active_id)) || this.items.values[0]
-	);
+	/**
+	 * The panel's shown terminal: the window's workspace's pick
+	 * (`Workspace.active_terminal_id`) while it's listed, else the first listed.
+	 */
+	readonly active: Terminal | undefined = $derived.by(() => {
+		const id = this.app.workspace.active_terminal_id;
+		return (id && this.listed.find((terminal) => terminal.id === id)) || this.listed[0];
+	});
 
 	/**
 	 * Bumped to ask the panel to focus its shown terminal's view
@@ -168,7 +180,8 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	}
 
 	/**
-	 * Runs a preset as the panel's terminal named for it: shows its terminal
+	 * Runs a preset as the panel's terminal named for it — one per project,
+	 * the project its `cwd` (else `default_cwd`) is in: shows its terminal
 	 * if it's running or starting, restarts it if it ended, else opens one.
 	 * The `terminal_preset_run` intent's implementation — UI calls
 	 * `app.intents.terminal_preset_run`, not this.
@@ -178,7 +191,17 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	run_preset(preset_id: Uuid): Terminal | undefined {
 		const preset = this.app.terminal_presets.items.get(preset_id);
 		if (!preset) return undefined;
-		const ran = this.items.values.filter((terminal) => terminal.preset_id === preset_id);
+		// one per preset in each project — the project its terminal starts in, shown first
+		const cwd = preset.cwd ?? this.default_cwd();
+		this.#activate_project_of(cwd);
+		// by innermost root, so another project's, or one of no project's, is never taken for it
+		const roots = this.app.projects.items.values.map((project) => project.root);
+		const project_root = to_terminal_project_root(cwd, roots);
+		const ran = this.items.values.filter(
+			(terminal) =>
+				terminal.preset_id === preset_id &&
+				to_terminal_project_root(terminal.cwd, roots) === project_root
+		);
 		// one closing is on its way out (a remove, a restart), so it's not the one to show
 		const live = ran.find(
 			(terminal) =>
@@ -198,19 +221,35 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			name: preset.name,
 			command: preset.command,
 			args: preset.args,
-			cwd: preset.cwd,
+			cwd,
 			preset_id: preset.id
 		});
 	}
 
 	/**
 	 * Makes `terminal` the panel's shown one, shows the panel, and asks for
-	 * the terminal's view to be focused.
+	 * the terminal's view to be focused — switching first to its project
+	 * when the panel doesn't list it (another project's, `listed`).
 	 */
 	show(terminal: Terminal): void {
-		this.active_id = terminal.id;
-		this.app.ui.toggle_panel(true);
+		this.#activate_project_of(terminal.cwd);
+		const { workspace } = this.app;
+		workspace.active_terminal_id = terminal.id;
+		workspace.toggle_panel(true);
 		this.request_focus();
+	}
+
+	/**
+	 * Makes the project holding `cwd` the active one when the active
+	 * project's panel wouldn't list a terminal there — its innermost open
+	 * root (`to_terminal_project_root`).
+	 */
+	#activate_project_of(cwd: string | undefined): void {
+		const { projects } = this.app;
+		const roots = projects.items.values.map((project) => project.root);
+		if (is_terminal_listed(cwd, projects.active?.root ?? null, roots)) return;
+		const root = to_terminal_project_root(cwd, roots);
+		if (root) projects.activate_root(root);
 	}
 
 	/** Asks the panel to focus its shown terminal's view (`focus_requests`). */
@@ -254,11 +293,11 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			if (terminal.status === 'running') return;
 		}
 		this.#unindex(terminal);
-		if (this.active_id === terminal.id) {
+		if (this.active === terminal) {
 			// the panel shows the next one, else the one before
-			const { values } = this.items;
-			const index = values.indexOf(terminal);
-			this.active_id = (values[index + 1] ?? values[index - 1])?.id ?? null;
+			const { listed } = this;
+			const index = listed.indexOf(terminal);
+			this.app.workspace.active_terminal_id = (listed[index + 1] ?? listed[index - 1])?.id ?? null;
 		}
 		this.items.remove(terminal.id);
 	}
@@ -269,7 +308,6 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	clear(): void {
 		this.items.clear();
 		this.#by_terminal_id.clear();
-		this.active_id = null;
 	}
 
 	/**
@@ -539,4 +577,49 @@ export const to_terminal_display = (
 		...(preset_id ? { preset_id } : {})
 	});
 	return parsed.ok ? parsed.value : undefined;
+};
+
+/** A terminal's cwd as a directory path, with its trailing `/`. */
+const to_terminal_dir = (cwd: string): string => (cwd.endsWith('/') ? cwd : cwd + '/');
+
+/**
+ * Whether the panel of the project at `active_root` lists a terminal
+ * started in `cwd`: the root holds it (a nested open project's root may
+ * hold it too — it's listed in both), or no open root does (no `cwd`, the
+ * daemon's folder, included).
+ *
+ * @param cwd - a directory, with or without its trailing `/`
+ * @param active_root - the active project's root, `null` for none
+ * @param roots - the open projects' roots, each with a trailing `/`
+ */
+export const is_terminal_listed = (
+	cwd: string | undefined,
+	active_root: DiskfileDirectoryPath | null,
+	roots: ReadonlyArray<DiskfileDirectoryPath>
+): boolean => {
+	if (cwd === undefined) return true;
+	const dir = to_terminal_dir(cwd);
+	if (active_root !== null && dir.startsWith(active_root)) return true;
+	return !roots.some((root) => dir.startsWith(root));
+};
+
+/**
+ * The root of the innermost open project holding `cwd` — the project to
+ * switch to for a terminal the active one doesn't list — or `null` for none: no `cwd` (the daemon's folder), or one
+ * outside every root.
+ *
+ * @param cwd - a directory, with or without its trailing `/`
+ * @param roots - the open projects' roots, each with a trailing `/`
+ */
+export const to_terminal_project_root = (
+	cwd: string | undefined,
+	roots: ReadonlyArray<DiskfileDirectoryPath>
+): DiskfileDirectoryPath | null => {
+	if (cwd === undefined) return null;
+	const dir = to_terminal_dir(cwd);
+	let found: DiskfileDirectoryPath | null = null;
+	for (const root of roots) {
+		if (dir.startsWith(root) && (!found || root.length > found.length)) found = root;
+	}
+	return found;
 };

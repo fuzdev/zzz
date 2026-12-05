@@ -139,7 +139,7 @@ export const create_palette_commands = (
 		commands.push({ key, label, recent_key: null, run });
 	};
 
-	const { diskfiles, ui } = app;
+	const { diskfiles, ui, workspace } = app;
 
 	if (diskfiles.index.size) {
 		commands.push({
@@ -174,8 +174,8 @@ export const create_palette_commands = (
 				add_intent('file_compare_set', { path, base: null }, 'stop comparing the file');
 				add_intent(
 					'diff_split_toggle',
-					{ split: !ui.diff_split },
-					ui.diff_split ? 'show the diff in one column' : 'show the diff side by side'
+					{ split: !workspace.diff_split },
+					workspace.diff_split ? 'show the diff in one column' : 'show the diff side by side'
 				);
 			} else {
 				add_intent('file_compare_set', { path, base: 'disk' }, 'compare the file with the disk');
@@ -187,7 +187,7 @@ export const create_palette_commands = (
 	if (tabs.can_go_forward) add_intent('tab_forward', undefined);
 
 	// the explorer
-	if (editor.explorer_mode === 'tree') {
+	if (workspace.explorer_mode === 'tree') {
 		add_intent('explorer_mode_set', { mode: 'list' }, 'show the files as a list');
 	} else {
 		add_intent('explorer_mode_set', { mode: 'tree' }, 'show the files as a tree');
@@ -212,16 +212,20 @@ export const create_palette_commands = (
 	}
 
 	// the frame's panes
-	add_intent('nav_toggle', { show: !ui.show_nav }, ui.show_nav ? 'hide the nav' : 'show the nav');
+	add_intent(
+		'nav_toggle',
+		{ show: !workspace.show_nav },
+		workspace.show_nav ? 'hide the nav' : 'show the nav'
+	);
 	add_intent(
 		'auxbar_toggle',
-		{ show: !ui.show_auxbar },
-		ui.show_auxbar ? 'hide the auxbar' : 'show the auxbar'
+		{ show: !workspace.show_auxbar },
+		workspace.show_auxbar ? 'hide the auxbar' : 'show the auxbar'
 	);
 	add_intent(
 		'panel_toggle',
-		{ show: !ui.show_panel },
-		ui.show_panel ? 'hide the panel' : 'show the panel'
+		{ show: !workspace.show_panel },
+		workspace.show_panel ? 'hide the panel' : 'show the panel'
 	);
 
 	// the terminals
@@ -234,8 +238,8 @@ export const create_palette_commands = (
 		);
 	}
 	const { active } = app.terminals;
-	for (const terminal of app.terminals.items.values) {
-		if (terminal === active && ui.show_panel) continue;
+	for (const terminal of app.terminals.listed) {
+		if (terminal === active && workspace.show_panel) continue;
 		add_intent(
 			'terminal_select',
 			{ id: terminal.id },
@@ -245,8 +249,8 @@ export const create_palette_commands = (
 
 	add_intent(
 		'diskfile_details_toggle',
-		{ show: !ui.show_diskfile_details },
-		ui.show_diskfile_details ? 'hide the file details' : 'show the file details'
+		{ show: !workspace.show_diskfile_details },
+		workspace.show_diskfile_details ? 'hide the file details' : 'show the file details'
 	);
 	if (!ui.show_main_dialog) add_intent('main_menu_toggle', { show: true }, 'show the main menu');
 

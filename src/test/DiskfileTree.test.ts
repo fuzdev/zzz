@@ -64,7 +64,7 @@ describe('the mode switch', () => {
 
 		button.click();
 		flushSync();
-		assert.strictEqual(app.diskfiles.editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.strictEqual(button.getAttribute('aria-pressed'), 'true');
 		assert.ok(tree_el(target));
 		assert.isNull(target.querySelector('button[title="toggle sort controls"]'));
@@ -72,7 +72,7 @@ describe('the mode switch', () => {
 
 		button.click();
 		flushSync();
-		assert.strictEqual(app.diskfiles.editor.explorer_mode, 'list');
+		assert.strictEqual(app.workspace.explorer_mode, 'list');
 		assert.isNull(target.querySelector('[role="tree"]'));
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
@@ -84,9 +84,9 @@ describe('the mode switch', () => {
 		);
 	});
 
-	test('the mode is serialized with the editor', () => {
+	test('the mode is serialized with the workspace', () => {
 		app.intents.explorer_mode_set({ mode: 'tree' });
-		assert.strictEqual(app.diskfiles.editor.to_json().explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.to_json().explorer_mode, 'tree');
 	});
 
 	test('the expanded folders survive a switch to the list and back, and a remount', () => {

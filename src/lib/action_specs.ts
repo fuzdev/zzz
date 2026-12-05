@@ -1264,7 +1264,8 @@ export const terminal_select_action_spec = {
 	async: false,
 	version: 1,
 	history: 'layout',
-	description: 'Make a panel terminal the active one, showing the panel, and focus it.'
+	description:
+		"Make a panel terminal the active one, showing the panel, and focus it — one the panel lists, the window's project's or no project's."
 } satisfies IntentActionSpec;
 
 export const terminal_restart_action_spec = {

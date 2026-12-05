@@ -40,7 +40,7 @@
 
 <!-- windowed: only the rows near the viewport render, so a project of thousands of files stays cheap -->
 <SortableList
-	items={diskfiles.listed}
+	items={diskfiles.explorer_listed}
 	windowed
 	{show_sort_controls}
 	{sorters}

@@ -14,11 +14,12 @@
 	/*
 
 	The panel's terminals (`Dashboard` places it in the frame's panel row): the shown one, with
-	the list of every one beside it, under a toolbar — a new terminal, the presets, a restart of
+	the list of the window's project's (`Terminals.listed`) beside it, under a toolbar — a new terminal, the presets, a restart of
 	the shown one, and the panel's hide.
 
-	Every terminal's view stays mounted, the hidden ones and the hidden panel's too (`Dashboard`
-	keeps its box sized), so showing one replays nothing: its emulator kept parsing.
+	Every terminal's view stays mounted, the hidden ones, other projects', and the hidden panel's
+	too (`Dashboard` keeps its box sized), so showing one replays nothing: its emulator kept
+	parsing.
 
 	The panel answers `Terminals.focus_requests` by focusing the shown terminal. When the panel
 	hides with the focus in it, the focus goes back to where it came from.
@@ -63,7 +64,7 @@
 
 	// before the hidden panel turns inert, which would drop the focus to the page
 	$effect.pre(() => {
-		if (app.ui.show_panel) return;
+		if (app.workspace.show_panel) return;
 		untrack(() => {
 			const focused = document.activeElement;
 			if (!(focused instanceof HTMLElement) || !root?.contains(focused)) return;
@@ -141,16 +142,17 @@
 				>
 					<TerminalPanelView bind:this={views[terminal.id]} {terminal} />
 				</div>
-			{:else}
+			{/each}
+			{#if !terminals.listed.length}
 				<p class="terminal-panel-empty">
 					no terminals
 					<button type="button" onclick={() => app.intents.terminal_open()}>new terminal</button>
 				</p>
-			{/each}
+			{/if}
 		</div>
-		{#if terminals.items.size}
+		{#if terminals.listed.length}
 			<ul class="terminal-panel-list" aria-label="terminals">
-				{#each terminals.items.values as terminal (terminal.id)}
+				{#each terminals.listed as terminal (terminal.id)}
 					{@const status = format_terminal_status(terminal)}
 					<li class:selected={terminal === active}>
 						<button

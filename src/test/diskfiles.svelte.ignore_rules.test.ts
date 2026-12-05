@@ -137,19 +137,14 @@ describe('the tree', () => {
 		write('/p/dist/a.js');
 		write('/p/out/b.js');
 		const { tree } = app.diskfiles.editor;
+		// the tree shows the active project's root alone
 		tree.expand_all_below(dir_row(GIT, GIT));
-		tree.expand_all_below(dir_row(PLAIN, PLAIN));
-		assert.deepEqual(outline(tree.rows), [
-			'- /z/',
-			'- /g/',
-			'  - dist',
-			'    a.js',
-			'- /p/',
-			'  - out',
-			'    b.js'
-		]);
+		assert.deepEqual(outline(tree.rows), ['- /z/', '- /g/', '  - dist', '    a.js']);
 		assert.isTrue(tree.reveal('/g/dist/a.js'));
 		assert.isFalse(tree.reveal('/g/out/b.js'));
+		assert.isTrue(app.projects.activate_root(PLAIN));
+		tree.expand_all_below(dir_row(PLAIN, PLAIN));
+		assert.deepEqual(outline(tree.rows), ['- /z/', '- /p/', '  - out', '    b.js']);
 		assert.isFalse(tree.reveal('/p/dist/a.js'));
 	});
 });
@@ -194,6 +189,7 @@ describe('creating', () => {
 			['/p/', 'file', 'out/c.js', null]
 		];
 		for (const [root, kind, name, notice] of cases) {
+			assert.isTrue(app.projects.activate_root(root === GIT ? GIT : PLAIN));
 			tree.start_create(dir_row(root, root), kind);
 			tree.naming!.name = name;
 			assert.isTrue(await tree.commit_naming());

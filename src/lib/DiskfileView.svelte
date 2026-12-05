@@ -13,7 +13,7 @@
 
 	Keyed on the file, so a switch mounts a fresh view: what a view holds for the file it shows - a
 	caret, the outline's lights, a playback position, an error - never carries over to the next.
-	What should outlive a switch lives in app state (`DiskfileEditorState`, `Ui`).
+	What should outlive a switch lives in app state (`DiskfileEditorState`, `Workspace`, `Ui`).
 
 	*/
 

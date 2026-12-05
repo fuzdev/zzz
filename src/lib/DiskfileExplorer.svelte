@@ -32,7 +32,7 @@
 
 	const { zzz_dir } = $derived(app);
 	const { new_files_dir } = $derived(diskfiles);
-	const tree_mode = $derived(editor.explorer_mode === 'tree');
+	const tree_mode = $derived(app.workspace.explorer_mode === 'tree');
 
 	// TODO need awaitable websocket calls?
 	const TODO_create_file_pending = false;
@@ -128,7 +128,7 @@
 					>
 						<Icon data={icon_chevron_up} />
 					</button>
-				{:else if diskfiles.listed_count > 1}
+				{:else if diskfiles.explorer_listed.length > 1}
 					<button
 						type="button"
 						class="plain sized_sm selectable deselectable"
@@ -161,7 +161,7 @@
 			/>
 		{/if}
 
-		{#if empty && diskfiles.listed_count === 0}
+		{#if empty && diskfiles.explorer_listed.length === 0}
 			{@render empty()}
 		{/if}
 	{/if}

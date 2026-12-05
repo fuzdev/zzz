@@ -285,7 +285,27 @@ arrow keys along its axis resize (Shift for a bigger step, Home and End to
 the bounds, a double click back to the initial size): a side pane's width,
 the panel's height. A drag previews its size in the component and ends in
 one `pane_resize` call, so the recent intents hold one entry per resize;
-`Ui` clamps each size to `PANE_SIZES`. None of it persists yet.
+the workspace clamps each size to `PANE_SIZES`. None of it persists yet.
+
+### The workspace
+
+The window's layout is its project's: `app.workspace` (`Workspace`,
+`workspace.svelte.ts`) is the active project's, one per open project in
+`app.workspaces` (`Workspaces`), plus one for the window with no project
+active (`Workspaces.unscoped`). It holds the panes' visibility and sizes,
+the file views' details drawer and diff layout, the explorer's mode and its
+tree's expanded folders and active row, and the panel's shown terminal — so
+switching project (`project_activate`) swaps all of it. A newly opened
+project's workspace starts as a copy of the shown one's layout; a closed
+project's is dropped. The tutorial flags, the main menu, and the palette
+stay `Ui`'s, the app's. Workspaces live in page memory.
+
+The window shows one project: the explorer's roots are the app directory,
+the scoped directories, and the active project's root alone
+(`Diskfiles.explorer_roots`); the panel lists the terminals the active
+project's root holds and those of no open project (`Terminals.listed`,
+below); new
+terminals start in the active project.
 
 The global chords are data (`KEYMAP` in `keymap.ts`): each binding is a
 chord, the intent it calls, the label the UI shows, and where it applies
@@ -518,7 +538,9 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `TerminalPreset` (`terminal_preset.svelte.ts`) — Saved terminal command config
 - `TerminalPresets` (`terminal_presets.svelte.ts`) — Collection of terminal presets
 - `Time` (`time.svelte.ts`) — Reactive time state
-- `Ui` (`ui.svelte.ts`) — UI state (menus, layout)
+- `Ui` (`ui.svelte.ts`) — app-wide UI state (menus, palette, tutorials)
+- `Workspace` (`workspace.svelte.ts`) — one project's window state: layout,
+  explorer, the panel's shown terminal
 - `Project` (`project.svelte.ts`) — Open project: its root, kind, registry
   entries, and focused directories
 - `Projects` (`projects.svelte.ts`) — Collection of open projects, keyed by root
@@ -712,19 +734,29 @@ User types in a focused FuzTerminal (TerminalView.svelte), or pastes from its co
 ```
 
 Terminal state lives in app-level Cells, not components: `app.terminals`
-(`Terminals`, the panel's terminals in order and the shown one,
-`active`) and `app.terminal_presets` (`TerminalPresets`, seeded once with
+(`Terminals`, every terminal in spawn order; the panel's list, `listed`,
+and the shown one, `active`, the workspace's pick) and `app.terminal_presets` (`TerminalPresets`, seeded once with
 the default presets). The **panel** (`TerminalPanel`, in the frame's panel
-row) shows one terminal beside the list of them all, under a toolbar: a new
+row) shows one terminal beside the list of the window's project's, under a toolbar: a new
 terminal, the presets (run, add, delete), a restart of the shown one, and
 the panel's hide. Each terminal's view (`TerminalPanelView`) stays mounted
 while it's hidden — and while the panel is, which `Dashboard` lays over the
 main area's bottom at its size, invisible and inert — so its emulator keeps
-parsing at the size it shows at, and showing it replays nothing. The
+parsing at the size it shows at, and showing it replays nothing — another
+project's views stay mounted too. A project's panel lists the terminals
+whose spawn `cwd` its root holds (`is_terminal_listed`), adopted ones too —
+a nested open project's among them, so a shell in a registry's repo shows
+in the registry and in the repo's own project — and those no open root
+holds (no `cwd`, or one outside every open root, or its project closed).
+Showing a terminal the window's project doesn't list — a preset pinned to
+another project's folder, say — switches to the innermost project holding
+it first (`to_terminal_project_root`). Switching project stops nothing. The
 intents: `terminal_open` starts a shell, by default in the active project's
 focused repo, else its root (`to_project_terminal_cwd`); `terminal_preset_run`
-runs a preset as its one terminal — shown if it's running, restarted if it
-ended, else started; `terminal_select`, `terminal_restart`, and
+runs a preset as its one terminal in the project it starts in (the
+innermost open root holding its folder, switched to first) — shown if
+it's running, restarted if it ended, else started; `terminal_select` (a
+listed terminal only), `terminal_restart`, and
 `terminal_remove` act on a terminal by its cell's id; `terminal_toggle`
 (Ctrl+backtick) shows the panel with its terminal focused (a new one if
 there's none), or from the focused panel hides it, the focus going back to
@@ -1444,7 +1476,7 @@ puts the editor's caret at its source, in whichever panes are shown.
 Either view can show a **compare** in place of the editor
 (`DiskfileCompareView`, fuz_code's `CodeDiff`): the diff from a base — the
 disk version, or any entry of the file's history, picked in the view — to
-the content being edited, unified or split (`Ui.diff_split`, the
+the content being edited, unified or split (`Workspace.diff_split`, the
 `diff_split_toggle` intent, shared by every diff). It's opened by the
 `file_compare_set` intent — from the actions in the details, the conflict
 notice, or the palette — and its base is kept by path
@@ -1460,8 +1492,8 @@ converts the file's endings or only that version's differ.
 
 Every file view keeps its details — the file's actions, info, and history —
 in one drawer at its right edge (`DiskfileDetailsDrawer`). The drawer is
-open by default and its state is app-wide (`Ui.show_diskfile_details`), so
-it holds across files and views; with it closed, an error from an action
+open by default and its state is the workspace's
+(`Workspace.show_diskfile_details`), so it holds across files and views; with it closed, an error from an action
 in it (a failed save, say) shows beside the view instead
 (`DiskfileSaveErrorNotice`). One icon toggle in the files header, at
 the tab strip's right end after the tabs, writes it, and the drawer
@@ -2064,8 +2096,9 @@ closing the project doesn't ask first: reopening it reattaches the file
 file is gone (under the directories the reopen focuses; a registry root's
 loose file is found gone only when it's next read or saved). It's
 forgotten once nothing holds it, as a deleted one is.
-The explorer lists either for its draft or tab
-(`Diskfiles.listed`); pickers don't (`on_disk`); a `DiskfilePart` shows and
+The explorer's list shows either for its draft or tab
+(`Diskfiles.explorer_listed` — the window's project's, and those under no
+open root, a closed project's among them); pickers don't (`on_disk`); a `DiskfilePart` shows and
 sends the draft, marked deleted only when it's deleted on disk. Tabs, history, and editor state are
 UI-session-only — a reload restores only what `session_load` provides.
 
@@ -2089,8 +2122,9 @@ files: their `SortableList`s are `windowed`, rendering only the rows in or near
 the scroll viewport (every row the same, measured height) with padding standing
 in for the rest, and re-sorting from the previous order (`sort_with_hint`), so
 a file added or removed doesn't pay for a full sort. Both list the index's
-records, not cells (`Diskfiles.on_disk`, and `listed`, which adds a record
-made from each file kept for a draft or a tab), and their rows take a path
+records, not cells (`Diskfiles.on_disk`, and the explorer's
+`explorer_listed`, `listed` — which adds a record made from each file kept
+for a draft or a tab — scoped to the window's project), and their rows take a path
 (`DiskfileListitem`), so a row looks its cell up only for its status and its
 menu's content entries. Their orders go by the metadata on disk — the size
 in bytes, `mtime`, and `ctime` — so a file of unknown size or time goes last
@@ -2104,9 +2138,10 @@ on one is lost when it scrolls away.
 The files page's explorer (`DiskfileExplorer`) shows the same files as a
 flat, sortable list (`DiskfileList`) or as a folder tree (`DiskfileTree`),
 switched by the folder toggle in its header (the `explorer_mode_set` intent,
-`DiskfilesEditor.explorer_mode`); the sort controls belong to the list, and
-"collapse all" to the tree. The tree has one top row per indexed root — the
-app directory, each scoped directory, each open project's root — labeled
+`Workspace.explorer_mode`); the sort controls belong to the list, and
+"collapse all" to the tree. Both show the window's project alone
+(`Diskfiles.explorer_roots`). The tree has one top row per root — the
+app directory, each scoped directory, the active project's root — labeled
 with the root's path, and under it folders before files, each sorted by name
 (case-insensitive, numbers by value), with names relative to their folder. A
 chain of folders that each hold only the next shows as one row, `a/b/c`,

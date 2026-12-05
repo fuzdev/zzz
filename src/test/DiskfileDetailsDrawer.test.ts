@@ -85,7 +85,7 @@ const render_drawer = () =>
 
 /** Toggles the setting, as the files header's button does. */
 const toggle = (): void => {
-	app.ui.toggle_diskfile_details();
+	app.workspace.toggle_diskfile_details();
 	flushSync();
 };
 
@@ -254,7 +254,7 @@ describe('DiskfileDetailsDrawer', () => {
 		const first = render_drawer();
 		toggle();
 		first.destroy();
-		assert.isFalse(app.ui.show_diskfile_details);
+		assert.isFalse(app.workspace.show_diskfile_details);
 
 		const reads = watch_panel_reads();
 		const second = render_drawer();
@@ -266,12 +266,12 @@ describe('DiskfileDetailsDrawer', () => {
 	test('the setting changed while unmounted applies on the next mount, unanimated', () => {
 		const first = render_drawer();
 		first.destroy();
-		app.ui.show_diskfile_details = false;
+		app.workspace.show_diskfile_details = false;
 		const second = render_drawer();
 		assert.isNull(content(second.target));
 
 		second.destroy();
-		app.ui.show_diskfile_details = true;
+		app.workspace.show_diskfile_details = true;
 		const reads = watch_panel_reads();
 		const third = render_drawer();
 		assert.isTrue(in_flow(third.target));

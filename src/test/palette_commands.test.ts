@@ -109,6 +109,20 @@ describe('create_palette_commands', () => {
 		assert.strictEqual(app.terminals.active, a);
 	});
 
+	test('the terminals offered are the panel’s, not another project’s', () => {
+		const project = (root: string) => ({
+			root: parse_or_throw(DiskfileDirectoryPath, root),
+			name: root
+		});
+		app.projects.add(project('/p/'));
+		app.projects.add(project('/q/'));
+		app.terminals.add({ command: 'mine', cwd: '/p/x' });
+		app.terminals.add({ command: 'theirs', cwd: '/q' });
+		const all = labels(create_palette_commands(app));
+		assert.include(all, 'show the terminal $ mine');
+		assert.notInclude(all, 'show the terminal $ theirs');
+	});
+
 	test("a markdown file's tab adds its tab, reveal, and the modes not shown", () => {
 		app.intents.tab_open({ path: MD });
 		const all = labels(create_palette_commands(app));
@@ -165,9 +179,9 @@ describe('create_palette_commands', () => {
 		app.intents.tab_open({ path: TXT, permanent: true });
 		app.intents.file_compare_set({ path: TXT, base: 'disk' });
 		find('show the diff side by side').run();
-		assert.isTrue(app.ui.diff_split);
+		assert.isTrue(app.workspace.diff_split);
 		find('show the diff in one column').run();
-		assert.isFalse(app.ui.diff_split);
+		assert.isFalse(app.workspace.diff_split);
 	});
 
 	test('a history holding only the selected file offers no back', () => {
@@ -227,11 +241,11 @@ describe('create_palette_commands', () => {
 
 	test('the panel toggles name the way they go, and set it', () => {
 		find('hide the nav').run();
-		assert.isFalse(app.ui.show_nav);
+		assert.isFalse(app.workspace.show_nav);
 		find('show the nav').run();
-		assert.isTrue(app.ui.show_nav);
+		assert.isTrue(app.workspace.show_nav);
 		find('show the auxbar').run();
-		assert.isTrue(app.ui.show_auxbar);
+		assert.isTrue(app.workspace.show_auxbar);
 		assert.include(labels(create_palette_commands(app)), 'hide the auxbar');
 	});
 

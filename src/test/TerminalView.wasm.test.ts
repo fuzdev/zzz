@@ -713,8 +713,8 @@ describe('the keymap around a terminal', () => {
 		await settle(view);
 		const root = terminal_root(view);
 		root.focus();
-		app.ui.toggle_auxbar(true);
-		const nav = app.ui.show_nav;
+		app.workspace.toggle_auxbar(true);
+		const nav = app.workspace.show_nav;
 		for (const init of [
 			{ key: '`', code: 'Backquote' },
 			{ key: '~', code: 'Backquote', shiftKey: true },
@@ -723,8 +723,8 @@ describe('the keymap around a terminal', () => {
 			assert.ok(key(root, init).defaultPrevented, `${init.key} taken by the terminal`);
 		}
 		assert.strictEqual(await sent_input(), '`~\x1b');
-		assert.strictEqual(app.ui.show_nav, nav, 'the nav stayed');
-		assert.isTrue(app.ui.show_auxbar, 'the auxbar stayed');
+		assert.strictEqual(app.workspace.show_nav, nav, 'the nav stayed');
+		assert.isTrue(app.workspace.show_auxbar, 'the auxbar stayed');
 	});
 
 	test('the shortcuts still work with focus elsewhere, and on a terminal that takes no keys', async () => {
@@ -741,12 +741,12 @@ describe('the keymap around a terminal', () => {
 				flushSync();
 			}
 			target.focus();
-			const nav = app.ui.show_nav;
+			const nav = app.workspace.show_nav;
 			assert.ok(key(target, { key: '`', code: 'Backquote' }).defaultPrevented);
-			assert.strictEqual(app.ui.show_nav, !nav, 'backtick toggles the nav');
-			app.ui.toggle_auxbar(false);
+			assert.strictEqual(app.workspace.show_nav, !nav, 'backtick toggles the nav');
+			app.workspace.toggle_auxbar(false);
 			key(target, { key: '~', code: 'Backquote', shiftKey: true });
-			assert.isTrue(app.ui.show_auxbar, 'tilde shows the auxbar');
+			assert.isTrue(app.workspace.show_auxbar, 'tilde shows the auxbar');
 		}
 		assert.strictEqual(await sent_input(), '');
 	});

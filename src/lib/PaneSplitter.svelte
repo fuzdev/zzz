@@ -4,7 +4,7 @@
 
 	import type { PaneName } from './action_specs.ts';
 	import { frontend_context } from './frontend.svelte.ts';
-	import { PANE_SIZES, clamp_pane_size } from './ui.svelte.ts';
+	import { PANE_SIZES, clamp_pane_size } from './workspace.svelte.ts';
 
 	/*
 

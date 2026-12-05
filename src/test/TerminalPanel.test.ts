@@ -3,8 +3,11 @@
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
+import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
+import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
+import type { ProjectInfoJson } from '#lib/project_types.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import TerminalPanelHarness from './TerminalPanelHarness.svelte';
@@ -113,6 +116,49 @@ describe('the terminal panel', () => {
 		assert.deepEqual(intents(), ['terminal_select']);
 	});
 
+	test('the panel lists the active project’s terminals, every view still mounted; a switch swaps them', () => {
+		const project = (root: string): ProjectInfoJson => ({
+			root: parse_or_throw(DiskfileDirectoryPath, root),
+			name: root,
+			opened_at: '2026-12-05T00:00:00.000Z',
+			kind: 'plain_dir',
+			registry_path: null,
+			fallback: null,
+			entries: [],
+			focused: [parse_or_throw(DiskfileDirectoryPath, root)],
+			ignored: {},
+			rev: 1
+		});
+		app.projects.add(project('/a/'));
+		app.projects.add(project('/b/'));
+		app.terminals.add({ command: 'a', cwd: '/a', status: 'exited' });
+		const b = app.terminals.add({ command: 'b', cwd: '/b', status: 'exited' });
+		app.terminals.add({ command: 'none', status: 'exited' });
+		mount_panel();
+		assert.deepEqual(rows(), ['$ a, exited ?', '$ none, exited ?']);
+		assert.deepEqual(screens(), [
+			[true, false],
+			[false, true],
+			[false, true]
+		]);
+
+		app.intents.project_activate({ root: parse_or_throw(DiskfileDirectoryPath, '/b/') });
+		flushSync();
+		assert.deepEqual(rows(), ['$ b, exited ?', '$ none, exited ?']);
+		assert.strictEqual(app.terminals.active, b);
+		assert.deepEqual(screens(), [
+			[false, true],
+			[true, false],
+			[false, true]
+		]);
+		assert.notInclude(to_visible_text(target), 'no terminals');
+
+		app.projects.add(project('/c/'));
+		app.intents.project_activate({ root: parse_or_throw(DiskfileDirectoryPath, '/c/') });
+		flushSync();
+		assert.deepEqual(rows(), ['$ none, exited ?'], 'only no project’s');
+	});
+
 	test("a row's remove takes the terminal out of the panel", async () => {
 		app.terminals.add({ command: 'a', status: 'exited' });
 		mount_panel();
@@ -177,7 +223,7 @@ describe('the terminal panel', () => {
 		await vi.waitFor(() => assert.include(intents(), 'terminal_restart'));
 		button_by_label('hide the panel').click();
 		flushSync();
-		assert.isFalse(app.ui.show_panel);
+		assert.isFalse(app.workspace.show_panel);
 		assert.deepEqual(intents(), ['panel_toggle', 'terminal_restart', 'panel_toggle']);
 		assert.include(sent, 'terminal_create', 'the restart spawns');
 	});

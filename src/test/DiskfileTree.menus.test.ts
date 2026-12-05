@@ -148,7 +148,7 @@ describe('the folder contextmenu', () => {
 		await open_menu(find_row(target, 'a'), 'folder');
 		await choose_menuitem('open terminal here');
 		assert.deepEqual(cwds, ['/w/a']);
-		assert.isTrue(app.ui.show_panel);
+		assert.isTrue(app.workspace.show_panel);
 		const last = app.recent_intents.entries.at(-1);
 		assert.deepEqual([last?.method, last?.input], ['terminal_open', { cwd: '/w/a' }]);
 		assert.deepEqual(navigation.goto.mock.calls, [], 'no page to go to');
@@ -231,7 +231,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		assert.ok(row, 'the list row');
 		await open_menu(row, 'file');
 		await choose_menuitem('reveal in tree');
-		assert.strictEqual(app.diskfiles.editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.deepEqual(row_texts(target), ['/w/', 'a/b', 'x.md', 'c.md']);
 		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/b/x.md');
 		assert.strictEqual(active_text(target), 'x.md');
@@ -256,7 +256,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		flushSync();
 		await open_submenu('file');
 		await choose_menuitem('reveal in tree');
-		assert.strictEqual(app.diskfiles.editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/b/x.md');
 		assert.isTrue(app.diskfiles.editor.tree.expanded.has('/w/a/'), 'its folders opened');
 	});
@@ -289,7 +289,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		await open_menu(find_row(target, 'x.md'), 'file');
 		await choose_menuitem('open terminal in its folder');
 		assert.deepEqual(cwds, ['/w/a']);
-		assert.isTrue(app.ui.show_panel);
+		assert.isTrue(app.workspace.show_panel);
 		const last = app.recent_intents.entries.at(-1);
 		assert.deepEqual([last?.method, last?.input], ['terminal_open', { cwd: '/w/a' }]);
 		assert.deepEqual(navigation.goto.mock.calls, [], 'no page to go to');

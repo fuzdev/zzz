@@ -161,7 +161,10 @@ Directory scoping on top of the app directory and the scoped dirs
 
 One open project is the **active** one on each client (`Projects.active`):
 new files and folders default into it (`Project.new_files_dir` — its
-last open's focus while that's still focused, else its root).
+last open's focus while that's still focused, else its root). The window
+shows the active project — its workspace (layout, the explorer's state,
+the panel's shown terminal), its root in the explorer, its terminals in the
+panel — and switching swaps them (./architecture.md § The workspace).
 The auxbar (`Auxbar.svelte`) and the projects page list the open projects to switch
 it (the `project_activate` intent, by root). Opening happens on
 `/projects`, the projects page, from its open form or the `?open=<path>`
@@ -297,7 +300,8 @@ flagged deleted then); `Projects.unfocus_repo` applies its reply by the
 same rule, so a reply older than another client's later focus of the repo
 neither drops that focus nor releases its files.
 
-The file tree shows one root row per open project's root, and under a
+The file tree shows the active project's root as a root row (beside the
+app directory and the scoped directories), and under a
 registry's root its present entries from the project (`Projects.repos`),
 not from the index: a focused repo as a folder row, an unfocused one as a
 dimmed lazy row with nothing under it, which expanding — Right, Enter,

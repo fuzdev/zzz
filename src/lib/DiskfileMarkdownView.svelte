@@ -108,9 +108,9 @@
 		source: icon_edit
 	};
 
-	// app-wide and open by default, so the outline and the file's actions show without asking - the
+	// the workspace's and open by default, so the outline and the file's actions show without asking - the
 	// setting, not the drawer as drawn, so a closing drawer's outline is already still
-	const drawer_open = $derived(app.ui.show_diskfile_details);
+	const drawer_open = $derived(app.workspace.show_diskfile_details);
 
 	let source_editor:
 		| {

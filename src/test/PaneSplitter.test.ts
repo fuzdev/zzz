@@ -6,7 +6,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import PaneSplitter from '#lib/PaneSplitter.svelte';
 import type { PaneName } from '#lib/action_specs.ts';
-import { PANE_SIZES } from '#lib/ui.svelte.ts';
+import { PANE_SIZES } from '#lib/workspace.svelte.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -46,10 +46,10 @@ const render = (pane: PaneName): HTMLElement => {
 					return (
 						rendered ??
 						(pane === 'nav'
-							? app.ui.nav_width
+							? app.workspace.nav_width
 							: pane === 'auxbar'
-								? app.ui.auxbar_width
-								: app.ui.panel_height)
+								? app.workspace.auxbar_width
+								: app.workspace.panel_height)
 					);
 				},
 				label: `resize the ${pane}`,
@@ -110,47 +110,47 @@ describe('PaneSplitter', () => {
 
 	test('the arrow keys step the nav the way they point, Shift further, Home and End to the bounds', () => {
 		const el = render('nav');
-		const start = app.ui.nav_width;
+		const start = app.workspace.nav_width;
 		assert.isTrue(key(el, { key: 'ArrowRight' }).defaultPrevented);
-		assert.strictEqual(app.ui.nav_width, start + 16);
+		assert.strictEqual(app.workspace.nav_width, start + 16);
 		key(el, { key: 'ArrowLeft', shiftKey: true });
-		assert.strictEqual(app.ui.nav_width, start + 16 - 64);
-		assert.strictEqual(el.getAttribute('aria-valuenow'), String(app.ui.nav_width));
+		assert.strictEqual(app.workspace.nav_width, start + 16 - 64);
+		assert.strictEqual(el.getAttribute('aria-valuenow'), String(app.workspace.nav_width));
 		key(el, { key: 'Home' });
-		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.min);
+		assert.strictEqual(app.workspace.nav_width, PANE_SIZES.nav.min);
 		key(el, { key: 'End' });
-		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.max);
+		assert.strictEqual(app.workspace.nav_width, PANE_SIZES.nav.max);
 		assert.strictEqual(resizes().length, 4, 'one intent per key');
 	});
 
 	test("the auxbar, on the right, grows leftward, and other keys aren't the splitter's", () => {
 		const el = render('auxbar');
-		const start = app.ui.auxbar_width;
+		const start = app.workspace.auxbar_width;
 		key(el, { key: 'ArrowLeft' });
-		assert.strictEqual(app.ui.auxbar_width, start + 16);
+		assert.strictEqual(app.workspace.auxbar_width, start + 16);
 		for (const init of [{ key: 'a' }, { key: 'ArrowLeft', ctrlKey: true }]) {
 			assert.isFalse(key(el, init).defaultPrevented, JSON.stringify(init));
 		}
-		assert.strictEqual(app.ui.auxbar_width, start + 16);
+		assert.strictEqual(app.workspace.auxbar_width, start + 16);
 	});
 
 	test('a drag previews its width, then ends in one intent', () => {
 		const el = render('nav');
-		const start = app.ui.nav_width;
+		const start = app.workspace.nav_width;
 		pointer(el, 'pointerdown', 100);
 		pointer(el, 'pointermove', 130);
 		pointer(el, 'pointermove', 150);
-		assert.strictEqual(app.ui.nav_width, start, 'the app waits for the drag to end');
+		assert.strictEqual(app.workspace.nav_width, start, 'the app waits for the drag to end');
 		assert.deepEqual(previews, [start + 30, start + 50]);
 		pointer(el, 'pointerup', 150);
-		assert.strictEqual(app.ui.nav_width, start + 50);
+		assert.strictEqual(app.workspace.nav_width, start + 50);
 		assert.deepEqual(previews, [start + 30, start + 50, null]);
 		assert.deepEqual(resizes(), [{ pane: 'nav', size: start + 50 }]);
 	});
 
 	test('a narrowing drag the rendered width follows still commits at its end', () => {
 		const el = render('nav');
-		const start = app.ui.nav_width;
+		const start = app.workspace.nav_width;
 		pointer(el, 'pointerdown', 100);
 		pointer(el, 'pointermove', 60);
 		// the pane renders at the preview, and the measurement comes back as the prop
@@ -158,7 +158,7 @@ describe('PaneSplitter', () => {
 		flushSync();
 		pointer(el, 'pointerup', 60);
 		assert.deepEqual(resizes(), [{ pane: 'nav', size: start - 40 }]);
-		assert.strictEqual(app.ui.nav_width, start - 40);
+		assert.strictEqual(app.workspace.nav_width, start - 40);
 	});
 
 	test('a drag is clamped, and the auxbar drags leftward', () => {
@@ -166,19 +166,19 @@ describe('PaneSplitter', () => {
 		pointer(el, 'pointerdown', 500);
 		pointer(el, 'pointermove', -5000);
 		pointer(el, 'pointerup', -5000);
-		assert.strictEqual(app.ui.auxbar_width, PANE_SIZES.auxbar.max);
+		assert.strictEqual(app.workspace.auxbar_width, PANE_SIZES.auxbar.max);
 	});
 
 	test("a cancelled drag, another pointer, or a drag that doesn't move resizes nothing", () => {
 		const el = render('nav');
-		const start = app.ui.nav_width;
+		const start = app.workspace.nav_width;
 		pointer(el, 'pointerdown', 100);
 		pointer(el, 'pointermove', 140, 2);
 		pointer(el, 'pointerup', 140, 2);
 		assert.deepEqual(previews, [], "another pointer's moves are ignored");
 		pointer(el, 'pointermove', 140);
 		pointer(el, 'pointercancel', 140);
-		assert.strictEqual(app.ui.nav_width, start);
+		assert.strictEqual(app.workspace.nav_width, start);
 		assert.deepEqual(previews, [start + 40, null]);
 		pointer(el, 'pointerdown', 100);
 		pointer(el, 'pointerup', 100);
@@ -187,34 +187,38 @@ describe('PaneSplitter', () => {
 
 	test('a splitter unmounted mid-drag clears its preview, resizing nothing', () => {
 		const el = render('nav');
-		const start = app.ui.nav_width;
+		const start = app.workspace.nav_width;
 		pointer(el, 'pointerdown', 100);
 		pointer(el, 'pointermove', 140);
 		void unmount(mounted!);
 		mounted = null;
 		flushSync();
 		assert.deepEqual(previews, [start + 40, null]);
-		assert.strictEqual(app.ui.nav_width, start);
+		assert.strictEqual(app.workspace.nav_width, start);
 		assert.deepEqual(resizes(), []);
 	});
 
 	test('the panel, below the main area, grows upward on the vertical axis', () => {
 		const el = render('panel');
 		assert.strictEqual(el.getAttribute('aria-orientation'), 'horizontal');
-		const start = app.ui.panel_height;
+		const start = app.workspace.panel_height;
 		key(el, { key: 'ArrowUp' });
-		assert.strictEqual(app.ui.panel_height, start + 16);
+		assert.strictEqual(app.workspace.panel_height, start + 16);
 		key(el, { key: 'ArrowDown', shiftKey: true });
-		assert.strictEqual(app.ui.panel_height, start + 16 - 64);
+		assert.strictEqual(app.workspace.panel_height, start + 16 - 64);
 		assert.isFalse(key(el, { key: 'ArrowLeft' }).defaultPrevented, 'the other axis is not its');
 		pointer(el, 'pointerdown', 0, 1, 500);
 		pointer(el, 'pointermove', 900, 1, 470);
 		pointer(el, 'pointerup', 900, 1, 470);
-		assert.strictEqual(app.ui.panel_height, start + 16 - 64 + 30, 'only the vertical move counts');
+		assert.strictEqual(
+			app.workspace.panel_height,
+			start + 16 - 64 + 30,
+			'only the vertical move counts'
+		);
 		pointer(el, 'pointerdown', 0, 1, 500);
 		pointer(el, 'pointermove', 0, 1, 50_000);
 		pointer(el, 'pointerup', 0, 1, 50_000);
-		assert.strictEqual(app.ui.panel_height, PANE_SIZES.panel.min);
+		assert.strictEqual(app.workspace.panel_height, PANE_SIZES.panel.min);
 	});
 
 	test('a double click restores the initial width', () => {
@@ -222,6 +226,6 @@ describe('PaneSplitter', () => {
 		app.intents.pane_resize({ pane: 'nav', size: 300 });
 		el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 		flushSync();
-		assert.strictEqual(app.ui.nav_width, PANE_SIZES.nav.initial);
+		assert.strictEqual(app.workspace.nav_width, PANE_SIZES.nav.initial);
 	});
 });

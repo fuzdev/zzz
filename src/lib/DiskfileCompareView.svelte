@@ -46,7 +46,7 @@
 		cr_converted && (editor_state.original_content?.includes('\r') ?? false)
 	);
 	const selected_base = $derived(editor_state.compare_base_entry?.id ?? 'disk');
-	const split = $derived(app.ui.diff_split);
+	const split = $derived(app.workspace.diff_split);
 	// a large file's unchanged regions are left out, not folded, and its lines aren't
 	// highlighted, which halves the HTML a rewrite makes (see the constant)
 	const large = $derived(

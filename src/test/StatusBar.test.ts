@@ -103,14 +103,14 @@ describe('the status bar', () => {
 		assert.strictEqual(nav.getAttribute('aria-pressed'), 'true');
 		nav.click();
 		flushSync();
-		assert.isFalse(app.ui.show_nav);
+		assert.isFalse(app.workspace.show_nav);
 		assert.ok(button_by_label('show the nav'));
 
 		const auxbar = button_by_label('show the auxbar');
 		assert.strictEqual(auxbar.getAttribute('aria-pressed'), 'false');
 		auxbar.click();
 		flushSync();
-		assert.isTrue(app.ui.show_auxbar);
+		assert.isTrue(app.workspace.show_auxbar);
 		assert.strictEqual(button_by_label('hide the auxbar').getAttribute('aria-pressed'), 'true');
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => entry.method),
@@ -127,6 +127,10 @@ describe('the status bar', () => {
 		app.terminals.add({ command: 'a', status: 'running' });
 		app.terminals.add({ command: 'b', status: 'running' });
 		app.terminals.add({ command: 'c', status: 'exited' });
+		// another project's running terminal isn't this window's to count
+		app.projects.add(project_info('/a/', 'a', 'plain_dir'));
+		app.projects.add(project_info('/b/', 'b', 'plain_dir'));
+		app.terminals.add({ command: 'd', cwd: '/b', status: 'running' });
 		flushSync();
 		assert.strictEqual(toggle.textContent.trim(), '2');
 		assert.strictEqual(
@@ -135,7 +139,7 @@ describe('the status bar', () => {
 		);
 		toggle.click();
 		flushSync();
-		assert.isTrue(app.ui.show_panel);
+		assert.isTrue(app.workspace.show_panel);
 		assert.strictEqual(button_by_label('hide the panel').getAttribute('aria-pressed'), 'true');
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => entry.method),

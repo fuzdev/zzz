@@ -243,6 +243,8 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	#create(json: ProjectJsonInput, activate: boolean): Project {
 		const project = new Project({ app: this.app, json });
 		this.items.add(project);
+		// before it's active, so it copies the layout the window shows
+		this.app.workspaces.add(project.root);
 		if (this.active_id === null && activate) this.active_id = project.id;
 		return project;
 	}
@@ -625,6 +627,8 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	remove(id: Uuid): void {
 		const project = this.items.by_id.get(id);
 		if (!project) return;
+		// while the project is still the active one, so its workspace reads as shown
+		this.app.workspaces.remove(project.root);
 		this.items.remove(id);
 		this.#focused_since.delete(project.root);
 		this.#pending.delete(project.root);

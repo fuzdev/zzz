@@ -30,7 +30,7 @@
 				<label class="row">
 					<input
 						type="checkbox"
-						checked={app.ui.show_nav}
+						checked={app.workspace.show_nav}
 						onchange={(e) => app.intents.nav_toggle({ show: e.currentTarget.checked })}
 						aria-label="show the nav"
 					/>

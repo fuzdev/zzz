@@ -47,6 +47,8 @@ import { decode_snapshot_files } from './diskfile_helpers.ts';
 import { cell_classes } from './cell_classes.ts';
 import { cell_json_schema } from './cell_types.ts';
 import { Ui, UiJson } from './ui.svelte.ts';
+import type { Workspace } from './workspace.svelte.ts';
+import { Workspaces } from './workspaces.svelte.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { Socket } from './socket.svelte.ts';
 import { RPC_MESSAGE_MAX_BYTES } from './rpc_message_limit.ts';
@@ -209,10 +211,18 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	readonly socket: Socket;
 	readonly capabilities: Capabilities;
 	readonly projects: Projects;
+	/** Each open project's workspace — see `workspace`. */
+	readonly workspaces: Workspaces;
 	readonly terminals: Terminals;
 	readonly terminal_presets: TerminalPresets;
 	readonly recorder: Recorder;
 	readonly jobs: Jobs;
+
+	/**
+	 * The window's workspace — the active project's (`Workspaces.active`):
+	 * its layout, its explorer's state, and its panel's shown terminal.
+	 */
+	readonly workspace: Workspace = $derived.by(() => this.workspaces.active);
 
 	/** The backend API's URL or path, with no trailing slash — `null` without one. */
 	readonly api_url: string | null;
@@ -355,6 +365,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		this.socket = new Socket({ app: this });
 		this.capabilities = new Capabilities({ app: this });
 		this.projects = new Projects({ app: this });
+		this.workspaces = new Workspaces(this);
 		this.terminals = new Terminals({ app: this });
 		this.terminal_presets = new TerminalPresets({ app: this });
 		this.api_url = options.api_url ?? null;

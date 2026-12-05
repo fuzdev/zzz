@@ -115,11 +115,11 @@ describe('comparing a file', () => {
 	});
 
 	test('`diff_split_toggle` toggles, or sets, a choice every diff shares', () => {
-		assert.isFalse(app.ui.diff_split);
+		assert.isFalse(app.workspace.diff_split);
 		assert.deepEqual(app.intents.diff_split_toggle(), { split: true });
 		assert.deepEqual(app.intents.diff_split_toggle({ split: true }), { split: true });
 		assert.deepEqual(app.intents.diff_split_toggle({ split: false }), { split: false });
-		assert.isFalse(app.ui.diff_split);
+		assert.isFalse(app.workspace.diff_split);
 	});
 
 	test('refuses a base that is not one', () => {

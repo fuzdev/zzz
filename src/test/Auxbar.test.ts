@@ -33,7 +33,7 @@ let mounted: ReturnType<typeof mount>;
 
 beforeEach(() => {
 	app = monkeypatch_zzz_for_tests(new Frontend());
-	app.ui.toggle_auxbar(true);
+	app.workspace.toggle_auxbar(true);
 	target = document.createElement('div');
 	document.body.append(target);
 	mounted = mount(FrontendContextHarness, {
@@ -103,7 +103,7 @@ describe('the auxbar', () => {
 		assert.include(hide.title, '[~]');
 		hide.click();
 		flushSync();
-		assert.isFalse(app.ui.show_auxbar);
+		assert.isFalse(app.workspace.show_auxbar);
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[['auxbar_toggle', { show: false }]]

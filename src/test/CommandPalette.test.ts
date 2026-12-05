@@ -143,7 +143,7 @@ describe('CommandPalette', () => {
 		type(input, 'show the auxbar');
 		assert.isTrue(key(input, 'Enter').defaultPrevented);
 		assert.isFalse(app.ui.show_palette);
-		assert.isTrue(app.ui.show_auxbar);
+		assert.isTrue(app.workspace.show_auxbar);
 		assert.isNull(target.querySelector('dialog'));
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),

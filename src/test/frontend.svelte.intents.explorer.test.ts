@@ -31,20 +31,19 @@ afterEach(() => {
 
 describe('the explorer and markdown intents', () => {
 	test('`explorer_mode_set` sets the mode, the same mode twice staying put', () => {
-		const { editor } = app.diskfiles;
-		assert.strictEqual(editor.explorer_mode, 'list');
+		assert.strictEqual(app.workspace.explorer_mode, 'list');
 		app.intents.explorer_mode_set({ mode: 'tree' });
-		assert.strictEqual(editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		app.intents.explorer_mode_set({ mode: 'tree' });
-		assert.strictEqual(editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		app.intents.explorer_mode_set({ mode: 'list' });
-		assert.strictEqual(editor.explorer_mode, 'list');
+		assert.strictEqual(app.workspace.explorer_mode, 'list');
 	});
 
 	test('`file_reveal` shows the tree with the file active, its folders expanded', () => {
 		const { editor } = app.diskfiles;
 		assert.deepEqual(app.intents.file_reveal({ path: MD }), { revealed: true });
-		assert.strictEqual(editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.strictEqual(editor.tree.active_row?.path, MD);
 		assert.isTrue(editor.tree.expanded.has('/w/a/'));
 	});
@@ -59,7 +58,7 @@ describe('the explorer and markdown intents', () => {
 	test('`file_reveal` of a path not in the tree reports it, the tree still shown', () => {
 		const { editor } = app.diskfiles;
 		assert.deepEqual(app.intents.file_reveal({ path: NONE }), { revealed: false });
-		assert.strictEqual(editor.explorer_mode, 'tree');
+		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.isUndefined(editor.tree.active_row);
 		const [entry] = app.recent_intents.entries;
 		assert.strictEqual(entry?.outcome, 'applied', 'an expected no-op, not a failure');

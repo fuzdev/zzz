@@ -138,7 +138,7 @@
 					</p>
 				{/if}
 				<!-- the drawer shows it beside "edit a copy", so here only with the drawer closed -->
-				{#if !app.ui.show_diskfile_details && copy_error !== null}
+				{#if !app.workspace.show_diskfile_details && copy_error !== null}
 					<p class="color_c_60">couldn't create the copy: {copy_error}</p>
 				{/if}
 				{#if transcript.segments.length > 0}

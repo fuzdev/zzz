@@ -8,7 +8,7 @@ import { DiskfileTabs } from './diskfile_tabs.svelte.ts';
 import type { DiskfileTab } from './diskfile_tab.svelte.ts';
 import { DiskfileTreeState } from './diskfile_tree_state.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
-import { DiskfileExplorerMode, type DiskfilePath } from './diskfile_types.ts';
+import type { DiskfilePath } from './diskfile_types.ts';
 import type { TabCloseChoice } from './action_specs.ts';
 
 /**
@@ -25,8 +25,7 @@ export interface DiskfileTabCloseRequest {
 
 export const DiskfilesEditorJson = cell_json_schema(
 	{
-		show_sort_controls: with_default(boolean, false),
-		explorer_mode: with_default(DiskfileExplorerMode, 'list')
+		show_sort_controls: with_default(boolean, false)
 	},
 	'DiskfilesEditor'
 );
@@ -42,15 +41,13 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	/** Controls visibility of sort controls in the file explorer's list mode. */
 	show_sort_controls: boolean = $state.raw(false);
 
-	/** Whether the file explorer shows a list or a tree. */
-	explorer_mode: DiskfileExplorerMode = $state.raw()!;
-
 	/** Tabs for managing the open diskfiles. */
 	readonly tabs: DiskfileTabs = new DiskfileTabs({ app: this.app });
 
 	/**
-	 * The explorer's tree mode: expanded folders and the active row. Held here,
-	 * not by the tree component, so they survive a switch to the list and back.
+	 * The explorer's tree mode — its expanded folders and active row are the
+	 * workspace's (`Workspace.tree_expanded`), so they survive a switch to the
+	 * list and back, and each project keeps its own.
 	 */
 	readonly tree: DiskfileTreeState = new DiskfileTreeState({ app: this.app });
 
@@ -270,11 +267,6 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 		this.show_sort_controls = value;
 	}
 
-	/** Shows the file explorer as a list or a tree. */
-	set_explorer_mode(mode: DiskfileExplorerMode): void {
-		this.explorer_mode = mode;
-	}
-
 	/**
 	 * Switches the file explorer to its tree and shows the file or folder at
 	 * `path` there (`DiskfileTreeState.reveal`) — "reveal in tree" from a list
@@ -284,7 +276,9 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	 * @returns whether the path is in the tree
 	 */
 	reveal_in_tree(path: string): boolean {
-		this.explorer_mode = 'tree';
+		// another project's file isn't in this window's tree — leave the explorer as it is
+		if (!this.app.diskfiles.explorer_roots.some((root) => path.startsWith(root))) return false;
+		this.app.workspace.explorer_mode = 'tree';
 		return this.tree.reveal(path);
 	}
 }

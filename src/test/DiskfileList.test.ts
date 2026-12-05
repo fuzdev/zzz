@@ -179,6 +179,7 @@ for (const [name, component, key] of [
 
 test('the list sorts paths as it shows them, relative to the app directory', () => {
 	// absolute, `/w/a.ts` sorts before `/x/y.ts`; shown, `/x/y.ts` sorts before `a.ts`
+	app.scoped_dirs = ['/x/']; // the list shows the explorer's roots alone
 	app.diskfiles.add_initial([
 		record('/w/a.ts'),
 		{ ...record('/x/y.ts'), source_dir: parse_or_throw(SerializableDisknode.def.source_dir, '/x/') }

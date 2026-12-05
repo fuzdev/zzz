@@ -217,27 +217,29 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	},
 
 	nav_toggle: {
-		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_nav(input?.show) })
+		execute: ({ data: { input } }) => ({ show: frontend.workspace.toggle_nav(input?.show) })
 	},
 
 	auxbar_toggle: {
-		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_auxbar(input?.show) })
+		execute: ({ data: { input } }) => ({ show: frontend.workspace.toggle_auxbar(input?.show) })
 	},
 
 	pane_resize: {
-		execute: ({ data: { input } }) => ({ size: frontend.ui.resize_pane(input.pane, input.size) })
+		execute: ({ data: { input } }) => ({
+			size: frontend.workspace.resize_pane(input.pane, input.size)
+		})
 	},
 
 	panel_toggle: {
-		execute: ({ data: { input } }) => ({ show: frontend.ui.toggle_panel(input?.show) })
+		execute: ({ data: { input } }) => ({ show: frontend.workspace.toggle_panel(input?.show) })
 	},
 
 	terminal_toggle: {
 		execute: ({ data: { input } }) => {
-			const { terminals, ui } = frontend;
+			const { terminals, workspace } = frontend;
 			// omitted, VS Code's toggle: away from the focused panel, else to its terminal
-			const show = input?.show ?? !(ui.show_panel && is_focus_in_terminal_panel());
-			if (!show) return { show: ui.toggle_panel(false) };
+			const show = input?.show ?? !(workspace.show_panel && is_focus_in_terminal_panel());
+			if (!show) return { show: workspace.toggle_panel(false) };
 			const { active } = terminals;
 			if (active) terminals.show(active);
 			else terminals.open();
@@ -257,8 +259,10 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	terminal_select: {
 		execute: ({ data: { input } }) => {
-			const terminal = frontend.terminals.items.get(input.id);
-			if (terminal) frontend.terminals.show(terminal);
+			const { terminals } = frontend;
+			// another project's terminal isn't the panel's to show
+			const terminal = terminals.listed.find((t) => t.id === input.id);
+			if (terminal) terminals.show(terminal);
 			return { found: !!terminal };
 		}
 	},
@@ -298,7 +302,9 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	},
 
 	diff_split_toggle: {
-		execute: ({ data: { input } }) => ({ split: frontend.ui.toggle_diff_split(input?.split) })
+		execute: ({ data: { input } }) => ({
+			split: frontend.workspace.toggle_diff_split(input?.split)
+		})
 	},
 
 	tab_open: {
@@ -359,7 +365,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	explorer_mode_set: {
 		execute: ({ data: { input } }) => {
-			frontend.diskfiles.editor.set_explorer_mode(input.mode);
+			frontend.workspace.set_explorer_mode(input.mode);
 		}
 	},
 
@@ -429,7 +435,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	diskfile_details_toggle: {
 		execute: ({ data: { input } }) => ({
-			show: frontend.ui.toggle_diskfile_details(input?.show)
+			show: frontend.workspace.toggle_diskfile_details(input?.show)
 		})
 	},
 

@@ -22,7 +22,8 @@
 
 	The status bar, the frame's bottom row (`Dashboard` places it): the nav's toggle, the project
 	switcher, the active project's git status, running jobs, the recorder while the microphone is
-	live, the connection, the panel's toggle with its running terminals, and the auxbar's toggle.
+	live, the connection, the panel's toggle with its running terminals (the project's,
+	`Terminals.listed`), and the auxbar's toggle.
 
 	*/
 
@@ -32,21 +33,22 @@
 	const repo = $derived(active && select_project_repo(active));
 	const jobs_running = $derived(app.jobs.unfinished.length);
 	const terminals_running = $derived(
-		app.terminals.items.values.filter((terminal) => terminal.running).length
+		app.terminals.listed.filter((terminal) => terminal.running).length
 	);
 
 	const nav_title = $derived(
-		(app.ui.show_nav ? 'hide the nav' : 'show the nav') + to_keymap_title_suffix('nav_toggle')
+		(app.workspace.show_nav ? 'hide the nav' : 'show the nav') +
+			to_keymap_title_suffix('nav_toggle')
 	);
 	const panel_title = $derived(
-		(app.ui.show_panel ? 'hide the panel' : 'show the panel') +
+		(app.workspace.show_panel ? 'hide the panel' : 'show the panel') +
 			(terminals_running === 0
 				? ''
 				: ` — ${terminals_running} ${terminals_running === 1 ? 'terminal' : 'terminals'} running`) +
 			to_keymap_title_suffix('panel_toggle')
 	);
 	const auxbar_title = $derived(
-		(app.ui.show_auxbar ? 'hide the auxbar' : 'show the auxbar') +
+		(app.workspace.show_auxbar ? 'hide the auxbar' : 'show the auxbar') +
 			to_keymap_title_suffix('auxbar_toggle')
 	);
 </script>
@@ -57,10 +59,10 @@
 		class="status-bar-item status-bar-fixed plain"
 		aria-label={nav_title}
 		title={nav_title}
-		aria-pressed={app.ui.show_nav}
+		aria-pressed={app.workspace.show_nav}
 		onclick={() => app.intents.nav_toggle()}
 	>
-		<Icon data={app.ui.show_nav ? icon_arrow_left : icon_arrow_right} />
+		<Icon data={app.workspace.show_nav ? icon_arrow_left : icon_arrow_right} />
 	</button>
 	<PopoverButton
 		position="top"
@@ -97,7 +99,7 @@
 		class="status-bar-item status-bar-fixed plain"
 		aria-label={panel_title}
 		title={panel_title}
-		aria-pressed={app.ui.show_panel}
+		aria-pressed={app.workspace.show_panel}
 		onclick={() => app.intents.panel_toggle()}
 	>
 		<Icon data={icon_terminal} />
@@ -108,7 +110,7 @@
 		class="status-bar-item status-bar-fixed plain"
 		aria-label={auxbar_title}
 		title={auxbar_title}
-		aria-pressed={app.ui.show_auxbar}
+		aria-pressed={app.workspace.show_auxbar}
 		onclick={() => app.intents.auxbar_toggle()}
 		{@attach (el) => {
 			if (app.ui.pending_element_to_focus_key === AUXBAR_BUTTON_FOCUS_KEY) {

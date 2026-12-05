@@ -32,7 +32,7 @@
 	let show_diskfile_picker = $state.raw(false);
 
 	const details_title = $derived(
-		app.ui.show_diskfile_details ? 'hide the file details' : 'show the file details'
+		app.workspace.show_diskfile_details ? 'hide the file details' : 'show the file details'
 	);
 
 	onMount(() => {
@@ -153,12 +153,12 @@
 						class="icon-button plain border-radius:0 align-self:flex-start"
 						aria-label={details_title}
 						title={details_title}
-						aria-expanded={app.ui.show_diskfile_details}
+						aria-expanded={app.workspace.show_diskfile_details}
 						aria-controls={DISKFILE_DETAILS_DRAWER_ID}
 						onclick={() => app.intents.diskfile_details_toggle()}
 					>
 						<Icon
-							data={app.ui.show_diskfile_details
+							data={app.workspace.show_diskfile_details
 								? icon_double_chevron_right
 								: icon_double_chevron_left}
 						/>

@@ -126,14 +126,14 @@ describe('DashboardDiskfiles header', () => {
 
 		button.click();
 		flushSync();
-		assert.isFalse(app.ui.show_diskfile_details);
+		assert.isFalse(app.workspace.show_diskfile_details);
 		assert.strictEqual(button.getAttribute('aria-expanded'), 'false');
 		assert.strictEqual(button.getAttribute('aria-label'), 'show the file details');
 		assert.isNull(target.querySelector('.details-drawer-content'));
 
 		button.click();
 		flushSync();
-		assert.isTrue(app.ui.show_diskfile_details);
+		assert.isTrue(app.workspace.show_diskfile_details);
 		assert.ok(target.querySelector('.details-drawer-content'));
 	});
 

@@ -31,6 +31,7 @@ import { TerminalPreset } from './terminal_preset.svelte.ts';
 import { TerminalPresets } from './terminal_presets.svelte.ts';
 import { Terminals } from './terminals.svelte.ts';
 import { Ui } from './ui.svelte.ts';
+import { Workspace } from './workspace.svelte.ts';
 import type { Cell } from './cell.svelte.ts';
 
 /**
@@ -72,7 +73,8 @@ export const cell_classes = {
 	Threads,
 	Time,
 	TextPart,
-	Ui
+	Ui,
+	Workspace
 } satisfies Record<string, typeof Cell<any>>;
 
 export type CellClasses = typeof cell_classes;

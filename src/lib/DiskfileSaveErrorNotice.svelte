@@ -20,7 +20,7 @@
 too, so this one shows only with the drawer closed, where a save from Ctrl+S would otherwise fail
 unseen; no transition, so it never doubles up with the drawer's copy while that slides, and the
 editor resizes once, as it does for the drawer -->
-{#if !app.ui.show_diskfile_details && editor_state.save_error !== null}
+{#if !app.workspace.show_diskfile_details && editor_state.save_error !== null}
 	<div {...attrs}>
 		<ErrorMessage>
 			<small class="font_family_mono">save failed: {editor_state.save_error}</small>

@@ -128,7 +128,7 @@ const allow_motion = (): void => {
 
 /** Toggles the details drawer's setting, as the files header's button does. */
 const toggle_details = (): void => {
-	app.ui.toggle_diskfile_details();
+	app.workspace.toggle_diskfile_details();
 	flushSync();
 };
 

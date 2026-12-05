@@ -378,7 +378,7 @@ describe('the panel intents', () => {
 		});
 		const terminal = app.terminals.items.get(id!)!;
 		assert.strictEqual(app.terminals.active, terminal);
-		assert.isTrue(app.ui.show_panel);
+		assert.isTrue(app.workspace.show_panel);
 		assert.strictEqual(app.terminals.focus_requests, focus_requests + 1);
 		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
 		await flush();
@@ -452,7 +452,7 @@ describe('the panel intents', () => {
 		const b = app.terminals.items.values[1]!;
 		assert.deepEqual(app.intents.terminal_select({ id: b.id }), { found: true });
 		assert.strictEqual(app.terminals.active, b);
-		assert.isTrue(app.ui.show_panel);
+		assert.isTrue(app.workspace.show_panel);
 		assert.deepEqual(app.intents.terminal_select({ id: create_uuid() }), { found: false });
 		assert.strictEqual(app.terminals.active, b);
 	});
@@ -468,7 +468,7 @@ describe('the panel intents', () => {
 		assert.strictEqual(app.terminals.active, a);
 		await app.intents.terminal_remove({ id: a!.id });
 		assert.strictEqual(app.terminals.active, undefined);
-		assert.strictEqual(app.terminals.active_id, null);
+		assert.strictEqual(app.workspace.active_terminal_id, null);
 		const result = await app.intents.terminal_remove({ id: a!.id });
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { found: false });
@@ -527,9 +527,9 @@ describe('the panel intents', () => {
 	test('terminal_toggle shows the shown terminal, or opens one, and hides the panel when asked', () => {
 		assert.deepEqual(app.intents.terminal_toggle(), { show: true });
 		assert.strictEqual(app.terminals.items.size, 1, 'none to show, so one opens');
-		assert.isTrue(app.ui.show_panel);
+		assert.isTrue(app.workspace.show_panel);
 		assert.deepEqual(app.intents.terminal_toggle({ show: false }), { show: false });
-		assert.isFalse(app.ui.show_panel);
+		assert.isFalse(app.workspace.show_panel);
 		const focus_requests = app.terminals.focus_requests;
 		assert.deepEqual(app.intents.terminal_toggle(), { show: true });
 		assert.strictEqual(app.terminals.items.size, 1, 'the one there is shown');
@@ -546,7 +546,7 @@ describe('the panel intents', () => {
 		try {
 			button.focus();
 			assert.deepEqual(app.intents.terminal_toggle(), { show: false });
-			assert.isFalse(app.ui.show_panel);
+			assert.isFalse(app.workspace.show_panel);
 		} finally {
 			panel.remove();
 		}
