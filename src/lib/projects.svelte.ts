@@ -558,6 +558,8 @@ export class Projects extends Cell<typeof ProjectsJson> {
 					}
 				}
 			}
+			// its saved workspace resumed before the caller opens anything in it
+			if (project) await this.app.workspaces.resumed(project.root);
 			return {
 				ok: true,
 				value: { project: project ?? null, focus, opened, rev: json.rev, refused }

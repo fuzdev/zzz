@@ -41,6 +41,7 @@
 	import { App } from '#lib/app.svelte.ts';
 	import FrontendRoot from '#lib/FrontendRoot.svelte';
 	import LocationSync from '#lib/LocationSync.svelte';
+	import WorkspaceSync from '#lib/WorkspaceSync.svelte';
 	import { library_context } from '#lib/library.ts';
 	import { SiteState, site_context } from '@fuzdev/fuz_ui/site.svelte.ts';
 	import { logo_zzz } from '#lib/logos.ts';
@@ -220,6 +221,7 @@
 {#if auth_state.verified && app}
 	<FrontendRoot {app}>
 		<LocationSync />
+		<WorkspaceSync />
 		{@render children()}
 	</FrontendRoot>
 {:else if public_route}

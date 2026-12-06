@@ -16,7 +16,7 @@ import type {
 } from '#lib/action_specs.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
 import { content_hash, encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
 
 const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
@@ -99,6 +99,7 @@ beforeEach(() => {
 		server_instance_id: create_uuid()
 	};
 	(app as unknown as { api: unknown }).api = {
+		...FAKE_WORKSPACE_API,
 		repo_focus: pending(focus_calls),
 		repo_unfocus: pending(unfocus_calls),
 		project_open: pending(open_calls),

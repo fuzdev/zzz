@@ -586,6 +586,8 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 				this.session_status = 'success';
 				this.session_error = null;
 				this.#session_retry_count = 0;
+				// the account is known: its saved workspaces resume, the window's and the session's projects'
+				this.workspaces.start_persistence();
 				// the backend answered, so a failed ping (e.g. at mount, while the
 				// daemon restarted) is stale — re-ping so the backend and filesystem
 				// capabilities recover instead of reading unavailable for good
@@ -1031,6 +1033,8 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		// closes the microphone: a recording doesn't outlive its session
 		this.recorder.dispose();
 		this.terminals.dispose();
+		// a save still waiting would go out through an api the next session may hold
+		this.workspaces.dispose();
 		this.time.dispose();
 		super.dispose();
 	}

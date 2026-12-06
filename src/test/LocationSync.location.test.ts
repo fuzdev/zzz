@@ -16,9 +16,11 @@ import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
 import type { EditorTabAddress } from '#lib/action_specs.ts';
 import LocationSync from '#lib/LocationSync.svelte';
+import { Workspace } from '#lib/workspace.svelte.ts';
+import { WORKSPACE_SNAPSHOT_VERSION, to_workspace_snapshot } from '#lib/workspace_snapshot.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { FAKE_WORKSPACE_API, monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	fake_back,
 	fake_forward,
@@ -257,5 +259,39 @@ describe('the URL applied to the window', () => {
 		app.intents.tab_close({ tab: ACTIONS });
 		await settle();
 		assert.deepEqual(paths(), { paths: ['/', '/'], index: 1 });
+	});
+});
+
+describe('the saved workspaces', () => {
+	test('the URL waits for them to resume, then its location wins over their selected tab', async () => {
+		// A's saved workspace: settings and jobs open, jobs selected
+		const scratch = new Frontend();
+		const saved_workspace = new Workspace({ app: scratch, json: { root: A } });
+		saved_workspace.active_group.open(SETTINGS);
+		saved_workspace.active_group.open(JOBS);
+		const saved = {
+			version: WORKSPACE_SNAPSHOT_VERSION,
+			data: JSON.parse(JSON.stringify(to_workspace_snapshot(scratch, saved_workspace)))
+		};
+		scratch.dispose();
+		const releases: Array<() => void> = [];
+		(app as unknown as { api: unknown }).api = {
+			...FAKE_WORKSPACE_API,
+			workspace_load: async ({ root }: { root: string | null }) => {
+				await new Promise<void>((resolve) => releases.push(resolve));
+				return { ok: true, value: { workspace: root === A ? saved : null } };
+			}
+		};
+		app.workspaces.start_persistence();
+		await mount_at('http://localhost/actions?project=~/a');
+		assert.isUndefined(selected(), 'nothing applied while they load');
+		assert.deepEqual(paths(), { paths: ['/actions'], index: 0 }, 'nothing written');
+
+		for (const release of releases.splice(0)) release();
+		await settle();
+		assert.deepEqual(selected(), ACTIONS, 'the URL’s location, over the saved selection');
+		const opened = app.editor.active_group.ordered_tabs.map((tab) => tab.address);
+		assert.deepEqual(opened.slice(0, 2), [SETTINGS, JOBS], 'the saved tabs kept');
+		assert.deepEqual(paths(), { paths: ['/actions'], index: 0 });
 	});
 });

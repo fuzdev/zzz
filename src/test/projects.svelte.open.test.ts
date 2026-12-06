@@ -15,7 +15,7 @@ import {
 import type { SessionLoadData, ProjectOpenOutput } from '#lib/action_specs.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
 import { content_hash, encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
 
 const WS_DIR = parse_or_throw(DiskfileDirectoryPath, '/ws/');
@@ -69,6 +69,7 @@ beforeEach(() => {
 		server_instance_id: create_uuid()
 	};
 	(app as unknown as { api: unknown }).api = {
+		...FAKE_WORKSPACE_API,
 		project_open: (input: { path: string }) =>
 			new Promise<ProjectOpenResult>((resolve, reject) =>
 				calls.push({ path: input.path, input, resolve, reject })

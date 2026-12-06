@@ -365,7 +365,8 @@ clamps each size to `PANE_SIZES`. The three share one focus model
 (`create_pane_focus`): showing a pane leaves the focus where it is (but
 a gesture that shows a sidebar view, above), and a
 pane hiding with the focus in it gives the focus back to where it came
-from, else blurs it. None of it persists yet.
+from, else blurs it. The panes' visibility and sizes persist with the
+workspace (below).
 
 ### The workspace
 
@@ -385,14 +386,43 @@ shown one's layout. A closed project's is **parked**: kept as JSON
 (`Workspace.to_json`, its groups' tabs by address with their view state)
 and its cells disposed, so its tabs let go of their files — a draft stays,
 dormant — and reopening the project restores it, tabs (each with its
-markdown mode, compare, caret, and scroll), selection, and layout; its
-groups' closed-tab stacks and its explorer
-tree's expanded folders and active row aren't kept. A rename follows a
+markdown mode, compare, caret, and scroll), selection, layout, and its
+explorer tree's expanded folders and active row; its groups' closed-tab
+stacks aren't kept. A rename follows a
 parked tab (`Workspaces.move_parked_path`); a file deleted while its
 project is closed comes back struck through, its body saying the file
 is gone, as a chat deleted meanwhile does. The
 tutorial flags and the palette stay `Ui`'s, the app's.
-Workspaces live in page memory.
+
+**Saved workspaces.** Each workspace — the window's with no project too
+— is saved for the account in the daemon's database (`workspace_save`,
+the `zzz_workspace` table, one per account and root) and resumed on the
+next load (`workspace_load`). Persistence starts with the first session
+load (`Workspaces.start_persistence`, when the account is known): every
+workspace open then resumes, and each made later as it's made — a
+project's open waits for its resume (`Workspaces.resumed`), so what
+`zzz <path>` opens lands in it, and the URL is applied only once no
+resume is pending (`Workspaces.resuming`, `LocationSync`), its location
+winning over the snapshot's selected tab. A resumed snapshot replaces the
+workspace whole; one saved at an older `WORKSPACE_SNAPSHOT_VERSION`, or
+that doesn't parse, is dropped, not migrated (`workspace_snapshot.ts`).
+A workspace whose load failed — or that a newer version saved — is never
+saved over what it couldn't read, until a later session load (a
+reconnect's) retries it, or the project's close and reopen does — applying
+the saved one only if the workspace hasn't changed since (its tabs' caret
+and scroll aside, which a hiding view writes; the URL's own tab, opened
+meanwhile, counts as a change), else keeping it and saving it over.
+The snapshot leaves out chat tabs (chats are page memory, so they'd come
+back dead) and keeps the panel's terminal by its daemon `terminal_id`,
+bound again only if that terminal still runs; a file gone since resumes
+struck through, as a parked tab does. Saves are debounced
+(`WORKSPACE_SAVE_DEBOUNCE`, 1 s after the last change, a component —
+`WorkspaceSync` — watching each workspace in an effect of its own),
+skipped when nothing moved, one root's sent one after another, sent at
+once as a project closes and as the page hides (the shown tabs' caret and
+scroll taken first), and not sent over `WORKSPACE_DATA_MAX_BYTES` (1 MiB).
+The last save wins: two windows on one project overwrite each other's —
+one writer per workspace is a later rung.
 
 The window shows one project: the explorer's roots are the app directory,
 the scoped directories, and the active project's root alone
@@ -2634,8 +2664,9 @@ Population, per capability:
   happens downstream via the per-action auth checks, producing `{code: -32001,
   message: "unauthenticated"}` JSON-RPC errors. Public actions are not blocked
   by bad bearer credentials.
-- **Domain state is in-memory** — auth/accounts are in the PostgreSQL DB, but
-  zzz domain state (files, terminals, projects, jobs) is in-memory, lost on
+- **Domain state is in-memory** — auth/accounts and the saved workspaces
+  are in the PostgreSQL DB, but the rest of zzz's domain state (files,
+  terminals, projects, jobs) is in-memory, lost on
   restart — a running transcription included, though the transcripts already
   written are files and stay. The frontend resyncs after every reconnect (a
   restart included): it reloads `session_load` and reconciles — projects the

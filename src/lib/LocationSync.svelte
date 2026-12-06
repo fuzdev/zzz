@@ -31,6 +31,10 @@
 	written once it ends. Off the workbench (about, tabs, a page not found) only the param is
 	written.
 
+	**Saved workspaces first.** While any workspace's saved snapshot is loading
+	(`Workspaces.resuming`) nothing is applied or written: a load's URL lands on the resumed
+	workspace, its location winning over the snapshot's selected tab.
+
 	**The URL moving** — a load, back or forward, a pasted link, a link clicked — is applied to the
 	window: its project first, then its location — the tab selected where it's open in the active
 	group, else opened as a preview; `/` the empty area, home's tab where other tabs are open; a
@@ -73,6 +77,8 @@
 	$effect(() => {
 		// the session gives the open projects, and `home_dir` for `~`
 		if (app.session_status !== 'success') return;
+		// the saved workspaces first: the URL's location is applied over them
+		if (app.workspaces.resuming) return;
 		// a copy: the page's is read-only
 		const url = new URL(page.url.href);
 		const route_id = page.route.id;

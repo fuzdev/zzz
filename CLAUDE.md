@@ -367,8 +367,10 @@ The main ones, detailed in ./docs/architecture.md § Known Limitations
 and, for projects and the filer, ./docs/projects.md § Known limitations:
 
 - **Domain state is in memory** — lost on a daemon restart; the frontend
-  resyncs and reopens its projects. **Chats, prompts, terminal presets,
-  and file drafts** live in page memory, lost on reload.
+  resyncs and reopens its projects. Each project's **workspace** (layout,
+  tabs, tree) is saved for the account and resumed on load, the last save
+  winning across windows; **chats, prompts, terminal presets, and file
+  drafts** live in page memory, lost on reload.
 - **Focus is by hand**, and **every indexed file ships** in the focus
   reply, which a big repo can push past the 16 MiB message cap.
 - **Files over 4 MiB or not UTF-8** are read-only; no persistent undo;

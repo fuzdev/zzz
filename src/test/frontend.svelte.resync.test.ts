@@ -24,7 +24,7 @@ import {
 	TERMINAL_LOST_WHILE_DISCONNECTED_MESSAGE
 } from '#lib/terminal_helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
 import { content_hash, encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
 
 const ZZZ_DIR = parse_or_throw(DiskfileDirectoryPath, '/zzz/');
@@ -119,6 +119,7 @@ beforeEach(() => {
 	disk = new Map();
 	reads = [];
 	(app as unknown as { api: unknown }).api = {
+		...FAKE_WORKSPACE_API,
 		session_load: () => new Promise<SessionLoadResult>((resolve) => calls.push(resolve)),
 		diskfile_read: ({ path }: { path: string }) => {
 			reads.push(path);

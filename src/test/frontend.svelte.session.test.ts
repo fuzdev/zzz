@@ -17,7 +17,7 @@ import {
 } from '#lib/frontend.svelte.ts';
 import type { SessionLoadData } from '#lib/action_specs.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
 import { encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
 
 const ZZZ_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/zzz/');
@@ -62,6 +62,7 @@ beforeEach(() => {
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	calls = [];
 	(app as unknown as { api: unknown }).api = {
+		...FAKE_WORKSPACE_API,
 		session_load: () => new Promise<SessionLoadResult>((resolve) => calls.push(resolve))
 	};
 });
@@ -182,6 +183,7 @@ describe('Frontend.load_session', () => {
 		expect_logged_error('[frontend] session load failed: Error: transport exploded');
 		vi.useFakeTimers();
 		(app as unknown as { api: unknown }).api = {
+			...FAKE_WORKSPACE_API,
 			session_load: () => Promise.reject(new Error('transport exploded'))
 		};
 
@@ -191,6 +193,7 @@ describe('Frontend.load_session', () => {
 
 		let retried = false;
 		(app as unknown as { api: unknown }).api = {
+			...FAKE_WORKSPACE_API,
 			session_load: () => {
 				retried = true;
 				return Promise.resolve({ ok: true, value: { data: create_session() } });

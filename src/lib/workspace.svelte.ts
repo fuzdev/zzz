@@ -4,6 +4,7 @@ import {
 	nullable,
 	number,
 	object,
+	string,
 	with_default,
 	with_default_fn,
 	type Infer,
@@ -17,7 +18,7 @@ import { cell_json_schema } from './cell_types.ts';
 import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts';
 import { SidebarViewName, type PaneName } from './action_specs.ts';
 import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
-import { create_collection_decoder } from './cell_helpers.ts';
+import { create_collection_decoder, HANDLED } from './cell_helpers.ts';
 import type { DiskfileTreeExpansion } from './diskfile_tree_state.svelte.ts';
 
 /**
@@ -35,6 +36,12 @@ export const PANE_SIZES: Readonly<Record<PaneName, PaneSizeBounds>> = {
 	sidebar: { initial: 300, min: 160, max: 640 },
 	auxbar: { initial: 260, min: 200, max: 640 },
 	panel: { initial: 280, min: 100, max: 1200 }
+};
+
+/** Empties `set` and fills it with `values`. */
+const replace_set = (set: SvelteSet<string>, values: ReadonlyArray<string>): void => {
+	set.clear();
+	for (const value of values) set.add(value);
 };
 
 /** Clamp `size` to `pane`'s bounds, rounded to a whole pixel; a non-finite size is the pane's initial size. */
@@ -55,6 +62,18 @@ export const WorkspacePanesJson = object({
 	panel: WorkspacePaneJson
 });
 export type WorkspacePanesJson = Infer<typeof WorkspacePanesJson>;
+
+/**
+ * What the explorer tree's last collapse-all closed, which expanding all
+ * restores — see `DiskfileTreeState.collapse_all`.
+ */
+export const WorkspaceTreeExpansionJson = object({
+	/** The expanded folders, by path with a trailing `/`. */
+	expanded: array(string),
+	/** The collapsed roots. */
+	collapsed_roots: array(string)
+});
+export type WorkspaceTreeExpansionJson = Infer<typeof WorkspaceTreeExpansionJson>;
 
 /** The panes a new workspace starts with: the sidebar shown, the auxbar and the panel hidden. */
 export const create_workspace_panes_default = (): WorkspacePanesJson => ({
@@ -83,7 +102,15 @@ export const WorkspaceJson = cell_json_schema(
 		/** The editor area's groups, left to right — one until splits. */
 		groups: with_default_fn(array(EditorGroupJson), () => []),
 		/** The group tabs open in and the tab intents address by default, by id — see `active_group`. */
-		active_group_id: with_default(nullable(Uuid), null)
+		active_group_id: with_default(nullable(Uuid), null),
+		/** The explorer tree's expanded folders, by path with a trailing `/` — see `tree_expanded`. */
+		tree_expanded: with_default_fn(array(string), () => []),
+		/** The explorer tree's collapsed roots — see `tree_collapsed_roots`. */
+		tree_collapsed_roots: with_default_fn(array(string), () => []),
+		/** What the explorer tree's last collapse-all closed — see `tree_collapsed_all`. */
+		tree_collapsed_all: with_default(nullable(WorkspaceTreeExpansionJson), null),
+		/** The explorer tree's active row's `key` — see `tree_active_key`. */
+		tree_active_key: with_default(nullable(string), null)
 	},
 	'Workspace'
 );
@@ -117,7 +144,6 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 		this.groups.find((group) => group.id === this.active_group_id) ?? this.groups[0]!
 	);
 
-	// TODO the explorer tree's state isn't in the schema yet — serialize it with the persistence slice
 	/**
 	 * The explorer tree's expanded folders, by path with a trailing `/` —
 	 * see `DiskfileTreeState.expanded`.
@@ -131,10 +157,10 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 * What the explorer tree's last collapse-all closed, which expanding all
 	 * restores — see `DiskfileTreeState.collapse_all`.
 	 */
-	tree_collapsed_all: DiskfileTreeExpansion | null = $state.raw(null);
+	tree_collapsed_all: DiskfileTreeExpansion | null = $state.raw()!;
 
 	/** The explorer tree's active row's `key` — see `DiskfileTreeState.active_key`. */
-	tree_active_key: string | null = $state.raw(null);
+	tree_active_key: string | null = $state.raw()!;
 
 	constructor(options: WorkspaceOptions) {
 		super(WorkspaceJson, options);
@@ -142,10 +168,24 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 			groups: create_collection_decoder(
 				() => this.#clear_groups(),
 				(json) => this.groups.push(new EditorGroup({ app: this.app, json }))
-			)
+			),
+			// the sets are the tree's, read and written in place: refilled, never replaced
+			tree_expanded: (paths) => {
+				replace_set(this.tree_expanded, paths as ReadonlyArray<string>);
+				return HANDLED;
+			},
+			tree_collapsed_roots: (paths) => {
+				replace_set(this.tree_collapsed_roots, paths as ReadonlyArray<string>);
+				return HANDLED;
+			}
 		};
 		this.init();
 		if (!this.groups.length) this.groups.push(new EditorGroup({ app: this.app }));
+	}
+
+	override encode_property(value: unknown, key: string): unknown {
+		if (value instanceof SvelteSet) return Array.from(value);
+		return super.encode_property(value, key);
 	}
 
 	#clear_groups(): void {
