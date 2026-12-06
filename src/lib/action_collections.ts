@@ -55,6 +55,9 @@ export const ActionSpecs: ActionSpecs = {
 	tab_close: specs.tab_close_action_spec,
 	tab_move: specs.tab_move_action_spec,
 	tab_reopen_closed: specs.tab_reopen_closed_action_spec,
+	group_split: specs.group_split_action_spec,
+	group_focus: specs.group_focus_action_spec,
+	group_resize: specs.group_resize_action_spec,
 	explorer_mode_set: specs.explorer_mode_set_action_spec,
 	file_reveal: specs.file_reveal_action_spec,
 	markdown_mode_set: specs.markdown_mode_set_action_spec,
@@ -123,6 +126,9 @@ export type ActionSpecs = {
 	readonly tab_close: typeof specs.tab_close_action_spec;
 	readonly tab_move: typeof specs.tab_move_action_spec;
 	readonly tab_reopen_closed: typeof specs.tab_reopen_closed_action_spec;
+	readonly group_split: typeof specs.group_split_action_spec;
+	readonly group_focus: typeof specs.group_focus_action_spec;
+	readonly group_resize: typeof specs.group_resize_action_spec;
 	readonly explorer_mode_set: typeof specs.explorer_mode_set_action_spec;
 	readonly file_reveal: typeof specs.file_reveal_action_spec;
 	readonly markdown_mode_set: typeof specs.markdown_mode_set_action_spec;
@@ -198,6 +204,9 @@ export interface ActionInputs {
 	tab_close: Infer<typeof specs.tab_close_action_spec.input>;
 	tab_move: Infer<typeof specs.tab_move_action_spec.input>;
 	tab_reopen_closed: Infer<typeof specs.tab_reopen_closed_action_spec.input>;
+	group_split: Infer<typeof specs.group_split_action_spec.input>;
+	group_focus: Infer<typeof specs.group_focus_action_spec.input>;
+	group_resize: Infer<typeof specs.group_resize_action_spec.input>;
 	explorer_mode_set: Infer<typeof specs.explorer_mode_set_action_spec.input>;
 	file_reveal: Infer<typeof specs.file_reveal_action_spec.input>;
 	markdown_mode_set: Infer<typeof specs.markdown_mode_set_action_spec.input>;
@@ -271,6 +280,9 @@ export interface ActionCallInputs {
 	tab_close: InferInput<typeof specs.tab_close_action_spec.input>;
 	tab_move: InferInput<typeof specs.tab_move_action_spec.input>;
 	tab_reopen_closed: InferInput<typeof specs.tab_reopen_closed_action_spec.input>;
+	group_split: InferInput<typeof specs.group_split_action_spec.input>;
+	group_focus: InferInput<typeof specs.group_focus_action_spec.input>;
+	group_resize: InferInput<typeof specs.group_resize_action_spec.input>;
 	explorer_mode_set: InferInput<typeof specs.explorer_mode_set_action_spec.input>;
 	file_reveal: InferInput<typeof specs.file_reveal_action_spec.input>;
 	markdown_mode_set: InferInput<typeof specs.markdown_mode_set_action_spec.input>;
@@ -344,6 +356,9 @@ export interface ActionOutputs {
 	tab_close: Infer<typeof specs.tab_close_action_spec.output>;
 	tab_move: Infer<typeof specs.tab_move_action_spec.output>;
 	tab_reopen_closed: Infer<typeof specs.tab_reopen_closed_action_spec.output>;
+	group_split: Infer<typeof specs.group_split_action_spec.output>;
+	group_focus: Infer<typeof specs.group_focus_action_spec.output>;
+	group_resize: Infer<typeof specs.group_resize_action_spec.output>;
 	explorer_mode_set: Infer<typeof specs.explorer_mode_set_action_spec.output>;
 	file_reveal: Infer<typeof specs.file_reveal_action_spec.output>;
 	markdown_mode_set: Infer<typeof specs.markdown_mode_set_action_spec.output>;
@@ -559,6 +574,21 @@ export interface ActionEventDatas {
 		'tab_reopen_closed',
 		ActionInputs['tab_reopen_closed'],
 		ActionOutputs['tab_reopen_closed']
+	>;
+	group_split: ActionEventLocalCallData<
+		'group_split',
+		ActionInputs['group_split'],
+		ActionOutputs['group_split']
+	>;
+	group_focus: ActionEventLocalCallData<
+		'group_focus',
+		ActionInputs['group_focus'],
+		ActionOutputs['group_focus']
+	>;
+	group_resize: ActionEventLocalCallData<
+		'group_resize',
+		ActionInputs['group_resize'],
+		ActionOutputs['group_resize']
 	>;
 	explorer_mode_set: ActionEventLocalCallData<
 		'explorer_mode_set',

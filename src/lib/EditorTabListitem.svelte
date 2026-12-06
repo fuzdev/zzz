@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
 
-	import { icon_remove } from '@fuzdev/fuz_ui/icons.ts';
+	import { icon_double_chevron_right, icon_remove } from '@fuzdev/fuz_ui/icons.ts';
+	import ContextmenuBase from '@fuzdev/fuz_ui/Contextmenu.svelte';
+	import ContextmenuEntry from '@fuzdev/fuz_ui/ContextmenuEntry.svelte';
 	import Icon from './Icon.svelte';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
@@ -11,7 +13,8 @@
 	/*
 
 	A tab in a group's strip — how it reads and its context menu are its kind's
-	(`EDITOR_TAB_KINDS`, `EDITOR_TAB_VIEWS`).
+	(`EDITOR_TAB_KINDS`, `EDITOR_TAB_VIEWS`), with every kind's group entries, splitting right,
+	inside it (listed first).
 
 	*/
 
@@ -35,57 +38,74 @@
 </script>
 
 <Contextmenu {tab} address={tab.address}>
-	<div class="editor-tab-container" class:selected={tab.is_selected} class:preview={tab.is_preview}>
+	<ContextmenuBase entries={group_entries}>
 		<div
-			role="button"
-			tabindex="0"
-			class="editor-tab-button border-radius:0 plain px_sm py_xs"
+			class="editor-tab-container"
 			class:selected={tab.is_selected}
 			class:preview={tab.is_preview}
-			class:struck={presentation.struck}
-			title={presentation.title}
-			onclick={(e) => {
-				swallow(e);
-				// If it's a preview tab and it's double-clicked, promote it to permanent
-				if (tab.is_preview && e.detail === 2) {
-					onpin(tab);
-				} else {
-					onselect(tab);
-				}
-			}}
-			onkeydown={(e) => {
-				// leave keys on the nested close button alone — swallowing would cancel its click
-				if (e.target !== e.currentTarget) return;
-				if (e.key === 'Enter' || e.key === ' ') {
-					swallow(e);
-					onselect(tab);
-				}
-			}}
-			aria-label={presentation.status ? `Tab ${label} (${presentation.status})` : `Tab ${label}`}
-			aria-pressed={tab.is_selected}
 		>
-			<!-- only the label truncates, so the markers after it always show -->
-			<div class="row font-weight:400 flex:1 min-width:0">
-				<small class="ml_xs ellipsis">{label}</small>
-				{#each presentation.markers as marker, i (i)}
-					<small class="ml_xs {marker.class ?? ''}" aria-hidden="true">{marker.text}</small>
-				{/each}
-			</div>
-			<button
-				type="button"
-				class="tab-close-button plain icon-button sized_sm border_radius_md ml_sm"
+			<div
+				role="button"
+				tabindex="0"
+				class="editor-tab-button border-radius:0 plain px_sm py_xs"
+				class:selected={tab.is_selected}
+				class:preview={tab.is_preview}
+				class:struck={presentation.struck}
+				title={presentation.title}
 				onclick={(e) => {
 					swallow(e);
-					onclose(tab);
+					// If it's a preview tab and it's double-clicked, promote it to permanent
+					if (tab.is_preview && e.detail === 2) {
+						onpin(tab);
+					} else {
+						onselect(tab);
+					}
 				}}
-				title="close tab"
-				aria-label={`close tab ${label}`}
+				onkeydown={(e) => {
+					// leave keys on the nested close button alone — swallowing would cancel its click
+					if (e.target !== e.currentTarget) return;
+					if (e.key === 'Enter' || e.key === ' ') {
+						swallow(e);
+						onselect(tab);
+					}
+				}}
+				aria-label={presentation.status ? `Tab ${label} (${presentation.status})` : `Tab ${label}`}
+				aria-pressed={tab.is_selected}
 			>
-				<Icon data={icon_remove} />
-			</button>
+				<!-- only the label truncates, so the markers after it always show -->
+				<div class="row font-weight:400 flex:1 min-width:0">
+					<small class="ml_xs ellipsis">{label}</small>
+					{#each presentation.markers as marker, i (i)}
+						<small class="ml_xs {marker.class ?? ''}" aria-hidden="true">{marker.text}</small>
+					{/each}
+				</div>
+				<button
+					type="button"
+					class="tab-close-button plain icon-button sized_sm border_radius_md ml_sm"
+					onclick={(e) => {
+						swallow(e);
+						onclose(tab);
+					}}
+					title="close tab"
+					aria-label={`close tab ${label}`}
+				>
+					<Icon data={icon_remove} />
+				</button>
+			</div>
 		</div>
-	</div>
+	</ContextmenuBase>
 </Contextmenu>
+
+{#snippet group_entries()}
+	<ContextmenuEntry
+		icon={icon_double_chevron_right}
+		run={() => {
+			app.intents.group_split({ group: tab.group.id, tab: tab.address });
+		}}
+	>
+		<span>split right</span>
+	</ContextmenuEntry>
+{/snippet}
 
 <style>
 	.editor-tab-container {

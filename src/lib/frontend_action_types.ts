@@ -380,6 +380,21 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'tab_reopen_closed', 'execute', 'handling'>
 		) => ActionOutputs['tab_reopen_closed'];
 	};
+	group_split?: {
+		execute?: (
+			action_event: TypedActionEvent<'group_split', 'execute', 'handling'>
+		) => ActionOutputs['group_split'];
+	};
+	group_focus?: {
+		execute?: (
+			action_event: TypedActionEvent<'group_focus', 'execute', 'handling'>
+		) => ActionOutputs['group_focus'];
+	};
+	group_resize?: {
+		execute?: (
+			action_event: TypedActionEvent<'group_resize', 'execute', 'handling'>
+		) => ActionOutputs['group_resize'];
+	};
 	explorer_mode_set?: {
 		execute?: (
 			action_event: TypedActionEvent<'explorer_mode_set', 'execute', 'handling'>

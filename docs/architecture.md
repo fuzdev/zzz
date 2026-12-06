@@ -376,7 +376,7 @@ The window's layout is its project's: `app.workspace` (`Workspace`,
 active (`Workspaces.unscoped`). It holds the panes' visibility and sizes,
 the sidebar's view, the file views' details drawer and diff layout, the explorer's mode and its
 tree's expanded folders and active row, the panel's shown terminal, and
-the editor area's groups (`EditorGroup`, one until splits) with their tabs
+the editor area's groups (`EditorGroup`) with their tabs
 — so switching project (`project_activate`) swaps all of it, tabs
 included. A hidden project's tabs still hold their files, and the tab
 intents reach a hidden group by its id; `app.editor.groups` (`EditorArea`) is every
@@ -461,7 +461,10 @@ phase on `window`: Ctrl+K and Ctrl+Space toggle the palette, Ctrl+B the
 sidebar, and Ctrl+J the panel from anywhere but a terminal taking keys;
 Ctrl+Q closes the active group's selected tab (`tab_close` with no tab)
 and Ctrl+Shift+Q reopens the last closed one (`tab_reopen_closed`)
-anywhere but a text field or a terminal taking keys;
+anywhere but a text field or a terminal taking keys; Ctrl+backslash
+splits the editor right (`group_split`) and Ctrl+1, Ctrl+2, and Ctrl+3
+focus the first three groups (`group_focus`) from anywhere but a terminal
+taking keys;
 backtick and `~` toggle the
 nav and the auxbar anywhere but a text field or a terminal taking keys, and
 only without Ctrl, Alt, or Meta (AltGr typing the symbol aside); and
@@ -473,10 +476,31 @@ acts on a key an input method holds. Under a modal dialog the palette's,
 the terminal's, and the tab chords are swallowed and do nothing — the
 palette won't stack on it, the inert page would refuse the terminal's
 focus, and a tab chord would act behind it — while the pane toggles
-still act. Off the workbench (about, `/tabs`, a page not found) the tab
+still act; the group chords wait it out as the tab chords do. Off the
+workbench (about, `/tabs`, a page not found) the tab and group
 chords are swallowed and do nothing too: the editor area is hidden there,
 and a close or reopen would act on tabs out of sight. The palette shows each command's
 chords from the same table, as the panes' buttons do in their titles.
+
+**Editor groups** sit side by side in a row (`EditorAreaView`), each its
+share of the width (`EditorGroup.size`, the shares summing to 1), with a
+splitter between each two (`group_resize`). Splitting (`group_split`,
+Ctrl+backslash or a tab's menu) opens the tab — the selected one by
+default — in a new group to the right, as VS Code does, so it then shows
+in both: a file in two groups is one cell and one draft, and closing a
+tab asks about the draft only for its last tab. A group with no tab
+doesn't split. The **active
+group** (`Workspace.active_group`) is where tabs open, what the tab
+intents address by default, what the URL names, and the one whose view
+alone takes the page's Ctrl+S and markdown mode chords; a pointer or the
+focus coming into a group makes it active (`group_focus`, also Ctrl+1,
+Ctrl+2, Ctrl+3 — left to the browser's tab switch where no other group is
+there to focus). A tab dragged onto another group's strip or view moves
+there with its view state (`tab_move` with `to_group`), an address shown
+there already selecting that tab instead. A group closes with its last
+tab — unless it's the only one — its share and closed-tab stack going to
+its neighbor, the stack on top. A saved workspace keeps the row; a group
+of only chat tabs resumes as none.
 
 ### The command palette
 
@@ -669,8 +693,8 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `EditorTab` (`editor_tab.svelte.ts`) — An editor tab, showing what its
   tagged address names (a file's, a chat's, or a view's)
 - `EditorGroup` (`editor_group.svelte.ts`) — An editor group: a strip of
-  tabs, its order, selection, preview, history, closed tabs, and the tab
-  close waiting on the user
+  tabs, its order, selection, preview, history, closed tabs, its share of
+  the editor area's width, and the tab close waiting on the user
 - `DiskfileHistory` (`diskfile_history.svelte.ts`) — File edit history
   (owned by the file's app-level `DiskfileEditorState`)
 - `Diskfiles` (`diskfiles.svelte.ts`) — The file pipeline's root: the

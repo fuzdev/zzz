@@ -670,20 +670,68 @@ export const TabCloseOutput = object({ result: one_of(['closed', 'asking', 'no_t
 export type TabCloseOutput = Infer<typeof TabCloseOutput>;
 
 /**
- * Input for `tab_move`: the tab to move, and the tab it moves in front of
- * (`null` for the end) — by address, so an entry replayed later can't hit
- * whatever tab came to sit at an index.
+ * Input for `tab_move`: the tab to move, in `group` (the active group when
+ * omitted), and the tab it moves in front of (`null` for the end) — by
+ * address, so an entry replayed later can't hit whatever tab came to sit at
+ * an index — in `to_group` (another group of the workspace) when given,
+ * else in its own.
  */
 export const TabMoveInput = object({
 	tab: EditorTabAddress,
 	before: nullable(EditorTabAddress),
-	group: optional(Uuid)
+	group: optional(Uuid),
+	to_group: optional(Uuid)
 });
 export type TabMoveInput = Infer<typeof TabMoveInput>;
 
-/** Output for `tab_move`: whether both tabs were there and the order changed. */
+/**
+ * Output for `tab_move`: whether the tab moved — within its group, both
+ * tabs there and the order changed; to another, the tab there now.
+ */
 export const TabMoveOutput = object({ moved: boolean });
 export type TabMoveOutput = Infer<typeof TabMoveOutput>;
+
+/**
+ * Input for `group_split`: the group to split (the active group when
+ * omitted), and the tab to show in the new group (the group's selected tab
+ * when omitted).
+ */
+export const GroupSplitInput = optional(
+	object({ group: optional(Uuid), tab: optional(EditorTabAddress) })
+);
+export type GroupSplitInput = Infer<typeof GroupSplitInput>;
+
+/** Output for `group_split`: the new group's id, `null` when there was no such group or tab. */
+export const GroupSplitOutput = object({ group: nullable(Uuid) });
+export type GroupSplitOutput = Infer<typeof GroupSplitOutput>;
+
+/**
+ * Input for `group_focus`: the group, by its id or by its place in the row
+ * from the left (`0` the first) — exactly one of the two.
+ */
+export const GroupFocusInput = object({
+	group: optional(Uuid),
+	index: optional(pipe(number, integer, min_value(0)))
+});
+export type GroupFocusInput = Infer<typeof GroupFocusInput>;
+
+/** Output for `group_focus`: whether the group was there to focus. */
+export const GroupFoundOutput = object({ found: boolean });
+export type GroupFoundOutput = Infer<typeof GroupFoundOutput>;
+
+/**
+ * Input for `group_resize`: the group, and its share of the editor area's
+ * width, a fraction — the group on its right gives or takes the difference.
+ */
+export const GroupResizeInput = object({ group: Uuid, size: number });
+export type GroupResizeInput = Infer<typeof GroupResizeInput>;
+
+/**
+ * Output for `group_resize`: the share the group took, after clamping —
+ * `null` for a group that isn't there or has no group on its right.
+ */
+export const GroupResizeOutput = object({ size: nullable(number) });
+export type GroupResizeOutput = Infer<typeof GroupResizeOutput>;
 
 /** Input for `tab_reopen_closed`: the group (the active group when omitted). */
 export const TabGroupInput = optional(object({ group: optional(Uuid) }));
@@ -1619,9 +1667,58 @@ export const tab_move_action_spec = {
 	input: TabMoveInput,
 	output: TabMoveOutput,
 	async: false,
-	version: 4,
+	version: 5,
 	history: 'layout',
-	description: 'Move a tab in front of another of its group, or to the end.'
+	description:
+		'Move a tab in front of another, or to the end — of its group, or of another group, where it opens with its view state (an address open there already selects that tab, closing this one); a group the move empties closes.'
+} satisfies IntentActionSpec;
+
+export const group_split_action_spec = {
+	method: 'group_split',
+	kind: 'local_call',
+	label: 'split the editor right',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: GroupSplitInput,
+	output: GroupSplitOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		"Split an editor group: a new group to its right, taking half its width, shows the tab (the selected one by default) — then in both — and becomes the active group; a group with no such tab doesn't split. A group closes with its last tab."
+} satisfies IntentActionSpec;
+
+export const group_focus_action_spec = {
+	method: 'group_focus',
+	kind: 'local_call',
+	label: 'focus an editor group',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: GroupFocusInput,
+	output: GroupFoundOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		'Make an editor group the active one — where tabs open and what the tab intents address by default — and focus its tab.'
+} satisfies IntentActionSpec;
+
+export const group_resize_action_spec = {
+	method: 'group_resize',
+	kind: 'local_call',
+	label: 'resize an editor group',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: GroupResizeInput,
+	output: GroupResizeOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		"Set an editor group's share of the editor area's width, clamped so it and the group on its right keep a minimum; a splitter's drag ends in one call."
 } satisfies IntentActionSpec;
 
 export const tab_reopen_closed_action_spec = {
@@ -2026,6 +2123,9 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 	tab_close_action_spec,
 	tab_move_action_spec,
 	tab_reopen_closed_action_spec,
+	group_split_action_spec,
+	group_focus_action_spec,
+	group_resize_action_spec,
 	explorer_mode_set_action_spec,
 	file_reveal_action_spec,
 	markdown_mode_set_action_spec,

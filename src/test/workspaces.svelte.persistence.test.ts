@@ -173,6 +173,44 @@ describe('the snapshot', () => {
 		assert.deepEqual(saved_group.tab_order, [saved_group.items[0]!.id]);
 	});
 
+	test('keeps a split row, a group of only chat tabs dropped, the shares scaled on resume', () => {
+		const { workspace } = app;
+		workspace.active_group.open({ kind: 'file', path: A_FILE });
+		const chats = workspace.split_group(workspace.active_group, undefined);
+		assert.ok(chats);
+		chats.close_tab(chats.selected_tab!.id);
+		chats.open({ kind: 'chat', id: create_uuid() });
+		const files = workspace.split_group(chats, undefined);
+		assert.ok(files);
+		files.open({ kind: 'file', path: A_FILE });
+		workspace.focus_group(chats);
+		const snapshot = to_workspace_snapshot(app, workspace);
+		const saved_groups = snapshot.workspace.groups;
+		assert.deepEqual(
+			saved_groups.map((g) => g.id),
+			[workspace.groups[0]!.id, files.id],
+			'the chats group would resume empty'
+		);
+		assert.deepEqual(
+			saved_groups.map((g) => g.size),
+			[0.5, 0.25]
+		);
+		assert.isNull(snapshot.workspace.active_group_id, 'its active group gone, the first');
+		// a reload: the cells are made again in another page
+		const reloaded = monkeypatch_zzz_for_tests(new Frontend());
+		const saved = { version: WORKSPACE_SNAPSHOT_VERSION, data: snapshot };
+		const json = from_saved_workspace(reloaded, saved);
+		assert.ok(json);
+		const resumed = new Workspace({ app: reloaded, json });
+		assert.deepEqual(
+			resumed.groups.map((g) => g.size),
+			[2 / 3, 1 / 3]
+		);
+		assert.strictEqual(resumed.active_group, resumed.groups[0]);
+		resumed.dispose();
+		reloaded.dispose();
+	});
+
 	test('keeps the panel’s terminal by its daemon id, bound again only while it runs', () => {
 		const terminal_id = create_uuid();
 		const terminal = app.terminals.add({ command: 'sh', terminal_id });

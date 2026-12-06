@@ -27,7 +27,7 @@ import { WorkspaceJson, type Workspace } from './workspace.svelte.ts';
  * `WorkspaceSnapshot`, `WorkspaceJson`, and every schema inside it (the
  * groups, the tabs, their addresses and view state).
  */
-export const WORKSPACE_SNAPSHOT_VERSION = 1;
+export const WORKSPACE_SNAPSHOT_VERSION = 2;
 
 /**
  * A saved workspace's data: the workspace's JSON — its panel terminal left
@@ -74,19 +74,24 @@ export const to_workspace_snapshot = (app: Frontend, workspace: Workspace): Work
 	const terminal_id =
 		(json.active_terminal_id && app.terminals.items.get(json.active_terminal_id)?.terminal_id) ||
 		null;
+	const groups = json.groups.map((group) =>
+		group.items.some((tab) => tab.address.kind === 'chat')
+			? to_group_json_with_items(
+					group,
+					group.items.filter((tab) => tab.address.kind !== 'chat')
+				)
+			: group
+	);
+	// a group left with no tab — only chat tabs, or none — resumes as none, as it would close
+	// with its last tab, its reopen stack with it (no group's is saved); the others' shares
+	// scale to fill the row on resume (`normalize_group_sizes`)
+	const kept = groups.filter((group) => group.items.length > 0);
+	const resumed = kept.length ? kept : groups.slice(0, 1);
+	const active_group_id = resumed.some((group) => group.id === json.active_group_id)
+		? json.active_group_id
+		: null;
 	return {
-		workspace: {
-			...json,
-			active_terminal_id: null,
-			groups: json.groups.map((group) =>
-				group.items.some((tab) => tab.address.kind === 'chat')
-					? to_group_json_with_items(
-							group,
-							group.items.filter((tab) => tab.address.kind !== 'chat')
-						)
-					: group
-			)
-		},
+		workspace: { ...json, active_terminal_id: null, active_group_id, groups: resumed },
 		terminal_id
 	};
 };

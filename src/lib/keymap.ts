@@ -5,7 +5,10 @@
  * Ctrl+Space toggle the command palette, backtick the nav, Ctrl+B the
  * sidebar, `~` the auxbar, Ctrl+J the panel, and Ctrl+backtick the terminal;
  * Ctrl+Q closes the selected tab and Ctrl+Shift+Q reopens the last closed
- * one, outside a text field.
+ * one, outside a text field; Ctrl+backslash splits the editor right and
+ * Ctrl+1, Ctrl+2, and Ctrl+3 focus the first three editor groups — left to
+ * the browser, whose tab switch they are, where there's no such group to
+ * focus or only one.
  *
  * A key meant for what has focus is left alone: a terminal view that takes
  * keys (`is_fuz_terminal_key_target`) keeps every key but one — a backtick,
@@ -29,6 +32,7 @@ import { is_editable, swallow } from '@fuzdev/fuz_util/dom.ts';
 import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
 import type { LocalCallActionMethod } from './action_metatypes.ts';
+import type { GroupFocusInput } from './action_specs.ts';
 
 /**
  * A key and its modifiers. A letter or a `code` chord matches Shift exactly;
@@ -53,11 +57,11 @@ export interface KeyChord {
 }
 
 /**
- * The intents a chord calls — each with no input: a toggle, or an intent
- * whose input defaults to what's selected (`tab_close` closes the active
- * group's selected tab).
+ * The intents a chord calls with no input: a toggle, or an intent whose
+ * input defaults to what's selected (`tab_close` closes the active group's
+ * selected tab).
  */
-export type KeymapMethod =
+export type KeymapBareMethod =
 	| 'palette_toggle'
 	| 'nav_toggle'
 	| 'sidebar_toggle'
@@ -65,7 +69,11 @@ export type KeymapMethod =
 	| 'panel_toggle'
 	| 'terminal_toggle'
 	| 'tab_close'
-	| 'tab_reopen_closed';
+	| 'tab_reopen_closed'
+	| 'group_split';
+
+/** The intents a chord calls — `group_focus` with the group's place as its input. */
+export type KeymapMethod = KeymapBareMethod | 'group_focus';
 
 /**
  * Where a binding applies: `always` everywhere, a terminal view taking keys
@@ -75,13 +83,24 @@ export type KeymapMethod =
 export type KeymapWhen = 'always' | 'not_in_terminal' | 'not_in_text';
 
 /** One chord of the keymap. */
-export interface KeymapBinding {
+export type KeymapBinding = {
 	readonly chord: KeyChord;
 	/** The chord as shown in the UI — Ctrl on every platform. */
 	readonly label: string;
-	readonly method: KeymapMethod;
 	readonly when: KeymapWhen;
-}
+} & (
+	| { readonly method: KeymapBareMethod; readonly input?: undefined }
+	| { readonly method: 'group_focus'; readonly input: GroupFocusInput }
+);
+
+/** The binding of Ctrl+`n` to focusing the `n`th editor group. */
+const to_group_focus_binding = (n: number): KeymapBinding => ({
+	chord: { code: `Digit${n}`, ctrl: true },
+	label: `Ctrl+${n}`,
+	method: 'group_focus',
+	input: { index: n - 1 },
+	when: 'not_in_terminal'
+});
 
 /**
  * The keymap, first match wins. Ctrl+Space is an input method switch on
@@ -128,7 +147,16 @@ export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 		label: 'Ctrl+Shift+Q',
 		method: 'tab_reopen_closed',
 		when: 'not_in_text'
-	}
+	},
+	{
+		chord: { key: '\\', ctrl: true },
+		label: 'Ctrl+backslash \\',
+		method: 'group_split',
+		when: 'not_in_terminal'
+	},
+	to_group_focus_binding(1),
+	to_group_focus_binding(2),
+	to_group_focus_binding(3)
 ];
 
 /** The labels of the chords bound to `method`, in keymap order. */
@@ -225,15 +253,23 @@ export const is_keymap_excluded = (when: KeymapWhen, target: EventTarget | null)
 const MODAL_WAITING_METHODS: ReadonlySet<KeymapMethod> = new Set([
 	'terminal_toggle',
 	'tab_close',
-	'tab_reopen_closed'
+	'tab_reopen_closed',
+	'group_split',
+	'group_focus'
 ]);
 
 /** The bindings past the palette's that do nothing off the workbench, whose tabs are hidden there. */
-const WORKBENCH_METHODS: ReadonlySet<KeymapMethod> = new Set(['tab_close', 'tab_reopen_closed']);
+const WORKBENCH_METHODS: ReadonlySet<KeymapMethod> = new Set([
+	'tab_close',
+	'tab_reopen_closed',
+	'group_split',
+	'group_focus'
+]);
 
-/** What the keymap reads (the app's `Ui`) and calls (its intents). */
+/** What the keymap reads (the app's `Ui` and shown workspace) and calls (its intents). */
 export interface KeymapApp {
 	readonly ui: { readonly show_palette: boolean };
+	readonly workspace: { readonly groups: { readonly length: number } };
 	readonly intents: Pick<FrontendIntentsApi, KeymapMethod>;
 }
 
@@ -251,6 +287,16 @@ export const handle_keymap_keydown = (
 	if (is_key_composing(event)) return false;
 	const binding = find_keymap_binding(event);
 	if (!binding || is_keymap_excluded(binding.when, event.target)) return false;
+	// Ctrl+digit is the browser's tab switch: claimed only where it focuses another group
+	if (
+		binding.method === 'group_focus' &&
+		(!workbench ||
+			app.workspace.groups.length < 2 ||
+			binding.input.index === undefined ||
+			binding.input.index >= app.workspace.groups.length)
+	) {
+		return false;
+	}
 	if (binding.method === 'palette_toggle') {
 		// the browser's own Ctrl+K (its search bar) stays shut wherever the focus is
 		if (app.ui.show_palette) {
@@ -273,6 +319,7 @@ export const handle_keymap_keydown = (
 	if (MODAL_WAITING_METHODS.has(binding.method) && has_open_modal_dialog()) return true;
 	// the tab chords would act on tabs out of sight
 	if (!workbench && WORKBENCH_METHODS.has(binding.method)) return true;
-	app.intents[binding.method]();
+	if (binding.method === 'group_focus') app.intents.group_focus(binding.input);
+	else app.intents[binding.method]();
 	return true;
 };

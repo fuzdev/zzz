@@ -13,7 +13,7 @@
 	import { PaneSizing } from './pane_sizing.svelte.ts';
 	import Sidebar from './Sidebar.svelte';
 	import type { SidebarViewName } from './action_specs.ts';
-	import EditorGroupView from './EditorGroupView.svelte';
+	import EditorAreaView from './EditorAreaView.svelte';
 	import { is_workbench_route } from './views.ts';
 
 	/*
@@ -89,7 +89,7 @@
 	{/if}
 	<div class="dashboard-main">
 		{#if workbench}
-			<EditorGroupView group={app.editor.active_group} />
+			<EditorAreaView />
 			{@render children()}
 		{:else}
 			<div class="height:100% overflow:auto">

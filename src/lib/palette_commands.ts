@@ -24,7 +24,7 @@ import {
 	is_workbench_route,
 	to_route_outside_view
 } from './views.ts';
-import { to_keymap_labels } from './keymap.ts';
+import { KEYMAP, to_keymap_labels } from './keymap.ts';
 import { to_file_tab_address } from './tab_address.ts';
 
 /** One entry in the command palette. */
@@ -195,6 +195,29 @@ export const create_palette_commands = (
 	}
 	if (workbench && group.recently_closed_tabs.length) {
 		add_intent('tab_reopen_closed', undefined);
+	}
+
+	// the editor groups
+	if (selected_tab) add_intent('group_split', undefined);
+	if (workbench && workspace.groups.length > 1) {
+		workspace.groups.forEach((g, index) => {
+			if (g === group) return;
+			const input = { index };
+			const recent_key = to_palette_recent_key('group_focus', input);
+			// the chord of this group's place, not every group's
+			const chord = KEYMAP.find(
+				(binding) => binding.method === 'group_focus' && binding.input.index === index
+			)?.label;
+			commands.push({
+				key: recent_key,
+				label: `focus the editor group ${index + 1}`,
+				recent_key,
+				chord,
+				run: () => {
+					app.intents.group_focus(input);
+				}
+			});
+		});
 	}
 
 	// the explorer

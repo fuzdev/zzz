@@ -36,6 +36,13 @@
 
 	const app = frontend_context.get();
 
+	/**
+	 * Whether the tab is in the active group — whose view alone takes the page's
+	 * Ctrl+S (and a markdown view its mode chords), so with groups side by side
+	 * the chord acts on the one being worked in.
+	 */
+	const in_active_group = $derived(tab.group === app.editor.active_group);
+
 	// app-level, so switching tabs or remounting keeps the draft, selection, and save state
 	const editor_state = $derived(app.diskfiles.get_editor_state(diskfile));
 
@@ -157,7 +164,7 @@
 							: '[content not loaded]'}
 					readonly={!editor_state.can_edit}
 					attrs={textarea_attrs}
-					save_shortcut="page"
+					save_shortcut={in_active_group ? 'page' : 'focused'}
 					onsave={save}
 				/>
 			</div>

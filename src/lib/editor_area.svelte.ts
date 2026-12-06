@@ -12,7 +12,8 @@ import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
 import type { EditorGroup, EditorTabCloseRequest } from './editor_group.svelte.ts';
-import type { EditorTab } from './editor_tab.svelte.ts';
+import { to_editor_tab_view_json, type EditorTab } from './editor_tab.svelte.ts';
+import type { Workspace } from './workspace.svelte.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
 import { tab_address_equals } from './tab_address.ts';
@@ -24,8 +25,8 @@ export type EditorTabCloseOutcome =
 	| Extract<EditorTabCloseAnswer, { ok: false }>;
 
 /**
- * The window's editor area. Not a cell: it holds no state of its own — the
- * groups and their tabs are the workspaces'.
+ * The window's editor area. Not a cell: it holds no state of its own but a
+ * drag's — the groups and their tabs are the workspaces'.
  */
 export class EditorArea {
 	readonly app: Frontend;
@@ -50,6 +51,13 @@ export class EditorArea {
 		() => this.active_group.pending_close_request
 	);
 
+	/**
+	 * The tab a drag between groups carries, from its start to its end — set
+	 * and cleared by `EditorGroupView`, which reads it to take a drop from
+	 * another group.
+	 */
+	dragged_tab: EditorTab | null = $state.raw(null);
+
 	constructor(app: Frontend) {
 		this.app = app;
 	}
@@ -63,12 +71,57 @@ export class EditorArea {
 		return this.groups.find((group) => group.id === id);
 	}
 
+	/** The open workspace `group` is in, `undefined` for a group no open workspace has. */
+	to_workspace(group: EditorGroup): Workspace | undefined {
+		return this.app.workspaces.all.find((workspace) => workspace.groups.includes(group));
+	}
+
+	/**
+	 * Closes `group` if a tab leaving it emptied it — a group closes with its
+	 * last tab, unless it's its workspace's only one
+	 * (`Workspace.remove_group_if_empty`).
+	 */
+	#remove_group_if_empty(group: EditorGroup): void {
+		if (group.items.size === 0) this.to_workspace(group)?.remove_group_if_empty(group);
+	}
+
+	/**
+	 * Moves `tab` to `to` (another group of its workspace), in front of the
+	 * tab at `before` there, or at the end for `null`, with its view state —
+	 * or, for an address `to` has a tab at already, selects that one and
+	 * closes `tab`, as VS Code does. `to` becomes the active group; a group
+	 * the move empties closes. The cross-group half of the `tab_move` intent.
+	 *
+	 * @returns whether the tab moved
+	 */
+	move_tab_to_group(tab: EditorTab, to: EditorGroup, before: EditorTabAddress | null): boolean {
+		const from = tab.group;
+		if (from === to || from.items.by_id.get(tab.id) !== tab) return false;
+		const workspace = this.to_workspace(from);
+		if (!workspace?.groups.includes(to)) return false;
+		tab.capture_view();
+		// the new tab holds what it shows before the old one lets go
+		to.insert(tab.address, to_editor_tab_view_json(tab), before);
+		from.settle_close(tab);
+		from.remove_moved_tab(tab.id);
+		workspace.focus_group(to);
+		this.#remove_group_if_empty(from);
+		return true;
+	}
+
 	/**
 	 * Whether the file at `path` has a tab in any group — what keeps a file
 	 * the index no longer has, reads it first, and refuses a rename onto it.
 	 */
 	has_file_tab(path: DiskfilePath): boolean {
 		return this.groups.some((group) => group.by_path.has(path));
+	}
+
+	/** How many tabs show the file at `path`, across every open workspace's groups. */
+	count_file_tabs(path: DiskfilePath): number {
+		let count = 0;
+		for (const group of this.groups) if (group.by_path.has(path)) count++;
+		return count;
 	}
 
 	/**
@@ -79,7 +132,10 @@ export class EditorArea {
 	 * @mutates this.groups - the tabs at `from`
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
-		for (const group of this.groups) group.move_path(from, to);
+		for (const group of this.groups) {
+			group.move_path(from, to);
+			this.#remove_group_if_empty(group);
+		}
 		this.app.workspaces.move_parked_path(from, to);
 	}
 
@@ -92,6 +148,7 @@ export class EditorArea {
 		if (group.items.by_id.get(tab.id) !== tab) return;
 		group.settle_close(tab);
 		group.close_tab(tab.id);
+		this.#remove_group_if_empty(group);
 	}
 
 	/**
@@ -184,7 +241,10 @@ export class EditorArea {
 	 * whose thing is gone says so when it shows.
 	 */
 	remove_address(address: EditorTabAddress): void {
-		for (const group of this.groups) group.remove_address(address);
+		for (const group of this.groups) {
+			group.remove_address(address);
+			this.#remove_group_if_empty(group);
+		}
 	}
 
 	/**

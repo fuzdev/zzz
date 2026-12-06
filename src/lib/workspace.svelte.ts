@@ -18,6 +18,8 @@ import { cell_json_schema } from './cell_types.ts';
 import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts';
 import { SidebarViewName, type PaneName } from './action_specs.ts';
 import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
+import { to_editor_tab_view_json } from './editor_tab.svelte.ts';
+import type { EditorTabAddress } from './action_specs.ts';
 import { create_collection_decoder, HANDLED } from './cell_helpers.ts';
 import type { DiskfileTreeExpansion } from './diskfile_tree_state.svelte.ts';
 
@@ -82,6 +84,30 @@ export const create_workspace_panes_default = (): WorkspacePanesJson => ({
 	panel: { show: false, size: PANE_SIZES.panel.initial }
 });
 
+/**
+ * The least share of the editor area's row a group's resize leaves it or its
+ * neighbor (`Workspace.resize_group`).
+ */
+export const EDITOR_GROUP_SIZE_MIN = 0.1;
+
+/**
+ * Scales the groups' shares to sum to 1 — a group with no usable share
+ * (zero, negative, not finite) taking an even one first — so a saved or
+ * hand-made row lays out whatever its numbers.
+ *
+ * @mutates groups - each group's `size`
+ */
+export const normalize_group_sizes = (groups: ReadonlyArray<{ size: number }>): void => {
+	if (!groups.length) return;
+	const even = 1 / groups.length;
+	for (const group of groups) {
+		if (!(Number.isFinite(group.size) && group.size > 0)) group.size = even;
+	}
+	const total = groups.reduce((sum, group) => sum + group.size, 0);
+	if (Math.abs(total - 1) < 1e-9) return;
+	for (const group of groups) group.size /= total;
+};
+
 export const WorkspaceJson = cell_json_schema(
 	{
 		/** The project's root, `null` for the window with no project open. */
@@ -99,7 +125,7 @@ export const WorkspaceJson = cell_json_schema(
 		explorer_mode: with_default(DiskfileExplorerMode, 'tree'),
 		/** The panel's shown terminal, by its cell's id — see `Terminals.active`. */
 		active_terminal_id: with_default(nullable(Uuid), null),
-		/** The editor area's groups, left to right — one until splits. */
+		/** The editor area's groups, left to right — see `groups`. */
 		groups: with_default_fn(array(EditorGroupJson), () => []),
 		/** The group tabs open in and the tab intents address by default, by id — see `active_group`. */
 		active_group_id: with_default(nullable(Uuid), null),
@@ -136,7 +162,11 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	active_terminal_id: Uuid | null = $state.raw()!;
 	active_group_id: Uuid | null = $state.raw()!;
 
-	/** The editor area's groups — never empty (the constructor makes the first). */
+	/**
+	 * The editor area's groups, left to right — never empty (the constructor
+	 * makes the first), each sized by its share of the row
+	 * (`EditorGroup.size`, the shares summing to 1).
+	 */
 	groups: Array<EditorGroup> = $state([]);
 
 	/** The group `active_group_id` names, else the first. */
@@ -180,7 +210,13 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 			}
 		};
 		this.init();
+	}
+
+	/** Keeps a group — the first, if the JSON has none — and the groups' shares summing to 1. */
+	override set_json(value: WorkspaceJsonInput | undefined): void {
+		super.set_json(value);
 		if (!this.groups.length) this.groups.push(new EditorGroup({ app: this.app }));
+		normalize_group_sizes(this.groups);
 	}
 
 	override encode_property(value: unknown, key: string): unknown {
@@ -205,6 +241,87 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	override dispose(): void {
 		this.#clear_groups();
 		super.dispose();
+	}
+
+	/**
+	 * Makes `group` the active one — where tabs open and what the tab intents
+	 * address by default. The `group_focus` intent's implementation — UI
+	 * calls `app.intents.group_focus`, not this.
+	 *
+	 * @returns whether `group` is the workspace's
+	 */
+	focus_group(group: EditorGroup): boolean {
+		if (!this.groups.includes(group)) return false;
+		this.active_group_id = group.id;
+		return true;
+	}
+
+	/**
+	 * Splits `group`: a new group to its right, taking half its share, opens
+	 * `address` (the group's selected tab when omitted) as a permanent tab
+	 * with that tab's view state — VS Code's split right, the address then
+	 * shown in both — and becomes the active group. With no such tab
+	 * nothing splits: a group closes with its last tab, so an empty one
+	 * would have no way to close.
+	 *
+	 * @returns the new group, or `null` for a `group` not the workspace's or
+	 * with no such tab
+	 */
+	split_group(group: EditorGroup, address?: EditorTabAddress): EditorGroup | null {
+		const index = this.groups.indexOf(group);
+		if (index === -1) return null;
+		const source = address === undefined ? group.selected_tab : group.get(address);
+		if (!source) return null;
+		source.capture_view();
+		const created = new EditorGroup({ app: this.app, json: { size: group.size / 2 } });
+		group.size /= 2;
+		this.groups.splice(index + 1, 0, created);
+		created.insert(source.address, to_editor_tab_view_json(source), null);
+		this.active_group_id = created.id;
+		return created;
+	}
+
+	/**
+	 * Removes `group` once it has no tab — a group closes with its last tab,
+	 * as VS Code's do — unless it's the only one: its share goes to the
+	 * neighbor on its left (else its right), which takes its reopen stack
+	 * and, if it was active, becomes the active group.
+	 *
+	 * @returns whether the group was removed
+	 */
+	remove_group_if_empty(group: EditorGroup): boolean {
+		if (group.items.size > 0 || this.groups.length < 2) return false;
+		const index = this.groups.indexOf(group);
+		if (index === -1) return false;
+		const neighbor = this.groups[index === 0 ? 1 : index - 1]!;
+		neighbor.size += group.size;
+		neighbor.adopt_recently_closed(group);
+		if (this.active_group === group) this.active_group_id = neighbor.id;
+		this.groups.splice(index, 1);
+		group.dispose();
+		return true;
+	}
+
+	/**
+	 * Sets `group`'s share of the row to `size`, clamped so it and the group
+	 * on its right each keep `EDITOR_GROUP_SIZE_MIN` — the right one gives or
+	 * takes the difference, so the others don't move. The `group_resize`
+	 * intent's implementation — UI calls `app.intents.group_resize`, not this.
+	 *
+	 * @returns the share `group` took, or `null` for a group that isn't the
+	 * workspace's or has no group on its right
+	 */
+	resize_group(group: EditorGroup, size: number): number | null {
+		const index = this.groups.indexOf(group);
+		const right = this.groups[index + 1];
+		if (index === -1 || !right) return null;
+		const pair = group.size + right.size;
+		const clamped = Math.min(Math.max(size, EDITOR_GROUP_SIZE_MIN), pair - EDITOR_GROUP_SIZE_MIN);
+		// a pair too narrow for both minimums keeps its split
+		if (!(clamped >= EDITOR_GROUP_SIZE_MIN)) return group.size;
+		group.size = clamped;
+		right.size = pair - clamped;
+		return clamped;
 	}
 
 	/**

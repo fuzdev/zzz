@@ -5,7 +5,7 @@
 	import EditorTabListitem from './EditorTabListitem.svelte';
 	import { Reorderable } from './reorderable.svelte.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
-	import type { EditorGroup } from './editor_group.svelte.ts';
+	import { EDITOR_GROUP_ID_ATTRIBUTE, type EditorGroup } from './editor_group.svelte.ts';
 	import { to_keyed_move } from './list_helpers.ts';
 	import { to_editor_tab_view } from './editor_tab_views.ts';
 	import DashboardHome from './DashboardHome.svelte';
@@ -13,13 +13,19 @@
 	/*
 
 	An editor group: its strip of tabs, the selected tab's actions and view, or with no tab, home.
+	A pointer or the focus coming into the group makes it the active one; a tab dragged from
+	another group drops onto the strip, in front of the tab it's dropped on (or after, past
+	that tab's middle), or onto the view, at the end.
 
 	*/
 
 	const {
-		group
+		group,
+		show_active = false
 	}: {
 		group: EditorGroup;
+		/** Whether to mark the group when it's the active one — with more than one shown. */
+		show_active?: boolean;
 	} = $props();
 
 	const app = frontend_context.get();
@@ -70,6 +76,81 @@
 		focus_tab_editor(tab);
 	};
 
+	const active = $derived(app.editor.active_group === group);
+
+	/** Makes the group the active one, if it isn't — a pointer or the focus came in. */
+	const activate = (): void => {
+		if (!active) app.intents.group_focus({ group: group.id });
+	};
+
+	/** The tab dragged from another group while it's over this one, for its drop. */
+	const incoming = $derived.by(() => {
+		const tab = app.editor.dragged_tab;
+		// a tab closed mid-drag gets no `dragend` its group hears, so a stale one is ignored
+		return tab && tab.group !== group && tab.group.items.by_id.get(tab.id) === tab ? tab : null;
+	});
+	let drop_over = $state.raw(false);
+
+	/** The tab of the strip item an event is in, by its `data-tab-index`. */
+	const to_event_tab = (e: Event): { tab: EditorTab; element: Element } | null => {
+		const element = e.target instanceof Element ? e.target.closest('[data-tab-index]') : null;
+		if (!element) return null;
+		const tab = group.ordered_tabs[Number(element.getAttribute('data-tab-index'))];
+		return tab ? { tab, element } : null;
+	};
+
+	const ondragstart = (e: DragEvent): void => {
+		const found = to_event_tab(e);
+		if (found) app.editor.dragged_tab = found.tab;
+	};
+
+	const ondragend = (): void => {
+		app.editor.dragged_tab = null;
+	};
+
+	const ondragover = (e: DragEvent): void => {
+		if (!incoming) return;
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+		drop_over = true;
+	};
+
+	const ondragleave = (e: DragEvent): void => {
+		const related = e.relatedTarget;
+		if (!(related instanceof Node) || !(e.currentTarget as Element).contains(related)) {
+			drop_over = false;
+		}
+	};
+
+	/**
+	 * Takes the tab dragged from another group: in front of the strip's tab
+	 * it's dropped on, or the one after for a drop past its middle, else at
+	 * the end — `tab_move` to this group, which becomes the active one.
+	 */
+	const ondrop = (e: DragEvent): void => {
+		drop_over = false;
+		const tab = incoming;
+		if (!tab) return;
+		e.preventDefault();
+		app.editor.dragged_tab = null;
+		let before: EditorTab | null = null;
+		const found = to_event_tab(e);
+		if (found) {
+			const rect = found.element.getBoundingClientRect();
+			const past_middle = e.clientX > rect.left + rect.width / 2;
+			const tabs = group.ordered_tabs;
+			before = past_middle ? (tabs[tabs.indexOf(found.tab) + 1] ?? null) : found.tab;
+		}
+		const { moved } = app.intents.tab_move({
+			tab: tab.address,
+			group: tab.group.id,
+			to_group: group.id,
+			before: before?.address ?? null
+		});
+		const selected = group.selected_tab;
+		if (moved && selected) focus_tab_editor(selected);
+	};
+
 	/**
 	 * Moves the tab dragged from `from_index` to `to_index`, as the
 	 * `tab_move` intent wants it: by address, in front of the tab that follows
@@ -87,7 +168,20 @@
 	};
 </script>
 
-<div class="flex:1 column overflow:hidden height:100%">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	class="editor-group flex:1 column overflow:hidden height:100%"
+	class:active={show_active && active}
+	class:drop-over={drop_over && incoming}
+	{...{ [EDITOR_GROUP_ID_ATTRIBUTE]: group.id }}
+	onpointerdowncapture={activate}
+	onfocusin={activate}
+	ondragstartcapture={ondragstart}
+	ondragendcapture={ondragend}
+	{ondragover}
+	{ondragleave}
+	{ondrop}
+>
 	<!-- the header: the tabs, scrolling and shrinking first, then the selected tab's actions, which
 	sit at the top, not stretched to the tabs' height -->
 	<div class="flex">
@@ -98,7 +192,7 @@
 			})}
 		>
 			{#each group.ordered_tabs as tab, index (tab.id)}
-				<li class="flex py_xs3 px_xs4">
+				<li class="flex py_xs3 px_xs4" data-tab-index={index}>
 					<div class="flex" {@attach tabs_reorderable.item({ index })}>
 						<EditorTabListitem {tab} onselect={select_tab} onclose={close_tab} onpin={pin_tab} />
 					</div>
@@ -126,3 +220,13 @@
 		{/if}
 	</div>
 </div>
+
+<style>
+	/* the active group, with more than one shown, and a group a tab from another can drop on */
+	.editor-group.active {
+		box-shadow: inset 0 var(--border_width_2) 0 var(--color_a_50);
+	}
+	.editor-group.drop-over {
+		box-shadow: inset 0 0 0 var(--border_width_2) var(--color_a_50);
+	}
+</style>

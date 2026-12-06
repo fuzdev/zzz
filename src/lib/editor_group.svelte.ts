@@ -36,7 +36,12 @@ export const EditorGroupJson = cell_json_schema(
 		/** Tracks recently accessed tabs for better tab selection when closing tabs. */
 		recent_tab_ids: with_default_fn(array(Uuid), () => []),
 		/** Maximum number of tabs to track in access history. */
-		max_tab_history: with_default(number, 20)
+		max_tab_history: with_default(number, 20),
+		/**
+		 * The group's share of the editor area's width, a fraction — the
+		 * workspace's groups' shares sum to 1 (`Workspace.groups`).
+		 */
+		size: with_default(number, 1)
 	},
 	'EditorGroup'
 );
@@ -59,6 +64,12 @@ export interface EditorTabCloseRequest {
 }
 
 /**
+ * The attribute naming a group's element by the group's id
+ * (`EditorGroupView`) — what tells whether the focus is in a group.
+ */
+export const EDITOR_GROUP_ID_ATTRIBUTE = 'data-editor-group-id';
+
+/**
  * How many closed tabs `EditorGroup` remembers for reopening
  * (`recently_closed_tabs`) — the oldest are forgotten first.
  */
@@ -77,6 +88,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	tab_order: Array<Uuid> = $state()!;
 	recent_tab_ids: Array<Uuid> = $state.raw()!;
 	max_tab_history: number = $state.raw()!;
+	size: number = $state.raw()!;
 
 	/**
 	 * Counts the selection's moves — every select, open, preview, and close
@@ -448,6 +460,44 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
+	 * Opens `address` as a permanent tab carrying `view` — a tab moved or
+	 * split in from another group (`EditorArea.move_tab_to_group`,
+	 * `Workspace.split_group`) — in front of the tab at `before`, or at the
+	 * end for `null` (or a `before` the group doesn't have), and selects it.
+	 * An address with a tab here already selects that tab, as `open` does,
+	 * and keeps its own view.
+	 */
+	insert(
+		address: EditorTabAddress,
+		view: EditorTabViewJson,
+		before: EditorTabAddress | null
+	): EditorTab {
+		const existing = this.get(address);
+		if (existing) {
+			if (existing.id === this.preview_tab_id) this.preview_tab_id = null;
+			this.select_tab(existing.id);
+			return existing;
+		}
+		const tab = this.#create_tab(address, undefined, view);
+		this.move_tab(address, before);
+		this.select_tab(tab.id);
+		return tab;
+	}
+
+	/**
+	 * The closed tabs `from` remembers, taken onto the top of this group's
+	 * reopen stack — what a group closing as it empties leaves its neighbor
+	 * (`Workspace.remove_group_if_empty`), so the next reopen brings back the
+	 * tab whose close emptied it.
+	 *
+	 * @mutates this.recently_closed_tabs
+	 * @mutates from.recently_closed_tabs - emptied
+	 */
+	adopt_recently_closed(from: EditorGroup): void {
+		this.#push_recently_closed(from.recently_closed_tabs.splice(0));
+	}
+
+	/**
 	 * Promotes the current preview tab to a permanent tab.
 	 * @returns true if a tab was promoted, false otherwise
 	 */
@@ -460,9 +510,24 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Closes a tab by id.
+	 * Closes a tab by id, remembering it for a reopen (`recently_closed_tabs`).
 	 */
 	close_tab(tab_id: Uuid): void {
+		this.#remove_tab(tab_id, true);
+	}
+
+	/**
+	 * Takes a tab out of the group for its move to another
+	 * (`EditorArea.move_tab_to_group`) — the selection moves as with
+	 * `close_tab`, but the reopen stack doesn't remember it: it's still open,
+	 * there. The caller opens it in the other group first, so what it shows
+	 * is never let go.
+	 */
+	remove_moved_tab(tab_id: Uuid): void {
+		this.#remove_tab(tab_id, false);
+	}
+
+	#remove_tab(tab_id: Uuid, remember: boolean): void {
 		const tab_to_close = this.items.by_id.get(tab_id);
 		if (!tab_to_close) return;
 
@@ -495,7 +560,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		}
 
 		// Store a copy for reopening later
-		this.#push_recently_closed([tab_to_close]);
+		if (remember) this.#push_recently_closed([tab_to_close]);
 
 		// Remove tab from collections and state
 		this.tab_order = this.tab_order.filter((id) => id !== tab_id);

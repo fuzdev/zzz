@@ -16,6 +16,8 @@ import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_
 
 /** A stand-in app: its `Ui` state, and intents that set it as the real handlers do. */
 interface TestApp extends KeymapApp {
+	/** The shown workspace's group count, which the group chords read. */
+	workspace: { groups: { length: number } };
 	show_nav: boolean;
 	show_sidebar: boolean;
 	show_auxbar: boolean;
@@ -26,6 +28,9 @@ interface TestApp extends KeymapApp {
 	/** How many times the selected tab was closed, and the last closed reopened. */
 	closes: number;
 	reopens: number;
+	/** How many times the editor split, and the groups focused, by place. */
+	splits: number;
+	focused: Array<number | undefined>;
 }
 
 const create_ui = (): TestApp => {
@@ -35,9 +40,12 @@ const create_ui = (): TestApp => {
 		show_auxbar: false,
 		show_palette: false,
 		show_panel: false,
+		workspace: { groups: { length: 3 } },
 		terminal_toggles: 0,
 		closes: 0,
 		reopens: 0,
+		splits: 0,
+		focused: [],
 		get ui() {
 			return ui;
 		},
@@ -61,6 +69,14 @@ const create_ui = (): TestApp => {
 			tab_reopen_closed: () => {
 				ui.reopens++;
 				return { tab: null };
+			},
+			group_split: () => {
+				ui.splits++;
+				return { group: null };
+			},
+			group_focus: (input) => {
+				ui.focused.push(input?.index);
+				return { found: true };
 			}
 		}
 	};
@@ -201,6 +217,42 @@ describe('handle_keymap_keydown', () => {
 		assert.isFalse(press(button, 'q', ui).ran, 'a bare q is no chord');
 		assert.isFalse(press(button, 'q', ui, { ctrlKey: true, altKey: true }).ran, 'nor Ctrl+Alt+Q');
 		assert.deepEqual([ui.closes, ui.reopens], [1, 1]);
+	});
+
+	test('Ctrl+backslash splits and Ctrl+1–3 focus a group, from a text field too, but a terminal keeps them', () => {
+		const ui = create_ui();
+		const input = add(document.createElement('input'));
+		assert.ok(press(input, '\\', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.strictEqual(ui.splits, 1);
+		for (const [n, code] of [
+			[1, 'Digit1'],
+			[2, 'Digit2'],
+			[3, 'Digit3']
+		] as const) {
+			assert.ok(press(input, String(n), ui, { ctrlKey: true, code }).event.defaultPrevented);
+		}
+		assert.deepEqual(ui.focused, [0, 1, 2], 'each chord its place in the row');
+		const button = add(document.createElement('button'));
+		assert.isFalse(press(button, '4', ui, { ctrlKey: true, code: 'Digit4' }).ran, 'no fourth');
+		assert.isFalse(press(button, '1', ui, { code: 'Digit1' }).ran, 'a bare 1 is no chord');
+		const shifted = press(button, '!', ui, { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+		assert.isFalse(shifted.ran, "Ctrl+Shift+1 is the markdown view's");
+		const terminal = add(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		assert.isFalse(
+			press(terminal, '\\', ui, { ctrlKey: true }).ran,
+			"Ctrl+backslash is the program's"
+		);
+		assert.isFalse(press(terminal, '1', ui, { ctrlKey: true, code: 'Digit1' }).ran);
+		assert.deepEqual([ui.splits, ui.focused.length], [1, 3]);
+		// left to the browser's tab switch where it focuses no other group
+		ui.workspace.groups.length = 2;
+		const third = press(button, '3', ui, { ctrlKey: true, code: 'Digit3' });
+		assert.isFalse(third.ran || third.event.defaultPrevented, 'no third group');
+		ui.workspace.groups.length = 1;
+		const only = press(button, '1', ui, { ctrlKey: true, code: 'Digit1' });
+		assert.isFalse(only.ran || only.event.defaultPrevented, 'one group');
+		assert.strictEqual(ui.focused.length, 3);
 	});
 
 	test('Ctrl+backtick toggles the terminal from anywhere, a terminal taking keys included', () => {
@@ -389,7 +441,13 @@ describe('handle_keymap_keydown', () => {
 		const off = (key: string, init: KeyboardEventInit) => press(button, key, ui, init, false);
 		assert.ok(off('q', { ctrlKey: true }).event.defaultPrevented);
 		assert.ok(off('Q', { ctrlKey: true, shiftKey: true }).event.defaultPrevented);
+		assert.ok(off('\\', { ctrlKey: true }).event.defaultPrevented);
+		assert.isFalse(
+			off('1', { ctrlKey: true, code: 'Digit1' }).event.defaultPrevented,
+			"Ctrl+1 stays the browser's"
+		);
 		assert.deepEqual([ui.closes, ui.reopens], [0, 0], 'no hidden tab closes or reopens');
+		assert.deepEqual([ui.splits, ui.focused.length], [0, 0], 'no hidden group splits or focuses');
 		assert.isTrue(off('j', { ctrlKey: true }).ran, 'a pane still toggles');
 		assert.isTrue(ui.show_panel);
 		assert.isTrue(off('`', { ctrlKey: true }).ran, 'the terminal still toggles');

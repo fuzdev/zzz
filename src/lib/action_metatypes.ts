@@ -51,6 +51,9 @@ export const ActionMethod = one_of([
 	'tab_close',
 	'tab_move',
 	'tab_reopen_closed',
+	'group_split',
+	'group_focus',
+	'group_resize',
 	'explorer_mode_set',
 	'file_reveal',
 	'markdown_mode_set',
@@ -154,6 +157,9 @@ export const LocalCallActionMethod = one_of([
 	'tab_close',
 	'tab_move',
 	'tab_reopen_closed',
+	'group_split',
+	'group_focus',
+	'group_resize',
 	'explorer_mode_set',
 	'file_reveal',
 	'markdown_mode_set',
@@ -211,6 +217,9 @@ export const FrontendActionMethod = one_of([
 	'tab_close',
 	'tab_move',
 	'tab_reopen_closed',
+	'group_split',
+	'group_focus',
+	'group_resize',
 	'explorer_mode_set',
 	'file_reveal',
 	'markdown_mode_set',
@@ -473,6 +482,9 @@ export interface FrontendActionsApi {
 	tab_reopen_closed: (
 		input?: ActionCallInputs['tab_reopen_closed']
 	) => ActionOutputs['tab_reopen_closed'];
+	group_split: (input?: ActionCallInputs['group_split']) => ActionOutputs['group_split'];
+	group_focus: (input?: ActionCallInputs['group_focus']) => ActionOutputs['group_focus'];
+	group_resize: (input: ActionCallInputs['group_resize']) => ActionOutputs['group_resize'];
 	explorer_mode_set: (
 		input: ActionCallInputs['explorer_mode_set']
 	) => ActionOutputs['explorer_mode_set'];

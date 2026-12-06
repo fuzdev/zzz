@@ -1,10 +1,11 @@
 import { JSONRPC_ERROR_CODES, ThrownJsonrpcError } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
 import type { Frontend } from './frontend.svelte.ts';
-import type { EditorGroup } from './editor_group.svelte.ts';
+import { EDITOR_GROUP_ID_ATTRIBUTE, type EditorGroup } from './editor_group.svelte.ts';
 import type { EditorTabAddress } from './action_specs.ts';
 import type { FrontendActionHandlers } from './frontend_action_types.ts';
 import { Turn } from './turn.svelte.ts';
@@ -65,6 +66,25 @@ const show_editor_area = (frontend: Frontend): void => {
 	const path = to_location_path(address, root, frontend.home_dir);
 	// the project param carried, so `LocationSync` has nothing to put back
 	void goto(to_location_href(path, root, frontend.home_dir));
+};
+
+/**
+ * Hands the focus to `group`'s selected tab's editor, as VS Code's group
+ * focus does — unless the focus is in the group already (a click there made
+ * it active), which it leaves where it is.
+ */
+const focus_group_tab = (frontend: Frontend, group: EditorGroup): void => {
+	const tab = group.selected_tab;
+	if (!tab) return;
+	const active = typeof document === 'undefined' ? null : document.activeElement;
+	if (active?.closest(`[${EDITOR_GROUP_ID_ATTRIBUTE}="${group.id}"]`)) return;
+	// dropped after this update if nothing took it, as `EditorGroupView` drops its own asks
+	frontend.ui.pending_element_to_focus_key = tab.id;
+	void tick().then(() => {
+		if (frontend.ui.pending_element_to_focus_key === tab.id) {
+			frontend.ui.pending_element_to_focus_key = null;
+		}
+	});
 };
 
 export const create_frontend_action_handlers = (frontend: Frontend): FrontendActionHandlers => ({
@@ -402,9 +422,53 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	},
 
 	tab_move: {
-		execute: ({ data: { input } }) => ({
-			moved: to_input_group(frontend, input.group).move_tab(input.tab, input.before)
-		})
+		execute: ({ data: { input } }) => {
+			const group = to_input_group(frontend, input.group);
+			if (input.to_group === undefined || input.to_group === group.id) {
+				return { moved: group.move_tab(input.tab, input.before) };
+			}
+			const to = to_input_group(frontend, input.to_group);
+			const tab = group.get(input.tab);
+			if (!tab) return { moved: false };
+			return { moved: frontend.editor.move_tab_to_group(tab, to, input.before) };
+		}
+	},
+
+	group_split: {
+		execute: ({ data: { input } }) => {
+			const group = to_input_group(frontend, input?.group);
+			const created = frontend.editor.to_workspace(group)?.split_group(group, input?.tab) ?? null;
+			if (created) focus_group_tab(frontend, created);
+			return { group: created?.id ?? null };
+		}
+	},
+
+	group_focus: {
+		execute: ({ data: { input } }) => {
+			if ((input.group === undefined) === (input.index === undefined)) {
+				throw new ThrownJsonrpcError(
+					JSONRPC_ERROR_CODES.invalid_params,
+					'group_focus takes a group or an index: exactly one'
+				);
+			}
+			const { workspace } = frontend;
+			const group =
+				input.group === undefined
+					? workspace.groups[input.index!]
+					: workspace.groups.find((g) => g.id === input.group);
+			if (!group) return { found: false };
+			workspace.focus_group(group);
+			focus_group_tab(frontend, group);
+			return { found: true };
+		}
+	},
+
+	group_resize: {
+		execute: ({ data: { input } }) => {
+			const group = frontend.editor.to_group(input.group);
+			const workspace = group && frontend.editor.to_workspace(group);
+			return { size: (group && workspace?.resize_group(group, input.size)) ?? null };
+		}
 	},
 
 	tab_reopen_closed: {

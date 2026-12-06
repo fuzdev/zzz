@@ -7,7 +7,7 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { EditorGroup } from './editor_group.svelte.ts';
 
-	// Asks about the draft when the last tab of a file with one closes, like
+	// Asks about the draft when the last tab of a file with one closes — in any group — like
 	// VS Code: save, don't save, or cancel (`EditorArea.request_close_tab`).
 	// It goes away on its own when the draft does (saved or discarded elsewhere).
 

@@ -104,7 +104,10 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 		detached: (app, { path }) => {
 			if (!app.editor.has_file_tab(path)) app.diskfiles.handle_diskfile_detached(path);
 		},
-		close_question: (app, { path }) => app.diskfiles.drafts.get(path)?.id ?? null,
+		// asked only as the file's last tab closes, like VS Code — another group showing it keeps
+		// the draft in sight, so closing this one loses nothing
+		close_question: (app, { path }) =>
+			app.editor.count_file_tabs(path) > 1 ? null : (app.diskfiles.drafts.get(path)?.id ?? null),
 		// a draft outlives its editing state, so make one to discard or save it
 		resolve_close: (app, { path }, choice) => {
 			const editor_state = app.diskfiles.get_editor_state_at(path);
