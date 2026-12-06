@@ -4,10 +4,12 @@
  * `WORKSPACE_SNAPSHOT_VERSION`.
  *
  * What's left out of it: chat tabs (chats live in page memory, so a reload
- * would bring each back dead) and the panel's terminal by its cell id, which
- * a reload remakes — it's kept by its daemon `terminal_id` instead and bound
- * again on resume if that terminal still runs. A file tab whose file is gone
- * by then resumes struck through, as a parked one does.
+ * would bring each back dead) and terminals by their cell ids, which a
+ * reload remakes — the panel's and each terminal tab's are kept by the
+ * daemon `terminal_id` instead and bound again on resume if that terminal
+ * still runs (a terminal with none yet, starting or failed, loses its tab).
+ * A file tab whose file is gone by then resumes struck through, as a parked
+ * one does, and a terminal tab whose terminal ended resumes saying so.
  *
  * @module
  */
@@ -27,11 +29,12 @@ import { WorkspaceJson, type Workspace } from './workspace.svelte.ts';
  * `WorkspaceSnapshot`, `WorkspaceJson`, and every schema inside it (the
  * groups, the tabs, their addresses and view state).
  */
-export const WORKSPACE_SNAPSHOT_VERSION = 2;
+export const WORKSPACE_SNAPSHOT_VERSION = 3;
 
 /**
  * A saved workspace's data: the workspace's JSON — its panel terminal left
- * `null`, no chat tabs — and the panel terminal's daemon `terminal_id`.
+ * `null`, its terminal tabs by daemon `terminal_id`, no chat tabs — and the
+ * panel terminal's daemon `terminal_id`.
  */
 export const WorkspaceSnapshot = object({
 	workspace: WorkspaceJson,
@@ -74,14 +77,30 @@ export const to_workspace_snapshot = (app: Frontend, workspace: Workspace): Work
 	const terminal_id =
 		(json.active_terminal_id && app.terminals.items.get(json.active_terminal_id)?.terminal_id) ||
 		null;
-	const groups = json.groups.map((group) =>
-		group.items.some((tab) => tab.address.kind === 'chat')
-			? to_group_json_with_items(
-					group,
-					group.items.filter((tab) => tab.address.kind !== 'chat')
-				)
-			: group
-	);
+	const groups = json.groups.map((group) => {
+		if (
+			!group.items.some((tab) => tab.address.kind === 'chat' || tab.address.kind === 'terminal')
+		) {
+			return group;
+		}
+		const items: Array<EditorTabJson> = [];
+		for (const tab of group.items) {
+			const { address } = tab;
+			if (address.kind === 'chat') continue;
+			if (address.kind === 'terminal') {
+				const terminal = app.terminals.items.get(address.id);
+				// no terminal here: the tab names one gone already, kept to say so
+				if (!terminal) {
+					items.push(tab);
+				} else if (terminal.terminal_id) {
+					items.push({ ...tab, address: { kind: 'terminal', id: terminal.terminal_id } });
+				}
+				continue;
+			}
+			items.push(tab);
+		}
+		return to_group_json_with_items(group, items);
+	});
 	// a group left with no tab — only chat tabs, or none — resumes as none, as it would close
 	// with its last tab, its reopen stack with it (no group's is saved); the others' shares
 	// scale to fill the row on resume (`normalize_group_sizes`)
@@ -97,8 +116,9 @@ export const to_workspace_snapshot = (app: Frontend, workspace: Workspace): Work
 };
 
 /**
- * The workspace JSON a saved workspace resumes as — its panel terminal bound
- * to the terminal here running the one it saved, else none — or `null` when
+ * The workspace JSON a saved workspace resumes as — its panel terminal and
+ * terminal tabs bound to the terminals here running the ones it saved, else
+ * the panel's none and the tabs saying theirs ended — or `null` when
  * it was saved at another `WORKSPACE_SNAPSHOT_VERSION` or doesn't parse at
  * this one, so it's dropped.
  */
@@ -110,10 +130,64 @@ export const from_saved_workspace = (
 	const parsed = parse(WorkspaceSnapshot, saved.data);
 	if (!parsed.ok) return null;
 	const { workspace, terminal_id } = parsed.value;
+	const { terminals } = app;
 	return {
 		...workspace,
-		active_terminal_id: (terminal_id && app.terminals.get_by_terminal_id(terminal_id)?.id) ?? null
+		active_terminal_id: (terminal_id && terminals.get_by_terminal_id(terminal_id)?.id) ?? null,
+		// a terminal tab's daemon id to the cell running it, else kept: the tab says it ended
+		groups: workspace.groups.map((group) =>
+			group.items.some((tab) => tab.address.kind === 'terminal')
+				? {
+						...group,
+						items: group.items.map((tab) => {
+							const { address } = tab;
+							if (address.kind !== 'terminal') return tab;
+							const terminal = terminals.get_by_terminal_id(address.id);
+							return terminal ? { ...tab, address: { kind: 'terminal', id: terminal.id } } : tab;
+						})
+					}
+				: group
+		)
 	};
+};
+
+/**
+ * `json` without the terminal tabs whose terminal another open workspace's
+ * tab holds (`Workspaces.holding`) — a terminal has one view, and the workspace open already keeps
+ * it, as a live workspace wins over a saved one. What a workspace restored
+ * from its parked or saved JSON (`Workspaces`) starts from.
+ *
+ * @param workspace - the workspace `json` is for, if it's open — its own
+ *   tabs, which `json` replaces, don't count
+ */
+export const to_workspace_json_without_shown_terminals = (
+	app: Frontend,
+	json: WorkspaceJson,
+	workspace: Workspace | null
+): WorkspaceJson => {
+	const shown: Set<Uuid> = new Set();
+	for (const other of app.workspaces.holding) {
+		if (other === workspace) continue;
+		for (const group of other.groups) {
+			for (const tab of group.items.values) {
+				if (tab.address.kind === 'terminal') shown.add(tab.address.id);
+			}
+		}
+	}
+	const drops = (tab: EditorTabJson): boolean =>
+		tab.address.kind === 'terminal' && shown.has(tab.address.id);
+	if (!json.groups.some((group) => group.items.some(drops))) return json;
+	const groups = json.groups.map((group) =>
+		group.items.some(drops)
+			? to_group_json_with_items(
+					group,
+					group.items.filter((tab) => !drops(tab))
+				)
+			: group
+	);
+	// a group left with no tab goes, as it would close with its last (`to_workspace_snapshot`)
+	const kept = groups.filter((group) => group.items.length > 0);
+	return { ...json, groups: kept.length ? kept : groups.slice(0, 1) };
 };
 
 /**

@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { boolean, with_default, type Infer, type InferInput } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
@@ -35,6 +36,19 @@ export class Ui extends Cell<typeof UiJson> {
 	 * Showing the sidebar by chord or intent alone leaves the focus where it is.
 	 */
 	pending_sidebar_focus: boolean = $state.raw(false);
+
+	/**
+	 * Asks the element `key` names to take the focus once it mounts
+	 * (`pending_element_to_focus_key`) — a tab's editor or terminal, by the
+	 * tab's id — dropping the ask after this update if nothing took it, so a
+	 * view with nothing to focus never pulls the focus in later.
+	 */
+	request_element_focus(key: string | number): void {
+		this.pending_element_to_focus_key = key;
+		void tick().then(() => {
+			if (this.pending_element_to_focus_key === key) this.pending_element_to_focus_key = null;
+		});
+	}
 
 	constructor(options: UiOptions) {
 		super(UiJson, options);

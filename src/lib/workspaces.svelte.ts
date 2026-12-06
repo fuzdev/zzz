@@ -7,6 +7,7 @@ import { Workspace, type WorkspaceJson } from './workspace.svelte.ts';
 import {
 	WORKSPACE_SNAPSHOT_VERSION,
 	from_saved_workspace,
+	to_workspace_json_without_shown_terminals,
 	to_group_json_with_items,
 	to_workspace_byte_length,
 	to_workspace_data,
@@ -106,6 +107,16 @@ export class Workspaces {
 		...this.#by_root.values()
 	]);
 
+	/**
+	 * The open workspaces whose terminal tabs hold their terminals — `all`
+	 * but `unscoped` while a project shows: the no-project window shows only
+	 * with no project open, so its tabs are out of reach until then, like a
+	 * parked workspace's (`EditorArea.terminal_ids`).
+	 */
+	readonly holding: ReadonlyArray<Workspace> = $derived.by(() =>
+		this.active === this.unscoped ? this.all : this.all.filter((w) => w !== this.unscoped)
+	);
+
 	/** The active project's workspace, else `unscoped`. */
 	readonly active: Workspace = $derived.by(() => {
 		const project = this.app.projects.active;
@@ -172,7 +183,10 @@ export class Workspaces {
 		if (existing) return existing;
 		const parked = this.#parked.get(root);
 		this.#parked.delete(root);
-		const workspace = new Workspace({ app: this.app, json: parked ?? { root } });
+		const workspace = new Workspace({
+			app: this.app,
+			json: parked ? to_workspace_json_without_shown_terminals(this.app, parked, null) : { root }
+		});
 		if (!parked) workspace.copy_layout(this.active);
 		this.#by_root.set(root, workspace);
 		// a parked one that had resumed is newer than what's saved: it was saved as it parked
@@ -304,12 +318,18 @@ export class Workspaces {
 					status = 'resumed';
 					return;
 				}
-				if (json) workspace.set_json({ ...json, id: workspace.id, root });
+				// a terminal tab another workspace shows is dropped, and saved so — else it would stay
+				// in both saved workspaces, the first to load taking it each reload
+				const resumed =
+					json && to_workspace_json_without_shown_terminals(this.app, json, workspace);
+				if (resumed) workspace.set_json({ ...resumed, id: workspace.id, root });
 				// what's saved now, so resuming doesn't save it straight back
-				this.#saved_text.set(
-					root,
-					to_workspace_data(to_workspace_snapshot(this.app, workspace)).text
-				);
+				if (resumed === json) {
+					this.#saved_text.set(
+						root,
+						to_workspace_data(to_workspace_snapshot(this.app, workspace)).text
+					);
+				}
 				status = 'resumed';
 			} catch (error) {
 				console.error('[workspaces] failed to resume the saved workspace:', root, error);

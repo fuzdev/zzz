@@ -1,19 +1,18 @@
 import { JSONRPC_ERROR_CODES, ThrownJsonrpcError } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
-import { tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
 import type { Frontend } from './frontend.svelte.ts';
 import { EDITOR_GROUP_ID_ATTRIBUTE, type EditorGroup } from './editor_group.svelte.ts';
-import type { EditorTabAddress } from './action_specs.ts';
+import type { TabAddress } from './action_specs.ts';
 import type { FrontendActionHandlers } from './frontend_action_types.ts';
 import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
 import { is_editor_view, is_workbench_route, to_view_tab_id_error } from './views.ts';
-import { to_location_href, to_location_path, to_view_href } from './location.ts';
+import { to_app_location_path, to_location_href, to_view_href } from './location.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 /**
@@ -33,7 +32,7 @@ const to_input_group = (frontend: Frontend, id: Uuid | undefined): EditorGroup =
  */
 const open_tab = (
 	frontend: Frontend,
-	tab: EditorTabAddress,
+	tab: TabAddress,
 	group: EditorGroup,
 	options: { permanent?: boolean; fragment?: string } = {}
 ): void => {
@@ -43,6 +42,11 @@ const open_tab = (
 			fragment: options.fragment,
 			group
 		});
+		return;
+	}
+	// a terminal's tab is its one view: always permanent, moved from wherever it shows
+	if (tab.kind === 'terminal') {
+		frontend.editor.open_terminal(tab, group);
 		return;
 	}
 	if (tab.kind === 'view') {
@@ -63,7 +67,7 @@ const show_editor_area = (frontend: Frontend): void => {
 	if (is_workbench_route(page.route.id)) return;
 	const address = frontend.editor.active_group.selected_tab?.address ?? null;
 	const root = frontend.projects.active?.root ?? null;
-	const path = to_location_path(address, root, frontend.home_dir);
+	const path = to_app_location_path(frontend, address);
 	// the project param carried, so `LocationSync` has nothing to put back
 	void goto(to_location_href(path, root, frontend.home_dir));
 };
@@ -78,13 +82,7 @@ const focus_group_tab = (frontend: Frontend, group: EditorGroup): void => {
 	if (!tab) return;
 	const active = typeof document === 'undefined' ? null : document.activeElement;
 	if (active?.closest(`[${EDITOR_GROUP_ID_ATTRIBUTE}="${group.id}"]`)) return;
-	// dropped after this update if nothing took it, as `EditorGroupView` drops its own asks
-	frontend.ui.pending_element_to_focus_key = tab.id;
-	void tick().then(() => {
-		if (frontend.ui.pending_element_to_focus_key === tab.id) {
-			frontend.ui.pending_element_to_focus_key = null;
-		}
-	});
+	frontend.ui.request_element_focus(tab.id);
 };
 
 export const create_frontend_action_handlers = (frontend: Frontend): FrontendActionHandlers => ({
@@ -370,6 +368,27 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 					JSONRPC_ERROR_CODES.internal_error,
 					terminal.error_message ?? 'the terminal was not removed'
 				);
+			}
+			return { found: true };
+		}
+	},
+
+	terminal_move: {
+		execute: ({ data: { input } }) => {
+			const { editor, terminals } = frontend;
+			const terminal = terminals.items.get(input.id);
+			if (!terminal) return { found: false };
+			if (input.to === 'editor') {
+				const group = to_input_group(frontend, input.group);
+				const tab = editor.open_terminal({ kind: 'terminal', id: terminal.id }, group);
+				editor.to_workspace(group)?.focus_group(group);
+				// a location opened, as `tab_open`'s: a new entry (back to the panel replaces, as a close)
+				frontend.mark_location_push();
+				frontend.ui.request_element_focus(tab.id);
+				show_editor_area(frontend);
+			} else {
+				editor.remove_terminal_tab(terminal.id);
+				terminals.show(terminal);
 			}
 			return { found: true };
 		}

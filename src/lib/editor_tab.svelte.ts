@@ -15,7 +15,7 @@ import type { Diskfile } from './diskfile.svelte.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { EditorGroup } from './editor_group.svelte.ts';
 import type { HistoryEntry } from './diskfile_history.svelte.ts';
-import { EditorTabAddress } from './action_specs.ts';
+import { TabAddress } from './action_specs.ts';
 import { to_tab_address_path, to_tab_key } from './tab_address.ts';
 import { MarkdownViewMode, to_default_markdown_view_mode } from './markdown_view_mode.ts';
 import { DiskfileCompareBase } from './diskfile_compare.ts';
@@ -42,7 +42,7 @@ export type TabTextPosition = Infer<typeof TabTextPosition>;
 // tab's fields below move into a per-kind shape (`EDITOR_TAB_KINDS`)
 export const EditorTabJson = cell_json_schema(
 	{
-		address: EditorTabAddress,
+		address: TabAddress,
 		/** The markdown view's mode chosen in the tab, `null` until one is — see `markdown_view_mode`. */
 		markdown_mode: with_default(nullable(MarkdownViewMode), null),
 		/** What the file's diff is from while the tab compares it, `null` when it doesn't — see `comparing`. */
@@ -84,7 +84,7 @@ export interface EditorTabOptions extends CellOptions<typeof EditorTabJson> {
  */
 export class EditorTab extends Cell<typeof EditorTabJson> {
 	/** What the tab shows — a file tab follows its path, not a particular `Diskfile` cell. */
-	address: EditorTabAddress = $state.raw()!;
+	address: TabAddress = $state.raw()!;
 	markdown_mode: MarkdownViewMode | null = $state.raw()!;
 	compare_base: DiskfileCompareBase | null = $state.raw()!;
 	text_position: TabTextPosition | null = $state.raw()!;

@@ -10,6 +10,7 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
+import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -23,6 +24,11 @@ import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 
 // home, the empty state, ends in the footer, which needs the site's context
 vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
+
+// a terminal tab's view never gets its module: it stays loading, which is all the group needs
+vi.mock('#lib/fuz_terminal_module.ts', () => ({
+	load_fuz_terminal_module: () => new Promise<WebAssembly.Module>(() => {})
+}));
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
@@ -234,6 +240,49 @@ describe('chat and view tabs in the group', () => {
 		// the chat's body: its view, with its threads' controls
 		assert.include(to_visible_text(target), 'create new chat with model');
 		assert.isNull(details_button(target), "a chat has no file's details");
+	});
+});
+
+describe('terminal tabs in the group', () => {
+	test('stay mounted while hidden, only the selected one visible; a gone one says so', () => {
+		const a = app.terminals.add({ command: 'a', status: 'exited' });
+		const b = app.terminals.add({ command: 'b', status: 'exited' });
+		app.intents.terminal_move({ id: a.id, to: 'editor' });
+		app.intents.terminal_move({ id: b.id, to: 'editor' });
+		app.intents.tab_open({ tab: { kind: 'view', view: 'jobs' }, permanent: true });
+		const target = render();
+		/** The kept bodies, each `[shown, inert]`. */
+		const kept = (): Array<[boolean, boolean]> =>
+			Array.from(target.querySelectorAll<HTMLElement>('.editor-group-kept')).map((el) => [
+				el.classList.contains('shown'),
+				el.inert
+			]);
+		assert.deepEqual(kept(), [
+			[false, true],
+			[false, true]
+		]);
+		const views = Array.from(target.querySelectorAll('.terminal-view'));
+		assert.strictEqual(views.length, 2);
+		app.intents.tab_select({ tab: { kind: 'terminal', id: a.id } });
+		flushSync();
+		assert.deepEqual(kept(), [
+			[true, false],
+			[false, true]
+		]);
+		assert.deepEqual(
+			Array.from(target.querySelectorAll('.terminal-view')),
+			views,
+			'the same views: a switch replays nothing'
+		);
+		const strip = to_visible_text(target.querySelector('menu')!);
+		assert.include(strip, a.display_label);
+		// the marker is for the eye; the status is in the accessible name
+		assert.include(target.querySelector('menu')!.textContent, '(exited)');
+
+		app.intents.tab_open({ tab: { kind: 'terminal', id: create_uuid() } });
+		flushSync();
+		assert.include(to_visible_text(target.querySelector('menu')!), '[ended terminal]');
+		assert.include(to_visible_text(target), 'this terminal isn’t running here');
 	});
 });
 

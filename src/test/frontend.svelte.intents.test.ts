@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { test, describe, afterEach, assert, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { jsonrpc_errors } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
@@ -372,9 +372,10 @@ describe('RecentIntents', () => {
 });
 
 describe('`view_show`', () => {
+	// a directory with no page of its own (`terminals`) only names a tab's location under it
 	test('names every page under `src/routes`, and nothing else', () => {
 		const routes = readdirSync('src/routes', { withFileTypes: true })
-			.filter((entry) => entry.isDirectory())
+			.filter((entry) => entry.isDirectory() && existsSync(`src/routes/${entry.name}/+page.svelte`))
 			.map((entry) => entry.name)
 			.sort();
 		assert.deepEqual([...ViewName.def].filter((v) => v !== 'home').sort(), routes);

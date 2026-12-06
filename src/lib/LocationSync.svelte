@@ -9,8 +9,10 @@
 	import type { DiskfileDirectoryPath } from './diskfile_types.ts';
 	import {
 		to_location_href,
-		to_location_path,
+		to_app_location_path,
 		to_location_request,
+		to_url_tab_address,
+		from_url_tab_address,
 		type LocationRequest
 	} from './location.ts';
 	import { is_workbench_route } from './views.ts';
@@ -85,7 +87,9 @@
 		const params = page.params;
 		// what moves the window's URL: tracked, read again where used
 		void app.projects.active?.root;
-		void app.editor.active_group.selected_tab?.address;
+		const selected = app.editor.active_group.selected_tab?.address;
+		// a terminal's by its `terminal_id`, which a restart moves
+		if (selected) void to_url_tab_address(app, selected);
 		void app.projects.url_notice;
 		void app.projects.url_project_settled;
 		const busy = !!navigating.type;
@@ -136,7 +140,7 @@
 		if (!projects.url_project_settled || projects.url_notice?.reopen) return;
 		const root = projects.active?.root ?? null;
 		const pathname = is_workbench_route(route_id)
-			? to_location_path(app.editor.active_group.selected_tab?.address ?? null, root, app.home_dir)
+			? to_app_location_path(app, app.editor.active_group.selected_tab?.address ?? null)
 			: url.pathname;
 		// the location and the project alone: any other param, and a hash, rewritten away
 		const next = new URL(to_location_href(pathname, root, app.home_dir), url);
@@ -241,12 +245,19 @@
 		const group = app.editor.active_group;
 		switch (request.kind) {
 			case 'tab': {
+				const address = from_url_tab_address(app, request.address);
 				const selected = group.selected_tab;
-				if (selected && tab_address_equals(selected.address, request.address)) return;
-				if (group.get(request.address)) {
-					app.intents.tab_select({ tab: request.address });
+				if (selected && tab_address_equals(selected.address, address)) return;
+				// a terminal has one tab: focused in the group showing it, never moved by the URL
+				const shown =
+					address.kind === 'terminal'
+						? app.workspace.groups.find((g) => g.has(address))
+						: group.get(address) && group;
+				if (shown) {
+					app.intents.tab_select({ tab: address, group: shown.id });
+					if (shown !== group) app.intents.group_focus({ group: shown.id });
 				} else {
-					app.intents.tab_open({ tab: request.address });
+					app.intents.tab_open({ tab: address });
 				}
 				break;
 			}

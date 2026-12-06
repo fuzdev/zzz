@@ -19,7 +19,7 @@ import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts
 import { SidebarViewName, type PaneName } from './action_specs.ts';
 import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
 import { to_editor_tab_view_json } from './editor_tab.svelte.ts';
-import type { EditorTabAddress } from './action_specs.ts';
+import type { TabAddress } from './action_specs.ts';
 import { create_collection_decoder, HANDLED } from './cell_helpers.ts';
 import type { DiskfileTreeExpansion } from './diskfile_tree_state.svelte.ts';
 
@@ -260,23 +260,30 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 * Splits `group`: a new group to its right, taking half its share, opens
 	 * `address` (the group's selected tab when omitted) as a permanent tab
 	 * with that tab's view state — VS Code's split right, the address then
-	 * shown in both — and becomes the active group. With no such tab
-	 * nothing splits: a group closes with its last tab, so an empty one
-	 * would have no way to close.
+	 * shown in both — and becomes the active group. A terminal's tab moves
+	 * instead, its one view. With no such tab nothing splits: a group closes
+	 * with its last tab, so an empty one would have no way to close — nor
+	 * for a terminal's when it's the group's only tab, which would empty it.
 	 *
 	 * @returns the new group, or `null` for a `group` not the workspace's or
 	 * with no such tab
 	 */
-	split_group(group: EditorGroup, address?: EditorTabAddress): EditorGroup | null {
+	split_group(group: EditorGroup, address?: TabAddress): EditorGroup | null {
 		const index = this.groups.indexOf(group);
 		if (index === -1) return null;
 		const source = address === undefined ? group.selected_tab : group.get(address);
 		if (!source) return null;
+		const moves = source.address.kind === 'terminal';
+		if (moves && group.items.size < 2) return null;
 		source.capture_view();
 		const created = new EditorGroup({ app: this.app, json: { size: group.size / 2 } });
 		group.size /= 2;
 		this.groups.splice(index + 1, 0, created);
 		created.insert(source.address, to_editor_tab_view_json(source), null);
+		if (moves) {
+			group.settle_close(source);
+			group.remove_moved_tab(source.id);
+		}
 		this.active_group_id = created.id;
 		return created;
 	}

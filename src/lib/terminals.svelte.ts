@@ -47,6 +47,9 @@ const UNCLAIMED_OUTPUT_MAX_LENGTH = 64 * 1024;
 /** Max terminal ids remembered as gone, so a snapshot listing one is never adopted back. */
 const GONE_MAX = 256;
 
+/** Max earlier `terminal_id`s remembered for the terminals restarted from them (`find_by_past_terminal_id`). */
+const PAST_MAX = 64;
+
 /** Output and exit that arrived for a terminal id before its `terminal_create` resolved. */
 interface UnclaimedTerminal {
 	output: TerminalOutputBuffer;
@@ -58,8 +61,9 @@ interface UnclaimedTerminal {
 
 /**
  * Every terminal, in spawn order — app-level, so they outlive the views that
- * render them. The panel lists the window's project's (`listed`) and shows
- * the one its workspace picked (`active`).
+ * render them. A terminal has one view: the panel's, or an editor tab's
+ * (`EditorArea.terminal_ids`). The panel lists the window's project's
+ * (`listed`) and shows the one its workspace picked (`active`).
  *
  * Every terminal spawns a shell (`sh`) and types its command line into it,
  * so the session stays alive for follow-up input.
@@ -74,16 +78,24 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	});
 
 	/**
-	 * The terminals the panel lists, in spawn order: those whose cwd the
-	 * active project's root holds — nested open projects' included — and
-	 * those no open project holds (`is_terminal_listed`).
+	 * The terminals whose view is the panel's, in spawn order — every one
+	 * no open workspace shows in an editor tab (`EditorArea.terminal_ids`).
+	 */
+	readonly in_panel: Array<Terminal> = $derived.by(() => {
+		const in_editor = this.app.editor.terminal_ids;
+		return this.items.values.filter((terminal) => !in_editor.has(terminal.id));
+	});
+
+	/**
+	 * The terminals the panel lists, in spawn order: of those in it
+	 * (`in_panel`), the ones whose cwd the active project's root holds —
+	 * nested open projects' included — and those no open project holds
+	 * (`is_terminal_listed`).
 	 */
 	readonly listed: Array<Terminal> = $derived.by(() => {
 		const roots = this.app.projects.items.values.map((project) => project.root);
 		const active_root = this.app.projects.active?.root ?? null;
-		return this.items.values.filter((terminal) =>
-			is_terminal_listed(terminal.cwd, active_root, roots)
-		);
+		return this.in_panel.filter((terminal) => is_terminal_listed(terminal.cwd, active_root, roots));
 	});
 
 	/**
@@ -124,6 +136,13 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	 */
 	readonly #gone: Set<Uuid> = new Set();
 
+	/**
+	 * The terminals restarted here, by the `terminal_id`s they had before —
+	 * what a URL written before a restart still names. Bounded
+	 * (`PAST_MAX`), oldest forgotten first.
+	 */
+	readonly #past: Map<Uuid, Terminal> = new Map();
+
 	/** The latest snapshot's terminals, held for adoption while a spawn is in flight. */
 	#adoption_pending: ReadonlyArray<TerminalInfo> | null = null;
 
@@ -145,6 +164,16 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	 */
 	get_by_terminal_id(terminal_id: Uuid): Terminal | undefined {
 		return this.#by_terminal_id.get(terminal_id);
+	}
+
+	/**
+	 * Looks up a terminal still here by a `terminal_id` it had before a
+	 * restart — see `#past`. Never for routing: the old process's output
+	 * isn't its.
+	 */
+	find_by_past_terminal_id(terminal_id: Uuid): Terminal | undefined {
+		const terminal = this.#past.get(terminal_id);
+		return terminal && this.items.by_id.get(terminal.id) === terminal ? terminal : undefined;
 	}
 
 	/**
@@ -228,11 +257,31 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	}
 
 	/**
-	 * Makes `terminal` the panel's shown one, shows the panel, and asks for
-	 * the terminal's view to be focused — switching first to its project
-	 * when the panel doesn't list it (another project's, `listed`).
+	 * Shows `terminal` and asks for its view to be focused: a terminal in an
+	 * editor tab selects that tab, switching first to the tab's project when
+	 * another's workspace holds it (`EditorArea.terminal_ids` — a tab in
+	 * the hidden no-project window holds nothing, so its terminal shows in
+	 * the panel); else it becomes the panel's shown one,
+	 * the panel showing, switching first to its project when the panel
+	 * doesn't list it (another project's, `listed`).
 	 */
 	show(terminal: Terminal): void {
+		const tab = this.app.editor.terminal_ids.has(terminal.id)
+			? this.app.editor.find_terminal_tab(terminal.id)
+			: undefined;
+		if (tab) {
+			const { editor, projects } = this.app;
+			const workspace = editor.to_workspace(tab.group);
+			if (workspace && workspace !== this.app.workspace && workspace.root !== null) {
+				projects.activate_root(workspace.root, { navigation: true });
+			}
+			tab.group.select_tab(tab.id);
+			editor.to_workspace(tab.group)?.focus_group(tab.group);
+			// the tab's location, a new entry, as `tab_select`'s
+			this.app.mark_location_push();
+			this.app.ui.request_element_focus(tab.id);
+			return;
+		}
 		this.#activate_project_of(terminal.cwd);
 		const { workspace } = this.app;
 		workspace.active_terminal_id = terminal.id;
@@ -277,6 +326,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		if (terminal.status === 'running') await terminal.close();
 		if (terminal.status === 'running' || terminal.status === 'starting') return;
 		if (!this.items.has(terminal.id)) return;
+		if (terminal.terminal_id) this.#remember_past(terminal.terminal_id, terminal);
 		this.#unindex(terminal);
 		terminal.reset();
 		this.#queue_command_line(terminal);
@@ -285,8 +335,9 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 
 	/**
 	 * Closes the terminal's process if it's running, then removes and disposes
-	 * the terminal. Keeps it if the close fails, so the process stays reachable.
-	 * A terminal removed while starting has its process closed once spawned.
+	 * the terminal, its editor tab closing (`EditorArea.remove_address`).
+	 * Keeps it if the close fails, so the process stays reachable. A terminal
+	 * removed while starting has its process closed once spawned.
 	 */
 	async remove(terminal: Terminal): Promise<void> {
 		if (terminal.status === 'running') {
@@ -300,6 +351,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			const index = listed.indexOf(terminal);
 			this.app.workspace.active_terminal_id = (listed[index + 1] ?? listed[index - 1])?.id ?? null;
 		}
+		this.app.editor.remove_address({ kind: 'terminal', id: terminal.id });
 		this.items.remove(terminal.id);
 	}
 
@@ -425,6 +477,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		this.clear();
 		this.#unclaimed.clear();
 		this.#gone.clear();
+		this.#past.clear();
 		this.#adoption_pending = null;
 		super.dispose();
 	}
@@ -520,6 +573,15 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		if (terminal.terminal_id && this.#by_terminal_id.get(terminal.terminal_id) === terminal) {
 			this.#by_terminal_id.delete(terminal.terminal_id);
 			this.#mark_gone(terminal.terminal_id);
+		}
+	}
+
+	#remember_past(terminal_id: Uuid, terminal: Terminal): void {
+		this.#past.delete(terminal_id);
+		this.#past.set(terminal_id, terminal);
+		if (this.#past.size > PAST_MAX) {
+			const oldest = this.#past.keys().next().value;
+			if (oldest !== undefined) this.#past.delete(oldest);
 		}
 	}
 

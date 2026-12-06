@@ -6,7 +6,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import Icon from './Icon.svelte';
-	import TerminalPanelView from './TerminalPanelView.svelte';
+	import TerminalBodyView from './TerminalBodyView.svelte';
 	import TerminalPresetBar from './TerminalPresetBar.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 	import { TERMINAL_PANEL_ATTRIBUTE, format_terminal_status } from './terminal_panel.ts';
@@ -20,7 +20,7 @@
 
 	Every terminal's view stays mounted, the hidden ones, other projects', and the hidden panel's
 	too (`Dashboard` keeps its box sized), so showing one replays nothing: its emulator kept
-	parsing.
+	parsing. A terminal in an editor tab isn't here (`Terminals.in_panel`): that's its one view.
 
 	The panel answers `Terminals.focus_requests` by focusing the shown terminal. When the panel
 	hides with the focus in it, the focus goes back to where it came from (`create_pane_focus`).
@@ -37,7 +37,7 @@
 	const hide_title = 'hide the panel' + to_keymap_title_suffix('panel_toggle');
 
 	/** Each terminal's view, to focus — `bind:this` targets, not reactive. */
-	const views: Record<Uuid, TerminalPanelView | null | undefined> = {};
+	const views: Record<Uuid, TerminalBodyView | null | undefined> = {};
 
 	// a request made before the panel mounted is not for it
 	let focus_requests_handled = untrack(() => terminals.focus_requests);
@@ -111,13 +111,13 @@
 	</div>
 	<div class="terminal-panel-body">
 		<div class="terminal-panel-screens">
-			{#each terminals.items.values as terminal (terminal.id)}
+			{#each terminals.in_panel as terminal (terminal.id)}
 				<div
 					class="terminal-panel-screen"
 					class:shown={terminal === active}
 					inert={terminal !== active}
 				>
-					<TerminalPanelView
+					<TerminalBodyView
 						bind:this={
 							() => views[terminal.id],
 							(view) => {
@@ -125,6 +125,7 @@
 							}
 						}
 						{terminal}
+						place="panel"
 					/>
 				</div>
 			{/each}

@@ -77,6 +77,7 @@ describe('the location’s path', () => {
 		const id = create_uuid();
 		assert.strictEqual(to_location_path(null, ROOT, HOME), '/');
 		assert.strictEqual(to_location_path({ kind: 'chat', id }, ROOT, HOME), `/chats/${id}`);
+		assert.strictEqual(to_location_path({ kind: 'terminal', id }, ROOT, HOME), `/terminals/${id}`);
 		assert.strictEqual(to_location_path({ kind: 'view', view: 'home' }, ROOT, HOME), '/');
 		assert.strictEqual(to_location_path({ kind: 'view', view: 'jobs' }, ROOT, HOME), '/jobs');
 		assert.strictEqual(
@@ -137,6 +138,10 @@ describe('what a route asks', () => {
 			address: { kind: 'chat', id }
 		});
 		assert.deepEqual(
+			to_location_request('/terminals/[terminal_id=uuid]', { terminal_id: id }, ROOT, HOME),
+			{ kind: 'tab', address: { kind: 'terminal', id } }
+		);
+		assert.deepEqual(
 			to_location_request('/prompts/[prompt_id=uuid]', { prompt_id: id }, ROOT, HOME),
 			{ kind: 'tab', address: { kind: 'view', view: 'prompts', id } }
 		);
@@ -153,6 +158,9 @@ describe('what a route asks', () => {
 	test('no route, or a param naming nothing, asks nothing', () => {
 		assert.isNull(to_location_request(null, {}, ROOT, HOME));
 		assert.isNull(to_location_request('/chats/[chat_id=uuid]', { chat_id: 'nope' }, ROOT, HOME));
+		assert.isNull(
+			to_location_request('/terminals/[terminal_id=uuid]', { terminal_id: 'nope' }, ROOT, HOME)
+		);
 		assert.isNull(to_location_request('/files/[...path]', { path: '' }, ROOT, HOME));
 		assert.isNull(to_location_request('/nowhere', {}, ROOT, HOME));
 	});

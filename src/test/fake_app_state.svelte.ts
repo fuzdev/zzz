@@ -57,6 +57,10 @@ export const to_fake_route = (
 			return UUID.test(param)
 				? { id: '/chats/[chat_id=uuid]', params: { chat_id: param } }
 				: { id: null, params: {} };
+		case 'terminals':
+			return UUID.test(param)
+				? { id: '/terminals/[terminal_id=uuid]', params: { terminal_id: param } }
+				: { id: null, params: {} };
 		case 'prompts':
 			return UUID.test(param)
 				? { id: '/prompts/[prompt_id=uuid]', params: { prompt_id: param } }

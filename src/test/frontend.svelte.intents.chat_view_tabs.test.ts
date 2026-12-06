@@ -11,7 +11,7 @@ import { EditorGroupJson } from '#lib/editor_group.svelte.ts';
 import { Turn } from '#lib/turn.svelte.ts';
 import { get_datetime_now } from '#lib/datetime.ts';
 import { to_editor_tab_kind } from '#lib/editor_tab_kinds.ts';
-import type { EditorTabAddress } from '#lib/action_specs.ts';
+import type { TabAddress } from '#lib/action_specs.ts';
 
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
 
@@ -31,10 +31,10 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const tab_keys = (): Array<EditorTabAddress> =>
+const tab_keys = (): Array<TabAddress> =>
 	app.editor.active_group.ordered_tabs.map((t) => t.address);
 
-const present = (address: EditorTabAddress) => to_editor_tab_kind(address).present(app, address);
+const present = (address: TabAddress) => to_editor_tab_kind(address).present(app, address);
 
 describe('chat and view tabs', () => {
 	test('`tab_open` previews a chat, then a view replaces it; `permanent` keeps one', () => {
@@ -56,7 +56,7 @@ describe('chat and view tabs', () => {
 	});
 
 	test('`tab_open` refuses a view id of the wrong form, and opens a missing chat as deleted', () => {
-		const call = (tab: EditorTabAddress) => () => app.intents.tab_open({ tab });
+		const call = (tab: TabAddress) => () => app.intents.tab_open({ tab });
 		assert.throws(
 			call({ kind: 'view', view: 'settings', id: 'x' }),
 			'the settings view takes no id'

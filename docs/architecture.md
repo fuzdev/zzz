@@ -413,9 +413,11 @@ the saved one only if the workspace hasn't changed since (its tabs' caret
 and scroll aside, which a hiding view writes; the URL's own tab, opened
 meanwhile, counts as a change), else keeping it and saving it over.
 The snapshot leaves out chat tabs (chats are page memory, so they'd come
-back dead) and keeps the panel's terminal by its daemon `terminal_id`,
-bound again only if that terminal still runs; a file gone since resumes
-struck through, as a parked tab does. Saves are debounced
+back dead) and keeps the panel's terminal and each terminal tab by its
+daemon `terminal_id`, bound again only if that terminal still runs (a
+terminal tab whose terminal ended resumes saying so, one with no
+`terminal_id` yet is left out); a file gone since resumes struck through,
+as a parked tab does. Saves are debounced
 (`WORKSPACE_SAVE_DEBOUNCE`, 1 s after the last change, a component —
 `WorkspaceSync` — watching each workspace in an effect of its own),
 skipped when nothing moved, one root's sent one after another, sent at
@@ -427,8 +429,8 @@ one writer per workspace is a later rung.
 The window shows one project: the explorer's roots are the app directory,
 the scoped directories, and the active project's root alone
 (`Diskfiles.explorer_roots`); the panel lists the terminals the active
-project's root holds and those of no open project (`Terminals.listed`,
-below); new
+project's root holds and those of no open project, but for those an editor
+tab shows (`Terminals.listed`, below); new
 terminals start in the active project.
 
 The URL names the window's project: `?project=` is its root, `~/`-relative
@@ -691,7 +693,7 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `Diskfile` (`diskfile.svelte.ts`) — Single file on disk (its content when
   loaded, its `size` in bytes, and its `mtime`)
 - `EditorTab` (`editor_tab.svelte.ts`) — An editor tab, showing what its
-  tagged address names (a file's, a chat's, or a view's)
+  tagged address names (a file's, a chat's, a terminal's, or a view's)
 - `EditorGroup` (`editor_group.svelte.ts`) — An editor group: a strip of
   tabs, its order, selection, preview, history, closed tabs, its share of
   the editor area's width, and the tab close waiting on the user
@@ -923,12 +925,23 @@ User types in a focused FuzTerminal (TerminalView.svelte), or pastes from its co
 ```
 
 Terminal state lives in app-level Cells, not components: `app.terminals`
-(`Terminals`, every terminal in spawn order; the panel's list, `listed`,
-and the shown one, `active`, the workspace's pick) and `app.terminal_presets` (`TerminalPresets`, seeded once with
+(`Terminals`, every terminal in spawn order; those whose view is the
+panel's, `in_panel`; the panel's list, `listed`, and the shown one,
+`active`, the workspace's pick) and `app.terminal_presets` (`TerminalPresets`, seeded once with
 the default presets). The **panel** (`TerminalPanel`, in the frame's panel
 row) shows one terminal beside the list of the window's project's, under a toolbar: a new
 terminal, the presets (run, add, delete), a restart of the shown one, and
-the panel's hide. Each terminal's view (`TerminalPanelView`) stays mounted
+the panel's hide. A terminal has **one view**: the panel's, or an editor
+tab's (`{kind: 'terminal', id}`, below) — never both, and moving it
+between them is the gesture (`terminal_move`, from either one's context
+menu or the palette; `tab_open` moves it too, as a split or a drag
+between groups does). An editor tab's terminal leaves the panel
+(`EditorArea.terminal_ids`, any open workspace's groups; a closed
+project's parked tab doesn't count, so its terminal comes back to the
+panel until the project reopens, nor does the no-project window's while a
+project shows — `Workspaces.holding`). Closing a terminal's tab sends it back
+to the panel, its process running on; removing the terminal closes its
+tab. Each terminal's view in the panel (`TerminalBodyView`) stays mounted
 while it's hidden — and while the panel is, which `Dashboard` lays over the
 main area's bottom at its size, invisible and inert — so its emulator keeps
 parsing at the size it shows at, and showing it replays nothing — another
@@ -945,8 +958,10 @@ focused repo, else its root (`to_project_terminal_cwd`); `terminal_preset_run`
 runs a preset as its one terminal in the project it starts in (the
 innermost open root holding its folder, switched to first) — shown if
 it's running, restarted if it ended, else started; `terminal_select` (a
-listed terminal only), `terminal_restart`, and
-`terminal_remove` act on a terminal by its cell's id; `terminal_toggle`
+listed terminal only), `terminal_restart`, `terminal_remove`, and
+`terminal_move` act on a terminal by its cell's id; showing a terminal an
+editor tab holds selects that tab, switching to its project first;
+`terminal_toggle`
 (Ctrl+backtick) shows the panel with its terminal focused (a new one if
 there's none), or from the focused panel hides it, the focus going back to
 where it came from. Focus is the DOM's, so a cell asks for it
@@ -1838,9 +1853,24 @@ per-file editing state, the drafts store, and the metadata index:
 - `Workspace` → `EditorGroup` → `EditorTab` (`EditorArea.active_group`
   is the shown workspace's active group) — VS-Code-style tabs,
   each addressed by a tagged address (`TabAddress`: `{kind: 'file',
-  path}`, `{kind: 'chat', id}`, `{kind: 'view', view, id?}`; terminal
-  tabs are named but don't render yet, so tabs and the `tab_*` intents
-  take `EditorTabAddress`, the other three). A view tab is one of the
+  path}`, `{kind: 'chat', id}`, `{kind: 'terminal', id}`, `{kind: 'view',
+  view, id?}`). A terminal's tab is its one view (§ Terminals): always
+  permanent, in at most one group — a split or a drag moves it rather than
+  showing it twice, a split refuses to empty its group, a reopened closed
+  tab moves it from wherever it went since, and a workspace restored
+  (parked or saved) drops a terminal tab another open workspace shows —
+  and kept mounted while another tab of its group is selected
+  (`keep_mounted`), so a tab switch replays nothing; a project switch or a
+  page outside the workbench unmounts it, and showing it again replays.
+  Its id is the cell's; one naming no terminal here (a removed one's, a
+  URL's or a resumed snapshot's daemon id that nothing runs) reads struck
+  through as ended. Its URL is `/terminals/[terminal_id]`, by the daemon's
+  id (`to_url_tab_address`, the cell's while it has none), which a restart
+  rewrites in place and a reload finds again (`from_url_tab_address`,
+  which also knows the ids a terminal restarted here had); back or forward
+  onto one focuses the group of the shown workspace that has its tab, and
+  otherwise opens it in the active group, moving it from the panel or
+  another project's workspace. A view tab is one of the
   editor's views (`EditorViewName` — not the sidebar's files and chats,
   nor about and tabs, outside the workbench), its `id` naming a prompt by
   its Uuid or a model or provider by its name (`VIEWS`' `id`), which
@@ -2765,6 +2795,14 @@ Population, per capability:
   closes stays `running` here (a close sends no `terminal_exited`) until
   this window sends to it (`lost`) or reconnects, and two windows showing
   one terminal both answer its queries and set its size
+- **A terminal tab replays when its group shows again** — the panel keeps
+  every terminal's view mounted, but a terminal's editor tab is mounted
+  only while its workspace shows on a workbench page: a project switch, a
+  page outside the workbench, or a move between the panel and a tab
+  remounts it, replaying the terminal's bounded output buffer, so a long
+  history comes back truncated and a full-screen program's screen may not
+  come back whole until it redraws. Moving the emulator into the terminal's
+  cell would end it.
 - **Compares are diffed and rendered whole, in the browser** — a large
   file's compare leaves out unchanged regions and highlighting, but a
   rewrite of most of its lines (a reformat, a re-indent) still renders tens

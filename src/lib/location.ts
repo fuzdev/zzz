@@ -13,12 +13,7 @@ import { parse } from '@fuzdev/fuz_schema/schema.ts';
 
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
 import { to_route_outside_view, to_view_url } from './views.ts';
-import type {
-	EditorTabAddress,
-	EditorViewName,
-	SidebarViewName,
-	ViewName
-} from './action_specs.ts';
+import type { TabAddress, EditorViewName, SidebarViewName, ViewName } from './action_specs.ts';
 import { parse_url_param_uuid } from './nav.ts';
 import { to_project_url, to_project_url_param } from './project_url.ts';
 import type { Frontend } from './frontend.svelte.ts';
@@ -31,7 +26,7 @@ import type { Frontend } from './frontend.svelte.ts';
  * (about, tabs), whose page renders whole.
  */
 export type LocationRequest =
-	| { readonly kind: 'tab'; readonly address: EditorTabAddress }
+	| { readonly kind: 'tab'; readonly address: TabAddress }
 	| { readonly kind: 'home' }
 	| { readonly kind: 'sidebar'; readonly view: SidebarViewName }
 	| { readonly kind: 'outside' };
@@ -97,7 +92,7 @@ export const parse_file_location_param = (
  * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
  */
 export const to_location_path = (
-	address: EditorTabAddress | null,
+	address: TabAddress | null,
 	root: DiskfileDirectoryPath | null,
 	home_dir: DiskfileDirectoryPath | null
 ): string => {
@@ -107,6 +102,8 @@ export const to_location_path = (
 			return to_file_location_path(address.path, root, home_dir);
 		case 'chat':
 			return resolve('/chats/[chat_id=uuid]', { chat_id: address.id });
+		case 'terminal':
+			return resolve('/terminals/[terminal_id=uuid]', { terminal_id: address.id });
 		case 'view': {
 			const { view, id } = address;
 			if (view === 'home') return resolve('/');
@@ -153,11 +150,52 @@ export const to_location_href = (
 	return url.pathname + url.search;
 };
 
-/** A link's href to the tab at `address`, in the window's project (`to_location_href`). */
-export const to_tab_href = (app: Frontend, address: EditorTabAddress): string => {
-	const root = app.projects.active?.root ?? null;
-	return to_location_href(to_location_path(address, root, app.home_dir), root, app.home_dir);
+/**
+ * `address` as its URL names it: a terminal's tab by the daemon's
+ * `terminal_id`, which a reload keeps, rather than its cell's id, which a
+ * reload remakes — the cell's while it has none yet (starting). Reactive:
+ * a restart's new `terminal_id` moves it. See `from_url_tab_address`.
+ */
+export const to_url_tab_address = (app: Frontend, address: TabAddress): TabAddress => {
+	if (address.kind !== 'terminal') return address;
+	const terminal_id = app.terminals.items.get(address.id)?.terminal_id;
+	return terminal_id ? { kind: 'terminal', id: terminal_id } : address;
 };
+
+/**
+ * The tab address a URL's names (`to_url_tab_address`): a terminal's by the
+ * cell of the terminal its id names — by `terminal_id`, one it had before a
+ * restart (an earlier entry's), else the cell's own id — and one naming no
+ * terminal here as it is, so its tab says it's gone.
+ */
+export const from_url_tab_address = (app: Frontend, address: TabAddress): TabAddress => {
+	if (address.kind !== 'terminal') return address;
+	const { terminals } = app;
+	const terminal =
+		terminals.get_by_terminal_id(address.id) ??
+		terminals.find_by_past_terminal_id(address.id) ??
+		terminals.items.get(address.id);
+	return terminal ? { kind: 'terminal', id: terminal.id } : address;
+};
+
+/**
+ * The path of the URL naming `address` focused, in the window — `to_location_path`
+ * with a terminal's tab named as its URL names it (`to_url_tab_address`).
+ */
+export const to_app_location_path = (app: Frontend, address: TabAddress | null): string =>
+	to_location_path(
+		address && to_url_tab_address(app, address),
+		app.projects.active?.root ?? null,
+		app.home_dir
+	);
+
+/** A link's href to the tab at `address`, in the window's project (`to_location_href`). */
+export const to_tab_href = (app: Frontend, address: TabAddress): string =>
+	to_location_href(
+		to_app_location_path(app, address),
+		app.projects.active?.root ?? null,
+		app.home_dir
+	);
 
 /** A link's href to `view`'s page, in the window's project (`to_location_href`). */
 export const to_view_href = (app: Frontend, view: ViewName): string =>
@@ -213,6 +251,11 @@ export const to_location_request = (
 		case '/chats/[chat_id=uuid]': {
 			const id = parse_url_param_uuid(params.chat_id);
 			return id ? { kind: 'tab', address: { kind: 'chat', id } } : null;
+		}
+		// the URL's id: `from_url_tab_address` finds its terminal
+		case '/terminals/[terminal_id=uuid]': {
+			const id = parse_url_param_uuid(params.terminal_id);
+			return id ? { kind: 'tab', address: { kind: 'terminal', id } } : null;
 		}
 		case '/prompts/[prompt_id=uuid]':
 			return {

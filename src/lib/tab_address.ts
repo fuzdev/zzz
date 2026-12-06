@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { EditorTabAddress, FileTabAddress, TabAddress } from './action_specs.ts';
+import type { FileTabAddress, TabAddress } from './action_specs.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 
 /** The address of the file at `path`'s tab. */
@@ -34,5 +34,5 @@ export const tab_address_equals = (a: TabAddress, b: TabAddress): boolean =>
 	to_tab_key(a) === to_tab_key(b);
 
 /** The file path `address` shows, `null` for a tab that isn't a file's. */
-export const to_tab_address_path = (address: EditorTabAddress): DiskfilePath | null =>
+export const to_tab_address_path = (address: TabAddress): DiskfilePath | null =>
 	address.kind === 'file' ? address.path : null;

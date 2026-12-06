@@ -340,6 +340,11 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'terminal_remove', 'execute', 'handling'>
 		) => ActionOutputs['terminal_remove'] | Promise<ActionOutputs['terminal_remove']>;
 	};
+	terminal_move?: {
+		execute?: (
+			action_event: TypedActionEvent<'terminal_move', 'execute', 'handling'>
+		) => ActionOutputs['terminal_move'];
+	};
 	diff_split_toggle?: {
 		execute?: (
 			action_event: TypedActionEvent<'diff_split_toggle', 'execute', 'handling'>

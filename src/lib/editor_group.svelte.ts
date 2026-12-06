@@ -22,7 +22,7 @@ import {
 import { create_collection_decoder } from './cell_helpers.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
-import type { EditorTabAddress } from './action_specs.ts';
+import type { TabAddress } from './action_specs.ts';
 import { tab_address_equals, to_file_tab_address, to_tab_key } from './tab_address.ts';
 import { to_editor_tab_kind } from './editor_tab_kinds.ts';
 
@@ -77,7 +77,7 @@ export const EDITOR_GROUP_CLOSED_MAX = 50;
 
 /**
  * An editor group: a strip of tabs with preview behavior. Tabs are keyed by
- * address (`EditorTabAddress`), and an address has at most one tab in a
+ * address (`TabAddress`), and an address has at most one tab in a
  * group (`by_key`): opening, previewing, and reopening an address that's
  * open select its tab. What each kind of tab holds and
  * asks is `EDITOR_TAB_KINDS`'.
@@ -262,12 +262,12 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/** The tab at `address`, if the group has one. */
-	get(address: EditorTabAddress): EditorTab | undefined {
+	get(address: TabAddress): EditorTab | undefined {
 		return this.by_key.get(to_tab_key(address));
 	}
 
 	/** Whether the group has a tab at `address`. */
-	has(address: EditorTabAddress): boolean {
+	has(address: TabAddress): boolean {
 		return this.by_key.has(to_tab_key(address));
 	}
 
@@ -345,7 +345,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * If insert_after is provided, the new tab will be positioned after that tab in the order.
 	 */
 	#create_tab(
-		address: EditorTabAddress,
+		address: TabAddress,
 		insert_after?: Uuid | null,
 		view?: EditorTabViewJson
 	): EditorTab {
@@ -373,7 +373,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Returns the tab and whether it was newly created.
 	 */
 	#get_or_create_tab(
-		address: EditorTabAddress,
+		address: TabAddress,
 		create_mode: 'preview' | 'permanent'
 	): { tab: EditorTab; is_new: boolean } {
 		const existing_tab = this.get(address);
@@ -422,7 +422,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Opens `address` in the preview tab and selects it — an address with a
 	 * tab already selects that tab.
 	 */
-	preview(address: EditorTabAddress): EditorTab {
+	preview(address: TabAddress): EditorTab {
 		const previously_selected_id = this.selected_tab_id;
 		const previous_preview = this.preview_tab?.address;
 		const { tab, is_new } = this.#get_or_create_tab(address, 'preview');
@@ -449,7 +449,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Opens `address` in a permanent tab (not preview) and selects it. A
 	 * preview tab at the address is promoted to permanent.
 	 */
-	open(address: EditorTabAddress): EditorTab {
+	open(address: TabAddress): EditorTab {
 		const { tab } = this.#get_or_create_tab(address, 'permanent');
 
 		// Select the tab
@@ -467,11 +467,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * An address with a tab here already selects that tab, as `open` does,
 	 * and keeps its own view.
 	 */
-	insert(
-		address: EditorTabAddress,
-		view: EditorTabViewJson,
-		before: EditorTabAddress | null
-	): EditorTab {
+	insert(address: TabAddress, view: EditorTabViewJson, before: TabAddress | null): EditorTab {
 		const existing = this.get(address);
 		if (existing) {
 			if (existing.id === this.preview_tab_id) this.preview_tab_id = null;
@@ -591,7 +587,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Tells the tab's kind when an address has no tab left — so a file's
 	 * cell kept for its tab (deleted on disk, or uncovered) can be released.
 	 */
-	#notify_if_detached(address: EditorTabAddress): void {
+	#notify_if_detached(address: TabAddress): void {
 		if (!this.has(address)) {
 			to_editor_tab_kind(address).detached(this.app, address);
 		}
@@ -616,7 +612,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 *
 	 * @returns whether both tabs exist and the order changed
 	 */
-	move_tab(address: EditorTabAddress, before_address: EditorTabAddress | null): boolean {
+	move_tab(address: TabAddress, before_address: TabAddress | null): boolean {
 		const tab = this.get(address);
 		if (!tab) return false;
 		const before = before_address === null ? null : this.get(before_address);
@@ -662,7 +658,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * can't resurrect a tab pointing at it. The browser's history keeps its
 	 * entry: going back to it opens a tab saying it's gone.
 	 */
-	remove_address(address: EditorTabAddress): void {
+	remove_address(address: TabAddress): void {
 		const tab = this.get(address);
 		if (tab) this.close_tab(tab.id);
 

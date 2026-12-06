@@ -12,12 +12,24 @@ import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
 import type { EditorGroup, EditorTabCloseRequest } from './editor_group.svelte.ts';
-import { to_editor_tab_view_json, type EditorTab } from './editor_tab.svelte.ts';
+import {
+	to_editor_tab_view_json,
+	type EditorTab,
+	type EditorTabViewJson
+} from './editor_tab.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
-import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
+import type { TabAddress, TabCloseChoice, TerminalTabAddress } from './action_specs.ts';
 import { tab_address_equals } from './tab_address.ts';
 import { to_editor_tab_kind, type EditorTabCloseAnswer } from './editor_tab_kinds.ts';
+
+/** A tab's view state before anything's set — a terminal's, which has none of its own. */
+const EMPTY_VIEW_JSON: EditorTabViewJson = {
+	markdown_mode: null,
+	compare_base: null,
+	text_position: null,
+	preview_position: null
+};
 
 /** What `EditorArea.resolve_close` reports: the outcome, or why a save failed. */
 export type EditorTabCloseOutcome =
@@ -94,7 +106,7 @@ export class EditorArea {
 	 *
 	 * @returns whether the tab moved
 	 */
-	move_tab_to_group(tab: EditorTab, to: EditorGroup, before: EditorTabAddress | null): boolean {
+	move_tab_to_group(tab: EditorTab, to: EditorGroup, before: TabAddress | null): boolean {
 		const from = tab.group;
 		if (from === to || from.items.by_id.get(tab.id) !== tab) return false;
 		const workspace = this.to_workspace(from);
@@ -107,6 +119,104 @@ export class EditorArea {
 		workspace.focus_group(to);
 		this.#remove_group_if_empty(from);
 		return true;
+	}
+
+	/**
+	 * The terminals shown in a tab of an open workspace's group, by their
+	 * cell's id — a terminal's one view, so the panel doesn't list them
+	 * (`Terminals.in_panel`). A parked workspace's don't count: a closed
+	 * project's terminal goes back to the panel until the project reopens;
+	 * nor do the no-project window's while a project shows
+	 * (`Workspaces.holding`).
+	 */
+	readonly terminal_ids: ReadonlySet<Uuid> = $derived.by(() => {
+		const ids: Set<Uuid> = new Set();
+		for (const workspace of this.app.workspaces.holding) {
+			for (const group of workspace.groups) {
+				for (const tab of group.items.values) {
+					if (tab.address.kind === 'terminal') ids.add(tab.address.id);
+				}
+			}
+		}
+		return ids;
+	});
+
+	/**
+	 * The tab showing the terminal `id`, in any open workspace's group — a
+	 * workspace that holds its terminals' first (`Workspaces.holding`), so a
+	 * stale tab in the hidden no-project window never shadows the live one.
+	 */
+	find_terminal_tab(id: Uuid): EditorTab | undefined {
+		const address: TerminalTabAddress = { kind: 'terminal', id };
+		const { holding, all } = this.app.workspaces;
+		for (const workspace of [...holding, ...all.filter((w) => !holding.includes(w))]) {
+			for (const group of workspace.groups) {
+				const tab = group.get(address);
+				if (tab) return tab;
+			}
+		}
+		return undefined;
+	}
+
+	/**
+	 * Takes every tab of the terminal at `address` but `keep` out of its
+	 * group, unremembered — what keeps a terminal to one view however its
+	 * tabs came to be (a restore beside a hidden window's stale one, a
+	 * reopen), each emptied group closing.
+	 */
+	#remove_other_terminal_tabs(address: TerminalTabAddress, keep: EditorTab | null): void {
+		for (const group of this.groups) {
+			const tab = group.get(address);
+			if (tab && tab !== keep) this.#remove_tab_moved_out(tab);
+		}
+	}
+
+	/**
+	 * Shows the terminal at `address` in a permanent tab of `group` and
+	 * selects it — its one view: moved there from another group (its view
+	 * state with it), else opened after the selected tab, never in the
+	 * preview's place. The terminal leaves the panel as its tab opens
+	 * (`terminal_ids`). The `terminal_move` intent's, and `tab_open`'s for a
+	 * terminal.
+	 */
+	open_terminal(address: TerminalTabAddress, group: EditorGroup): EditorTab {
+		const existing = group.get(address) ?? this.find_terminal_tab(address.id);
+		let tab: EditorTab;
+		if (existing?.group === group) {
+			group.pin_tab(existing.id);
+			tab = existing;
+		} else if (existing && this.to_workspace(existing.group)?.groups.includes(group)) {
+			this.move_tab_to_group(existing, group, null);
+			tab = group.get(address) ?? existing;
+		} else {
+			const tabs = group.ordered_tabs;
+			const selected = group.selected_tab;
+			const before = selected ? (tabs[tabs.indexOf(selected) + 1]?.address ?? null) : null;
+			tab = group.insert(address, EMPTY_VIEW_JSON, before);
+		}
+		// any other tab of it — another workspace's, a stale one — lets go after this one holds it
+		this.#remove_other_terminal_tabs(address, tab);
+		return tab;
+	}
+
+	/**
+	 * Takes the terminal `id`'s tabs out of their groups — its one, and any
+	 * stale one — unremembered: it goes back to the panel (`terminal_move`),
+	 * not to the reopen stack; a group it empties closes.
+	 *
+	 * @returns whether it had a tab
+	 */
+	remove_terminal_tab(id: Uuid): boolean {
+		if (!this.find_terminal_tab(id)) return false;
+		this.#remove_other_terminal_tabs({ kind: 'terminal', id }, null);
+		return true;
+	}
+
+	#remove_tab_moved_out(tab: EditorTab): void {
+		const { group } = tab;
+		group.settle_close(tab);
+		group.remove_moved_tab(tab.id);
+		this.#remove_group_if_empty(group);
 	}
 
 	/**
@@ -183,7 +293,7 @@ export class EditorArea {
 	 */
 	async resolve_close(
 		group: EditorGroup,
-		address: EditorTabAddress,
+		address: TabAddress,
 		choice: TabCloseChoice
 	): Promise<EditorTabCloseOutcome> {
 		const request = group.pending_close_request;
@@ -216,12 +326,16 @@ export class EditorArea {
 
 	/**
 	 * Reopens the last closed tab whose address isn't open (see
-	 * `EditorGroup.reopen_last_closed_tab`), and selects it.
+	 * `EditorGroup.reopen_last_closed_tab`), and selects it — a terminal's
+	 * moved from another group's tab, if it went to one since: its one view.
 	 */
-	reopen_last_closed_tab(group: EditorGroup): EditorTabAddress | null {
+	reopen_last_closed_tab(group: EditorGroup): TabAddress | null {
 		const tab = group.reopen_last_closed_tab();
 		if (!tab) return null;
-		return tab.address;
+		// a terminal's one view moves here from another group's tab, if it went to one since
+		const { address } = tab;
+		if (address.kind === 'terminal') this.#remove_other_terminal_tabs(address, tab);
+		return address;
 	}
 
 	/**
@@ -240,7 +354,7 @@ export class EditorArea {
 	 * closed project's files leave scope this way too, and a parked tab
 	 * whose thing is gone says so when it shows.
 	 */
-	remove_address(address: EditorTabAddress): void {
+	remove_address(address: TabAddress): void {
 		for (const group of this.groups) {
 			group.remove_address(address);
 			this.#remove_group_if_empty(group);
@@ -252,7 +366,7 @@ export class EditorArea {
 	 * chat sent in — permanent, in every group, as VS Code keeps an edited
 	 * file's tab.
 	 */
-	handle_modified(address: EditorTabAddress): void {
+	handle_modified(address: TabAddress): void {
 		for (const group of this.groups) {
 			const tab = group.get(address);
 			if (tab && tab.id === group.preview_tab_id) group.promote_preview_to_permanent();

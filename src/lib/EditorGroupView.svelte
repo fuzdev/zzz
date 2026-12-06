@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-
 	import { frontend_context } from './frontend.svelte.ts';
 	import EditorTabListitem from './EditorTabListitem.svelte';
 	import { Reorderable } from './reorderable.svelte.ts';
@@ -35,17 +33,23 @@
 	const selected_tab = $derived(group.selected_tab);
 
 	/**
-	 * Asks `tab`'s editor to take the focus once it mounts, dropping the ask
-	 * after this update if nothing took it — a view with no editor (audio, a
-	 * transcript, a cell-less tab) would leave it pending, to pull the focus
-	 * in later when the tab, keeping its id, previews another file.
+	 * The tabs whose bodies stay mounted while hidden — terminals'
+	 * (`keep_mounted`) — in the order they opened, not the strip's: stacked,
+	 * their order doesn't show, and a reorder mustn't move their DOM (and focus).
+	 */
+	const kept_tabs = $derived(
+		group.items.values.filter((tab) => to_editor_tab_view(tab.address).keep_mounted)
+	);
+
+	/**
+	 * Asks `tab`'s editor to take the focus once it mounts — dropped after
+	 * this update if nothing took it (`Ui.request_element_focus`): a view with
+	 * no editor (audio, a transcript, a cell-less tab) would leave it pending,
+	 * to pull the focus in later when the tab, keeping its id, previews
+	 * another file.
 	 */
 	const focus_tab_editor = (tab: EditorTab): void => {
-		app.ui.pending_element_to_focus_key = tab.id;
-		void tick().then(() => {
-			if (app.ui.pending_element_to_focus_key === tab.id)
-				app.ui.pending_element_to_focus_key = null;
-		});
+		app.ui.request_element_focus(tab.id);
 	};
 
 	/**
@@ -209,19 +213,44 @@
 
 	<!-- editor content area: the space under the tabs, so a view's `height:100%` fits it and
 	     the column never overflows - else `scrollIntoView` and focus scroll the tabs away -->
-	<div class="flex:1 min-height:0">
+	<div class="editor-group-body flex:1 min-height:0">
 		{#if selected_tab}
-			{@const { View } = to_editor_tab_view(selected_tab.address)}
-			<View tab={selected_tab} address={selected_tab.address} />
+			{@const { View, keep_mounted } = to_editor_tab_view(selected_tab.address)}
+			{#if !keep_mounted}
+				<View tab={selected_tab} address={selected_tab.address} />
+			{/if}
 		{:else}
 			<div class="height:100% overflow:auto">
 				<DashboardHome />
 			</div>
 		{/if}
+		<!-- each over the body, only the selected one visible, as the panel stacks its terminals -->
+		{#each kept_tabs as tab (tab.id)}
+			{@const { View } = to_editor_tab_view(tab.address)}
+			<div
+				class="editor-group-kept"
+				class:shown={tab === selected_tab}
+				inert={tab !== selected_tab}
+			>
+				<View {tab} address={tab.address} />
+			</div>
+		{/each}
 	</div>
 </div>
 
 <style>
+	.editor-group-body {
+		position: relative;
+	}
+	.editor-group-kept {
+		position: absolute;
+		inset: 0;
+		visibility: hidden;
+	}
+	/* `inherit`, not `visible`: a visible child would show through a hidden ancestor */
+	.editor-group-kept.shown {
+		visibility: inherit;
+	}
 	/* the active group, with more than one shown, and a group a tab from another can drop on */
 	.editor-group.active {
 		box-shadow: inset 0 var(--border_width_2) 0 var(--color_a_50);

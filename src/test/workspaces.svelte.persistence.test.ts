@@ -231,6 +231,41 @@ describe('the snapshot', () => {
 		gone.dispose();
 	});
 
+	test('keeps terminal tabs by daemon id: bound again while running, else saying it ended', () => {
+		const running_id = create_uuid();
+		const ended_id = create_uuid();
+		const running = app.terminals.add({ command: 'sh', terminal_id: running_id });
+		const ended = app.terminals.add({ command: 'sh', terminal_id: ended_id });
+		const starting = app.terminals.add({ command: 'sh' });
+		const gone = create_uuid();
+		const group = app.workspace.active_group;
+		for (const id of [running.id, ended.id, starting.id, gone]) {
+			app.intents.tab_open({ tab: { kind: 'terminal', id } });
+		}
+		const snapshot = to_workspace_snapshot(app, app.workspace);
+		const [saved_group] = snapshot.workspace.groups;
+		assert.ok(saved_group);
+		assert.deepEqual(
+			saved_group.items.map((tab) => tab.address),
+			[running_id, ended_id, gone].map((id) => ({ kind: 'terminal' as const, id })),
+			'by daemon id; one starting has none to keep, and a gone one keeps its id'
+		);
+		assert.strictEqual(saved_group.selected_tab_id, group.get({ kind: 'terminal', id: gone })?.id);
+
+		const reloaded = monkeypatch_zzz_for_tests(new Frontend());
+		const adopted = reloaded.terminals.add({ command: 'sh', terminal_id: running_id });
+		const json = from_saved_workspace(reloaded, {
+			version: WORKSPACE_SNAPSHOT_VERSION,
+			data: snapshot
+		});
+		assert.ok(json);
+		assert.deepEqual(
+			json.groups[0]?.items.map((tab) => tab.address),
+			[adopted.id, ended_id, gone].map((id) => ({ kind: 'terminal' as const, id }))
+		);
+		reloaded.dispose();
+	});
+
 	test('one saved at another version, or that doesn’t parse, is dropped', () => {
 		const saved = saved_of(app.workspace);
 		assert.ok(from_saved_workspace(app, saved));
@@ -284,6 +319,37 @@ describe('the resume', () => {
 		for (const release of daemon.hold.splice(0)) release();
 		await opening;
 		assert.strictEqual(size_at_return, 444, 'resumed by the time it returned');
+	});
+
+	test('a saved terminal tab another workspace shows now is dropped, and saved so', async () => {
+		vi.useFakeTimers();
+		const terminal_id = create_uuid();
+		const terminal = app.terminals.add({ command: 'sh', status: 'running', terminal_id });
+		app.workspaces.start_persistence();
+		await vi.advanceTimersByTimeAsync(0);
+		await app.projects.open(A);
+		app.intents.terminal_move({ id: terminal.id, to: 'editor' });
+		// B's saved workspace names the same terminal, with a file beside it
+		const scratch = new Frontend();
+		const saved = new Workspace({ app: scratch, json: { root: B } });
+		saved.active_group.open({ kind: 'terminal', id: terminal_id });
+		saved.active_group.open({ kind: 'file', path: A_FILE });
+		daemon.saved.set(key(B), {
+			version: WORKSPACE_SNAPSHOT_VERSION,
+			data: JSON.parse(
+				JSON.stringify({ ...to_workspace_snapshot(scratch, saved), terminal_id: null })
+			)
+		});
+		scratch.dispose();
+		await app.projects.open(B);
+		const b = app.workspaces.get(B);
+		assert.ok(b);
+		assert.isUndefined(b.active_group.get({ kind: 'terminal', id: terminal.id }), 'A keeps it');
+		assert.ok(b.active_group.get({ kind: 'file', path: A_FILE }));
+		const saves = daemon.saves.length;
+		app.workspaces.save(b);
+		await vi.advanceTimersByTimeAsync(WORKSPACE_SAVE_DEBOUNCE * 2);
+		assert.strictEqual(daemon.saves.length, saves + 1, 'the dropped tab saved away');
 	});
 
 	test('nothing saved leaves it as made; a failed load leaves it unsaved', async () => {

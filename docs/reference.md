@@ -46,7 +46,7 @@ registered too but omitted here — they belong to the shared runtime, not zzz
 - `workspace_load` — Load the account's saved workspace at a project's root (`null` for the window with no project open): its snapshot and version, or `null` when none is saved. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 - `workspace_save` — Save the account's workspace at a project's root, replacing the one saved there — the last save wins. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 
-## Intents (32)
+## Intents (33)
 
 UI intents — `local_call` specs called through `app.intents`, run in the
 page, never sent over the wire. History: what a later undo makes of them.
@@ -60,7 +60,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `file_reveal` (reveal the file in the tree) — Show the file explorer's tree in the sidebar and reveal a file or folder there: expand its folders and make its row active. Version: 2. History: navigation
 - `group_focus` (focus an editor group) — Make an editor group the active one — where tabs open and what the tab intents address by default — and focus its tab. Version: 1. History: layout
 - `group_resize` (resize an editor group) — Set an editor group's share of the editor area's width, clamped so it and the group on its right keep a minimum; a splitter's drag ends in one call. Version: 1. History: layout
-- `group_split` (split the editor right) — Split an editor group: a new group to its right, taking half its width, shows the tab (the selected one by default) — then in both — and becomes the active group; a group with no such tab doesn't split. A group closes with its last tab. Version: 1. History: layout
+- `group_split` (split the editor right) — Split an editor group: a new group to its right, taking half its width, shows the tab (the selected one by default) — then in both, but for a terminal's, which moves — and becomes the active group; a group with no such tab doesn't split. A group closes with its last tab. Version: 1. History: layout
 - `markdown_mode_set` (choose the markdown view) — Choose how a markdown file's tab shows it: its source beside a preview, the preview alone, or the source alone. Kept by the tab, so another tab of the file keeps its own. Version: 4. History: layout
 - `nav_toggle` (toggle the nav) — Toggle or set the visibility of the nav, the frame's icon rail. Version: 1. History: layout
 - `palette_toggle` (toggle the command palette) — Toggle or set the visibility of the command palette. Version: 1. History: none
@@ -72,14 +72,15 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `tab_close` (close the tab) — Close a tab, the selected one when omitted — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 5. History: layout
 - `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 4. History: none
 - `tab_move` (move a tab) — Move a tab in front of another, or to the end — of its group, or of another group, where it opens with its view state (an address open there already selects that tab, closing this one); a group the move empties closes. Version: 5. History: layout
-- `tab_open` (open a tab) — Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so. Version: 4. History: navigation
+- `tab_open` (open a tab) — Open a file, chat, terminal, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent` — a terminal's always permanent, moved from the panel or another group. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, terminal, prompt, model, or provider opens a tab saying so. Version: 4. History: navigation
 - `tab_pin` (keep the preview tab open) — Make a preview tab permanent, and select it. Version: 4. History: layout
 - `tab_reopen_closed` (reopen the closed tab) — Reopen the most recently closed tab of a group whose address is not open there. Version: 3. History: layout
 - `tab_select` (select a tab) — Select a tab. Version: 4. History: navigation
+- `terminal_move` (move a terminal) — Move a terminal between the panel and an editor tab, its one view, and focus it — to the editor, a tab of the group (the active one by default); to the panel, its tab closed and the panel showing it. Version: 1. History: layout
 - `terminal_open` (open a new terminal) — Start a shell in a new panel terminal and focus it — by default in the active project's focused repo, else its root. Version: 1. History: layout
 - `terminal_preset_run` (run a terminal preset) — Run a preset as the panel's terminal named for it: focus it if it's running, restart it if it ended, else start it. Version: 1. History: layout
-- `terminal_remove` (remove a terminal) — Close a panel terminal's process if it's running, then remove it from the panel — kept if the close fails, so the process stays reachable. Version: 1. History: none
-- `terminal_restart` (restart a terminal) — Close a panel terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
+- `terminal_remove` (remove a terminal) — Close a terminal's process if it's running, then remove it — from the panel, or its editor tab closing — kept if the close fails, so the process stays reachable. Version: 1. History: none
+- `terminal_restart` (restart a terminal) — Close a terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
 - `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it — one the panel lists, the window's project's or no project's. Version: 1. History: layout
 - `terminal_toggle` (toggle the terminal) — Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal. Version: 1. History: layout
 - `view_show` (show a page) — Show a page of the app in a tab of the active editor group — a prompt by its id, home only beside other tabs (an empty editor area shows it) — or go to a page outside the workbench (about, tabs). The URL follows the focused tab. Version: 7. History: navigation

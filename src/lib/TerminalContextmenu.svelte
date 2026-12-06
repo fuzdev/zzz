@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import Contextmenu from '@fuzdev/fuz_ui/Contextmenu.svelte';
 	import ContextmenuEntry from '@fuzdev/fuz_ui/ContextmenuEntry.svelte';
-	import { icon_paste } from '@fuzdev/fuz_ui/icons.ts';
+	import { icon_arrow_right, icon_paste } from '@fuzdev/fuz_ui/icons.ts';
 	import type { Thunk } from '@fuzdev/fuz_util/function.ts';
 
 	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
@@ -13,6 +13,8 @@
 		paste,
 		read_clipboard = read_clipboard_text,
 		display_command,
+		move,
+		move_label,
 		children
 	}: {
 		get_terminal_text: Thunk<string> | null;
@@ -24,6 +26,9 @@
 		/** Reads the clipboard's text; defaults to `read_clipboard_text`. */
 		read_clipboard?: () => Promise<string>;
 		display_command: string;
+		/** Moves the terminal to its other place (`terminal_move`), named by `move_label`. */
+		move?: () => unknown;
+		move_label?: string;
 		children: Snippet;
 	} = $props();
 
@@ -44,6 +49,16 @@
 	</ContextmenuEntry>
 	{#if get_terminal_text}
 		<ContextmenuEntryCopyToClipboard content={get_terminal_text} label="copy output" />
+	{/if}
+	{#if move}
+		<ContextmenuEntry
+			icon={icon_arrow_right}
+			run={() => {
+				move();
+			}}
+		>
+			<span>{move_label}</span>
+		</ContextmenuEntry>
 	{/if}
 	<!-- a bare shell (`terminal_open`) has no command to copy -->
 	{#if display_command}

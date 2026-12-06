@@ -2,7 +2,7 @@ import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
-import type { EditorTabAddress, SidebarViewName, ViewShowName } from './action_specs.ts';
+import type { TabAddress, SidebarViewName, ViewShowName } from './action_specs.ts';
 
 /** Whether a click is a plain one — the left button, no modifier — not one for a new browser tab. */
 const is_plain_click = (e: MouseEvent): boolean =>
@@ -44,7 +44,7 @@ export const create_sidebar_link_onclick =
  * browser.
  */
 export const create_tab_link_onclick =
-	(app: Frontend, tab: EditorTabAddress): ((e: MouseEvent) => void) =>
+	(app: Frontend, tab: TabAddress): ((e: MouseEvent) => void) =>
 	(e) => {
 		if (!is_plain_click(e)) return;
 		e.preventDefault();

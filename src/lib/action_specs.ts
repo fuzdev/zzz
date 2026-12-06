@@ -561,7 +561,12 @@ export type FileTabAddress = Infer<typeof FileTabAddress>;
 export const ChatTabAddress = object({ kind: literal('chat'), id: Uuid });
 export type ChatTabAddress = Infer<typeof ChatTabAddress>;
 
-/** A terminal's tab, by its cell's id. */
+/**
+ * A terminal's tab, by its cell's id — its one view in the editor, the panel
+ * no longer listing it. An id naming no terminal here reads as ended: a
+ * removed terminal's cell id (a parked tab), or a daemon `terminal_id` a
+ * URL or a resumed snapshot named that no running terminal has.
+ */
 export const TerminalTabAddress = object({ kind: literal('terminal'), id: Uuid });
 export type TerminalTabAddress = Infer<typeof TerminalTabAddress>;
 
@@ -596,9 +601,9 @@ export const ViewTabAddress = object({
 export type ViewTabAddress = Infer<typeof ViewTabAddress>;
 
 /**
- * What an editor tab shows, tagged by `kind` — every kind the editor area
- * is designed for. A group has one tab per address. Terminal tabs don't
- * render yet: tabs and the tab intents take `EditorTabAddress`.
+ * What an editor tab shows, tagged by `kind`. A group has one tab per
+ * address; a terminal's tab is its only view, so a terminal has a tab in at
+ * most one group (`TerminalTabAddress`).
  */
 export const TabAddress = variant('kind', [
 	FileTabAddress,
@@ -608,18 +613,13 @@ export const TabAddress = variant('kind', [
 ]);
 export type TabAddress = Infer<typeof TabAddress>;
 
-// TODO widen to terminal tabs when they render (splits)
-/** The addresses an editor tab takes now — files, chats, and views, a subset of `TabAddress`. */
-export const EditorTabAddress = variant('kind', [FileTabAddress, ChatTabAddress, ViewTabAddress]);
-export type EditorTabAddress = Infer<typeof EditorTabAddress>;
-
 /**
  * Input for `tab_open`: what to open in a tab of `group` (the active group
  * when omitted) — a preview unless `permanent` — and, for a markdown file, a
  * heading to reveal.
  */
 export const TabOpenInput = object({
-	tab: EditorTabAddress,
+	tab: TabAddress,
 	group: optional(Uuid),
 	permanent: optional(boolean),
 	fragment: optional(string)
@@ -627,7 +627,7 @@ export const TabOpenInput = object({
 export type TabOpenInput = Infer<typeof TabOpenInput>;
 
 /** Input for the intents that act on one tab: its address, in `group` (the active group when omitted). */
-export const TabInput = object({ tab: EditorTabAddress, group: optional(Uuid) });
+export const TabInput = object({ tab: TabAddress, group: optional(Uuid) });
 export type TabInput = Infer<typeof TabInput>;
 
 /**
@@ -642,7 +642,7 @@ export type TabFoundOutput = Infer<typeof TabFoundOutput>;
  * omitted), and the markdown view mode to show its file in.
  */
 export const MarkdownModeSetInput = object({
-	tab: EditorTabAddress,
+	tab: TabAddress,
 	group: optional(Uuid),
 	mode: MarkdownViewMode
 });
@@ -656,7 +656,7 @@ export type MarkdownModeSetInput = Infer<typeof MarkdownModeSetInput>;
  * (`EditorTab.comparing`).
  */
 export const FileCompareSetInput = object({
-	tab: EditorTabAddress,
+	tab: TabAddress,
 	group: optional(Uuid),
 	base: nullable(DiskfileCompareBase)
 });
@@ -677,8 +677,8 @@ export type TabCloseOutput = Infer<typeof TabCloseOutput>;
  * else in its own.
  */
 export const TabMoveInput = object({
-	tab: EditorTabAddress,
-	before: nullable(EditorTabAddress),
+	tab: TabAddress,
+	before: nullable(TabAddress),
 	group: optional(Uuid),
 	to_group: optional(Uuid)
 });
@@ -697,7 +697,7 @@ export type TabMoveOutput = Infer<typeof TabMoveOutput>;
  * when omitted).
  */
 export const GroupSplitInput = optional(
-	object({ group: optional(Uuid), tab: optional(EditorTabAddress) })
+	object({ group: optional(Uuid), tab: optional(TabAddress) })
 );
 export type GroupSplitInput = Infer<typeof GroupSplitInput>;
 
@@ -742,16 +742,14 @@ export type TabGroupInput = Infer<typeof TabGroupInput>;
  * omitted. Optional — omit the tab to close the group's selected one (the
  * close chord).
  */
-export const TabCloseInput = optional(
-	object({ tab: optional(EditorTabAddress), group: optional(Uuid) })
-);
+export const TabCloseInput = optional(object({ tab: optional(TabAddress), group: optional(Uuid) }));
 export type TabCloseInput = Infer<typeof TabCloseInput>;
 
 /**
  * Output for `tab_reopen_closed`: the address of the tab it selected, `null`
  * when there was nothing to do.
  */
-export const TabAddressOutput = object({ tab: nullable(EditorTabAddress) });
+export const TabAddressOutput = object({ tab: nullable(TabAddress) });
 export type TabAddressOutput = Infer<typeof TabAddressOutput>;
 
 /**
@@ -764,7 +762,7 @@ export type TabCloseChoice = Infer<typeof TabCloseChoice>;
 
 /** Input for `tab_close_resolve`: the asked-about tab, in `group` (the active group when omitted), and the answer. */
 export const TabCloseResolveInput = object({
-	tab: EditorTabAddress,
+	tab: TabAddress,
 	group: optional(Uuid),
 	choice: TabCloseChoice
 });
@@ -806,7 +804,7 @@ export type PaneResizeOutput = Infer<typeof PaneResizeOutput>;
 export const TerminalIdInput = object({ id: Uuid });
 export type TerminalIdInput = Infer<typeof TerminalIdInput>;
 
-/** Output for `terminal_select`, `terminal_restart`, and `terminal_remove`: whether the panel has the terminal. */
+/** Output for `terminal_select`, `terminal_restart`, `terminal_remove`, and `terminal_move`: whether the terminal was found. */
 export const TerminalFoundOutput = object({ found: boolean });
 export type TerminalFoundOutput = Infer<typeof TerminalFoundOutput>;
 
@@ -821,6 +819,17 @@ export const TerminalOpenInput = optional(
 	})
 );
 export type TerminalOpenInput = Infer<typeof TerminalOpenInput>;
+
+/** Where `terminal_move` puts a terminal: the panel, or a tab of the editor area. */
+export const TerminalPlace = one_of(['panel', 'editor']);
+export type TerminalPlace = Infer<typeof TerminalPlace>;
+
+/**
+ * Input for `terminal_move`: the terminal, by its cell's id, and where it
+ * goes — for `editor`, a tab of `group` (the active group when omitted).
+ */
+export const TerminalMoveInput = object({ id: Uuid, to: TerminalPlace, group: optional(Uuid) });
+export type TerminalMoveInput = Infer<typeof TerminalMoveInput>;
 
 /** Output for `terminal_open` and `terminal_preset_run`: the panel terminal's cell id, `null` for an unknown preset. */
 export const TerminalOpenOutput = object({ id: nullable(Uuid) });
@@ -1544,7 +1553,7 @@ export const terminal_restart_action_spec = {
 	version: 1,
 	history: 'none',
 	description:
-		"Close a panel terminal's process if it's running, then start its command again in a fresh process."
+		"Close a terminal's process if it's running, then start its command again in a fresh process."
 } satisfies IntentActionSpec;
 
 export const terminal_remove_action_spec = {
@@ -1560,7 +1569,23 @@ export const terminal_remove_action_spec = {
 	version: 1,
 	history: 'none',
 	description:
-		"Close a panel terminal's process if it's running, then remove it from the panel — kept if the close fails, so the process stays reachable."
+		"Close a terminal's process if it's running, then remove it — from the panel, or its editor tab closing — kept if the close fails, so the process stays reachable."
+} satisfies IntentActionSpec;
+
+export const terminal_move_action_spec = {
+	method: 'terminal_move',
+	kind: 'local_call',
+	label: 'move a terminal',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: TerminalMoveInput,
+	output: TerminalFoundOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		'Move a terminal between the panel and an editor tab, its one view, and focus it — to the editor, a tab of the group (the active one by default); to the panel, its tab closed and the panel showing it.'
 } satisfies IntentActionSpec;
 
 export const pane_resize_action_spec = {
@@ -1608,7 +1633,7 @@ export const tab_open_action_spec = {
 	version: 4,
 	history: 'navigation',
 	description:
-		'Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so.'
+		"Open a file, chat, terminal, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent` — a terminal's always permanent, moved from the panel or another group. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, terminal, prompt, model, or provider opens a tab saying so."
 } satisfies IntentActionSpec;
 
 export const tab_select_action_spec = {
@@ -1686,7 +1711,7 @@ export const group_split_action_spec = {
 	version: 1,
 	history: 'layout',
 	description:
-		"Split an editor group: a new group to its right, taking half its width, shows the tab (the selected one by default) — then in both — and becomes the active group; a group with no such tab doesn't split. A group closes with its last tab."
+		"Split an editor group: a new group to its right, taking half its width, shows the tab (the selected one by default) — then in both, but for a terminal's, which moves — and becomes the active group; a group with no such tab doesn't split. A group closes with its last tab."
 } satisfies IntentActionSpec;
 
 export const group_focus_action_spec = {
@@ -2115,6 +2140,7 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 	terminal_select_action_spec,
 	terminal_restart_action_spec,
 	terminal_remove_action_spec,
+	terminal_move_action_spec,
 	diff_split_toggle_action_spec,
 	diskfile_details_toggle_action_spec,
 	tab_open_action_spec,

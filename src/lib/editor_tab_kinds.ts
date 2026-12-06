@@ -10,7 +10,7 @@
 
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
+import type { TabAddress, TabCloseChoice } from './action_specs.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import {
 	DISKFILE_DORMANT_LABEL,
@@ -19,6 +19,7 @@ import {
 	to_home_path
 } from './diskfile_helpers.ts';
 import { VIEWS } from './views.ts';
+import { format_terminal_status } from './terminal_panel.ts';
 
 /** What a kind's `resolve_close` reports: done, or why a save failed. */
 export type EditorTabCloseAnswer = { ok: true } | { ok: false; message: string; conflict: boolean };
@@ -47,7 +48,7 @@ export interface EditorTabPresentation {
 }
 
 /** One kind of tab's behavior, for an address of that kind. */
-export interface EditorTabKind<TAddress extends EditorTabAddress> {
+export interface EditorTabKind<TAddress extends TabAddress> {
 	/** Holds what the tab shows, for `holder` (the tab), while the tab is open. */
 	readonly hold: (app: Frontend, address: TAddress, holder: object) => void;
 	/** Lets go of what `hold` held. */
@@ -77,7 +78,7 @@ export interface EditorTabKind<TAddress extends EditorTabAddress> {
 
 /** Every tab kind's behavior, by `kind` — a kind that renders must be here. */
 export type EditorTabKinds = {
-	readonly [K in EditorTabAddress['kind']]: EditorTabKind<Extract<EditorTabAddress, { kind: K }>>;
+	readonly [K in TabAddress['kind']]: EditorTabKind<Extract<TabAddress, { kind: K }>>;
 };
 
 const noop = (): void => {};
@@ -189,6 +190,32 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 			return { label: chat.name, title: undefined, status: '', struck: false, markers: [] };
 		}
 	},
+	// a terminal is the app's, and its process outlives the tab: closing it sends the terminal
+	// back to the panel (`Terminals.in_panel`), so nothing to hold or ask
+	terminal: {
+		hold: noop,
+		release: noop,
+		detached: noop,
+		close_question: () => null,
+		resolve_close: () => null,
+		present: (app, { id }) => {
+			const terminal = app.terminals.items.get(id);
+			if (!terminal) return present_missing('[ended terminal]', 'this terminal isn’t running here');
+			const label = terminal.display_label;
+			if (terminal.status === 'running') {
+				return { label, title: undefined, status: '', struck: false, markers: [] };
+			}
+			const status = format_terminal_status(terminal);
+			return {
+				label,
+				title: `${label} — ${status}`,
+				status,
+				struck: false,
+				// the status's word alone: the tooltip and accessible name carry its exit code
+				markers: [{ text: `(${terminal.status})`, class: 'text_50' }]
+			};
+		}
+	},
 	// a view shows the app's state, so it holds nothing; one by `id` names its thing
 	view: {
 		hold: noop,
@@ -219,6 +246,6 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 };
 
 /** The behavior of `address`'s kind. */
-export const to_editor_tab_kind = <TAddress extends EditorTabAddress>(
+export const to_editor_tab_kind = <TAddress extends TabAddress>(
 	address: TAddress
 ): EditorTabKind<TAddress> => EDITOR_TAB_KINDS[address.kind] as unknown as EditorTabKind<TAddress>;

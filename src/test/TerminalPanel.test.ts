@@ -227,4 +227,24 @@ describe('the terminal panel', () => {
 		assert.deepEqual(intents(), ['panel_toggle', 'terminal_restart', 'panel_toggle']);
 		assert.include(sent, 'terminal_create', 'the restart spawns');
 	});
+
+	test('a terminal moved to the editor leaves the panel, its view with it, and comes back', () => {
+		const a = app.terminals.add({ command: 'a', status: 'exited' });
+		const b = app.terminals.add({ command: 'b', status: 'exited' });
+		app.intents.panel_toggle({ show: true });
+		mount_panel();
+		assert.strictEqual(screens().length, 2);
+		app.intents.terminal_move({ id: a.id, to: 'editor' });
+		flushSync();
+		assert.deepEqual(rows(), ['$ b, exited ?']);
+		assert.deepEqual(screens(), [[true, false]], 'one view: the editor tab’s now');
+		assert.strictEqual(app.terminals.active, b);
+		app.intents.terminal_move({ id: a.id, to: 'panel' });
+		flushSync();
+		assert.deepEqual(rows(), ['$ a, exited ?', '$ b, exited ?']);
+		assert.deepEqual(screens(), [
+			[true, false],
+			[false, true]
+		]);
+	});
 });

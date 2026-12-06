@@ -9,12 +9,14 @@
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
+import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { goto } from '$app/navigation';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
-import type { EditorTabAddress } from '#lib/action_specs.ts';
+import type { TabAddress } from '#lib/action_specs.ts';
 import LocationSync from '#lib/LocationSync.svelte';
 import { Workspace } from '#lib/workspace.svelte.ts';
 import { WORKSPACE_SNAPSHOT_VERSION, to_workspace_snapshot } from '#lib/workspace_snapshot.ts';
@@ -63,9 +65,9 @@ const info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
 	rev: 1
 });
 
-const SETTINGS: EditorTabAddress = { kind: 'view', view: 'settings' };
-const JOBS: EditorTabAddress = { kind: 'view', view: 'jobs' };
-const ACTIONS: EditorTabAddress = { kind: 'view', view: 'actions' };
+const SETTINGS: TabAddress = { kind: 'view', view: 'settings' };
+const JOBS: TabAddress = { kind: 'view', view: 'jobs' };
+const ACTIONS: TabAddress = { kind: 'view', view: 'actions' };
 
 let app: Frontend;
 let target: HTMLElement;
@@ -91,7 +93,7 @@ const paths = (): { paths: Array<string>; index: number } => {
 	return { paths: hrefs.map((href) => new URL(href).pathname), index };
 };
 
-const selected = (): EditorTabAddress | undefined => app.editor.active_group.selected_tab?.address;
+const selected = (): TabAddress | undefined => app.editor.active_group.selected_tab?.address;
 
 beforeEach(() => {
 	app = monkeypatch_zzz_for_tests(new Frontend());
@@ -293,5 +295,64 @@ describe('the saved workspaces', () => {
 		const opened = app.editor.active_group.ordered_tabs.map((tab) => tab.address);
 		assert.deepEqual(opened.slice(0, 2), [SETTINGS, JOBS], 'the saved tabs kept');
 		assert.deepEqual(paths(), { paths: ['/actions'], index: 0 });
+	});
+});
+
+describe('a terminal tab’s location', () => {
+	test('named by the daemon id, rewritten in place by a restart; back finds it by an earlier id', async () => {
+		await mount_at('http://localhost/?project=~/a');
+		const terminal = app.terminals.add({
+			command: 'sh',
+			status: 'exited',
+			terminal_id: create_uuid()
+		});
+		const first_id = terminal.terminal_id!;
+		app.intents.terminal_move({ id: terminal.id, to: 'editor' });
+		await settle();
+		assert.deepEqual(paths(), { paths: ['/', `/terminals/${first_id}`], index: 1 });
+		// a restart: the cell's new process, with no daemon id (the spawn fails for want of a transport)
+		allow_logged_error('no transport available', 'the test runs without a transport');
+		allow_logged_error('terminal_create failed', 'the spawn fails for want of a transport');
+		void app.terminals.restart(terminal);
+		await settle();
+		assert.deepEqual(
+			paths(),
+			{ paths: ['/', `/terminals/${terminal.id}`], index: 1 },
+			'the cell’s id while it has none, in place'
+		);
+		app.intents.tab_open({ tab: SETTINGS, permanent: true });
+		await settle();
+		fake_back();
+		await settle();
+		assert.deepEqual(selected(), { kind: 'terminal', id: terminal.id });
+	});
+
+	test('focused in the group showing it, never moved; a dead id opens a tab saying so', async () => {
+		await mount_at('http://localhost/?project=~/a');
+		const terminal = app.terminals.add({
+			command: 'sh',
+			status: 'exited',
+			terminal_id: create_uuid()
+		});
+		app.intents.tab_open({ tab: SETTINGS, permanent: true });
+		app.intents.terminal_move({ id: terminal.id, to: 'editor' });
+		const [first] = app.workspace.groups;
+		assert.ok(first);
+		app.intents.group_split({ tab: SETTINGS });
+		await settle();
+		const second = app.editor.active_group;
+		assert.notStrictEqual(second, first);
+		// a link to the terminal, by its daemon id: focused where it is
+		reset_fake_history(`http://localhost/terminals/${terminal.terminal_id}?project=~/a`);
+		await settle();
+		assert.strictEqual(app.editor.active_group, first);
+		assert.deepEqual(selected(), { kind: 'terminal', id: terminal.id });
+		assert.isUndefined(second.get({ kind: 'terminal', id: terminal.id }));
+
+		const dead = create_uuid();
+		reset_fake_history(`http://localhost/terminals/${dead}?project=~/a`);
+		await settle();
+		assert.deepEqual(selected(), { kind: 'terminal', id: dead });
+		assert.strictEqual(app.editor.active_group.selected_tab?.key, `terminal:${dead}`);
 	});
 });

@@ -286,6 +286,25 @@ export const create_palette_commands = (
 			`show the terminal ${terminal.display_label}`
 		);
 	}
+	// a terminal's one view moves: the panel's shown one to the editor, the selected tab's back
+	if (active) {
+		add_intent(
+			'terminal_move',
+			{ id: active.id, to: 'editor' },
+			`move the terminal ${active.display_label} to the editor`
+		);
+	}
+	const selected_terminal =
+		selected_tab?.address.kind === 'terminal'
+			? app.terminals.items.get(selected_tab.address.id)
+			: undefined;
+	if (selected_terminal) {
+		add_intent(
+			'terminal_move',
+			{ id: selected_terminal.id, to: 'panel' },
+			`move the terminal ${selected_terminal.display_label} to the panel`
+		);
+	}
 
 	add_intent(
 		'diskfile_details_toggle',
