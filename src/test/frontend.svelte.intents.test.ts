@@ -46,7 +46,8 @@ describe('the intent roster', () => {
 					spec.method === 'tab_close_resolve' ||
 					spec.method === 'file_rename' ||
 					spec.method === 'terminal_restart' ||
-					spec.method === 'terminal_remove',
+					spec.method === 'terminal_remove' ||
+					spec.method === 'file_save',
 				spec.method
 			);
 			assert.ok(spec.label.length && spec.label === spec.label.toLowerCase(), spec.method);

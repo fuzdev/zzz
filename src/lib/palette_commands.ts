@@ -220,6 +220,12 @@ export const create_palette_commands = (
 		});
 	}
 
+	// the file
+	// a tab whose view edits — an image's or audio's has no editing state
+	if (selected_tab && path && app.diskfiles.find_editor_state(path)) {
+		add_intent('file_save', undefined);
+	}
+
 	// the explorer
 	if (workspace.explorer_mode === 'tree') {
 		add_intent('explorer_mode_set', { mode: 'list' }, 'show the files as a list');

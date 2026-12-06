@@ -345,6 +345,11 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'terminal_move', 'execute', 'handling'>
 		) => ActionOutputs['terminal_move'];
 	};
+	file_save?: {
+		execute?: (
+			action_event: TypedActionEvent<'file_save', 'execute', 'handling'>
+		) => ActionOutputs['file_save'] | Promise<ActionOutputs['file_save']>;
+	};
 	diff_split_toggle?: {
 		execute?: (
 			action_event: TypedActionEvent<'diff_split_toggle', 'execute', 'handling'>

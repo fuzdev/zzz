@@ -20,6 +20,7 @@ import DiskfileStatusLabel from '#lib/DiskfileStatusLabel.svelte';
 import PartEditorForDiskfile from '#lib/PartEditorForDiskfile.svelte';
 import PartSummary from '#lib/PartSummary.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
+import { handle_keymap_keydown } from '#lib/keymap.ts';
 import { DiskfilePart } from '#lib/part.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
@@ -67,13 +68,18 @@ const animate_stub = function (this: Element): Animation {
 	return animation as unknown as Animation;
 };
 
+const run_keymap = (e: KeyboardEvent): void => void handle_keymap_keydown(e, app, true);
+
 beforeEach(() => {
+	// Ctrl+S is the workbench keymap's (`file_save`), which `Dashboard` runs on `window`
+	window.addEventListener('keydown', run_keymap, { capture: true });
 	Element.prototype.animate = animate_stub;
 	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
+	window.removeEventListener('keydown', run_keymap, { capture: true });
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	vi.restoreAllMocks();
 	if (animate_original) {

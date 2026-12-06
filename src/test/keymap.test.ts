@@ -13,6 +13,7 @@ import {
 	type KeymapApp
 } from '#lib/keymap.ts';
 import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
+import { SAVE_SHORTCUT_ATTRIBUTE } from '#lib/save_shortcut.ts';
 
 /** A stand-in app: its `Ui` state, and intents that set it as the real handlers do. */
 interface TestApp extends KeymapApp {
@@ -31,6 +32,9 @@ interface TestApp extends KeymapApp {
 	/** How many times the editor split, and the groups focused, by place. */
 	splits: number;
 	focused: Array<number | undefined>;
+	/** The active group's selected tab, a file's when its `path` is set — what Ctrl+S saves. */
+	editor: { active_group: { selected_tab: { path: string | null } | undefined } };
+	saves: number;
 }
 
 const create_ui = (): TestApp => {
@@ -46,6 +50,8 @@ const create_ui = (): TestApp => {
 		reopens: 0,
 		splits: 0,
 		focused: [],
+		editor: { active_group: { selected_tab: { path: '/w/a.ts' } } },
+		saves: 0,
 		get ui() {
 			return ui;
 		},
@@ -77,6 +83,10 @@ const create_ui = (): TestApp => {
 			group_focus: (input) => {
 				ui.focused.push(input?.index);
 				return { found: true };
+			},
+			file_save: () => {
+				ui.saves++;
+				return Promise.resolve({ ok: true as const, value: { result: 'saved' as const } });
 			}
 		}
 	};
@@ -413,6 +423,38 @@ describe('handle_keymap_keydown', () => {
 		assert.isTrue(ui.show_palette);
 	});
 
+	test('Ctrl+S and Cmd+S save the selected file tab, from a text field too, but a terminal keeps them', () => {
+		const ui = create_ui();
+		const input = add(document.createElement('input'));
+		assert.ok(press(input, 's', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.ok(press(input, 'S', ui, { ctrlKey: true }).ran, 'Caps Lock');
+		assert.ok(press(input, 's', ui, { metaKey: true }).ran);
+		assert.strictEqual(ui.saves, 3);
+		const terminal = add(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		assert.isFalse(press(terminal, 's', ui, { ctrlKey: true }).ran);
+		assert.strictEqual(ui.saves, 3);
+	});
+
+	test('Ctrl+S goes on, unswallowed, to an editor saving itself, with no file tab, or off the workbench', () => {
+		const ui = create_ui();
+		const editor = add(document.createElement('textarea'));
+		editor.setAttribute(SAVE_SHORTCUT_ATTRIBUTE, '');
+		const button = add(document.createElement('button'));
+		const cases: Array<[Element, boolean]> = [
+			[editor, true],
+			[button, false]
+		];
+		for (const [target, workbench] of cases) {
+			const { event, ran } = press(target, 's', ui, { ctrlKey: true }, workbench);
+			assert.isFalse(ran || event.defaultPrevented);
+		}
+		ui.editor.active_group.selected_tab = { path: null };
+		const { event, ran } = press(button, 's', ui, { ctrlKey: true });
+		assert.isFalse(ran || event.defaultPrevented, 'a view tab selected');
+		assert.strictEqual(ui.saves, 0);
+	});
+
 	test('a modal dialog keeps the palette, terminal, and tab chords from acting behind it, swallowed', () => {
 		const ui = create_ui();
 		const button = add(document.createElement('button'));
@@ -431,6 +473,8 @@ describe('handle_keymap_keydown', () => {
 		assert.ok(press(button, 'q', ui, { ctrlKey: true }).event.defaultPrevented);
 		assert.ok(press(button, 'Q', ui, { ctrlKey: true, shiftKey: true }).event.defaultPrevented);
 		assert.deepEqual([ui.closes, ui.reopens], [0, 0], 'nor do the tab chords act behind it');
+		assert.ok(press(button, 's', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.strictEqual(ui.saves, 0, 'nor a save behind it');
 		assert.isTrue(press(button, 'j', ui, { ctrlKey: true }).ran, 'a pane still toggles');
 		assert.isTrue(ui.show_panel);
 	});

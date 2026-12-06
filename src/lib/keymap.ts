@@ -8,7 +8,11 @@
  * one, outside a text field; Ctrl+backslash splits the editor right and
  * Ctrl+1, Ctrl+2, and Ctrl+3 focus the first three editor groups — left to
  * the browser, whose tab switch they are, where there's no such group to
- * focus or only one.
+ * focus or only one. Ctrl+S (and Cmd+S, Shift held neither) saves the
+ * active group's selected file tab — left to an editor that saves itself
+ * (`is_save_shortcut_target`, a prompt part's file) and, with no file tab
+ * selected or off the workbench, to the browser; a file tab whose view
+ * doesn't edit (an image, audio) takes it and saves nothing.
  *
  * A key meant for what has focus is left alone: a terminal view that takes
  * keys (`is_fuz_terminal_key_target`) keeps every key but one — a backtick,
@@ -19,8 +23,8 @@
  * text field keeps the printable keys and the tab chords (Ctrl+Q,
  * Ctrl+Shift+Q), but not the other chords with Ctrl: they act from
  * anywhere but a terminal (a binding's `when`). The terminal's chord and
- * the tab chords wait out a modal dialog, whose inert page would refuse the
- * terminal's focus and which the tab chords would act behind. Off the
+ * the tab chords (and Ctrl+S) wait out a modal dialog, whose inert page
+ * would refuse the terminal's focus and which the tab chords would act behind. Off the
  * workbench (about, tabs, a page not found) the tab chords do nothing: the
  * editor area is hidden there, its tabs out of sight.
  *
@@ -30,6 +34,7 @@
 import { is_editable, swallow } from '@fuzdev/fuz_util/dom.ts';
 
 import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
+import { is_save_shortcut_target } from './save_shortcut.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
 import type { LocalCallActionMethod } from './action_metatypes.ts';
 import type { GroupFocusInput } from './action_specs.ts';
@@ -70,7 +75,8 @@ export type KeymapBareMethod =
 	| 'terminal_toggle'
 	| 'tab_close'
 	| 'tab_reopen_closed'
-	| 'group_split';
+	| 'group_split'
+	| 'file_save';
 
 /** The intents a chord calls — `group_focus` with the group's place as its input. */
 export type KeymapMethod = KeymapBareMethod | 'group_focus';
@@ -154,6 +160,13 @@ export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 		method: 'group_split',
 		when: 'not_in_terminal'
 	},
+	{
+		chord: { key: 's', ctrl: true },
+		label: 'Ctrl+S',
+		method: 'file_save',
+		when: 'not_in_terminal'
+	},
+	{ chord: { key: 's', meta: true }, label: 'Cmd+S', method: 'file_save', when: 'not_in_terminal' },
 	to_group_focus_binding(1),
 	to_group_focus_binding(2),
 	to_group_focus_binding(3)
@@ -252,6 +265,7 @@ export const is_keymap_excluded = (when: KeymapWhen, target: EventTarget | null)
 /** The bindings past the palette's (its own branch) that do nothing while a modal dialog is open. */
 const MODAL_WAITING_METHODS: ReadonlySet<KeymapMethod> = new Set([
 	'terminal_toggle',
+	'file_save',
 	'tab_close',
 	'tab_reopen_closed',
 	'group_split',
@@ -270,6 +284,12 @@ const WORKBENCH_METHODS: ReadonlySet<KeymapMethod> = new Set([
 export interface KeymapApp {
 	readonly ui: { readonly show_palette: boolean };
 	readonly workspace: { readonly groups: { readonly length: number } };
+	/** The active group's selected tab's file — what Ctrl+S saves (`file_save`). */
+	readonly editor: {
+		readonly active_group: {
+			readonly selected_tab?: { readonly path: string | null } | undefined;
+		};
+	};
 	readonly intents: Pick<FrontendIntentsApi, KeymapMethod>;
 }
 
@@ -297,6 +317,16 @@ export const handle_keymap_keydown = (
 	) {
 		return false;
 	}
+	// Ctrl+S is a file tab's: with none selected, or in an editor saving itself (a prompt part's
+	// file), the key goes on — to that editor, or the browser
+	if (
+		binding.method === 'file_save' &&
+		(!workbench ||
+			app.editor.active_group.selected_tab?.path == null ||
+			is_save_shortcut_target(event.target))
+	) {
+		return false;
+	}
 	if (binding.method === 'palette_toggle') {
 		// the browser's own Ctrl+K (its search bar) stays shut wherever the focus is
 		if (app.ui.show_palette) {
@@ -320,6 +350,6 @@ export const handle_keymap_keydown = (
 	// the tab chords would act on tabs out of sight
 	if (!workbench && WORKBENCH_METHODS.has(binding.method)) return true;
 	if (binding.method === 'group_focus') app.intents.group_focus(binding.input);
-	else app.intents[binding.method]();
+	else void app.intents[binding.method]();
 	return true;
 };

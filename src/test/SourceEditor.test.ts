@@ -26,49 +26,12 @@ const render = (props: Record<string, unknown>) => {
 	return { target, textarea, mounted };
 };
 
-const type_into = (textarea: HTMLTextAreaElement, value: string): void => {
-	textarea.value = value;
-	textarea.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
-const press_save = (target: EventTarget): KeyboardEvent => {
-	const event = new KeyboardEvent('keydown', {
-		key: 's',
-		ctrlKey: true,
-		bubbles: true,
-		cancelable: true
-	});
-	target.dispatchEvent(event);
-	return event;
-};
-
 describe('SourceEditor', () => {
 	test('renders the value highlighted as its lang, readonly when asked', () => {
 		const { target, textarea } = render({ value: '# hi', lang: 'md', readonly: true });
 		assert.strictEqual(textarea.value, '# hi');
 		assert.isTrue(textarea.readOnly);
 		assert.strictEqual(target.querySelector('.code_textarea')?.getAttribute('data-lang'), 'md');
-	});
-
-	test('Ctrl+S in the textarea saves the typed value', () => {
-		const saved: Array<string> = [];
-		const { textarea } = render({ value: 'a', onsave: (v: string) => saved.push(v) });
-		type_into(textarea, 'ab');
-		const event = press_save(textarea);
-		assert.deepEqual(saved, ['ab']);
-		assert.isTrue(event.defaultPrevented);
-	});
-
-	test("'focused' ignores Ctrl+S elsewhere on the page, 'page' takes it", () => {
-		const saved: Array<string> = [];
-		render({ value: 'focused', onsave: (v: string) => saved.push(v) });
-		press_save(document.body);
-		assert.deepEqual(saved, []);
-
-		render({ value: 'page', onsave: (v: string) => saved.push(v), save_shortcut: 'page' });
-		press_save(document.body);
-		assert.deepEqual(saved, ['page']);
 	});
 
 	test('a pending focus key equal to its own focuses the textarea', () => {

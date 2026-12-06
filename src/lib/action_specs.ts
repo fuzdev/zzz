@@ -631,6 +631,23 @@ export const TabInput = object({ tab: TabAddress, group: optional(Uuid) });
 export type TabInput = Infer<typeof TabInput>;
 
 /**
+ * Input for `file_save`: the file tab whose file to save, in `group` — the
+ * active group, and its selected tab, when omitted.
+ */
+export const FileSaveInput = optional(
+	object({ tab: optional(FileTabAddress), group: optional(Uuid) })
+);
+export type FileSaveInput = Infer<typeof FileSaveInput>;
+
+/**
+ * Output for `file_save`: `saved`; `not_saved` — refused or failed, a
+ * conflict pointing at its notice (the view says why); or `no_file` — no
+ * such file tab, or none an editing view shows (an image's, audio's).
+ */
+export const FileSaveOutput = object({ result: one_of(['saved', 'not_saved', 'no_file']) });
+export type FileSaveOutput = Infer<typeof FileSaveOutput>;
+
+/**
  * Output for `tab_select`, `tab_pin`, `markdown_mode_set`, and
  * `file_compare_set`: whether a tab with the address was there to act on.
  */
@@ -1572,6 +1589,22 @@ export const terminal_remove_action_spec = {
 		"Close a terminal's process if it's running, then remove it — from the panel, or its editor tab closing — kept if the close fails, so the process stays reachable."
 } satisfies IntentActionSpec;
 
+export const file_save_action_spec = {
+	method: 'file_save',
+	kind: 'local_call',
+	label: 'save the file',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: FileSaveInput,
+	output: FileSaveOutput,
+	async: true,
+	version: 1,
+	history: 'none',
+	description:
+		"Save a file tab's edits to disk (the active group's selected tab by default) — a change on disk since the edit blocks it, the tab's conflict notice taking the focus."
+} satisfies IntentActionSpec;
+
 export const terminal_move_action_spec = {
 	method: 'terminal_move',
 	kind: 'local_call',
@@ -2141,6 +2174,7 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 	terminal_restart_action_spec,
 	terminal_remove_action_spec,
 	terminal_move_action_spec,
+	file_save_action_spec,
 	diff_split_toggle_action_spec,
 	diskfile_details_toggle_action_spec,
 	tab_open_action_spec,

@@ -16,7 +16,7 @@
 	import DiskfilePartView from './DiskfilePartView.svelte';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
-	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
+	import DiskfileConflictNotice from './DiskfileConflictNotice.svelte';
 	import DiskfileSaveErrorNotice from './DiskfileSaveErrorNotice.svelte';
 	import DiskfileCompareView, { return_focus_on_compare_stop } from './DiskfileCompareView.svelte';
 	import TutorialForDiskfiles from './TutorialForDiskfiles.svelte';
@@ -36,13 +36,6 @@
 
 	const app = frontend_context.get();
 
-	/**
-	 * Whether the tab is in the active group — whose view alone takes the page's
-	 * Ctrl+S (and a markdown view its mode chords), so with groups side by side
-	 * the chord acts on the one being worked in.
-	 */
-	const in_active_group = $derived(tab.group === app.editor.active_group);
-
 	// app-level, so switching tabs or remounting keeps the draft, selection, and save state
 	const editor_state = $derived(app.diskfiles.get_editor_state(diskfile));
 
@@ -53,7 +46,6 @@
 
 	// Reference to the content editor component
 	let content_editor: { focus: () => void } | undefined = $state.raw();
-	let conflict_notice: { focus: () => boolean } | undefined = $state.raw();
 	let compare_view: { focus: () => void } | undefined = $state.raw();
 	let root_el: HTMLElement | undefined = $state.raw();
 
@@ -62,9 +54,6 @@
 		() => tab,
 		() => root_el
 	);
-
-	// a blocked save points at the conflict notice rather than doing nothing silently
-	const save = (): Promise<void> => save_from_view(editor_state, () => conflict_notice);
 
 	// the caret and scroll are the tab's, restored once the content is in the textarea and it's
 	// shown - hidden under a compare, it can't scroll
@@ -121,8 +110,8 @@
 					{DISKFILE_UNCOVERED_LABEL} — saving checks it hasn't changed on disk
 				</p>
 			{/if}
+			<!-- Ctrl+S is the keymap's (`file_save`), which asks this notice for the focus when blocked -->
 			<DiskfileConflictNotice
-				bind:this={conflict_notice}
 				{editor_state}
 				onresolve={() => {
 					if (tab.comparing) {
@@ -164,8 +153,6 @@
 							: '[content not loaded]'}
 					readonly={!editor_state.can_edit}
 					attrs={textarea_attrs}
-					save_shortcut={in_active_group ? 'page' : 'focused'}
-					onsave={save}
 				/>
 			</div>
 		</div>

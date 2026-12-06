@@ -1,0 +1,50 @@
+/**
+ * Saving a file from a view or the `file_save` intent, pointing at the
+ * conflict notice when the save is blocked.
+ *
+ * @module
+ */
+
+import { tick } from 'svelte';
+
+import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
+
+/**
+ * Saves the file, pointing at the conflict notice when the save is blocked —
+ * up front, or once the save's wait for the file's read
+ * (`DiskfileEditorState.save_changes`) uncovers a change on disk. A conflict
+ * found after the wait takes the focus only while the user hasn't moved on:
+ * focus where it was when the save started (or on `<body>`), and nothing
+ * typed since — so a keystroke made while the read waits is never taken
+ * away from the editor.
+ *
+ * @param editor_state - the file's editing state, which saves
+ * @param focus_conflict - moves the focus to the conflict notice, read when
+ *   needed — after the wait, the one shown then; returns whether it asked
+ *   (a view's notice, or a request one answers)
+ * @returns whether the file saved
+ */
+export const save_from_view = async (
+	editor_state: DiskfileEditorState,
+	focus_conflict: () => boolean
+): Promise<boolean> => {
+	if (editor_state.has_conflict && focus_conflict()) return false;
+	const focused_at_start = document.activeElement;
+	const content_at_start = editor_state.current_content;
+	const saved = await editor_state.save_changes();
+	if (saved || !editor_state.has_conflict) return saved;
+	const focused = document.activeElement;
+	if (focused !== focused_at_start && focused !== document.body) return false;
+	if (editor_state.current_content !== content_at_start) return false;
+	// defensive: the notice has rendered by now in practice (Svelte flushes
+	// in a microtask), but a tick costs nothing and covers a slower render
+	await tick();
+	focus_conflict();
+	return false;
+};
+
+/**
+ * The key (`Ui.request_element_focus`) that a file tab's conflict notice
+ * takes the focus by — the tab's id, suffixed, as its editor's is the bare id.
+ */
+export const to_conflict_focus_key = (tab_id: string): string => tab_id + ':conflict';

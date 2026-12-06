@@ -46,7 +46,7 @@ registered too but omitted here — they belong to the shared runtime, not zzz
 - `workspace_load` — Load the account's saved workspace at a project's root (`null` for the window with no project open): its snapshot and version, or `null` when none is saved. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 - `workspace_save` — Save the account's workspace at a project's root, replacing the one saved there — the last save wins. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 
-## Intents (33)
+## Intents (34)
 
 UI intents — `local_call` specs called through `app.intents`, run in the
 page, never sent over the wire. History: what a later undo makes of them.
@@ -58,6 +58,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `file_compare_set` (compare the file) — Show a file's changes in its tab: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it. Version: 4. History: layout
 - `file_rename` (rename the file) — Rename a file within its folder (`diskfile_rename`, carrying its transcripts), its tab, draft, and file parts following — refused for a file that's saving, recording, or not on disk, and onto a name open here. Version: 1. History: none
 - `file_reveal` (reveal the file in the tree) — Show the file explorer's tree in the sidebar and reveal a file or folder there: expand its folders and make its row active. Version: 2. History: navigation
+- `file_save` (save the file) — Save a file tab's edits to disk (the active group's selected tab by default) — a change on disk since the edit blocks it, the tab's conflict notice taking the focus. Version: 1. History: none
 - `group_focus` (focus an editor group) — Make an editor group the active one — where tabs open and what the tab intents address by default — and focus its tab. Version: 1. History: layout
 - `group_resize` (resize an editor group) — Set an editor group's share of the editor area's width, clamped so it and the group on its right keep a minimum; a splitter's drag ends in one call. Version: 1. History: layout
 - `group_split` (split the editor right) — Split an editor group: a new group to its right, taking half its width, shows the tab (the selected one by default) — then in both, but for a terminal's, which moves — and becomes the active group; a group with no such tab doesn't split. A group closes with its last tab. Version: 1. History: layout

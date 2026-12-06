@@ -44,6 +44,7 @@ export const ActionMethod = one_of([
 	'terminal_restart',
 	'terminal_remove',
 	'terminal_move',
+	'file_save',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -151,6 +152,7 @@ export const LocalCallActionMethod = one_of([
 	'terminal_restart',
 	'terminal_remove',
 	'terminal_move',
+	'file_save',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -212,6 +214,7 @@ export const FrontendActionMethod = one_of([
 	'terminal_restart',
 	'terminal_remove',
 	'terminal_move',
+	'file_save',
 	'diff_split_toggle',
 	'diskfile_details_toggle',
 	'tab_open',
@@ -472,6 +475,10 @@ export interface FrontendActionsApi {
 		options?: RpcClientCallOptions
 	) => Promise<Result<{ value: ActionOutputs['terminal_remove'] }, { error: JsonrpcErrorObject }>>;
 	terminal_move: (input: ActionCallInputs['terminal_move']) => ActionOutputs['terminal_move'];
+	file_save: (
+		input?: ActionCallInputs['file_save'],
+		options?: RpcClientCallOptions
+	) => Promise<Result<{ value: ActionOutputs['file_save'] }, { error: JsonrpcErrorObject }>>;
 	diff_split_toggle: (
 		input?: ActionCallInputs['diff_split_toggle']
 	) => ActionOutputs['diff_split_toggle'];

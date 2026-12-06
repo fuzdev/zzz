@@ -1,6 +1,7 @@
 /**
- * The editors' save shortcut, Ctrl+S / Cmd+S — shared by `ContentEditor` and
- * `SourceEditor` so both save the same way.
+ * An editor's own save shortcut, Ctrl+S / Cmd+S while its textarea has
+ * focus (`ContentEditor`'s `onsave`). A file tab's Ctrl+S is the workbench
+ * keymap's (`file_save`).
  *
  * @module
  */
@@ -8,11 +9,16 @@
 import { swallow } from '@fuzdev/fuz_util/dom.ts';
 
 /**
- * Where an editor's save shortcut triggers its save: `'focused'` only while
- * its textarea has focus, `'page'` from anywhere on the page unless a focused
- * editor handles it first. Use `'page'` only for the one main editor of a page.
+ * The attribute an editor with a save of its own (`onsave`) puts on its
+ * textarea, so the workbench's Ctrl+S (the keymap's `file_save`) leaves a key
+ * typed there to it — a prompt part's file, say, rather than the file tab
+ * behind it.
  */
-export type SaveShortcutScope = 'focused' | 'page';
+export const SAVE_SHORTCUT_ATTRIBUTE = 'data-save-shortcut';
+
+/** Whether `target` is in an editor that saves on Ctrl+S itself (`SAVE_SHORTCUT_ATTRIBUTE`). */
+export const is_save_shortcut_target = (target: EventTarget | null): boolean =>
+	target instanceof Element && target.closest(`[${SAVE_SHORTCUT_ATTRIBUTE}]`) !== null;
 
 /**
  * Calls `save` on Ctrl+S / Cmd+S (case-insensitive, without Alt), swallowing

@@ -8,7 +8,8 @@
 	import ErrorMessage from './ErrorMessage.svelte';
 	import DiskfileMetrics from './DiskfileMetrics.svelte';
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
-	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
+	import DiskfileConflictNotice from './DiskfileConflictNotice.svelte';
+	import { save_from_view } from './diskfile_save.ts';
 	import DiskfileHistoryView from './DiskfileHistoryView.svelte';
 	import DiskfilePickerDialog from './DiskfilePickerDialog.svelte';
 	import { icon_file } from '@fuzdev/fuz_ui/icons.ts';
@@ -45,7 +46,7 @@
 	const save = async (): Promise<void> => {
 		if (!editor_state) return;
 		// a blocked save points at the conflict notice rather than doing nothing silently
-		await save_from_view(editor_state, () => conflict_notice);
+		await save_from_view(editor_state, () => conflict_notice?.focus() ?? false);
 	};
 
 	let show_file_picker = $state.raw(false);

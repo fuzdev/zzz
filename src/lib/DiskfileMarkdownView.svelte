@@ -49,7 +49,7 @@
 	import DiskfilePartView from './DiskfilePartView.svelte';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
-	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
+	import DiskfileConflictNotice from './DiskfileConflictNotice.svelte';
 	import DiskfileSaveErrorNotice from './DiskfileSaveErrorNotice.svelte';
 	import DiskfileCompareView, { return_focus_on_compare_stop } from './DiskfileCompareView.svelte';
 	import TutorialForDiskfiles from './TutorialForDiskfiles.svelte';
@@ -57,7 +57,6 @@
 	import Icon from './Icon.svelte';
 	import { DISKFILE_UNCOVERED_LABEL, to_diskfile_unloaded_message } from './diskfile_helpers.ts';
 	import { lang_for_path } from './path_lang.ts';
-	import { handle_save_shortcut_keydown } from './save_shortcut.ts';
 	import { has_open_modal_dialog } from './keymap.ts';
 	import {
 		MARKDOWN_VIEW_MODES,
@@ -100,9 +99,9 @@
 	const app = frontend_context.get();
 
 	/**
-	 * Whether the tab is in the active group — whose view alone takes the page's
-	 * Ctrl+S (and a markdown view its mode chords), so with groups side by side
-	 * the chord acts on the one being worked in.
+	 * Whether the tab is in the active group — whose view alone takes the
+	 * page's mode chords, so with groups side by side they act on the one
+	 * being worked in (Ctrl+S is the keymap's, `file_save`, for the same tab).
 	 */
 	const in_active_group = $derived(tab.group === app.editor.active_group);
 
@@ -147,7 +146,6 @@
 		  }
 		| undefined = $state.raw();
 	let root_el: HTMLElement | undefined = $state.raw();
-	let conflict_notice: { focus: () => boolean } | undefined = $state.raw();
 	let compare_view: { focus: () => void } | undefined = $state.raw();
 
 	return_focus_on_compare_stop(
@@ -211,8 +209,6 @@
 	};
 
 	const handle_keydown = (event: KeyboardEvent): void => {
-		// with no editor mounted, the page still saves on Ctrl+S, as the editor would
-		if (mode === 'preview') handle_save_shortcut_keydown(event, save);
 		if (event.defaultPrevented) return;
 		const next = to_markdown_view_mode_for_shortcut(event);
 		if (!next) return;
@@ -234,9 +230,6 @@
 		const active = document.activeElement;
 		set_mode(next, inside || !active || active === document.body);
 	};
-
-	// a blocked save points at the conflict notice rather than doing nothing silently
-	const save = (): Promise<void> => save_from_view(editor_state, () => conflict_notice);
 
 	// where the editor's caret is, for the preview's mark and the outline
 	let caret_offset: number | null = $state.raw(null);
@@ -480,7 +473,6 @@
 				</p>
 			{/if}
 			<DiskfileConflictNotice
-				bind:this={conflict_notice}
 				{editor_state}
 				onresolve={() => {
 					if (tab.comparing) {
@@ -526,8 +518,6 @@
 							readonly={!editor_state.can_edit}
 							wrapper_attrs={{ class: 'flex:1 min-height:0' }}
 							attrs={source_attrs}
-							save_shortcut={in_active_group ? 'page' : 'focused'}
-							onsave={save}
 							oncaret={handle_caret}
 						/>
 					</div>

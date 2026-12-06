@@ -48,6 +48,7 @@ export const ActionSpecs: ActionSpecs = {
 	terminal_restart: specs.terminal_restart_action_spec,
 	terminal_remove: specs.terminal_remove_action_spec,
 	terminal_move: specs.terminal_move_action_spec,
+	file_save: specs.file_save_action_spec,
 	diff_split_toggle: specs.diff_split_toggle_action_spec,
 	diskfile_details_toggle: specs.diskfile_details_toggle_action_spec,
 	tab_open: specs.tab_open_action_spec,
@@ -120,6 +121,7 @@ export type ActionSpecs = {
 	readonly terminal_restart: typeof specs.terminal_restart_action_spec;
 	readonly terminal_remove: typeof specs.terminal_remove_action_spec;
 	readonly terminal_move: typeof specs.terminal_move_action_spec;
+	readonly file_save: typeof specs.file_save_action_spec;
 	readonly diff_split_toggle: typeof specs.diff_split_toggle_action_spec;
 	readonly diskfile_details_toggle: typeof specs.diskfile_details_toggle_action_spec;
 	readonly tab_open: typeof specs.tab_open_action_spec;
@@ -199,6 +201,7 @@ export interface ActionInputs {
 	terminal_restart: Infer<typeof specs.terminal_restart_action_spec.input>;
 	terminal_remove: Infer<typeof specs.terminal_remove_action_spec.input>;
 	terminal_move: Infer<typeof specs.terminal_move_action_spec.input>;
+	file_save: Infer<typeof specs.file_save_action_spec.input>;
 	diff_split_toggle: Infer<typeof specs.diff_split_toggle_action_spec.input>;
 	diskfile_details_toggle: Infer<typeof specs.diskfile_details_toggle_action_spec.input>;
 	tab_open: Infer<typeof specs.tab_open_action_spec.input>;
@@ -276,6 +279,7 @@ export interface ActionCallInputs {
 	terminal_restart: InferInput<typeof specs.terminal_restart_action_spec.input>;
 	terminal_remove: InferInput<typeof specs.terminal_remove_action_spec.input>;
 	terminal_move: InferInput<typeof specs.terminal_move_action_spec.input>;
+	file_save: InferInput<typeof specs.file_save_action_spec.input>;
 	diff_split_toggle: InferInput<typeof specs.diff_split_toggle_action_spec.input>;
 	diskfile_details_toggle: InferInput<typeof specs.diskfile_details_toggle_action_spec.input>;
 	tab_open: InferInput<typeof specs.tab_open_action_spec.input>;
@@ -353,6 +357,7 @@ export interface ActionOutputs {
 	terminal_restart: Infer<typeof specs.terminal_restart_action_spec.output>;
 	terminal_remove: Infer<typeof specs.terminal_remove_action_spec.output>;
 	terminal_move: Infer<typeof specs.terminal_move_action_spec.output>;
+	file_save: Infer<typeof specs.file_save_action_spec.output>;
 	diff_split_toggle: Infer<typeof specs.diff_split_toggle_action_spec.output>;
 	diskfile_details_toggle: Infer<typeof specs.diskfile_details_toggle_action_spec.output>;
 	tab_open: Infer<typeof specs.tab_open_action_spec.output>;
@@ -548,6 +553,11 @@ export interface ActionEventDatas {
 		'terminal_move',
 		ActionInputs['terminal_move'],
 		ActionOutputs['terminal_move']
+	>;
+	file_save: ActionEventLocalCallData<
+		'file_save',
+		ActionInputs['file_save'],
+		ActionOutputs['file_save']
 	>;
 	diff_split_toggle: ActionEventLocalCallData<
 		'diff_split_toggle',

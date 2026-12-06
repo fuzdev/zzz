@@ -2,8 +2,6 @@
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import CodeTextarea from '@fuzdev/fuz_code/CodeTextarea.svelte';
 
-	import { handle_save_shortcut_keydown, type SaveShortcutScope } from './save_shortcut.ts';
-
 	/**
 	 * A basic source editor: fuz_code's `CodeTextarea`, a textarea highlighted
 	 * as `lang`, plus the editors' save shortcut and focus handling. The
@@ -20,9 +18,7 @@
 		placeholder,
 		focus_key,
 		pending_element_to_focus_key = $bindable(),
-		onsave,
 		oncaret,
-		save_shortcut = 'focused',
 		attrs,
 		wrapper_attrs
 	}: {
@@ -39,16 +35,12 @@
 		/** Focuses the textarea when `pending_element_to_focus_key` equals it, then clears that. */
 		focus_key?: string | number | null | undefined;
 		pending_element_to_focus_key?: string | number | null | undefined;
-		/** Called with the value on Ctrl+S / Cmd+S — see `save_shortcut`. */
-		onsave?: ((value: string) => void) | undefined;
 		/**
 		 * Called with the caret's offset into `value` as it moves — typing,
 		 * clicks, keys, selecting (the moving end of a selection) — and with
 		 * `null` when the textarea goes away.
 		 */
 		oncaret?: ((offset: number | null) => void) | undefined;
-		/** Where Ctrl+S / Cmd+S triggers `onsave` — see `SaveShortcutScope`. */
-		save_shortcut?: SaveShortcutScope | undefined;
 		/** Attributes for the `<textarea>`. */
 		attrs?: SvelteHTMLElements['textarea'] | undefined;
 		/** Attributes for `CodeTextarea`'s wrapper `<div>`, the box the textarea fills. */
@@ -158,17 +150,7 @@
 			}
 		};
 	};
-
-	// the textarea's own handler runs first and swallows the event, so a page-level listener never
-	// saves a different editor than the focused one
-	const handle_save_shortcut = (event: KeyboardEvent): void => {
-		handle_save_shortcut_keydown(event, onsave && (() => onsave(value)));
-	};
 </script>
-
-<svelte:document
-	onkeydown={onsave && save_shortcut === 'page' ? handle_save_shortcut : undefined}
-/>
 
 <!-- attachments on `CodeTextarea` pass through its rest props to the `<textarea>` -->
 <CodeTextarea
@@ -178,10 +160,6 @@
 	{readonly}
 	{placeholder}
 	{wrapper_attrs}
-	onkeydown={(event) => {
-		attrs?.onkeydown?.(event);
-		handle_save_shortcut(event);
-	}}
 	{@attach (el: HTMLTextAreaElement) => {
 		textarea_el = el;
 		return () => {

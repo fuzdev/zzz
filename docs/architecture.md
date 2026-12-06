@@ -467,7 +467,12 @@ and Ctrl+Shift+Q reopens the last closed one (`tab_reopen_closed`)
 anywhere but a text field or a terminal taking keys; Ctrl+backslash
 splits the editor right (`group_split`) and Ctrl+1, Ctrl+2, and Ctrl+3
 focus the first three groups (`group_focus`) from anywhere but a terminal
-taking keys;
+taking keys; Ctrl+S (and Cmd+S) saves the active group's selected file tab
+(`file_save`) from anywhere but a terminal taking keys, waiting out a modal
+dialog — left to an editor that saves itself (`is_save_shortcut_target`, a
+prompt part's file), and to the browser off the workbench or with no file
+tab selected (a file tab whose view doesn't edit, an image's or audio's,
+takes it and saves nothing);
 backtick and `~` toggle the
 nav and the auxbar anywhere but a text field or a terminal taking keys, and
 only without Ctrl, Alt, or Meta (AltGr typing the symbol aside); and
@@ -495,7 +500,8 @@ tab asks about the draft only for its last tab. A group with no tab
 doesn't split. The **active
 group** (`Workspace.active_group`) is where tabs open, what the tab
 intents address by default, what the URL names, and the one whose view
-alone takes the page's Ctrl+S and markdown mode chords; a pointer or the
+alone takes the page's markdown mode chords (Ctrl+S saves its selected
+file tab, `file_save`); a pointer or the
 focus coming into a group makes it active (`group_focus`, also Ctrl+1,
 Ctrl+2, Ctrl+3 — left to the browser's tab switch where no other group is
 there to focus). A tab dragged onto another group's strip or view moves
@@ -1061,7 +1067,7 @@ where it came from. Focus is the DOM's, so a cell asks for it
   so a terminal whose process ended leaves keys — Tab included — to the
   browser. It never takes focus on its own: a click or Tab focuses it. A
   view taking keys marks its root (`data-fuz-terminal-keys`), and the
-  workbench's keymap (`keymap.ts`) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the chords with Ctrl but the tab chords excepted there) — all but Ctrl+backtick, which the view yields (`pass_key`). The app's other global key handlers run beside the panel's terminals, which every page hosts: the markdown view's mode chords leave a key a terminal took (`defaultPrevented`) or whose target is one (`is_fuz_terminal_key_target`) alone, and the page-scoped save shortcut (`save_shortcut.ts`) one a terminal took; a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
+  workbench's keymap (`keymap.ts`) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the chords with Ctrl but the tab chords excepted there) — all but Ctrl+backtick, which the view yields (`pass_key`). The app's other global key handlers run beside the panel's terminals, which every page hosts: the markdown view's mode chords leave a key a terminal took (`defaultPrevented`) or whose target is one (`is_fuz_terminal_key_target`) alone, and the keymap's Ctrl+S (`file_save`) one whose target is one; a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
 - **Status** — `starting` → `running` → `exited` (natural exit via the
   `terminal_exited` broadcast, with its code) or `closed` (the user's
   `terminal_close`, with the code from its response, or `null` if the process
@@ -1980,10 +1986,12 @@ again instead; see "Conflicts" below). If anything moves while
 the write is in flight — more typing, another history entry picked, or an
 external edit landing after the save's own broadcast — the saved content is
 recorded in history but the editor keeps its content and selection, and an
-external edit stays the last-seen disk state. Ctrl+S saves the focused
-editor; the active group's file tab also takes it from anywhere on the page, the
-markdown view included when its preview is shown alone and no editor is
-mounted.
+external edit stays the last-seen disk state. Ctrl+S saves the active
+group's selected file tab from anywhere on the page (the keymap's
+`file_save`), whichever editing view shows it — the markdown preview alone, a
+compare — and a blocked save hands the focus to that tab's conflict notice
+(by its key, `to_conflict_focus_key`); an editor with a save of its own (a
+prompt part's file) keeps the chord while it has focus.
 
 ### Contents on demand
 

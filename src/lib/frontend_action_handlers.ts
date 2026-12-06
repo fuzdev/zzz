@@ -14,6 +14,7 @@ import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helper
 import { is_editor_view, is_workbench_route, to_view_tab_id_error } from './views.ts';
 import { to_app_location_path, to_location_href, to_view_href } from './location.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
+import { save_from_view, to_conflict_focus_key } from './diskfile_save.ts';
 
 /**
  * The editor group a tab intent's `group` names, the active one when
@@ -370,6 +371,27 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 				);
 			}
 			return { found: true };
+		}
+	},
+
+	file_save: {
+		execute: async ({ data: { input } }) => {
+			const group = to_input_group(frontend, input?.group);
+			const tab = input?.tab ? group.get(input.tab) : group.selected_tab;
+			const path = tab?.path ?? null;
+			if (!tab || path === null) return { result: 'no_file' };
+			// the state an editing view made — never one made here: an image's or audio's tab has
+			// none, and one made would hold the file eagerly, re-read on every change
+			const editor_state = frontend.diskfiles.find_editor_state(path);
+			if (!editor_state) return { result: 'no_file' };
+			// a blocked save asks the tab's view for its conflict notice's focus
+			const key = to_conflict_focus_key(tab.id);
+			const saved = await save_from_view(editor_state, () => {
+				if (!editor_state.has_conflict) return false;
+				frontend.ui.request_element_focus(key);
+				return true;
+			});
+			return { result: saved ? 'saved' : 'not_saved' };
 		}
 	},
 
