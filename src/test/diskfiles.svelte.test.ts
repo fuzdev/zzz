@@ -14,6 +14,7 @@ import {
 import type { DiskfileChangeTracker } from '#lib/diskfiles.svelte.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { EditorTab } from '#lib/editor_tab.svelte.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { confirm_unload_with_unsaved_changes, to_file_directories } from '#lib/diskfile_helpers.ts';
 
 import { to_file_tab_address } from '#lib/tab_address.ts';
@@ -1437,6 +1438,75 @@ describe('create_file selects the new file', () => {
 		});
 	}
 
+	test('a selection during the round trip keeps it, whenever the file arrives', async () => {
+		allow_logged_error(
+			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
+			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
+		);
+		for (const arrived_first of [false, true]) {
+			app.dispose();
+			app = monkeypatch_zzz_for_tests(new Frontend());
+			disk = install_fake_disk(app, SOURCE_DIR);
+			let chat_id = null as Uuid | null;
+			setup(() => {
+				// the user picks a chat while the daemon writes the file
+				const chat = app.chats.add();
+				chat_id = chat.id;
+				app.intents.tab_open({ tab: { kind: 'chat', id: chat.id } });
+				if (arrived_first) filer_change('add', PATH_B);
+			});
+
+			await app.diskfiles.create_file('b.txt');
+			if (!arrived_first) filer_change('add', PATH_B);
+
+			assert.ok(chat_id);
+			assert.deepEqual(
+				app.editor.active_group.selected_tab?.address,
+				{ kind: 'chat', id: chat_id },
+				`arrived first: ${arrived_first}`
+			);
+		}
+	});
+
+	test('a selection away and back during the round trip keeps it', async () => {
+		allow_logged_error(
+			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
+			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
+		);
+		const a = setup(() => {
+			const chat = app.chats.add();
+			app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
+			app.intents.tab_select({ tab: to_file_tab_address(a.path) });
+		});
+		const a_tab = app.editor.active_group.selected_tab;
+		assert.ok(a_tab);
+
+		await app.diskfiles.create_file('b.txt');
+		assert.strictEqual(app.editor.active_group.selected_tab, a_tab, 'the same tab, back');
+		filer_change('add', PATH_B);
+
+		assert.strictEqual(app.editor.active_group.selected_tab, a_tab);
+	});
+
+	test('closing a tab that isn’t selected keeps the pending selection', async () => {
+		allow_logged_error(
+			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
+			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
+		);
+		setup();
+		app.diskfiles.add_initial([create_disknode(PATH_C)]);
+		app.diskfiles.select(PATH_C, true);
+		const c_tab = app.editor.active_group.selected_tab;
+		app.diskfiles.select(PATH_A, true);
+		assert.ok(c_tab);
+		await app.diskfiles.create_file('b.txt');
+
+		app.editor.close_tab(c_tab);
+		filer_change('add', PATH_B);
+
+		assert.strictEqual(app.diskfiles.selected_path, PATH_B);
+	});
+
 	test('selecting another file drops the pending selection', async () => {
 		const a = setup();
 		await app.diskfiles.create_file('b.txt');
@@ -1462,6 +1532,7 @@ describe('create_file selects the new file', () => {
 		for (const [name, change_tab] of scenarios) {
 			app.dispose();
 			app = monkeypatch_zzz_for_tests(new Frontend());
+			disk = install_fake_disk(app, SOURCE_DIR);
 			setup();
 			const a_tab = app.editor.active_group.selected_tab;
 			app.diskfiles.add_initial([create_disknode(PATH_C)]);

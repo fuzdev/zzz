@@ -364,16 +364,19 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		const pending = this.#select_on_arrival;
 		if (path !== pending?.path) return;
 		this.#select_on_arrival = null;
-		this.#select_created(path, pending.group);
+		this.#select_created(path, pending.group, pending.selection);
 	}
 
 	/**
 	 * Selects a file `create_file` created in a tab of `group`, the one shown
 	 * when it was created, and reveals it in the tree if that group is still
 	 * the shown one (the tree is the shown workspace's). Nothing if the
-	 * group's workspace closed meanwhile (parked): its cells are disposed.
+	 * group's selection moved since the create began (`selection`, its
+	 * `selection_count` then), or its workspace closed meanwhile (parked):
+	 * its cells are disposed.
 	 */
-	#select_created(path: DiskfilePath, group: EditorGroup): void {
+	#select_created(path: DiskfilePath, group: EditorGroup, selection: number): void {
+		if (group.selection_count !== selection) return;
 		if (!this.app.editor.groups.includes(group)) return;
 		this.select(path, true, group);
 		if (group === this.app.editor.active_group) this.explorer.tree.reveal_created(path);
@@ -381,16 +384,15 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * The file `create_file` created whose `filer_change` hasn't arrived yet,
-	 * selected and revealed in the tree when it does. Not reactive. Dropped
-	 * when it's selected, when the user selects anything else (`select`, or a
-	 * tab change through `EditorArea` — `drop_pending_selection`), when its
-	 * project is removed (`handle_project_removed`), or by the next
-	 * `create_file` — so a file the filer never reports (say under
-	 * `node_modules/`) can't take the selection
-	 * later. Kept with the group shown when it was created, so a project
-	 * switch meanwhile doesn't open it in the other project's strip.
+	 * selected and revealed in the tree when it does — unless the group's
+	 * selection moved since the create began, the user's or not
+	 * (`selection`, its `selection_count` then). Not reactive. Dropped
+	 * when it's selected, when its project is removed
+	 * (`handle_project_removed`), or by the next `create_file`. Kept with the
+	 * group shown when it was created, so a project switch meanwhile doesn't
+	 * open it in the other project's strip.
 	 */
-	#select_on_arrival: { path: DiskfilePath; group: EditorGroup } | null = null;
+	#select_on_arrival: { path: DiskfilePath; group: EditorGroup; selection: number } | null = null;
 
 	/**
 	 * The app-level editing state of `diskfile` (its history and save state,
@@ -1383,7 +1385,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			this.#editor_states.set(to, editor_state);
 		}
 		const pending = this.#select_on_arrival;
-		if (pending?.path === from) this.#select_on_arrival = { path: to, group: pending.group };
+		if (pending?.path === from) this.#select_on_arrival = { ...pending, path: to };
 		this.drafts.move(from, to);
 		this.app.editor.move_path(from, to);
 		this.explorer.move_path(from, to);
@@ -1726,7 +1728,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * (`to_unindexed`), which isn't waited for. It's revealed in the
 	 * tree then too (`DiskfileTreeState.reveal_created`), which the tree mode
 	 * shows, now or on a later switch to it — so a copy made by "edit a copy"
-	 * in the audio and transcript views is revealed as well.
+	 * in the audio and transcript views is revealed as well. Not if the
+	 * group's selection moved since the call, the user's or not
+	 * (`EditorGroup.selection_count`).
 	 *
 	 * A path in a registry project where the index doesn't look — a repo
 	 * that isn't focused, a directory no entry names — is refused before
@@ -1740,6 +1744,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	async create_file_at(path: DiskfilePath, content: string = ''): Promise<void> {
 		this.#select_on_arrival = null;
 		const group = this.app.editor.active_group;
+		const selection = group.selection_count;
 		if (this.is_unfocused_path(normalize_path(path))) throw unindexed_location_error(path);
 
 		const result = await this.app.api.diskfile_create({ path, content });
@@ -1752,22 +1757,13 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		const created_path = parse_or_throw(DiskfilePath, normalize_path(path));
 		// on disk already, or kept here off the index (deleted or uncovered, for a draft or a tab)
 		if (untrack(() => this.index.has(created_path) || this.#cells.has(created_path))) {
-			this.#select_created(created_path, group);
+			this.#select_created(created_path, group, selection);
 		} else {
 			// a path the file index skips never arrives — don't wait for it
 			if (this.is_indexed(created_path) && this.to_unindexed(created_path) === null) {
-				this.#select_on_arrival = { path: created_path, group };
+				this.#select_on_arrival = { path: created_path, group, selection };
 			}
 		}
-	}
-
-	/**
-	 * Drops a pending `create_file` selection after a user-driven tab change —
-	 * selecting, opening, closing the selected tab, or reopening (the
-	 * `EditorArea` methods) — since the user has moved on.
-	 */
-	drop_pending_selection(): void {
-		this.#select_on_arrival = null;
 	}
 
 	/**
@@ -2002,7 +1998,6 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		open_not_preview: boolean = false,
 		group: EditorGroup = this.app.editor.active_group
 	): void {
-		this.#select_on_arrival = null;
 		const address = to_file_tab_address(path);
 		if (open_not_preview) {
 			group.open(address);

@@ -56,8 +56,6 @@ const open_tab = (
 		const error = to_view_tab_id_error(tab);
 		if (error !== null) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.invalid_params, error);
 	}
-	// another tab chosen, so a file waiting to arrive doesn't take the selection after
-	frontend.diskfiles.drop_pending_selection();
 	if (options.permanent) group.open(tab);
 	else group.preview(tab);
 };
@@ -396,8 +394,6 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 			// a tab selects as it is, a preview staying a preview
 			if (tab.path === null) {
 				tab.group.select_tab(tab.id);
-				// another tab chosen, so a file waiting to arrive doesn't take the selection after
-				frontend.diskfiles.drop_pending_selection();
 			} else {
 				frontend.diskfiles.select(tab.path, false, tab.group);
 			}

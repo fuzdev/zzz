@@ -85,18 +85,13 @@ export class EditorArea {
 
 	/**
 	 * Closes a tab, now — see `request_close_tab` for the user-facing
-	 * close. If it was the active group's selected tab, the selection is the
-	 * newly selected tab's — see `Diskfiles.drop_pending_selection`. A draft
-	 * isn't lost either way: it's app-level, and the file reopens on it.
+	 * close. A draft isn't lost: it's app-level, and the file reopens on it.
 	 */
 	close_tab(tab: EditorTab): void {
 		const { group } = tab;
 		if (group.items.by_id.get(tab.id) !== tab) return;
-		const was_selected = tab.is_selected && group === this.active_group;
 		group.settle_close(tab);
 		group.close_tab(tab.id);
-		// closing the selected tab moved the selection, so the user moved on
-		if (was_selected) this.app.diskfiles.drop_pending_selection();
 	}
 
 	/**
@@ -169,7 +164,6 @@ export class EditorArea {
 	reopen_last_closed_tab(group: EditorGroup): EditorTabAddress | null {
 		const tab = group.reopen_last_closed_tab();
 		if (!tab) return null;
-		this.app.diskfiles.drop_pending_selection();
 		return tab.address;
 	}
 
@@ -179,7 +173,6 @@ export class EditorArea {
 	open_tab(tab: EditorTab): void {
 		if (tab.group.items.by_id.get(tab.id) !== tab) return;
 		tab.group.open_tab(tab.id);
-		this.app.diskfiles.drop_pending_selection();
 	}
 
 	/**

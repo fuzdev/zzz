@@ -78,6 +78,24 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	recent_tab_ids: Array<Uuid> = $state.raw()!;
 	max_tab_history: number = $state.raw()!;
 
+	/**
+	 * Counts the selection's moves — every select, open, preview, and close
+	 * of the selected tab, the user's or not, even one that leaves the same
+	 * tab selected. Not reactive and not persisted: a caller compares two
+	 * reads to learn whether the selection moved between them, as
+	 * `Diskfiles` does before selecting a file it created.
+	 */
+	get selection_count(): number {
+		return this.#selection_count;
+	}
+	#selection_count = 0;
+
+	/** Sets the selected tab, counting the move (`selection_count`). */
+	#set_selected(tab_id: Uuid | null): void {
+		this.#selection_count++;
+		this.selected_tab_id = tab_id;
+	}
+
 	items: IndexedCollection<EditorTab> = new IndexedCollection({
 		// closed tabs kept in `recently_closed_tabs` are only read for their address and view state
 		dispose_item: (tab) => {
@@ -280,7 +298,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Sets the selected tab.
 	 */
 	select_tab(tab_id: Uuid): void {
-		this.selected_tab_id = tab_id;
+		this.#set_selected(tab_id);
 		this.#update_tab_history(tab_id);
 	}
 
@@ -398,7 +416,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		const { tab, is_new } = this.#get_or_create_tab(address, 'preview');
 
 		// Select the tab
-		this.selected_tab_id = tab.id;
+		this.#set_selected(tab.id);
 		this.#update_tab_history(tab.id);
 
 		// Only reposition if we're reusing a preview tab for a DIFFERENT address
@@ -423,7 +441,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		const { tab } = this.#get_or_create_tab(address, 'permanent');
 
 		// Select the tab
-		this.selected_tab_id = tab.id;
+		this.#set_selected(tab.id);
 		this.#update_tab_history(tab.id);
 
 		return tab;
@@ -456,22 +474,22 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 			// First try to select the most recently used tab
 			const recent_tab_id = this.find_most_recent_tab(tab_id);
 			if (recent_tab_id) {
-				this.selected_tab_id = recent_tab_id;
+				this.#set_selected(recent_tab_id);
 			} else {
 				// Fall back to simple next/previous logic if no history
 				const tab_index = this.tab_order.indexOf(tab_id);
 
 				// Try to select the next tab first
 				if (tab_index !== -1 && tab_index < this.tab_order.length - 1) {
-					this.selected_tab_id = this.tab_order[tab_index + 1]!; // bounds check guarantees
+					this.#set_selected(this.tab_order[tab_index + 1]!); // bounds check guarantees
 				}
 				// If no next tab, try to select the previous tab
 				else if (tab_index > 0) {
-					this.selected_tab_id = this.tab_order[tab_index - 1]!; // bounds check guarantees
+					this.#set_selected(this.tab_order[tab_index - 1]!); // bounds check guarantees
 				}
 				// If no tabs left, set to null
 				else {
-					this.selected_tab_id = null;
+					this.#set_selected(null);
 				}
 			}
 		}
@@ -628,7 +646,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		this.#push_recently_closed([...closed].reverse());
 
 		// Clear all state
-		this.selected_tab_id = null;
+		this.#set_selected(null);
 		this.preview_tab_id = null;
 		this.tab_order = [];
 		this.recent_tab_ids = [];
