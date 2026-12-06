@@ -318,7 +318,9 @@ menu, the prompt list, the logo, the rail's pages) and to a chat
 (`create_chat_link_onclick`, its input asking for the focus) call their
 intent rather than navigating, the URL following. `view_show` shows a page
 in a tab — a prompt by its id, home only beside other tabs — or goes to a
-page outside the workbench (about, tabs); the sidebar's views are
+page outside the workbench (about, tabs); from about or tabs, `view_show`,
+`tab_open`, and `path_open` go to the tab they opened, which would
+otherwise open out of sight; the sidebar's views are
 `sidebar_toggle`'s, a chat's tab `tab_open`'s. The chat and prompt lists
 highlight the focused tab's (`Chats.selected_id`, `Prompts.selected_id`),
 none while anything else is focused.
@@ -370,8 +372,8 @@ markdown mode, compare, caret, and scroll), selection, and layout; its
 groups' closed-tab stacks and its explorer
 tree's expanded folders and active row aren't kept. A rename follows a
 parked tab (`Workspaces.move_parked_path`); a file deleted while its
-project is closed comes back as a tab with no file, closable from its
-menu, as a chat deleted meanwhile comes back struck through. The
+project is closed comes back struck through, its body saying the file
+is gone, as a chat deleted meanwhile does. The
 tutorial flags, the main menu, and the palette stay `Ui`'s, the app's.
 Workspaces live in page memory.
 
@@ -1771,7 +1773,19 @@ per-file editing state, the drafts store, and the metadata index:
   (`{view: 'prompts', id}`, the prompt list beside it); a chat or prompt
   made on purpose (a "new" button, a duplicate) opens pinned
   (`Chats.show`, `Prompts.show`). A file tab without the backend's
-  filesystem says so in its body, and the other kinds still show.
+  filesystem says so in its body, and the other kinds still show. A file
+  tab with no file here — back onto a deleted file, a pasted link to one
+  outside the open projects — asks the daemon why (`Diskfiles.check_absent`,
+  a `diskfile_read` kept as `Diskfiles.absent`, forgotten when the tab
+  closes or the file gets a cell, asked again when a snapshot lands or a
+  project closes): missing (`path_not_found`),
+  outside every root (`path_not_allowed`), or in a protected directory
+  (`protected_dir_not_allowed`) strikes its label through, and its body
+  says which (`to_diskfile_absence_text`); a file read but not in the
+  index, or another refusal, reads unstruck. Outside the open projects,
+  the body offers to open the file's project (`path_open`, which opens the
+  file too when that project's index holds it; when it doesn't, the tab
+  asks again and says so).
   What a kind holds, asks before closing, and shows — its body, its strip
   label and markers, its context menu — is the kind registry's
   (`EDITOR_TAB_KINDS` in `editor_tab_kinds.ts`, the components in

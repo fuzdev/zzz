@@ -124,6 +124,99 @@ describe('the editor group', () => {
 	});
 });
 
+describe('a file tab with no file here', () => {
+	const settle = async (): Promise<void> => {
+		for (let i = 0; i < 5; i++) await tick();
+		flushSync();
+	};
+
+	test('says the file is gone, its label struck, with nothing to open', async () => {
+		const gone = parse_or_throw(DiskfilePath, '/w/gone.txt');
+		app.intents.tab_open({ tab: to_file_tab_address(gone) });
+		const target = render();
+		assert.include(to_visible_text(target), 'looking for the file');
+		await settle();
+		assert.include(
+			to_visible_text(target),
+			'There is no file at this path — it was deleted or moved, or never existed.'
+		);
+		assert.ok(target.querySelector('.editor-tab-button.struck'), 'struck in the strip');
+		assert.notInclude(to_visible_text(target), 'open its project');
+	});
+
+	test('on disk but not in the index, it says so, offering nothing', async () => {
+		const ignored = parse_or_throw(DiskfilePath, '/w/.env');
+		const api = app.api as unknown as Record<string, unknown>;
+		api.diskfile_read = () =>
+			Promise.resolve({
+				ok: true,
+				value: { contents: 'x', unloaded_reason: null, hash: null, size: 1, ctime: 1, mtime: 1 }
+			});
+		app.intents.tab_open({ tab: to_file_tab_address(ignored) });
+		const target = render();
+		await settle();
+		assert.include(
+			to_visible_text(target),
+			"This file is on disk, but the open project's index doesn't hold it."
+		);
+		assert.notInclude(to_visible_text(target), 'open its project');
+		assert.isNull(target.querySelector('.editor-tab-button.struck'));
+	});
+
+	test('asks nothing until the filesystem is there, then asks again once forgotten', async () => {
+		const gone = parse_or_throw(DiskfilePath, '/w/gone.txt');
+		const api = app.api as unknown as Record<string, unknown>;
+		let asked = 0;
+		api.diskfile_read = () => {
+			asked++;
+			return Promise.resolve({
+				ok: false,
+				error: { code: -32602, message: 'no', data: { reason: 'path_not_found' } }
+			});
+		};
+		app.capabilities.backend = { ...app.capabilities.backend!, status: 'pending' };
+		app.intents.tab_open({ tab: to_file_tab_address(gone) });
+		render();
+		await settle();
+		assert.strictEqual(asked, 0, 'no filesystem yet');
+		app.capabilities.backend = { ...app.capabilities.backend!, status: 'success' };
+		await settle();
+		assert.strictEqual(asked, 1);
+		app.diskfiles.absent.delete(gone);
+		await settle();
+		assert.strictEqual(asked, 2, 'forgotten, so asked again');
+	});
+
+	test('outside the open projects, it offers to open the project holding it', async () => {
+		const outside = parse_or_throw(DiskfilePath, '/elsewhere/x.txt');
+		const api = app.api as unknown as Record<string, unknown>;
+		api.diskfile_read = () =>
+			Promise.resolve({
+				ok: false,
+				error: { code: -32602, message: 'no', data: { reason: 'path_not_allowed' } }
+			});
+		// `path_open` asks the daemon to open the project holding the file
+		const opens: Array<unknown> = [];
+		api.project_open = (input: unknown) => {
+			opens.push(input);
+			return Promise.resolve({ ok: false, error: { code: -32602, message: 'not today' } });
+		};
+		app.intents.tab_open({ tab: to_file_tab_address(outside) });
+		const target = render();
+		await settle();
+		assert.include(to_visible_text(target), 'This file is outside the open projects.');
+		const button = [...target.querySelectorAll('button')].find(
+			(b) => b.textContent.trim() === 'open its project'
+		);
+		assert.ok(button);
+		button.click();
+		await settle();
+		assert.strictEqual(opens.length, 1);
+		assert.include(JSON.stringify(opens[0]), outside);
+		assert.include(to_visible_text(target), "can't open its project: not today");
+	});
+});
+
 describe('chat and view tabs in the group', () => {
 	test('each renders its label in the strip and its body when selected', () => {
 		const chat = app.chats.add({ name: 'greetings' });
@@ -220,7 +313,7 @@ describe('the group header', () => {
 		// a selected tab whose file is gone — one opened for a path nothing is known at
 		app.diskfiles.select(parse_or_throw(DiskfilePath, '/gone/x.ts'));
 		flushSync();
-		assert.include(target.textContent, 'this tab has no diskfile');
+		assert.include(target.textContent, 'looking for the file');
 		assert.isNull(details_button(target));
 	});
 

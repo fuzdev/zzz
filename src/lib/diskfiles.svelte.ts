@@ -39,6 +39,7 @@ import {
 	to_file_directories,
 	to_innermost_root,
 	to_relative_path,
+	type DiskfileAbsence,
 	type FileIndexUnindexedPart
 } from './diskfile_helpers.ts';
 import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
@@ -309,6 +310,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/** Puts `diskfile` in `cells` and brings the index in step (`#sync_index`). */
 	#add_cell(diskfile: Diskfile, disknode?: SerializableDisknode): void {
 		this.#cells.set(diskfile.path, diskfile);
+		// a file here now: whatever `check_absent` found no longer holds
+		this.absent.delete(diskfile.path);
 		this.#sync_index(diskfile, disknode);
 	}
 
@@ -331,6 +334,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/** Drops every cell, record, and draft. */
 	#clear(): void {
 		this.drafts.clear();
+		this.absent.clear();
 		for (const diskfile of Array.from(this.#cells.values())) this.#remove_cell(diskfile, false);
 		for (const record of Array.from(this.index.values())) this.index.delete(record.id);
 	}
@@ -810,6 +814,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	// after its tab closed) stays until the path's next let-go — a re-settle on
 	// every read would also drop the states tests build without holding the file
 	#settle(path: DiskfilePath): void {
+		this.absent.delete(path);
 		this.release_if_unneeded(path);
 		const diskfile = untrack(() => this.#cells.get(path));
 		if (
@@ -869,6 +874,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			if (skip_paths?.has(disknode.id)) continue;
 			this.upsert(disknode);
 		}
+		this.#recheck_absent();
 	}
 
 	/**
@@ -990,6 +996,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 				this.#release_path(path);
 			}
 		});
+		this.#recheck_absent();
 	}
 
 	/**
@@ -1815,6 +1822,68 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			const { reason } = (result.error.data ?? {}) as { reason?: unknown };
 			throw new Error(reason === ERROR_ALREADY_EXISTS ? 'already exists' : result.error.message);
 		}
+	}
+
+	/**
+	 * Why a held path has no file here (`DiskfileAbsence`), for a file tab
+	 * with no cell to show — what `check_absent` found. Forgotten when the
+	 * path's last holder lets go or it gets a cell; asked again on every
+	 * snapshot and project close (`#recheck_absent`).
+	 */
+	readonly absent: SvelteMap<DiskfilePath, DiskfileAbsence> = new SvelteMap();
+
+	/** The paths `check_absent` is asking about. */
+	readonly #absent_checks: Set<DiskfilePath> = new Set();
+
+	/** Bumped by `#recheck_absent`, so a read out across it asks again. */
+	#absent_generation = 0;
+
+	/**
+	 * Asks again about every path in `absent`, keeping each answer until the
+	 * new one lands — what the daemon watches changed (a snapshot: a resync, a
+	 * project opened or focused; a project closed), so a failed read or a
+	 * scope change doesn't stand for good. A read out across it asks again.
+	 */
+	#recheck_absent(): void {
+		this.#absent_generation++;
+		const paths = untrack(() => Array.from(this.absent.keys()));
+		for (const path of paths) void this.check_absent(path, true);
+	}
+
+	/**
+	 * Asks the daemon why a held `path` has no file here — read it, and keep
+	 * what the read says in `absent`: refused (missing, outside every root,
+	 * protected, …) or read (on disk in scope, not in the index). Once per
+	 * path until it's forgotten, unless `again`; nothing for a path with a
+	 * cell, or one let go of, or given a cell, while the read was out. The
+	 * content read is dropped: a file the index doesn't hold gets no cell.
+	 *
+	 * @param again - ask even with an answer kept, which stays until the new one lands
+	 */
+	async check_absent(path: DiskfilePath, again = false): Promise<void> {
+		if (untrack(() => this.#cells.has(path))) return;
+		if (!again && untrack(() => this.absent.has(path))) return;
+		if (this.#absent_checks.has(path)) return;
+		this.#absent_checks.add(path);
+		const generation = this.#absent_generation;
+		let result: ContentReadResult;
+		try {
+			result = await this.#read(path);
+		} finally {
+			this.#absent_checks.delete(path);
+		}
+		if (untrack(() => this.#cells.has(path)) || !this.#holders.has(path)) return;
+		// what the daemon watches changed while the read was out: its answer may be stale
+		if (generation !== this.#absent_generation) {
+			await this.check_absent(path, true);
+			return;
+		}
+		this.absent.set(
+			path,
+			result.ok
+				? { kind: 'unindexed' }
+				: { kind: 'refused', reason: result.reason, message: result.message }
+		);
 	}
 
 	/**

@@ -62,6 +62,26 @@ const open_tab = (
 	else group.preview(tab);
 };
 
+/**
+ * On a page outside the workbench (about, tabs) the editor area isn't shown,
+ * so a tab opened there would be out of sight: goes to the focused tab's
+ * location, which `LocationSync` leaves for the page shown. Nothing on a
+ * workbench route.
+ */
+const show_editor_area = (frontend: Frontend): void => {
+	if (to_route_outside_view(page.route?.id ?? null) === null) return;
+	const address = frontend.editor.active_group.selected_tab?.address ?? null;
+	const root = frontend.projects.active?.root ?? null;
+	const path = to_location_path(address, root, frontend.home_dir);
+	// the project param carried, so `LocationSync` has nothing to put back
+	void goto(
+		to_project_url(
+			new URL(path, page.url.href),
+			root && to_project_url_param(root, frontend.home_dir)
+		)
+	);
+};
+
 export const create_frontend_action_handlers = (frontend: Frontend): FrontendActionHandlers => ({
 	ping: {
 		send_request: ({ data: { request } }) => {
@@ -365,6 +385,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	tab_open: {
 		execute: ({ data: { input } }) => {
 			open_tab(frontend, input.tab, to_input_group(frontend, input.group), input);
+			show_editor_area(frontend);
 		}
 	},
 
@@ -457,6 +478,8 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 				const { code, message, data } = result.error;
 				throw new ThrownJsonrpcError(code, message, data);
 			}
+			// a file opened in a tab: show it — a directory leaves the page as it is
+			if (result.value.file) show_editor_area(frontend);
 			return result.value;
 		}
 	},
@@ -500,20 +523,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 					group
 				);
 			}
-			// on a page outside the workbench (about, tabs) the editor area isn't shown: go to
-			// the view's location, which `LocationSync` leaves for the page shown
-			if (to_route_outside_view(page.route?.id ?? null) !== null) {
-				const address = group.selected_tab?.address ?? null;
-				const root = frontend.projects.active?.root ?? null;
-				const path = to_location_path(address, root, frontend.home_dir);
-				// the project param carried, so `LocationSync` has nothing to put back
-				void goto(
-					to_project_url(
-						new URL(path, page.url.href),
-						root && to_project_url_param(root, frontend.home_dir)
-					)
-				);
-			}
+			show_editor_area(frontend);
 		}
 	},
 

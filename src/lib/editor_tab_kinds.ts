@@ -12,7 +12,12 @@ import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
 import type { Frontend } from './frontend.svelte.ts';
-import { DISKFILE_DORMANT_LABEL, DISKFILE_UNCOVERED_LABEL } from './diskfile_helpers.ts';
+import {
+	DISKFILE_DORMANT_LABEL,
+	DISKFILE_UNCOVERED_LABEL,
+	to_diskfile_absence_text,
+	to_home_path
+} from './diskfile_helpers.ts';
 import { VIEWS } from './views.ts';
 
 /** What a kind's `resolve_close` reports: done, or why a save failed. */
@@ -123,13 +128,21 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 		},
 		present: (app, { path }) => {
 			const diskfile = app.diskfiles.peek(path);
-			const editor_state = diskfile ? app.diskfiles.get_editor_state(diskfile) : null;
-			const dirty = editor_state?.dirty ?? false;
-			const conflict = editor_state?.has_conflict ?? false;
-			const label = diskfile?.path_relative ?? '[no diskfile found]'; // TODO ?
-			const deleted_on_disk = diskfile?.deleted_on_disk ?? false;
-			const uncovered = diskfile?.uncovered ?? false;
-			const dormant = editor_state?.dormant ?? false;
+			if (!diskfile) {
+				// no file here: the body says why, once `Diskfiles.check_absent` has asked
+				const label = to_home_path(path, app.home_dir);
+				const absence = app.diskfiles.absent.get(path);
+				if (!absence) return { label, title: undefined, status: '', struck: false, markers: [] };
+				const { status, struck } = to_diskfile_absence_text(absence);
+				return { label, title: `${label} — ${status}`, status, struck, markers: [] };
+			}
+			const editor_state = app.diskfiles.get_editor_state(diskfile);
+			const dirty = editor_state.dirty;
+			const conflict = editor_state.has_conflict;
+			const label = diskfile.path_relative || path;
+			const deleted_on_disk = diskfile.deleted_on_disk;
+			const uncovered = diskfile.uncovered;
+			const dormant = editor_state.dormant;
 			// the accessible name carries the status the markers and strikethrough show
 			const status = [
 				deleted_on_disk && 'deleted on disk',

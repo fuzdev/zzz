@@ -70,6 +70,76 @@ export const ERROR_INVALID_PATH = 'invalid_path';
  */
 export const ERROR_PATH_NOT_FOUND = 'path_not_found';
 
+/**
+ * `data.reason` of a file action's error for a path outside every root —
+ * twin of `ERROR_PATH_NOT_ALLOWED` in the backend's filesystem handlers.
+ */
+export const ERROR_PATH_NOT_ALLOWED = 'path_not_allowed';
+
+/**
+ * `data.reason` of a file action's error for a path in a protected
+ * directory (a credential directory, another `.zzz`), refused before the
+ * filesystem is touched — twin of `ERROR_PROTECTED_DIR_NOT_ALLOWED` in the
+ * backend's filesystem handlers.
+ */
+export const ERROR_PROTECTED_DIR_NOT_ALLOWED = 'protected_dir_not_allowed';
+
+/**
+ * Why a file tab's path has no file here, as `Diskfiles.check_absent` found:
+ * the read refused it (`reason` its `data.reason`, `null` when it gave
+ * none), or read it — a file on disk in scope that the index doesn't hold.
+ */
+export type DiskfileAbsence =
+	| { readonly kind: 'refused'; readonly reason: string | null; readonly message: string }
+	| { readonly kind: 'unindexed' };
+
+/** How a tab with no file reads, for `to_diskfile_absence_text`. */
+export interface DiskfileAbsenceText {
+	/** A few words for the tab's accessible name and tooltip. */
+	readonly status: string;
+	/** The sentence the tab's body shows. */
+	readonly message: string;
+	/** Whether the tab's label is struck through: the file is gone, or out of reach. */
+	readonly struck: boolean;
+}
+
+/** What a tab with no file says about why (`DiskfileAbsence`). */
+export const to_diskfile_absence_text = (absence: DiskfileAbsence): DiskfileAbsenceText => {
+	if (absence.kind === 'unindexed') {
+		return {
+			status: 'not indexed',
+			message: "This file is on disk, but the open project's index doesn't hold it.",
+			struck: false
+		};
+	}
+	switch (absence.reason) {
+		case ERROR_PATH_NOT_FOUND:
+			return {
+				status: 'not found',
+				message: 'There is no file at this path — it was deleted or moved, or never existed.',
+				struck: true
+			};
+		case ERROR_PATH_NOT_ALLOWED:
+			return {
+				status: 'outside the open projects',
+				message: 'This file is outside the open projects.',
+				struck: true
+			};
+		case ERROR_PROTECTED_DIR_NOT_ALLOWED:
+			return {
+				status: 'in a protected directory',
+				message: 'This file is in a protected directory, which zzz never reads.',
+				struck: true
+			};
+		default:
+			return {
+				status: 'unreadable',
+				message: `This file can't be read: ${absence.message}`,
+				struck: false
+			};
+	}
+};
+
 /** `data.reason` of the error refusing to write over a file whose content wasn't loaded. */
 export const ERROR_CONTENT_NOT_LOADED = 'content_not_loaded';
 

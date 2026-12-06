@@ -155,9 +155,15 @@ describe('the focused tab written to the URL', () => {
 		await mount_at('http://localhost/about');
 		assert.deepEqual(paths(), { paths: ['/about'], index: 0 });
 		assert.strictEqual(fake_history().hrefs[0], 'http://localhost/about?project=~/a');
-		app.intents.tab_open({ tab: SETTINGS });
+		// a tab change that isn't the user's opening one: the sync leaves the page shown
+		app.editor.active_group.preview(SETTINGS);
 		await settle();
 		assert.deepEqual(paths(), { paths: ['/about'], index: 0 }, 'the hidden area’s tab not written');
+		// `tab_open` from there goes to the tab it opened, rather than opening it out of sight
+		app.intents.tab_open({ tab: JOBS });
+		await settle();
+		assert.deepEqual(paths(), { paths: ['/about', '/jobs'], index: 1 });
+		assert.deepEqual(selected(), JOBS);
 	});
 });
 

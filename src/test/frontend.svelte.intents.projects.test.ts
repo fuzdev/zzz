@@ -195,6 +195,32 @@ describe('project_activate and view_show', () => {
 		);
 	});
 
+	test('`tab_open` and `path_open` off the workbench go to the tab they opened', async () => {
+		const chat = app.chats.add();
+		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id } });
+		assert.strictEqual(navigation.goto.mock.calls.length, 0, 'the area shows on a workbench route');
+
+		state.page.route = { id: '/about' };
+		app.intents.tab_open({ tab: { kind: 'view', view: 'settings' } });
+		const pending = app.intents.path_open({ path: FILE });
+		await tick();
+		replies[0]!(opened(ROOT, 'w'));
+		assert.ok((await pending).ok);
+		assert.deepEqual(
+			navigation.goto.mock.calls.map((call) => new URL(call[0], 'http://localhost/').href),
+			['http://localhost/settings', 'http://localhost/files/a.txt?project=/w']
+		);
+	});
+
+	test('`path_open` off the workbench that lands no file stays on the page', async () => {
+		state.page.route = { id: '/about' };
+		const pending = app.intents.path_open({ path: ROOT });
+		await tick();
+		replies[0]!(opened(ROOT, 'w'));
+		assert.ok((await pending).ok);
+		assert.strictEqual(navigation.goto.mock.calls.length, 0);
+	});
+
 	test('`view_show` refuses a sidebar view — `sidebar_toggle` shows those', () => {
 		assert.throws(() => app.intents.view_show({ view: 'files' } as never));
 	});
