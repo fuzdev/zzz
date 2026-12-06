@@ -7,8 +7,9 @@ import type { FrontendActionsApi, LocalCallActionMethod } from './action_metatyp
 /**
  * What a recent-intents entry is for once undo exists. `layout` intents
  * (open, close, move a tab, toggle a panel) are the undoable ones, each with
- * an inverse; `navigation` intents (select a tab, show a view) belong to
- * back / forward instead; `none` changes nothing worth undoing.
+ * an inverse; `navigation` intents (select a tab, show a view) move the
+ * URL, so the browser's back / forward walk them instead; `none` changes
+ * nothing worth undoing.
  */
 export type IntentHistory = 'layout' | 'navigation' | 'none';
 

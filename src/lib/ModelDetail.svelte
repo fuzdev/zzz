@@ -1,7 +1,6 @@
 <script lang="ts">
 	// @slop Claude Sonnet 3.7
 
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
@@ -13,6 +12,7 @@
 	import Icon from './Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import ModelContextmenu from './ModelContextmenu.svelte';
+	import { to_location_path } from './location.ts';
 
 	const {
 		model,
@@ -25,7 +25,8 @@
 	const app = frontend_context.get();
 
 	const at_detail_page = $derived(
-		page.url.pathname === resolve('/models/[slug]', { slug: model.name })
+		page.url.pathname ===
+			to_location_path({ kind: 'view', view: 'models', id: model.name }, null, null)
 	);
 
 	// TODO get model metadata, probably both at build time and runtime for the best UX

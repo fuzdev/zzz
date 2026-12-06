@@ -78,16 +78,20 @@ const add = <T extends Element>(element: T): T => {
 	return element;
 };
 
-/** Dispatch a keydown on `target`, running the handler as `Dashboard` does: on `window`, in capture. */
+/**
+ * Dispatch a keydown on `target`, running the handler as `Dashboard` does: on
+ * `window`, in capture — on a workbench route unless `workbench` is false.
+ */
 const press = (
 	target: Element,
 	key: string,
 	app: KeymapApp,
-	init: KeyboardEventInit = {}
+	init: KeyboardEventInit = {},
+	workbench = true
 ): { event: KeyboardEvent; ran: boolean } => {
 	let ran = false;
 	const handler = (e: KeyboardEvent): void => {
-		ran = handle_keymap_keydown(e, app);
+		ran = handle_keymap_keydown(e, app, workbench);
 	};
 	window.addEventListener('keydown', handler, { capture: true });
 	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
@@ -377,6 +381,21 @@ describe('handle_keymap_keydown', () => {
 		assert.deepEqual([ui.closes, ui.reopens], [0, 0], 'nor do the tab chords act behind it');
 		assert.isTrue(press(button, 'j', ui, { ctrlKey: true }).ran, 'a pane still toggles');
 		assert.isTrue(ui.show_panel);
+	});
+
+	test('off the workbench the tab chords do nothing, swallowed, and the others still act', () => {
+		const ui = create_ui();
+		const button = add(document.createElement('button'));
+		const off = (key: string, init: KeyboardEventInit) => press(button, key, ui, init, false);
+		assert.ok(off('q', { ctrlKey: true }).event.defaultPrevented);
+		assert.ok(off('Q', { ctrlKey: true, shiftKey: true }).event.defaultPrevented);
+		assert.deepEqual([ui.closes, ui.reopens], [0, 0], 'no hidden tab closes or reopens');
+		assert.isTrue(off('j', { ctrlKey: true }).ran, 'a pane still toggles');
+		assert.isTrue(ui.show_panel);
+		assert.isTrue(off('`', { ctrlKey: true }).ran, 'the terminal still toggles');
+		assert.strictEqual(ui.terminal_toggles, 1);
+		assert.isTrue(off('k', { ctrlKey: true }).ran, 'the palette still opens');
+		assert.isTrue(ui.show_palette);
 	});
 
 	test('a held chord toggles once, its repeats swallowed', () => {

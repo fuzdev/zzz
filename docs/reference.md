@@ -44,7 +44,7 @@ registered too but omitted here — they belong to the shared runtime, not zzz
 - `transcription_create` — Queue a transcription of an audio file by the local speech model, and return its job. The transcript is written beside the file as `<name>.<model>.transcript.json`; fails with `conflict` (`already_exists`) if that model's transcript is already there. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 - `transcription_progress` — Segments a running transcription just decoded — a preview; the transcript file is written when the job succeeds. Kind: remote_notification. Initiator: backend. Auth: public
 
-## Intents (32)
+## Intents (30)
 
 UI intents — `local_call` specs called through `app.intents`, run in the
 page, never sent over the wire. History: what a later undo makes of them.
@@ -54,7 +54,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `diskfile_details_toggle` (toggle the file details) — Toggle or set the visibility of the file views' details drawer. Version: 1. History: layout
 - `explorer_mode_set` (show the files as a list or a tree) — Show the file explorer as a flat list or a folder tree. Version: 1. History: layout
 - `file_compare_set` (compare the file) — Show a file's changes in its tab: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it. Version: 3. History: layout
-- `file_rename` (rename the file) — Rename a file within its folder (`diskfile_rename`, carrying its transcripts), its tab, draft, history, and file parts following — refused for a file that's saving, recording, or not on disk, and onto a name open here. Version: 1. History: none
+- `file_rename` (rename the file) — Rename a file within its folder (`diskfile_rename`, carrying its transcripts), its tab, draft, and file parts following — refused for a file that's saving, recording, or not on disk, and onto a name open here. Version: 1. History: none
 - `file_reveal` (reveal the file in the tree) — Show the file explorer's tree in the sidebar and reveal a file or folder there: expand its folders and make its row active. Version: 2. History: navigation
 - `main_menu_toggle` (toggle the main menu) — Toggle or set the visibility of the main menu. Version: 1. History: layout
 - `markdown_mode_set` (choose the markdown view) — Choose how a markdown file's tab shows it: its source beside a preview, the preview alone, or the source alone. Kept by the tab, so another tab of the file keeps its own. Version: 3. History: layout
@@ -65,10 +65,8 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab of the active editor group. Version: 2. History: navigation
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
 - `sidebar_toggle` (toggle the sidebar) — Toggle or set the visibility of the sidebar, the frame's left pane, or show a view in it — a view it shows already hides it. Version: 1. History: layout
-- `tab_back` (go back) — Go back to the tab the selection last left: select it, or preview it if its tab closed. Version: 3. History: navigation
 - `tab_close` (close the tab) — Close a tab, the selected one when omitted — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 4. History: layout
 - `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 3. History: none
-- `tab_forward` (go forward) — Go forward again after going back. Version: 3. History: navigation
 - `tab_move` (move a tab) — Move a tab in front of another of its group, or to the end. Version: 3. History: layout
 - `tab_open` (open a tab) — Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so. Version: 3. History: navigation
 - `tab_pin` (keep the preview tab open) — Make a preview tab permanent, and select it. Version: 3. History: layout

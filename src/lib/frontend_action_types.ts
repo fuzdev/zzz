@@ -357,16 +357,6 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'tab_reopen_closed', 'execute', 'handling'>
 		) => ActionOutputs['tab_reopen_closed'];
 	};
-	tab_back?: {
-		execute?: (
-			action_event: TypedActionEvent<'tab_back', 'execute', 'handling'>
-		) => ActionOutputs['tab_back'];
-	};
-	tab_forward?: {
-		execute?: (
-			action_event: TypedActionEvent<'tab_forward', 'execute', 'handling'>
-		) => ActionOutputs['tab_forward'];
-	};
 	explorer_mode_set?: {
 		execute?: (
 			action_event: TypedActionEvent<'explorer_mode_set', 'execute', 'handling'>

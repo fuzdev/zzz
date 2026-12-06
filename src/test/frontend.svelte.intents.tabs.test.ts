@@ -130,24 +130,6 @@ describe('the tab intents', () => {
 		assert.deepEqual(app.intents.tab_reopen_closed(), { tab: null });
 	});
 
-	test('`tab_back` / `tab_forward` walk the files visited, as navigation', () => {
-		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
-		app.intents.tab_open({ tab: { kind: 'file', path: B } });
-		// the preview reused for another file is a step too
-		app.intents.tab_open({ tab: { kind: 'file', path: C } });
-		assert.deepEqual(app.intents.tab_back(), { tab: { kind: 'file', path: B } });
-		assert.deepEqual(app.intents.tab_back(), { tab: { kind: 'file', path: A } });
-		assert.deepEqual(app.intents.tab_back(), { tab: null });
-		assert.deepEqual(app.intents.tab_forward(), { tab: { kind: 'file', path: B } });
-		assert.strictEqual(app.diskfiles.selected_path, B);
-		assert.deepEqual(
-			app.recent_intents.entries
-				.filter((e) => e.method.startsWith('tab_back'))
-				.map((e) => e.history),
-			['navigation', 'navigation', 'navigation']
-		);
-	});
-
 	test('every tab intent refuses a group that is not there, recorded as failed', async () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
 		const other = create_uuid();
@@ -158,9 +140,7 @@ describe('the tab intents', () => {
 			['tab_pin', () => app.intents.tab_pin({ tab, group: other })],
 			['tab_close', () => app.intents.tab_close({ tab, group: other })],
 			['tab_move', () => app.intents.tab_move({ tab, before: null, group: other })],
-			['tab_reopen_closed', () => app.intents.tab_reopen_closed({ group: other })],
-			['tab_back', () => app.intents.tab_back({ group: other })],
-			['tab_forward', () => app.intents.tab_forward({ group: other })]
+			['tab_reopen_closed', () => app.intents.tab_reopen_closed({ group: other })]
 		];
 		for (const [method, call] of calls) {
 			assert.throws(call, /no such editor group/, method);
@@ -185,14 +165,6 @@ describe('the tab intents', () => {
 			result: 'closed'
 		});
 		assert.deepEqual(tab_paths(), []);
-	});
-
-	test('`tab_back` returns the address it went back to', () => {
-		const { active_group } = app.editor;
-		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
-		app.intents.tab_open({ tab: { kind: 'file', path: B }, permanent: true });
-		const result = app.intents.tab_back({ group: active_group.id });
-		assert.deepEqual(result, { tab: { kind: 'file', path: A } });
 	});
 
 	test('each lands in the recent intents', () => {

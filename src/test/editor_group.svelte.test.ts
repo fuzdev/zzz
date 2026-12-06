@@ -4,14 +4,10 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
 import { create_uuid, type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import {
-	EDITOR_GROUP_CLOSED_MAX,
-	EDITOR_GROUP_HISTORY_MAX,
-	EditorGroup
-} from '#lib/editor_group.svelte.ts';
+import { EDITOR_GROUP_CLOSED_MAX, EditorGroup } from '#lib/editor_group.svelte.ts';
 import { EditorTab } from '#lib/editor_tab.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
-import { to_file_tab_address, to_tab_address_path } from '#lib/tab_address.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -573,8 +569,6 @@ describe('EditorGroup', () => {
 			assert.deepEqual(tabs.tab_order, [tab2.id]);
 			assert.strictEqual(tabs.selected_tab_id, tab2.id);
 			assert.ok(tabs.recently_closed_tabs.every((t) => t.path !== TEST_PATH_1));
-			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
-			assert.notInclude(tabs.forward.map(to_tab_address_path), TEST_PATH_1);
 			assert.isFalse(tabs.recent_tab_ids.includes(tab1.id));
 		});
 
@@ -750,9 +744,8 @@ describe('EditorGroup', () => {
 	});
 
 	describe('one tab per file', () => {
-		test('no sequence of opens, previews, closes, reopens, and navigation duplicates a tab', () => {
+		test('no sequence of opens, previews, closes, and reopens duplicates a tab', () => {
 			const ids = [TEST_PATH_1, TEST_PATH_2, TEST_PATH_3];
-			const closed_tab_ids: Array<Uuid> = [];
 			const assert_one_tab_per_file = (step: string) => {
 				const paths = tabs.items.values.map((t) => t.path);
 				assert.strictEqual(new Set(paths).size, paths.length, step);
@@ -767,15 +760,11 @@ describe('EditorGroup', () => {
 				}
 				const first = tabs.ordered_tabs[0];
 				assert.ok(first);
-				closed_tab_ids.push(first.id);
 				tabs.close_tab(first.id);
 				assert_one_tab_per_file(`close ${round}`);
 				tabs.open(first.address);
 				tabs.reopen_last_closed_tab();
 				assert_one_tab_per_file(`reopen ${round}`);
-				for (let i = 0; i < closed_tab_ids.length; i++) tabs.go_back();
-				tabs.go_forward();
-				assert_one_tab_per_file(`navigate ${round}`);
 				tabs.close_all_tabs();
 				tabs.reopen_last_closed_tab();
 				tabs.reopen_last_closed_tab();
@@ -1029,15 +1018,6 @@ describe('EditorGroup', () => {
 			tabs.move_path(TEST_PATH_2, TEST_PATH_5);
 			assert.strictEqual(tabs.preview_tab_id, tab2.id);
 			assert.strictEqual(tab2.path, TEST_PATH_5);
-
-			// the history names the new path, and stepping doesn't push the old one back
-			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_5, TEST_PATH_3, TEST_PATH_4]);
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_5));
-			assert.include(tabs.forward.map(to_tab_address_path), TEST_PATH_4);
-			assert.notInclude(
-				[...tabs.back.map(to_tab_address_path), ...tabs.forward.map(to_tab_address_path)],
-				TEST_PATH_1
-			);
 		});
 
 		test('a closed tab of a renamed file reopens at the new path', () => {
@@ -1048,94 +1028,6 @@ describe('EditorGroup', () => {
 			tabs.move_path(TEST_PATH_1, TEST_PATH_4);
 
 			assert.strictEqual(tabs.reopen_last_closed_tab()?.path, TEST_PATH_4);
-			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
-		});
-
-		test('a path with no tab moves only its history', () => {
-			tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.close_tab(tabs.by_path.get(TEST_PATH_1)!.id);
-			tabs.recently_closed_tabs = [];
-
-			tabs.move_path(TEST_PATH_1, TEST_PATH_4);
-
-			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_4]);
-			assert.isFalse(tabs.by_path.has(TEST_PATH_4));
-		});
-	});
-
-	describe('back and forward', () => {
-		test('go back and forward through the files the selection visited', () => {
-			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
-			const tab2 = tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.open(to_file_tab_address(TEST_PATH_3));
-			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_2, TEST_PATH_1]);
-
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_2));
-			assert.strictEqual(tabs.selected_tab_id, tab2.id);
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
-			assert.strictEqual(tabs.selected_tab_id, tab1.id);
-			assert.isNull(tabs.go_back());
-			assert.deepEqual(tabs.forward.map(to_tab_address_path), [TEST_PATH_2, TEST_PATH_3]);
-
-			assert.deepEqual(tabs.go_forward(), to_file_tab_address(TEST_PATH_2));
-			// selecting something new clears forward, as in a browser
-			tabs.select_tab(tab1.id);
-			assert.deepEqual(tabs.forward.map(to_tab_address_path), []);
-			assert.isNull(tabs.go_forward());
-			assert.strictEqual(tabs.items.size, 3, 'no tab was made or closed');
-		});
-
-		test('going back to a file whose tab closed previews it', () => {
-			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.close_tab(tab.id);
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
-			assert.strictEqual(tabs.selected_path, TEST_PATH_1);
-			assert.strictEqual(tabs.preview_tab?.path, TEST_PATH_1);
-		});
-
-		test('a preview tab reused for another file counts as a move', () => {
-			tabs.preview(to_file_tab_address(TEST_PATH_1));
-			tabs.preview(to_file_tab_address(TEST_PATH_2));
-			assert.strictEqual(tabs.items.size, 1);
-			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_1]);
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
-			assert.strictEqual(tabs.selected_path, TEST_PATH_1);
-		});
-
-		test('the history survives closing all tabs', () => {
-			tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.close_all_tabs();
-			tabs.open(to_file_tab_address(TEST_PATH_3));
-			assert.deepEqual(tabs.back.map(to_tab_address_path), [TEST_PATH_2, TEST_PATH_1]);
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_2));
-		});
-
-		test('entries left equal to the current file after a removal are dropped, not stuck', () => {
-			tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.open(to_file_tab_address(TEST_PATH_3));
-			tabs.remove_address(to_file_tab_address(TEST_PATH_2));
-			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
-			assert.isNull(tabs.go_back());
-			assert.deepEqual(tabs.back.map(to_tab_address_path), []);
-		});
-
-		test('is bounded, and forgets a removed file', () => {
-			for (let i = 0; i < EDITOR_GROUP_HISTORY_MAX + 10; i++) {
-				tabs.preview(to_file_tab_address(parse_or_throw(DiskfilePath, `/test/h${i}.ts`)));
-			}
-			assert.strictEqual(tabs.back.map(to_tab_address_path).length, EDITOR_GROUP_HISTORY_MAX);
-			tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.remove_address(to_file_tab_address(TEST_PATH_1));
-			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
-			// going back skips nothing it shouldn't, and never lands on the removed file
-			assert.notDeepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 		});
 	});
 

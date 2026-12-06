@@ -416,20 +416,6 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		}
 	},
 
-	tab_back: {
-		execute: ({ data: { input } }) => {
-			const group = to_input_group(frontend, input?.group);
-			return { tab: frontend.editor.navigate(group, 'back') };
-		}
-	},
-
-	tab_forward: {
-		execute: ({ data: { input } }) => {
-			const group = to_input_group(frontend, input?.group);
-			return { tab: frontend.editor.navigate(group, 'forward') };
-		}
-	},
-
 	explorer_mode_set: {
 		execute: ({ data: { input } }) => {
 			frontend.workspace.set_explorer_mode(input.mode);

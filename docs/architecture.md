@@ -228,7 +228,8 @@ holds the roster to it). An intent spec adds three fields fuz_app doesn't
 know: `label`, what the UI calls it; `version`, bumped when its input's
 meaning changes; and `history` —
 `layout` (open, close, move, toggle: what a later undo reverses),
-`navigation` (what back / forward walks), or `none`.
+`navigation` (what moves the URL, so the browser's back / forward walks
+it), or `none`.
 
 - **One surface for every driver.** A click, a keyboard shortcut, and
   tests call `app.intents.*` (typed
@@ -366,7 +367,7 @@ shown one's layout. A closed project's is **parked**: kept as JSON
 and its cells disposed, so its tabs let go of their files — a draft stays,
 dormant — and reopening the project restores it, tabs (each with its
 markdown mode, compare, caret, and scroll), selection, and layout; its
-groups' closed-tab stacks and back / forward history and its explorer
+groups' closed-tab stacks and its explorer
 tree's expanded folders and active row aren't kept. A rename follows a
 parked tab (`Workspaces.move_parked_path`); a file deleted while its
 project is closed comes back as a tab with no file, closable from its
@@ -423,7 +424,9 @@ acts on a key an input method holds. Under a modal dialog the palette's,
 the terminal's, and the tab chords are swallowed and do nothing — the
 palette won't stack on it, the inert page would refuse the terminal's
 focus, and a tab chord would act behind it — while the pane toggles
-still act. The palette shows each command's
+still act. Off the workbench (about, `/tabs`) the tab chords are swallowed
+and do nothing too: the editor area is hidden there, and a close or reopen
+would act on tabs out of sight. The palette shows each command's
 chords from the same table, as the panes' buttons do in their titles.
 
 ### The command palette
@@ -436,10 +439,9 @@ dialog; inside it, either chord, Escape, or a click outside closes it —
 through the dialog's own close, which returns the focus, as does
 `palette_toggle {show: false}` from code. It lists the
 commands the app's state can fill the input of (`create_palette_commands`):
-the selected tab's close, pin, reveal, rename, and markdown modes, back /
-forward when there's somewhere to go (`EditorGroup.can_go_back` /
-`can_go_forward`: an entry other than the current tab, which a step skips)
-and reopen when there's a closed tab, the explorer's other mode, the panels,
+the selected tab's close, pin, reveal, rename, and markdown modes, reopen
+when there's a closed tab — none of these off the workbench, where the
+tabs are hidden — the explorer's other mode, the panels,
 "collapse all folders" (a tree command that isn't an intent — expanded
 folders are view state), the other open projects (`project_activate`), and
 the views but the one shown where it lives — the sidebar's, the selected
@@ -1784,18 +1786,12 @@ per-file editing state, the drafts store, and the metadata index:
   whose address is open again and reopens the next, as a permanent tab,
   like VS Code's "reopen closed editor". Closing all tabs pushes them onto the reopen stack above
   the earlier closed ones (reopening one by one restores their order); the
-  stack keeps the 50 most recent. Back / forward (`tab_back`,
-  `tab_forward`) walks the tabs the selection visited, by address — a
-  preview tab reused for another file is a step, and going back to an
-  address whose tab closed previews it — kept on the group, 50 each way.
-  The editor nav's buttons and the palette offer a step only when there's one
-  to take (`can_go_back` / `can_go_forward`): the last tab selected stays
-  the history's current one when it closes, so a history holding only it
-  offers none, and the next tab selected steps away from it. The
-  selected file is the selected tab's, none when that tab is a chat's or a
-  view's (`Diskfiles.selected_path` derives from it). A file appearing on
-  disk — seeded by a snapshot or created by
-  another tool — never moves the selection or opens a tab; only a file
+  stack keeps the 50 most recent. Back / forward are the browser's: the
+  URL names the focused tab (§ The frame and the keymap), so its history
+  is the one history of the tabs visited. The selected file is the
+  selected tab's, none when that tab is a chat's or a view's
+  (`Diskfiles.selected_path` derives from it). A file appearing on disk —
+  seeded by a snapshot or created by another tool — never moves the selection or opens a tab; only a file
   created from zzz (`Diskfiles.create_file`) is selected and opened in a
   permanent tab — at once if its `filer_change` already arrived, else when
   it arrives (under the path as the backend normalizes it), unless the
@@ -1945,10 +1941,9 @@ The `file_rename` intent (`Diskfiles.rename`) renames a file within its
 folder through `diskfile_rename` (§ Renaming Files) and moves everything
 here that follows the file, for the file and each sidecar the daemon moved
 with it: the same cell, editing state, and draft (its id kept), the tab with
-its place, preview state, selection, back / forward history, and reopen
-entry, the tree's active row, the markdown view mode, the compare, and every
-chat turn's and prompt's file part. The filer reports the rename as a delete
-and an add, which can arrive before the reply: a delete of the file, or of a
+its place, preview state, selection, and reopen entry, the tree's active
+row, the markdown view mode, the compare, and every chat turn's and
+prompt's file part. The filer reports the rename as a delete and an add, which can arrive before the reply: a delete of the file, or of a
 sidecar named for it, changes nothing until the reply moves it, so nothing
 reads it as deleted, and is applied if the rename fails. A save started
 meanwhile waits for the rename to settle, then writes at wherever the file

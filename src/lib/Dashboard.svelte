@@ -61,7 +61,7 @@
 	onNavigate((navigation) => futureclicks.navigated(navigation));
 </script>
 
-<svelte:window onkeydowncapture={(e) => handle_keymap_keydown(e, app)} />
+<svelte:window onkeydowncapture={(e) => handle_keymap_keydown(e, app, workbench)} />
 
 <!-- a link's navigation is a location change: the panes keep their scroll (`LocationSync`) -->
 <div

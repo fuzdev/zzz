@@ -701,7 +701,7 @@ describe('TerminalView paste', () => {
 describe('the keymap around a terminal', () => {
 	/** The keymap's real handler, on `window` in the capture phase as `Dashboard` installs it. */
 	const install_shortcuts = (): void => {
-		const handler = (e: KeyboardEvent): void => void handle_keymap_keydown(e, app);
+		const handler = (e: KeyboardEvent): void => void handle_keymap_keydown(e, app, true);
 		window.addEventListener('keydown', handler, { capture: true });
 		cleanups.push(() => window.removeEventListener('keydown', handler, { capture: true }));
 	};

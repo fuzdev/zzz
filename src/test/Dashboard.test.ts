@@ -106,6 +106,29 @@ describe('the main area', () => {
 			assert.notInclude(main.textContent, 'nice web things for the tired', String(id));
 		}
 	});
+
+	test("the tab chords act only on the workbench, whose tabs they'd act on", () => {
+		const ctrl_q = (): void =>
+			void window.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'q', ctrlKey: true, cancelable: true })
+			);
+		const jobs = { kind: 'view', view: 'jobs' } as const;
+		for (const [id, closes] of [
+			['/about', false],
+			['/settings', true]
+		] as const) {
+			void unmount(mounted);
+			page.route.id = id;
+			mounted = mount(FrontendContextHarness, {
+				target,
+				props: { app, component: Dashboard, props: { children } }
+			});
+			flushSync();
+			app.intents.tab_open({ tab: jobs, permanent: true });
+			ctrl_q();
+			assert.strictEqual(!app.editor.active_group.get(jobs), closes, id);
+		}
+	});
 });
 
 describe('the rail', () => {

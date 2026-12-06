@@ -17,6 +17,8 @@ import { write_diskfile } from './diskfile_tree_test_helpers.ts';
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
+// a workbench route, whose tabs the palette's commands act on
+vi.mock('$app/state', () => ({ page: { route: { id: '/' } }, navigating: { complete: null } }));
 
 const MD = parse_or_throw(DiskfilePath, '/w/x.md');
 

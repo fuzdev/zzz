@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import { format_url } from '@fuzdev/fuz_util/url.ts';
@@ -11,6 +10,7 @@
 	import ExternalLink from './ExternalLink.svelte';
 	import ModelSummary from './ModelSummary.svelte';
 	import CapabilityProviderApi from './CapabilityProviderApi.svelte';
+	import { to_location_path } from './location.ts';
 
 	const {
 		provider,
@@ -21,7 +21,8 @@
 	} = $props();
 
 	const at_detail_page = $derived(
-		page.url.pathname === resolve('/providers/[slug]', { slug: provider.name })
+		page.url.pathname ===
+			to_location_path({ kind: 'view', view: 'providers', id: provider.name }, null, null)
 	);
 </script>
 

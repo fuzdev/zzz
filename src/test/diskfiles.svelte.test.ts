@@ -16,7 +16,7 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { EditorTab } from '#lib/editor_tab.svelte.ts';
 import { confirm_unload_with_unsaved_changes, to_file_directories } from '#lib/diskfile_helpers.ts';
 
-import { to_file_tab_address, to_tab_address_path } from '#lib/tab_address.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
@@ -403,11 +403,9 @@ describe('delete with a tab keeps the file', () => {
 		);
 		assert.strictEqual(tabs.selected_path, a.path);
 		assert.strictEqual(app.diskfiles.selected_path, a.path);
-		// neither the reopen stack nor back-navigation resurrects it
+		// the reopen stack doesn't resurrect it
 		tabs.reopen_last_closed_tab();
 		assert.isUndefined(tabs.by_path.get(b.path));
-		assert.notInclude(tabs.back.map(to_tab_address_path), b.path);
-		assert.notInclude(tabs.forward.map(to_tab_address_path), b.path);
 	});
 
 	test('a preview tab keeps it until it previews another file', () => {
@@ -522,7 +520,7 @@ describe('delete without a tab or draft forgets the file', () => {
 		assert.strictEqual(tabs.items.size, 1);
 	});
 
-	test('the deleted file cannot be reopened or navigated back to', () => {
+	test('the deleted file cannot be reopened', () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
@@ -532,15 +530,15 @@ describe('delete without a tab or draft forgets the file', () => {
 		app.diskfiles.select(a.path, true);
 		const b_tab = tabs.open(to_file_tab_address(b.path));
 		tabs.close_tab(b_tab.id);
-		assert.include(tabs.back.map(to_tab_address_path), b.path);
+		assert.include(
+			tabs.recently_closed_tabs.map((t) => t.path),
+			b.path
+		);
 
 		filer_change('delete', PATH_B);
 
 		assert.isUndefined(seed_diskfile(app, PATH_B));
 		tabs.reopen_last_closed_tab();
-		assert.isUndefined(tabs.by_path.get(b.path));
-		assert.notInclude(tabs.back.map(to_tab_address_path), b.path);
-		assert.notDeepEqual(tabs.go_back(), to_file_tab_address(b.path));
 		assert.isUndefined(tabs.by_path.get(b.path));
 	});
 });
@@ -1271,54 +1269,6 @@ describe('reopening a closed tab', () => {
 	});
 });
 
-describe('back/forward navigation', () => {
-	test('selects the file gone back or forward to', () => {
-		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
-		const a = seed_diskfile(app, PATH_A);
-		const b = seed_diskfile(app, PATH_B);
-		assert.ok(a && b);
-		const { editor } = app;
-		app.diskfiles.select(a.path, true);
-		app.diskfiles.select(b.path, true);
-
-		assert.deepEqual(editor.navigate(editor.active_group, 'back'), { kind: 'file', path: a.path });
-		assert.strictEqual(app.diskfiles.selected_path, a.path);
-		assert.deepEqual(editor.navigate(editor.active_group, 'forward'), {
-			kind: 'file',
-			path: b.path
-		});
-		assert.strictEqual(app.diskfiles.selected_path, b.path);
-	});
-
-	test('a file whose tab closed is gone back to in a new preview', () => {
-		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
-		const a = seed_diskfile(app, PATH_A);
-		const b = seed_diskfile(app, PATH_B);
-		assert.ok(a && b);
-		const { editor } = app;
-		app.diskfiles.select(a.path, true);
-		const a_tab = editor.active_group.selected_tab;
-		assert.ok(a_tab);
-		app.diskfiles.select(b.path, true);
-		editor.close_tab(a_tab);
-
-		assert.deepEqual(editor.navigate(editor.active_group, 'back'), { kind: 'file', path: a.path });
-		assert.strictEqual(editor.active_group.preview_tab?.path, a.path);
-		assert.strictEqual(app.diskfiles.selected_path, a.path);
-	});
-
-	test('with nowhere to go, the selection stays', () => {
-		app.diskfiles.add_initial([create_disknode(PATH_A)]);
-		const a = seed_diskfile(app, PATH_A);
-		assert.ok(a);
-		app.diskfiles.select(a.path, true);
-
-		assert.isNull(app.editor.navigate(app.editor.active_group, 'back'));
-		assert.isNull(app.editor.navigate(app.editor.active_group, 'forward'));
-		assert.strictEqual(app.diskfiles.selected_path, a.path);
-	});
-});
-
 describe('EditorArea.handle_modified', () => {
 	test("promotes the modified file's preview tab and leaves others alone", () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
@@ -1500,7 +1450,6 @@ describe('create_file selects the new file', () => {
 	test('a tab change through the editor drops the pending selection', async () => {
 		const scenarios: Array<[string, (a_tab: EditorTab, c_tab: EditorTab) => void]> = [
 			['open', (a_tab) => app.editor.open_tab(a_tab)],
-			['navigate', (a_tab) => app.editor.navigate(a_tab.group, 'back')],
 			['close the selected tab', (_, c_tab) => app.editor.close_tab(c_tab)],
 			[
 				'reopen',

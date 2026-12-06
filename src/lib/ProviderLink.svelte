@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { resolve } from '$app/paths';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import { page } from '$app/state';
 	import { DEV } from 'esm-env';
@@ -11,6 +10,7 @@
 
 	import type { Provider } from './provider.svelte.ts';
 	import ProviderLogo from './ProviderLogo.svelte';
+	import { to_location_path } from './location.ts';
 
 	const {
 		provider,
@@ -46,19 +46,17 @@
 		});
 	}
 
-	const selected = $derived(
-		!!provider && page.url.pathname === resolve('/providers/[slug]', { slug: provider.name })
+	const href = $derived(
+		provider
+			? to_location_path({ kind: 'view', view: 'providers', id: provider.name }, null, null)
+			: null
 	);
+	const selected = $derived(href !== null && page.url.pathname === href);
 </script>
 
 <!-- whitespace is tricky here, the icon branches control it with an explicit nbsp -->
 {#if provider}
-	<a
-		{...rest}
-		href={resolve('/providers/[slug]', { slug: provider.name })}
-		class="selected-plain"
-		class:selected
-	>
+	<a {...rest} {href} class="selected-plain" class:selected>
 		{#if children}
 			{@render children()}
 		{:else}

@@ -95,7 +95,9 @@ type IntentInput<TMethod extends LocalCallActionMethod> = Parameters<
  * explorer, the markdown view, the dashboard's panels, the other open
  * projects, and the views but the one shown on the route `route_id` names
  * (`is_view_shown`). A command that would do nothing — no tab to close,
- * nothing to go back to, the mode already shown — is left out.
+ * no closed tab to reopen, the mode already shown — is left out, as is
+ * every command on the tabs off the workbench (`is_workbench_route`),
+ * where the editor area is hidden.
  *
  * Reads the app's state, so it re-runs inside a `$derived`; the commands'
  * `run`s call `app.intents` and must only run from an event handler.
@@ -141,8 +143,10 @@ export const create_palette_commands = (
 	}
 	const { active_group: group } = app.editor;
 	const { tree } = diskfiles.explorer;
-	const selected_tab = group.selected_tab;
-	const path: DiskfilePath | null = group.selected_path;
+	// off the workbench (about, tabs) the editor area is hidden: no command acts on its tabs
+	const workbench = is_workbench_route(route_id);
+	const selected_tab = workbench ? group.selected_tab : undefined;
+	const path: DiskfilePath | null = workbench ? group.selected_path : null;
 
 	// the selected tab
 	if (selected_tab) {
@@ -183,9 +187,9 @@ export const create_palette_commands = (
 			}
 		}
 	}
-	if (group.recently_closed_tabs.length) add_intent('tab_reopen_closed', undefined);
-	if (group.can_go_back) add_intent('tab_back', undefined);
-	if (group.can_go_forward) add_intent('tab_forward', undefined);
+	if (workbench && group.recently_closed_tabs.length) {
+		add_intent('tab_reopen_closed', undefined);
+	}
 
 	// the explorer
 	if (workspace.explorer_mode === 'tree') {

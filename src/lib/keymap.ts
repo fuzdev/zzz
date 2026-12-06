@@ -17,7 +17,9 @@
  * Ctrl+Shift+Q), but not the other chords with Ctrl: they act from
  * anywhere but a terminal (a binding's `when`). The terminal's chord and
  * the tab chords wait out a modal dialog, whose inert page would refuse the
- * terminal's focus and which the tab chords would act behind.
+ * terminal's focus and which the tab chords would act behind. Off the
+ * workbench (about, tabs) the tab chords do nothing: the editor area is
+ * hidden there, its tabs out of sight.
  *
  * @module
  */
@@ -226,6 +228,9 @@ const MODAL_WAITING_METHODS: ReadonlySet<KeymapMethod> = new Set([
 	'tab_reopen_closed'
 ]);
 
+/** The bindings past the palette's that do nothing off the workbench, whose tabs are hidden there. */
+const WORKBENCH_METHODS: ReadonlySet<KeymapMethod> = new Set(['tab_close', 'tab_reopen_closed']);
+
 /** What the keymap reads (the app's `Ui`) and calls (its intents). */
 export interface KeymapApp {
 	readonly ui: { readonly show_palette: boolean };
@@ -235,9 +240,14 @@ export interface KeymapApp {
 /**
  * Run the binding `event` is, if any, swallowing it.
  *
+ * @param workbench - whether the route shows the editor area (`is_workbench_route`)
  * @returns whether a binding ran
  */
-export const handle_keymap_keydown = (event: KeyboardEvent, app: KeymapApp): boolean => {
+export const handle_keymap_keydown = (
+	event: KeyboardEvent,
+	app: KeymapApp,
+	workbench: boolean
+): boolean => {
 	if (is_key_composing(event)) return false;
 	const binding = find_keymap_binding(event);
 	if (!binding || is_keymap_excluded(binding.when, event.target)) return false;
@@ -261,6 +271,8 @@ export const handle_keymap_keydown = (event: KeyboardEvent, app: KeymapApp): boo
 	// the terminal's, which spawns and moves the focus, waits out a modal dialog, whose inert page
 	// would refuse the focus; the tab chords too, which would act behind it
 	if (MODAL_WAITING_METHODS.has(binding.method) && has_open_modal_dialog()) return true;
+	// the tab chords would act on tabs out of sight
+	if (!workbench && WORKBENCH_METHODS.has(binding.method)) return true;
 	app.intents[binding.method]();
 	return true;
 };

@@ -625,7 +625,7 @@ export type TabMoveInput = Infer<typeof TabMoveInput>;
 export const TabMoveOutput = object({ moved: boolean });
 export type TabMoveOutput = Infer<typeof TabMoveOutput>;
 
-/** Input for `tab_reopen_closed`, `tab_back`, and `tab_forward`: the group (the active group when omitted). */
+/** Input for `tab_reopen_closed`: the group (the active group when omitted). */
 export const TabGroupInput = optional(object({ group: optional(Uuid) }));
 export type TabGroupInput = Infer<typeof TabGroupInput>;
 
@@ -640,8 +640,8 @@ export const TabCloseInput = optional(
 export type TabCloseInput = Infer<typeof TabCloseInput>;
 
 /**
- * Output for `tab_reopen_closed`, `tab_back`, and `tab_forward`: the address
- * of the tab it selected, `null` when there was nothing to do.
+ * Output for `tab_reopen_closed`: the address of the tab it selected, `null`
+ * when there was nothing to do.
  */
 export const TabAddressOutput = object({ tab: nullable(EditorTabAddress) });
 export type TabAddressOutput = Infer<typeof TabAddressOutput>;
@@ -1568,37 +1568,6 @@ export const tab_reopen_closed_action_spec = {
 	description: 'Reopen the most recently closed tab of a group whose address is not open there.'
 } satisfies IntentActionSpec;
 
-export const tab_back_action_spec = {
-	method: 'tab_back',
-	kind: 'local_call',
-	label: 'go back',
-	initiator: 'frontend',
-	auth: null,
-	side_effects: true,
-	input: TabGroupInput,
-	output: TabAddressOutput,
-	async: false,
-	version: 3,
-	history: 'navigation',
-	description:
-		'Go back to the tab the selection last left: select it, or preview it if its tab closed.'
-} satisfies IntentActionSpec;
-
-export const tab_forward_action_spec = {
-	method: 'tab_forward',
-	kind: 'local_call',
-	label: 'go forward',
-	initiator: 'frontend',
-	auth: null,
-	side_effects: true,
-	input: TabGroupInput,
-	output: TabAddressOutput,
-	async: false,
-	version: 3,
-	history: 'navigation',
-	description: 'Go forward again after going back.'
-} satisfies IntentActionSpec;
-
 export const diskfile_details_toggle_action_spec = {
 	method: 'diskfile_details_toggle',
 	kind: 'local_call',
@@ -1706,7 +1675,7 @@ export const file_rename_action_spec = {
 	version: 1,
 	history: 'none',
 	description:
-		"Rename a file within its folder (`diskfile_rename`, carrying its transcripts), its tab, draft, history, and file parts following — refused for a file that's saving, recording, or not on disk, and onto a name open here."
+		"Rename a file within its folder (`diskfile_rename`, carrying its transcripts), its tab, draft, and file parts following — refused for a file that's saving, recording, or not on disk, and onto a name open here."
 } satisfies IntentActionSpec;
 
 export const project_activate_action_spec = {
@@ -1987,8 +1956,6 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 	tab_close_action_spec,
 	tab_move_action_spec,
 	tab_reopen_closed_action_spec,
-	tab_back_action_spec,
-	tab_forward_action_spec,
 	explorer_mode_set_action_spec,
 	file_reveal_action_spec,
 	markdown_mode_set_action_spec,

@@ -9,7 +9,6 @@ import {
 	type Infer,
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
-import { untrack } from 'svelte';
 import { create_uuid, Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
@@ -24,7 +23,6 @@ import { create_collection_decoder } from './cell_helpers.ts';
 import { cell_json_schema } from './cell_types.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { EditorTabAddress } from './action_specs.ts';
-import { to_prepended_list } from './list_helpers.ts';
 import { tab_address_equals, to_file_tab_address, to_tab_key } from './tab_address.ts';
 import { to_editor_tab_kind } from './editor_tab_kinds.ts';
 
@@ -66,14 +64,11 @@ export interface EditorTabCloseRequest {
  */
 export const EDITOR_GROUP_CLOSED_MAX = 50;
 
-/** How many addresses each of `back` and `forward` remembers. */
-export const EDITOR_GROUP_HISTORY_MAX = 50;
-
 /**
  * An editor group: a strip of tabs with preview behavior. Tabs are keyed by
  * address (`EditorTabAddress`), and an address has at most one tab in a
- * group (`by_key`): opening, previewing, reopening, and navigating back to
- * an address that's open select its tab. What each kind of tab holds and
+ * group (`by_key`): opening, previewing, and reopening an address that's
+ * open select its tab. What each kind of tab holds and
  * asks is `EDITOR_TAB_KINDS`'.
  */
 export class EditorGroup extends Cell<typeof EditorGroupJson> {
@@ -161,39 +156,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	/** Recently closed tabs for potential reopening, oldest first, at most `EDITOR_GROUP_CLOSED_MAX`. */
 	recently_closed_tabs: Array<EditorTab> = $state([]);
 
-	/**
-	 * Back / forward navigation, by address, newest first: each tab the
-	 * selection left (`back`) or went back from (`forward`), at most
-	 * `EDITOR_GROUP_HISTORY_MAX` each. An address whose tab closed stays —
-	 * going back to it previews it again. Kept here, not by the editor's nav
-	 * component, so it survives the component remounting per tab.
-	 */
-	back: ReadonlyArray<EditorTabAddress> = $state.raw([]);
-	forward: ReadonlyArray<EditorTabAddress> = $state.raw([]);
-
-	/**
-	 * The address the history last recorded as selected — kept when the
-	 * selection clears, so the next tab selected steps away from it.
-	 */
-	#history_current: EditorTabAddress | null = $state.raw(null);
-
-	/**
-	 * Whether `go_back` has somewhere to go: an entry that isn't the current
-	 * address, which a step skips — so a history holding only the last
-	 * selected address, its tab closed, offers no step.
-	 */
-	readonly can_go_back: boolean = $derived(
-		this.back.some((address) => !this.#is_history_current(address))
-	);
-
-	/** Whether `go_forward` has somewhere to go — see `can_go_back`. */
-	readonly can_go_forward: boolean = $derived(
-		this.forward.some((address) => !this.#is_history_current(address))
-	);
-
-	/** Set while `go_back` / `go_forward` select, so they don't record a new step. */
-	#navigating = false;
-
 	/** The latest tab close asked about — see `pending_close_request`. */
 	#pending_close: EditorTabCloseRequest | null = $state.raw(null);
 
@@ -269,11 +231,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		this.#pending_close = null;
 	}
 
-	#is_history_current(address: EditorTabAddress): boolean {
-		const current = this.#history_current;
-		return current !== null && tab_address_equals(current, address);
-	}
-
 	/** The tab at `address`, if the group has one. */
 	get(address: EditorTabAddress): EditorTab | undefined {
 		return this.by_key.get(to_tab_key(address));
@@ -325,86 +282,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	select_tab(tab_id: Uuid): void {
 		this.selected_tab_id = tab_id;
 		this.#update_tab_history(tab_id);
-		this.#record_selection();
-	}
-
-	/**
-	 * Records a change of the selected address in the back / forward
-	 * history: the address left joins `back` and `forward` clears, as in a
-	 * browser — unless `go_back` / `go_forward` is selecting. Called after
-	 * every change of the selection, so a preview tab reused for another
-	 * address counts as a move. A selection cleared (no tab left) records
-	 * nothing: the next tab selected steps away from the last one.
-	 */
-	#record_selection(): void {
-		untrack(() => {
-			const address = this.selected_tab?.address ?? null;
-			if (address === null || this.#is_history_current(address)) return;
-			if (this.#history_current !== null && !this.#navigating) {
-				this.back = to_prepended_list(
-					[...this.back],
-					this.#history_current,
-					EDITOR_GROUP_HISTORY_MAX
-				);
-				this.forward = [];
-			}
-			this.#history_current = address;
-		});
-	}
-
-	/**
-	 * Goes back to the address the selection last left: selects its tab, or
-	 * previews it if its tab closed.
-	 *
-	 * @returns the address gone back to, `null` with nowhere to go
-	 */
-	go_back(): EditorTabAddress | null {
-		return this.#step('back');
-	}
-
-	/**
-	 * Goes forward again after `go_back`.
-	 *
-	 * @returns the address gone forward to, `null` with nowhere to go
-	 */
-	go_forward(): EditorTabAddress | null {
-		return this.#step('forward');
-	}
-
-	#step(direction: 'back' | 'forward'): EditorTabAddress | null {
-		const from = direction === 'back' ? [...this.back] : [...this.forward];
-		const current = this.#history_current;
-		// an address that's the current one again (after removals) is skipped
-		let target = from.shift();
-		while (target !== undefined && this.#is_history_current(target)) target = from.shift();
-		if (target === undefined) {
-			// only entries equal to the current address were left: drop them
-			if (direction === 'back') this.back = from;
-			else this.forward = from;
-			return null;
-		}
-		const to = direction === 'back' ? this.forward : this.back;
-		const next_to =
-			current === null ? [...to] : to_prepended_list([...to], current, EDITOR_GROUP_HISTORY_MAX);
-		if (direction === 'back') {
-			this.back = from;
-			this.forward = next_to;
-		} else {
-			this.forward = from;
-			this.back = next_to;
-		}
-		this.#navigating = true;
-		try {
-			const tab = this.get(target);
-			if (tab) {
-				this.select_tab(tab.id);
-			} else {
-				this.preview(target);
-			}
-		} finally {
-			this.#navigating = false;
-		}
-		return target;
 	}
 
 	/**
@@ -523,7 +400,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		// Select the tab
 		this.selected_tab_id = tab.id;
 		this.#update_tab_history(tab.id);
-		this.#record_selection();
 
 		// Only reposition if we're reusing a preview tab for a DIFFERENT address
 		if (
@@ -549,7 +425,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		// Select the tab
 		this.selected_tab_id = tab.id;
 		this.#update_tab_history(tab.id);
-		this.#record_selection();
 
 		return tab;
 	}
@@ -616,7 +491,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 			this.preview_tab_id = null;
 		}
 
-		this.#record_selection();
 		this.#notify_if_detached(tab_to_close.address);
 	}
 
@@ -701,29 +575,27 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	/**
 	 * Removes every trace of what `address` shows once it's gone — a
 	 * forgotten file, a deleted chat: closes its tab (selection moves as with
-	 * `close_tab`) and drops the address from the reopen and back-navigation
-	 * history, so neither can resurrect a tab pointing at it.
+	 * `close_tab`) and drops the address from the reopen stack, so a reopen
+	 * can't resurrect a tab pointing at it. The browser's history keeps its
+	 * entry: going back to it opens a tab saying it's gone.
 	 */
 	remove_address(address: EditorTabAddress): void {
 		const tab = this.get(address);
 		if (tab) this.close_tab(tab.id);
 
-		const is_other = (a: EditorTabAddress): boolean => !tab_address_equals(a, address);
-		this.recently_closed_tabs = this.recently_closed_tabs.filter((tab) => is_other(tab.address));
-		this.back = this.back.filter(is_other);
-		this.forward = this.forward.filter(is_other);
-		if (this.#is_history_current(address)) this.#history_current = null;
+		this.recently_closed_tabs = this.recently_closed_tabs.filter(
+			(closed) => !tab_address_equals(closed.address, address)
+		);
 	}
 
 	/**
 	 * Follows a renamed file from `from` to `to`: its tab keeps its id, place,
 	 * preview state, and selection with the new path, its hold moving with it
 	 * (the new path held before the old let go, so the cell is never
-	 * unheld); the reopen stack and back / forward history name the new
-	 * path. The caller (`Diskfiles`) refuses a rename onto a path that has a
-	 * tab already.
+	 * unheld); the reopen stack names the new path. The caller (`Diskfiles`)
+	 * refuses a rename onto a path that has a tab already.
 	 *
-	 * @mutates this - the tab's address, `recently_closed_tabs`, `back`, `forward`
+	 * @mutates this - the tab's address, `recently_closed_tabs`
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
 		const from_address = to_file_tab_address(from);
@@ -742,15 +614,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		for (const closed of this.recently_closed_tabs) {
 			if (tab_address_equals(closed.address, from_address)) closed.address = to_address;
 		}
-		const follow = (a: EditorTabAddress): EditorTabAddress =>
-			tab_address_equals(a, from_address) ? to_address : a;
-		if (this.back.some((a) => tab_address_equals(a, from_address))) {
-			this.back = this.back.map(follow);
-		}
-		if (this.forward.some((a) => tab_address_equals(a, from_address))) {
-			this.forward = this.forward.map(follow);
-		}
-		if (this.#is_history_current(from_address)) this.#history_current = to_address;
 	}
 
 	/**

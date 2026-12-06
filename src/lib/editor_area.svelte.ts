@@ -72,7 +72,7 @@ export class EditorArea {
 	}
 
 	/**
-	 * Follows a renamed file in the tabs and their history, open
+	 * Follows a renamed file in the tabs and the reopen stacks, open
 	 * (`EditorGroup.move_path`) and parked
 	 * (`Workspaces.move_parked_path`). Called by `Diskfiles.rename`.
 	 *
@@ -81,19 +81,6 @@ export class EditorArea {
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
 		for (const group of this.groups) group.move_path(from, to);
 		this.app.workspaces.move_parked_path(from, to);
-	}
-
-	/**
-	 * Goes back, or forward, through the tabs the selection visited (see
-	 * `EditorGroup.go_back`). The `tab_back` / `tab_forward` intents'
-	 * implementation.
-	 *
-	 * @returns the address gone to, `null` with nowhere to go
-	 */
-	navigate(group: EditorGroup, direction: 'back' | 'forward'): EditorTabAddress | null {
-		const address = direction === 'back' ? group.go_back() : group.go_forward();
-		if (address) this.app.diskfiles.drop_pending_selection();
-		return address;
 	}
 
 	/**

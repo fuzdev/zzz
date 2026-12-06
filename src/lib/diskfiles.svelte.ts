@@ -1208,7 +1208,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * Renames the file at `path` to `name` in its own directory
 	 * (`diskfile_rename`), the daemon carrying its transcript sidecars, and
 	 * moves everything here that follows a file (`#move_path`) for each file
-	 * it moved — its cell, editing state, draft, tab, history, tree row, and
+	 * it moved — its cell, editing state, draft, tab, tree row, and
 	 * file parts — so nothing reads it as deleted. Refused here, before the
 	 * daemon, for a name that isn't one plain path component or is the
 	 * file's own, a file that's dormant, deleted on disk, saving, or being
@@ -1324,7 +1324,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * dropped for it, unless it has something to keep; a read in flight reads
 	 * again at the new path; the editing state, the markdown view mode (when
 	 * the new name is still markdown), the draft (its id kept), the tab and
-	 * its history, the tree's active row, and every file part at `from`.
+	 * its reopen entry, the tree's active row, and every file part at `from`.
 	 * A path with no cell moves its record (unless the new name is one the
 	 * index skips) and the rest.
 	 *
@@ -1756,9 +1756,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Drops a pending `create_file` selection after a user-driven tab change —
-	 * selecting, opening, closing the selected tab, reopening, or navigating
-	 * back / forward (the `EditorArea` methods) — since the user has
-	 * moved on.
+	 * selecting, opening, closing the selected tab, or reopening (the
+	 * `EditorArea` methods) — since the user has moved on.
 	 */
 	drop_pending_selection(): void {
 		this.#select_on_arrival = null;

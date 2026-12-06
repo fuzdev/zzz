@@ -61,8 +61,8 @@ describe('to_palette_recent_key', () => {
 			}),
 			'tab_close'
 		);
-		assert.strictEqual(to_palette_recent_key('tab_back', undefined), 'tab_back');
-		assert.strictEqual(to_palette_recent_key('tab_back', null), 'tab_back');
+		assert.strictEqual(to_palette_recent_key('tab_reopen_closed', undefined), 'tab_reopen_closed');
+		assert.strictEqual(to_palette_recent_key('tab_reopen_closed', null), 'tab_reopen_closed');
 		assert.strictEqual(
 			to_palette_recent_key('markdown_mode_set', { tab: to_file_tab_address(MD), mode: 'source' }),
 			to_palette_recent_key('markdown_mode_set', { mode: 'source', tab: to_file_tab_address(TXT) })
@@ -195,38 +195,32 @@ describe('create_palette_commands', () => {
 		assert.isFalse(app.workspace.diff_split);
 	});
 
-	test('a history holding only the selected file offers no back', () => {
-		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
-		app.editor.active_group.back = [to_file_tab_address(MD)];
-		assert.notInclude(labels(create_palette_commands(app)), 'go back');
-	});
-
-	test('with no tab selected, a history holding only the last file offers no back', () => {
-		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
-		app.intents.tab_close({ tab: { kind: 'file', path: MD } });
-		assert.isNull(app.editor.active_group.selected_path);
-		// the last file stays the history's current one, which a step skips
-		app.editor.active_group.back = [to_file_tab_address(MD)];
-		assert.isFalse(app.editor.active_group.can_go_back);
-		assert.notInclude(labels(create_palette_commands(app)), 'go back');
-		app.editor.active_group.forward = [to_file_tab_address(MD)];
-		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
-		app.editor.active_group.back = [to_file_tab_address(TXT), to_file_tab_address(MD)];
-		assert.isTrue(app.editor.active_group.can_go_back);
-		assert.include(labels(create_palette_commands(app)), 'go back');
-	});
-
-	test('back, forward, and reopen show only with somewhere to go', () => {
+	test("reopen shows only with a closed tab, and back / forward are the browser's", () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
-		assert.include(labels(create_palette_commands(app)), 'go back');
-		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
 		assert.notInclude(labels(create_palette_commands(app)), 'reopen the closed tab');
-		find('go back').run();
-		assert.strictEqual(app.diskfiles.selected_path, MD);
-		assert.include(labels(create_palette_commands(app)), 'go forward');
 		find('close the tab').run();
 		assert.include(labels(create_palette_commands(app)), 'reopen the closed tab');
+		assert.notInclude(labels(create_palette_commands(app)), 'go back');
+		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
+	});
+
+	test('off the workbench no command acts on the hidden tabs', () => {
+		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
+		app.intents.tab_close({ tab: { kind: 'file', path: TXT } });
+		const tab_commands = [
+			'close the tab',
+			'reopen the closed tab',
+			'show the markdown source',
+			'reveal the file in the tree'
+		];
+		assert.includeMembers(labels(create_palette_commands(app, '/settings')), tab_commands);
+		for (const route_id of ['/about', '/tabs', null]) {
+			const all = labels(create_palette_commands(app, route_id));
+			for (const label of tab_commands) assert.notInclude(all, label, String(route_id));
+			assert.include(all, 'show the files as a list', 'the explorer still offers its own');
+		}
 	});
 
 	test('running a command calls its intent with the input bound from app state', () => {

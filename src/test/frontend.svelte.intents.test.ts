@@ -329,7 +329,11 @@ describe('the Ui intents', () => {
 	test('the keymap calls them, and they land in the recent intents', () => {
 		const app = create_app();
 		const press = (key: string, init: KeyboardEventInit = {}): boolean =>
-			handle_keymap_keydown(new KeyboardEvent('keydown', { key, cancelable: true, ...init }), app);
+			handle_keymap_keydown(
+				new KeyboardEvent('keydown', { key, cancelable: true, ...init }),
+				app,
+				true
+			);
 		const nav = app.workspace.show_nav;
 		assert.ok(press('`'));
 		assert.strictEqual(app.workspace.show_nav, !nav);

@@ -50,8 +50,6 @@ export const ActionMethod = one_of([
 	'tab_close',
 	'tab_move',
 	'tab_reopen_closed',
-	'tab_back',
-	'tab_forward',
 	'explorer_mode_set',
 	'file_reveal',
 	'markdown_mode_set',
@@ -154,8 +152,6 @@ export const LocalCallActionMethod = one_of([
 	'tab_close',
 	'tab_move',
 	'tab_reopen_closed',
-	'tab_back',
-	'tab_forward',
 	'explorer_mode_set',
 	'file_reveal',
 	'markdown_mode_set',
@@ -212,8 +208,6 @@ export const FrontendActionMethod = one_of([
 	'tab_close',
 	'tab_move',
 	'tab_reopen_closed',
-	'tab_back',
-	'tab_forward',
 	'explorer_mode_set',
 	'file_reveal',
 	'markdown_mode_set',
@@ -467,8 +461,6 @@ export interface FrontendActionsApi {
 	tab_reopen_closed: (
 		input?: ActionCallInputs['tab_reopen_closed']
 	) => ActionOutputs['tab_reopen_closed'];
-	tab_back: (input?: ActionCallInputs['tab_back']) => ActionOutputs['tab_back'];
-	tab_forward: (input?: ActionCallInputs['tab_forward']) => ActionOutputs['tab_forward'];
 	explorer_mode_set: (
 		input: ActionCallInputs['explorer_mode_set']
 	) => ActionOutputs['explorer_mode_set'];
