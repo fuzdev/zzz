@@ -9,6 +9,7 @@ import { DISKFILE_DETAILS_DRAWER_ID } from '#lib/DiskfileDetailsDrawer.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
+import { to_file_tab_address } from '#lib/tab_address.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -249,6 +250,22 @@ describe('selecting a tab', () => {
 		flushSync();
 		assert.isFalse(app.diskfiles.editor.active_group.selected_tab?.is_preview, 'pinned');
 		assert.strictEqual(document.activeElement, target.querySelector('textarea'));
+	});
+
+	test('a click on a comparing tab focuses the diff’s base picker, not the hidden editor', async () => {
+		const a = await write_file('/w/a.txt', 'alpha');
+		const b = await write_file('/w/b.txt', 'beta');
+		app.diskfiles.select(a.path, true);
+		app.diskfiles.select(b.path, true);
+		app.intents.file_compare_set({ tab: to_file_tab_address(a.path), base: 'disk' });
+		const target = render();
+		tab_button(target, 'a.txt').click();
+		flushSync();
+		await tick();
+		const select = target.querySelector('select');
+		assert.ok(select, 'the diff shows');
+		assert.strictEqual(document.activeElement, select);
+		assert.isNull(app.ui.pending_element_to_focus_key);
 	});
 
 	test('a tab with no editor leaves no focus pending to pull in later', async () => {

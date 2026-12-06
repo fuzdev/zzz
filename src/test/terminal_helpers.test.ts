@@ -3,7 +3,6 @@ import { test, describe, assert } from 'vitest';
 import {
 	format_terminal_command,
 	parse_terminal_command,
-	to_terminal_dir_label,
 	TerminalOutputBuffer
 } from '#lib/terminal_helpers.ts';
 
@@ -136,20 +135,4 @@ describe('terminal commands', () => {
 			assert.strictEqual(format_terminal_command(parsed.command, parsed.args), line.trim());
 		});
 	}
-});
-
-describe('to_terminal_dir_label', () => {
-	test('collapses the home to `~`, trailing slash or not', () => {
-		assert.strictEqual(to_terminal_dir_label('/home/u/dev/zzz/', '/home/u/'), '~/dev/zzz');
-		assert.strictEqual(to_terminal_dir_label('/home/u/dev/zzz', '/home/u/'), '~/dev/zzz');
-		assert.strictEqual(to_terminal_dir_label('/home/u/', '/home/u/'), '~');
-		assert.strictEqual(to_terminal_dir_label('/home/u', '/home/u/'), '~');
-	});
-
-	test('leaves a path outside the home, or with no home, absolute', () => {
-		assert.strictEqual(to_terminal_dir_label('/home/u2/x/', '/home/u/'), '/home/u2/x');
-		assert.strictEqual(to_terminal_dir_label('/srv/a/', '/home/u/'), '/srv/a');
-		assert.strictEqual(to_terminal_dir_label('/home/u/x/', null), '/home/u/x');
-		assert.strictEqual(to_terminal_dir_label('/', '/home/u/'), '/');
-	});
 });

@@ -47,7 +47,7 @@
 		</section>
 		<section class="mb_xl12">
 			<h2>
-				<Svg data={logo_zzz} size="var(--icon_size_sm)" fill="var(--text_color)" inline /> system
+				<Svg data={logo_zzz} size="var(--icon_size_sm)" fill="currentColor" inline /> system
 			</h2>
 			<CapabilitySystem />
 		</section>

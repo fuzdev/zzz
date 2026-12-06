@@ -122,6 +122,8 @@
 					{editor_state}
 					{tab}
 					onclose={() => content_editor?.focus()}
+					focus_key={tab.id}
+					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					attrs={{ class: 'flex:1 min-height:0' }}
 				/>
 			{/if}
@@ -133,7 +135,7 @@
 						() => editor_state.shown_content,
 						(content) => (editor_state.current_content = content)
 					}
-					focus_key={tab.id}
+					focus_key={tab.comparing ? null : tab.id}
 					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					token_count={editor_state.current_token_count}
 					placeholder={editor_state.content_loaded

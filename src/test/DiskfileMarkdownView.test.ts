@@ -346,6 +346,22 @@ const press_mode = (
 };
 
 describe('DiskfileMarkdownView mode shortcuts', () => {
+	test('a chord while comparing leaves the focus where it is', async () => {
+		const a = await disk.load(PATH_A, '# a');
+		const view = render(DiskfileMarkdownView, { diskfile: a });
+		app.intents.file_compare_set({ tab: to_file_tab_address(a.path), base: 'disk' });
+		flushSync();
+		const close = view.target.querySelector<HTMLButtonElement>(
+			'button[title="stop comparing, back to the editor"]'
+		);
+		assert.ok(close, 'the diff shows');
+		close.focus();
+		press_mode(close, 2);
+		assert.strictEqual(open_file_tab(app, a.path).markdown_view_mode, 'preview');
+		assert.strictEqual(document.activeElement, close);
+		assert.isNull(app.ui.pending_element_to_focus_key);
+	});
+
 	test('Ctrl+Shift+1/2/3 switch modes from the editor, and the focus follows', async () => {
 		const a = await disk.load(PATH_A, '# a');
 		const view = render(DiskfileMarkdownView, { diskfile: a });

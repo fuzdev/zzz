@@ -160,6 +160,21 @@ export const to_relative_path = (path: string, parent: string): string => {
 };
 
 /**
+ * A path as zzz prints it: `~`-relative under the daemon's home, else
+ * absolute, without a trailing `/` — a terminal's folder, a project's
+ * `?project=`, a palette file.
+ *
+ * @param path - an absolute path, a directory's with or without its trailing `/`
+ * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
+ */
+export const to_home_path = (path: string, home_dir: string | null): string => {
+	const trimmed = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+	if (home_dir === null) return trimmed;
+	if (trimmed === home_dir.slice(0, -1)) return '~';
+	return trimmed.startsWith(home_dir) ? '~/' + trimmed.slice(home_dir.length) : trimmed;
+};
+
+/**
  * The innermost of `roots` holding `path` below it — the root the file tree
  * shows `path` under (`DiskfileTreeState.reveal`), and the one a copied
  * relative path is relative to. A root isn't below itself, so a root's own

@@ -13,10 +13,12 @@
 	import { format_time } from './time_helpers.ts';
 	import Icon from './Icon.svelte';
 
-	const {
+	let {
 		editor_state,
 		tab,
 		onclose,
+		focus_key,
+		pending_element_to_focus_key = $bindable(),
 		attrs
 	}: {
 		/** The file compared — the tab's `compare_base_content` to its `current_content`. */
@@ -25,6 +27,9 @@
 		tab: EditorTab;
 		/** Called after the user stops comparing here, e.g. to refocus the editor. */
 		onclose?: (() => void) | undefined;
+		/** Focuses the base picker when `pending_element_to_focus_key` equals it, then clears that. */
+		focus_key?: string | number | null | undefined;
+		pending_element_to_focus_key?: string | number | null | undefined;
 		attrs?: SvelteHTMLElements['div'] | undefined;
 	} = $props();
 
@@ -73,6 +78,14 @@
 			<small class="white-space:nowrap">changes from</small>
 			<select
 				bind:this={base_select}
+				{@attach focus_key == null
+					? null
+					: (el) => {
+							if (focus_key === pending_element_to_focus_key) {
+								pending_element_to_focus_key = null;
+								el.focus();
+							}
+						}}
 				class="sized_sm width:auto mb_0"
 				value={selected_base}
 				onchange={(event) => {

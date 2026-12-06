@@ -194,7 +194,8 @@
 	const set_mode = (next: MarkdownViewMode, move_focus: boolean): void => {
 		app.intents.markdown_mode_set({ tab: tab.address, group: tab.group.id, mode: next });
 		// keep the focus in the view: whichever pane it moves to takes it (see `focus_key` below)
-		if (move_focus) app.ui.pending_element_to_focus_key = tab.id;
+		// not while comparing: the diff, not the hidden panes, holds the view
+		if (move_focus && !tab.comparing) app.ui.pending_element_to_focus_key = tab.id;
 	};
 
 	const handle_keydown = (event: KeyboardEvent): void => {
@@ -480,6 +481,8 @@
 					{editor_state}
 					{tab}
 					onclose={() => source_editor?.focus()}
+					focus_key={tab.id}
+					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					attrs={{ class: 'flex:1 min-height:0' }}
 				/>
 			{/if}
@@ -495,7 +498,7 @@
 							bind:this={source_editor}
 							bind:value={() => source, (value) => (editor_state.current_content = value)}
 							{lang}
-							focus_key={tab.id}
+							focus_key={tab.comparing ? null : tab.id}
 							bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 							placeholder={editor_state.content_loaded
 								? format_placeholder(diskfile.path_relative)
@@ -518,7 +521,7 @@
 						{nodes}
 						{links}
 						path={diskfile.path}
-						focus_key={mode === 'preview' ? tab.id : null}
+						focus_key={mode === 'preview' && !tab.comparing ? tab.id : null}
 						bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 						caret_offset={mode === 'split' ? caret_offset : null}
 						onsourceclick={mode === 'split' ? handle_source_click : undefined}

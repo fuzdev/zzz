@@ -12,7 +12,7 @@
 import { all_intent_specs, type ViewName } from './action_specs.ts';
 import type { LocalCallActionMethod } from './action_metatypes.ts';
 import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
-import { prompt_rename_diskfile } from './diskfile_helpers.ts';
+import { prompt_rename_diskfile, to_home_path } from './diskfile_helpers.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
@@ -312,7 +312,7 @@ export const to_palette_file_entries = (app: Frontend): Array<PaletteFileEntry> 
 	for (const record of app.diskfiles.on_disk) {
 		const path = record.id;
 		if (!roots.some((root) => path.startsWith(root))) continue;
-		const label = home && path.startsWith(home) ? `~/${path.slice(home.length)}` : path;
+		const label = to_home_path(path, home);
 		entries.push({
 			path,
 			label,

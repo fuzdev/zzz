@@ -1,4 +1,5 @@
 import type { DiskfileDirectoryPath } from './diskfile_types.ts';
+import { to_home_path } from './diskfile_helpers.ts';
 
 /** The URL's query param naming the window's project — see `ProjectUrlSync`. */
 export const PROJECT_URL_PARAM = 'project';
@@ -14,13 +15,7 @@ export const PROJECT_URL_PARAM = 'project';
 export const to_project_url_param = (
 	root: DiskfileDirectoryPath,
 	home_dir: DiskfileDirectoryPath | null
-): string => {
-	const path = root.slice(0, -1);
-	if (home_dir !== null && root.startsWith(home_dir) && root !== home_dir) {
-		return '~/' + path.slice(home_dir.length);
-	}
-	return path;
-};
+): string => to_home_path(root, home_dir);
 
 /**
  * A copy of `url` with its `?project=` set to `param`, or removed for `null`

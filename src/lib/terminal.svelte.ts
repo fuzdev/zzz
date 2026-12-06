@@ -16,9 +16,9 @@ import { utf8_length } from '@fuzdev/fuz_app/actions/transports.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
+import { to_home_path } from './diskfile_helpers.ts';
 import {
 	format_terminal_command,
-	to_terminal_dir_label,
 	TERMINAL_INPUT_PENDING_MAX_LENGTH,
 	TERMINAL_NOT_FOUND_MESSAGE,
 	type TerminalAckOutcome,
@@ -140,7 +140,7 @@ export class Terminal extends Cell<typeof TerminalJson> {
 			? `$ ${this.display_command}`
 			: this.cwd === undefined
 				? 'shell'
-				: to_terminal_dir_label(this.cwd, this.app.home_dir)
+				: to_home_path(this.cwd, this.app.home_dir)
 	);
 
 	readonly running: boolean = $derived(this.status === 'running');

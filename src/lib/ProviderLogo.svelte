@@ -8,7 +8,7 @@
 
 	const {
 		name,
-		fill = 'var(--text_color)',
+		fill = 'currentColor',
 		size = 'var(--font_size, var(--font_size_xl))', // TODO remove after changing the default in Svg.svelte upstream
 		inline = true,
 		...rest

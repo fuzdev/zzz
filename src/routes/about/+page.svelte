@@ -26,12 +26,8 @@
 	<section>
 		<header class="mb_xl5" style:--font_size="var(--font_size_xl)">
 			<h1 class="row">
-				<Svg
-					data={logo_zzz}
-					fill="var(--text_color)"
-					size="var(--icon_size_sm)"
-					class="ml_xs mr_xl"
-				/> about
+				<Svg data={logo_zzz} fill="currentColor" size="var(--icon_size_sm)" class="ml_xs mr_xl" />
+				about
 			</h1>
 		</header>
 		<blockquote>nice web things for the tired 💤</blockquote>
@@ -165,7 +161,7 @@
 				<Svg
 					data={logo_zzz}
 					size="var(--icon_size_sm)"
-					fill={app.futuremode ? 'var(--palette_h_50)' : 'var(--text_color)'}
+					fill={app.futuremode ? 'var(--palette_h_50)' : 'currentColor'}
 					class="mr_md {app.futuremode ? ' transform:scaleX(-1)' : ''}"
 					style="transition: transform 200ms ease"
 				/>
@@ -178,7 +174,7 @@
 				<Svg
 					data={logo_zzz}
 					size="var(--icon_size_sm)"
-					fill={app.futuremode ? 'var(--palette_h_50)' : 'var(--text_color)'}
+					fill={app.futuremode ? 'var(--palette_h_50)' : 'currentColor'}
 					class="ml_md {app.futuremode ? '' : ' transform:scaleX(-1)'}"
 					style="transition: transform 200ms ease"
 				/>

@@ -12,6 +12,7 @@ import {
 	to_file_directories,
 	to_innermost_root,
 	to_innermost_unindexed_part,
+	to_home_path,
 	to_relative_path,
 	to_unindexed_part,
 	to_unindexed_reason,
@@ -595,5 +596,25 @@ describe('to_unindexed_reason', () => {
 	];
 	test.each(cases)('%s', (_label, part, expected) => {
 		assert.strictEqual(to_unindexed_reason(part, '/w/'), expected);
+	});
+});
+
+describe('to_home_path', () => {
+	test('collapses the home to `~`, trailing slash or not', () => {
+		assert.strictEqual(to_home_path('/home/u/dev/zzz/', '/home/u/'), '~/dev/zzz');
+		assert.strictEqual(to_home_path('/home/u/dev/zzz', '/home/u/'), '~/dev/zzz');
+		assert.strictEqual(to_home_path('/home/u/', '/home/u/'), '~');
+		assert.strictEqual(to_home_path('/home/u', '/home/u/'), '~');
+	});
+
+	test('a file path, as the palette lists it', () => {
+		assert.strictEqual(to_home_path('/home/u/dev/a.ts', '/home/u/'), '~/dev/a.ts');
+	});
+
+	test('leaves a path outside the home, or with no home, absolute', () => {
+		assert.strictEqual(to_home_path('/home/u2/x/', '/home/u/'), '/home/u2/x');
+		assert.strictEqual(to_home_path('/srv/a/', '/home/u/'), '/srv/a');
+		assert.strictEqual(to_home_path('/home/u/x/', null), '/home/u/x');
+		assert.strictEqual(to_home_path('/', '/home/u/'), '/');
 	});
 });
