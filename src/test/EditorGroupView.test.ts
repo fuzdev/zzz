@@ -4,7 +4,7 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 
-import DashboardDiskfiles from '#lib/DashboardDiskfiles.svelte';
+import EditorGroupView from '#lib/EditorGroupView.svelte';
 import { DISKFILE_DETAILS_DRAWER_ID } from '#lib/DiskfileDetailsDrawer.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
@@ -17,9 +17,12 @@ import { install_fake_disk, type FakeDisk, seed_diskfile } from './diskfile_test
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 
 /**
- * The files page's header: the tabs, then the details toggle for the file
- * shown.
+ * An editor group: its header — the tabs, then the details toggle for the
+ * file shown — its tabs of every kind, and home with none.
  */
+
+// home, the empty state, ends in the footer, which needs the site's context
+vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
@@ -46,7 +49,7 @@ beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
-	// a backend with a filesystem, so the page shows its files
+	// a backend with a filesystem, so a file tab shows its file
 	app.capabilities.backend = {
 		name: 'backend',
 		data: null,
@@ -75,7 +78,7 @@ const render = () => {
 	document.body.append(target);
 	const mounted = mount(FrontendContextHarness, {
 		target,
-		props: { app, component: DashboardDiskfiles, props: {} }
+		props: { app, component: EditorGroupView, props: { group: app.editor.active_group } }
 	});
 	flushSync();
 	cleanups.push(() => {
@@ -89,13 +92,35 @@ const render = () => {
 const details_button = (target: HTMLElement): HTMLButtonElement | null =>
 	target.querySelector<HTMLButtonElement>(`button[aria-controls="${DISKFILE_DETAILS_DRAWER_ID}"]`);
 
-describe('the files page', () => {
-	test('is the editor group alone — the explorer is the sidebar’s', async () => {
+describe('the editor group', () => {
+	test('is the tab strip — the explorer is the sidebar’s', async () => {
 		await write_file('/w/a.md', 'a');
 		const target = render();
 		assert.ok(target.querySelector('menu'), 'the tab strip');
 		assert.isNull(target.querySelector('[role="tree"]'));
 		assert.isNull(target.querySelector('[role="listbox"]'));
+	});
+
+	test('with no tab it shows home, and a tab replaces it', async () => {
+		const target = render();
+		assert.include(to_visible_text(target), 'nice web things for the tired');
+		const file = await write_file('/w/a.txt', 'hello');
+		app.intents.tab_open({ tab: to_file_tab_address(file.path) });
+		flushSync();
+		assert.notInclude(to_visible_text(target), 'nice web things for the tired');
+	});
+
+	test('a file tab without the filesystem says so, other tabs still show', async () => {
+		const file = await write_file('/w/a.txt', 'hello');
+		const chat = app.chats.add({ name: 'greetings' });
+		app.intents.tab_open({ tab: to_file_tab_address(file.path), permanent: true });
+		app.capabilities.backend = { ...app.capabilities.backend!, status: 'failure' };
+		const target = render();
+		assert.include(to_visible_text(target), 'Filesystem is not available');
+		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
+		flushSync();
+		assert.notInclude(to_visible_text(target), 'Filesystem is not available');
+		assert.include(to_visible_text(target), 'create new chat with model');
 	});
 });
 
@@ -119,7 +144,20 @@ describe('chat and view tabs in the group', () => {
 	});
 });
 
-describe('DashboardDiskfiles header', () => {
+describe('a prompt’s tab', () => {
+	test('says its prompt was deleted, beside the list', () => {
+		app.prompts.add({ name: 'kept' });
+		app.intents.tab_open({
+			tab: { kind: 'view', view: 'prompts', id: '00000000-0000-4000-8000-000000000000' },
+			permanent: true
+		});
+		const target = render();
+		assert.include(to_visible_text(target), 'this prompt was deleted');
+		assert.include(to_visible_text(target), 'kept');
+	});
+});
+
+describe('the group header', () => {
 	test('the details toggle shows only with a file view', async () => {
 		await write_file('/w/a.txt', 'hello');
 		const target = render();
