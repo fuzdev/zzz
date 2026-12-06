@@ -827,10 +827,10 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Whether the URL's project at load (`?project=`) has been applied — made
-	 * active, or opened first and then, or refused — so a route's tab opens
+	 * active, opened first if it wasn't open, or refused — so a route's tab opens
 	 * in its workspace (`open_route_tab`). Each `ProjectUrlSync` mount
 	 * unsettles it until the load's param is applied; with no sync mounted
-	 * (the docs pages, tests) it stays settled.
+	 * (tests) it stays settled.
 	 */
 	url_project_settled: boolean = $state.raw(true);
 

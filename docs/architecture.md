@@ -269,7 +269,8 @@ meaning changes; and `history` —
 `Dashboard` lays the app out as a grid: the **nav** on the left, an icon
 rail (`DashboardNav`); the **sidebar** beside it (`Sidebar`); the main area
 — the editor area (`EditorGroupView`) on every route but about and `/tabs`
-(`is_workbench_route`), which render whole there — with the **panel** under
+(`is_workbench_route`), which render whole there, as a page not found
+does — with the **panel** under
 it (`TerminalPanel`, below);
 and the **auxbar** on the right (`Auxbar`, the open projects to switch the
 active one), over the **status bar** (`StatusBar`).
@@ -422,7 +423,8 @@ forward when there's somewhere to go (`EditorGroup.can_go_back` /
 and reopen when there's a closed tab, the explorer's other mode, the panels,
 "collapse all folders" (a tree command that isn't an intent — expanded
 folders are view state), the other open projects (`project_activate`), and
-the pages but the one shown (`view_show`). A command that would do nothing
+the views but the one shown where it lives — the sidebar's, the selected
+tab's, not the URL's (`view_show`, `is_view_shown`). A command that would do nothing
 is left out. Typing filters by the label — a match at its start first, then
 at a word's start, then inside a word — and the recently used lead
 (`recent_intents`). Focus stays in the input, which names the active command
@@ -594,7 +596,7 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `Diskfile` (`diskfile.svelte.ts`) — Single file on disk (its content when
   loaded, its `size` in bytes, and its `mtime`)
 - `EditorTab` (`editor_tab.svelte.ts`) — An editor tab, showing what its
-  tagged address names (`{kind: 'file', path}` so far)
+  tagged address names (a file's, a chat's, or a view's)
 - `EditorGroup` (`editor_group.svelte.ts`) — An editor group: a strip of
   tabs, its order, selection, preview, history, closed tabs, and the tab
   close waiting on the user

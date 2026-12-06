@@ -103,7 +103,7 @@ describe('path_open', () => {
 		assert.strictEqual(navigation.goto.mock.calls.length, 0);
 	});
 
-	test('a page left while the open was in flight still gets the tab — the area is on every page', async () => {
+	test('a page left while the open was in flight still gets the tab — the area is on every workbench route', async () => {
 		const pending = app.intents.path_open({ path: FILE });
 		await tick();
 		state.page.url = new URL('http://localhost/chats');

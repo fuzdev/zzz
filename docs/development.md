@@ -438,7 +438,8 @@ or `cargo xtask install`), which keeps serving the old one until restarted.
 `zzz <path>` expands `~`, resolves the path against the current directory,
 and canonicalizes it before building the `/projects?open=<path>` URL —
 a directory with a trailing `/`, a file as itself; a missing path is an
-error. The page opens it with `project_open`: the daemon resolves the
+error. The projects route's param (`ProjectOpenParam`) opens it with
+`path_open`, which calls `project_open`: the daemon resolves the
 project holding it (a file, its parent's) — a trusted `repos.toml` above
 it, else its git checkout, else the directory, with a path in none of the
 registry's repos opening as its checkout or directory — says where it
@@ -832,26 +833,26 @@ A UI intent (./architecture.md § Intents) is a `local_call` spec:
    ("show the files as a tree").
 5. **Bump `version`** when the input's meaning changes.
 
-### Adding a New Route
+### Adding a New View
 
-Create `src/routes/my_route/+page.svelte`:
+Create `src/routes/my_view/+page.svelte`, which opens the view's tab in
+the active group:
 
 ```svelte
 <script lang="ts">
-	import { frontend_context } from '#lib/frontend.svelte.ts';
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
-	const app = frontend_context.get();
+	open_route_tab(() => ({ kind: 'view', view: 'my_view' }));
 </script>
-
-<h1>My Route</h1>
 ```
 
-Add its name to `ViewName` (`src/lib/action_specs.ts`), which `view_show`
-goes by (a test holds it to the routes), and its entry to `VIEWS`
-(`src/lib/views.ts`) — its label, icon, and default home, and whether it's
-experimental. The main menu and the command palette list it from there; a
-view whose home is the sidebar is on the nav's rail instead
-(`SidebarViewName`).
+Add its name to `ViewName` and `EditorViewName` (`src/lib/action_specs.ts`)
+— `view_show` goes by `ViewName` (a test holds it to the routes) — its body
+as a branch of `ViewTabView`, and its entry to `VIEWS` (`src/lib/views.ts`)
+— its label, icon, and default home, and whether it's experimental. The
+main menu and the command palette list it from there; a view whose home is
+the sidebar is on the nav's rail instead (`SidebarViewName`), and a route
+outside the workbench (`is_workbench_route`) renders whole.
 
 ## Common Patterns
 

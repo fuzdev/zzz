@@ -578,7 +578,7 @@ export class DiskfileTreeState {
 	 *
 	 * @mutates this.active_key
 	 */
-	// TODO acts on the shown workspace's tree alone — a rename landing after a project switch leaves the other's active row on the old path (persistence, rung 8 slice 8)
+	// TODO acts on the shown workspace's tree alone — a rename landing after a project switch leaves the other's active row on the old path (persistence)
 	move_path(from: string, to: string): void {
 		const { active_key } = this;
 		if (active_key === null) return;

@@ -86,7 +86,7 @@ const middle_click_link = (target: HTMLElement, text: string): boolean =>
 	click_link(target, text, {}, 'auxclick');
 
 describe('MarkdownPreview links', () => {
-	test('without a file, a link into the app does nothing, so the files page stays', () => {
+	test('without a file, a link into the app does nothing, so the route stays', () => {
 		const target = render({
 			content:
 				'[rel](./docs/x.md) [root](/settings) [query](?x=1) [bare](notes.md) [same](http://localhost:3000/x)'

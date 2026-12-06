@@ -791,16 +791,16 @@ describe('PartEditorForDiskfile', () => {
 		assert.strictEqual(part.content, 'disk v2');
 	});
 
-	test('shares the draft with the files editor', async () => {
+	test('shares the draft with a file tab’s editor', async () => {
 		const { a, part } = await setup();
 		const files_view = render(DiskfileEditorView, { diskfile: a });
-		type_into(files_view.textarea(), 'typed in /files');
+		type_into(files_view.textarea(), 'typed in a tab');
 		files_view.destroy();
 
 		const part_view = render(PartEditorForDiskfile, { diskfile_part: part });
 
-		assert.strictEqual(part_view.textarea().value, 'typed in /files');
-		assert.strictEqual(part.content, 'typed in /files');
+		assert.strictEqual(part_view.textarea().value, 'typed in a tab');
+		assert.strictEqual(part.content, 'typed in a tab');
 	});
 });
 

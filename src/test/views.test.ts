@@ -72,7 +72,7 @@ describe('the views the frame lists', () => {
 });
 
 describe('to_chats_url and to_prompts_url', () => {
-	test('link to the selected item, or the base route', () => {
+	test('link to a chat or prompt by id, or the base route', () => {
 		const id = create_uuid();
 		assert.ok(to_chats_url(id).endsWith(`/chats/${id}`));
 		assert.ok(to_chats_url(null).endsWith('/chats'));
