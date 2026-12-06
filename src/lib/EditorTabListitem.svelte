@@ -19,12 +19,12 @@
 		tab,
 		onselect,
 		onclose,
-		onopen
+		onpin
 	}: {
 		tab: EditorTab;
 		onselect: (tab: EditorTab) => void;
 		onclose: (tab: EditorTab) => void;
-		onopen: (tab: EditorTab) => void;
+		onpin: (tab: EditorTab) => void;
 	} = $props();
 
 	const app = frontend_context.get();
@@ -48,7 +48,7 @@
 				swallow(e);
 				// If it's a preview tab and it's double-clicked, promote it to permanent
 				if (tab.is_preview && e.detail === 2) {
-					onopen(tab);
+					onpin(tab);
 				} else {
 					onselect(tab);
 				}

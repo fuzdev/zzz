@@ -50,7 +50,9 @@ export const create_chat_link_onclick =
 	};
 
 /**
- * Parse and validate a UUID parameter value from the URL.
+ * Parse and validate a UUID parameter value from the URL. Here, not in
+ * `location.ts`, because `src/params.ts` imports it and runs in Node at build
+ * time, where `$app/paths` (which `location.ts` imports) doesn't resolve.
  */
 export const parse_url_param_uuid = (value: unknown): Uuid | null => {
 	if (!value) return null;

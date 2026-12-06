@@ -21,8 +21,6 @@ import { to_location_path } from './location.ts';
 import { to_project_url, to_project_url_param } from './project_url.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
-// TODO stubbing out a lot of these
-
 /**
  * The editor group a tab intent's `group` names, the active one when
  * omitted — a group that isn't there refuses the intent (`not_found`).
@@ -405,7 +403,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		execute: ({ data: { input } }) => {
 			const tab = to_input_group(frontend, input.group).get(input.tab);
 			if (!tab) return { found: false };
-			frontend.editor.open_tab(tab);
+			frontend.editor.pin_tab(tab);
 			return { found: true };
 		}
 	},

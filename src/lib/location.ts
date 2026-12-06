@@ -12,6 +12,7 @@ import { resolve } from '$app/paths';
 import { parse } from '@fuzdev/fuz_schema/schema.ts';
 
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
+import { to_route_outside_view } from './views.ts';
 import type { EditorTabAddress, EditorViewName, SidebarViewName } from './action_specs.ts';
 import { parse_url_param_uuid } from './nav.ts';
 
@@ -155,14 +156,12 @@ export const to_location_request = (
 	root: DiskfileDirectoryPath | null,
 	home_dir: DiskfileDirectoryPath | null
 ): LocationRequest | null => {
+	if (to_route_outside_view(route_id)) return { kind: 'outside' };
 	switch (route_id) {
 		case null:
 			return null;
 		case '/':
 			return { kind: 'home' };
-		case '/about':
-		case '/tabs':
-			return { kind: 'outside' };
 		case '/files':
 			return { kind: 'sidebar', view: 'files' };
 		case '/chats':

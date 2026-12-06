@@ -925,7 +925,7 @@ describe('EditorTabListitem', () => {
 			tab,
 			onselect: () => {},
 			onclose: () => {},
-			onopen: () => {}
+			onpin: () => {}
 		});
 		assert_markers_outside_truncation(view.target, 'a.txt');
 	});
@@ -942,7 +942,7 @@ describe('a tab deleted on disk without a draft', () => {
 			tab,
 			onselect: () => {},
 			onclose: () => {},
-			onopen: () => {}
+			onpin: () => {}
 		});
 
 		app.diskfiles.remove_by_path(PATH_A);
@@ -983,7 +983,7 @@ describe('a tab out of the index, still in scope', () => {
 			tab,
 			onselect: () => {},
 			onclose: () => {},
-			onopen: () => {}
+			onpin: () => {}
 		});
 
 		app.projects.add({ root: registry, kind: 'registry', entries: [], focused: [] });
@@ -1033,7 +1033,7 @@ describe('a draft whose project closed', () => {
 			tab,
 			onselect: () => {},
 			onclose: () => {},
-			onopen: () => {}
+			onpin: () => {}
 		});
 		flushSync();
 

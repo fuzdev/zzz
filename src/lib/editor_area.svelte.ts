@@ -168,11 +168,12 @@ export class EditorArea {
 	}
 
 	/**
-	 * Opens a tab — see `EditorGroup.open_tab` — and selects it.
+	 * Pins a tab — see `EditorGroup.pin_tab` — and selects it. The `tab_pin`
+	 * intent's implementation.
 	 */
-	open_tab(tab: EditorTab): void {
+	pin_tab(tab: EditorTab): void {
 		if (tab.group.items.by_id.get(tab.id) !== tab) return;
-		tab.group.open_tab(tab.id);
+		tab.group.pin_tab(tab.id);
 	}
 
 	/**

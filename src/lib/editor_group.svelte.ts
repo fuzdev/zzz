@@ -533,10 +533,10 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Opens a tab by id: makes it permanent if it's the preview tab, and selects it.
+	 * Pins a tab by id: makes it permanent if it's the preview tab, and selects it.
 	 * No-op for an unknown tab.
 	 */
-	open_tab(tab_id: Uuid): void {
+	pin_tab(tab_id: Uuid): void {
 		if (!this.items.by_id.has(tab_id)) return;
 		if (tab_id === this.preview_tab_id) {
 			this.preview_tab_id = null;

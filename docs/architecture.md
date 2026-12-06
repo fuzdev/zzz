@@ -301,7 +301,9 @@ a new focused tab is written as a real navigation (`goto` without `reset`
 — the routes swap nothing, the focus and scroll stay), a new history entry
 when a `navigation` intent made it (`IntentActionSpec.history`: `tab_open`,
 `tab_select`, `view_show`, `project_activate`, `path_open`, …;
-`Frontend.take_location_push`), in place for anything else — a close, a
+`Frontend.take_location_push`), or a project switch another intent marks
+for history (showing another project's terminal,
+`Frontend.mark_location_push`), in place for anything else — a close, a
 deletion, a load. The browser's back and forward are the one history: the
 URL moving — back, forward, a reload, a pasted link, a link clicked — is
 applied as `zzz <path>` would be, the tab selected where it's open in the

@@ -100,7 +100,7 @@
 			{#each group.ordered_tabs as tab, index (tab.id)}
 				<li class="flex py_xs3 px_xs4">
 					<div class="flex" {@attach tabs_reorderable.item({ index })}>
-						<EditorTabListitem {tab} onselect={select_tab} onclose={close_tab} onopen={pin_tab} />
+						<EditorTabListitem {tab} onselect={select_tab} onclose={close_tab} onpin={pin_tab} />
 					</div>
 				</li>
 			{/each}

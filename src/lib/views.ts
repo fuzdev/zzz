@@ -1,8 +1,8 @@
 /**
- * The app's views — every named surface `view_show` reveals — and what the
- * nav's rail, the main menu, the command palette, and the URLs read about
- * each. One entry per `ViewName`, so a view added to the schema without one
- * fails the typecheck.
+ * The app's views — every named surface `view_show` or `sidebar_toggle`
+ * reveals — and what the nav's rail, the main menu, the command palette,
+ * and the URLs read about each. One entry per `ViewName`, so a view added
+ * to the schema without one fails the typecheck.
  *
  * @module
  */
@@ -43,7 +43,7 @@ import {
 export type ViewHome = 'sidebar' | 'editor';
 
 /**
- * What a view's `id` names, if it takes one: a `Uuid` (a chat, a prompt) or a
+ * What a view tab's `id` names, if it takes one: a `Uuid` (a prompt) or a
  * name (a model, a provider). A view that takes one also shows without it.
  */
 export type ViewIdKind = 'uuid' | 'name' | null;
@@ -54,7 +54,10 @@ export interface ViewInfo {
 	readonly label: string;
 	readonly icon: SvgData;
 	readonly home: ViewHome;
-	/** What a view tab's `id` names (`to_view_tab_id_error`) — `view_show` takes a Uuid, for a chat or a prompt only. */
+	/**
+	 * What a view tab's `id` names (`to_view_tab_id_error`) — `view_show`
+	 * takes a Uuid, for a prompt only.
+	 */
 	readonly id: ViewIdKind;
 	/**
 	 * An experimental page behind futuremode — the rail shows it in
@@ -66,7 +69,7 @@ export interface ViewInfo {
 /** Every view, in the palette's order. */
 export const VIEWS: Readonly<Record<ViewName, ViewInfo>> = {
 	home: { label: 'home', icon: logo_zzz, home: 'editor', id: null, experimental: false },
-	chats: { label: 'chats', icon: icon_chat, home: 'sidebar', id: 'uuid', experimental: false },
+	chats: { label: 'chats', icon: icon_chat, home: 'sidebar', id: null, experimental: false },
 	prompts: { label: 'prompts', icon: icon_prompt, home: 'editor', id: 'uuid', experimental: false },
 	files: { label: 'explorer', icon: icon_file, home: 'sidebar', id: null, experimental: false },
 	projects: {
@@ -134,25 +137,9 @@ export const MAIN_MENU_VIEW_NAMES: ReadonlyArray<ViewShowName> = LISTED_VIEW_NAM
 		VIEWS[view].home !== 'sidebar' && view !== 'home' && view !== 'settings'
 );
 
-export const to_chats_url = (chat_id: Uuid | null): string =>
-	chat_id ? resolve('/chats/[chat_id=uuid]', { chat_id }) : resolve('/chats');
-
-export const to_prompts_url = (prompt_id: Uuid | null): string =>
-	prompt_id ? resolve('/prompts/[prompt_id=uuid]', { prompt_id }) : resolve('/prompts');
-
-/** The URL of a view's page, which `view_show` goes to — a chat or prompt by `id`, ignored for other views. */
-export const to_view_url = (view: ViewName, id?: Uuid): string => {
-	switch (view) {
-		case 'home':
-			return resolve('/');
-		case 'chats':
-			return to_chats_url(id ?? null);
-		case 'prompts':
-			return to_prompts_url(id ?? null);
-		default:
-			return resolve(`/${view}`);
-	}
-};
+/** The URL of a view's page — `/` for home. */
+export const to_view_url = (view: ViewName): string =>
+	view === 'home' ? resolve('/') : resolve(`/${view}`);
 
 /**
  * Why a view tab's `id` doesn't fit its view (`ViewInfo.id`), `null` when it
@@ -179,10 +166,14 @@ export const is_sidebar_view = (view: ViewName): view is SidebarViewName =>
 	parse(SidebarViewName, view).ok;
 
 /**
- * The routes outside the workbench, by SvelteKit route id: their pages render
- * whole in the main area, where every other route shows the editor area.
+ * The routes outside the workbench, by SvelteKit route id, each with its
+ * view: their pages render whole in the main area, where every other route
+ * shows the editor area.
  */
-const ROUTES_OUTSIDE_WORKBENCH: ReadonlySet<string> = new Set(['/about', '/tabs']);
+const ROUTES_OUTSIDE_WORKBENCH: ReadonlyMap<string, ViewName> = new Map([
+	['/about', 'about'],
+	['/tabs', 'tabs']
+]);
 
 /**
  * Whether the route `route_id` names shows the editor area — all but about
@@ -196,4 +187,4 @@ export const is_workbench_route = (route_id: string | null): boolean =>
  * about's, tabs' — `null` for any other route.
  */
 export const to_route_outside_view = (route_id: string | null): ViewName | null =>
-	route_id === '/about' ? 'about' : route_id === '/tabs' ? 'tabs' : null;
+	(route_id !== null && ROUTES_OUTSIDE_WORKBENCH.get(route_id)) || null;

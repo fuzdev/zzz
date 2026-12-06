@@ -430,7 +430,10 @@ export type ProjectActivateInput = Infer<typeof ProjectActivateInput>;
 export const ProjectActivateOutput = object({ found: boolean });
 export type ProjectActivateOutput = Infer<typeof ProjectActivateOutput>;
 
-/** The app's views `view_show` shows, each with its route — `home` is `/`. */
+/**
+ * The app's views, each with its route — `home` is `/`. `view_show` shows
+ * all but the sidebar's (`ViewShowName`), which `sidebar_toggle` shows.
+ */
 export const ViewName = one_of([
 	'home',
 	'about',

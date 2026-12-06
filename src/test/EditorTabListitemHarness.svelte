@@ -9,5 +9,5 @@
 </script>
 
 <ContextmenuRoot>
-	<EditorTabListitem {tab} onselect={() => {}} onclose={() => {}} onopen={() => {}} />
+	<EditorTabListitem {tab} onselect={() => {}} onclose={() => {}} onpin={() => {}} />
 </ContextmenuRoot>

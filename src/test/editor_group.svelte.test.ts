@@ -617,39 +617,39 @@ describe('EditorGroup', () => {
 			assert.ok(!result);
 		});
 
-		test('open_tab makes a preview tab permanent', () => {
+		test('pin_tab makes a preview tab permanent', () => {
 			// Create a preview tab
 			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 
 			assert.strictEqual(tabs.preview_tab_id, preview_tab.id);
 
 			// Make it permanent
-			tabs.open_tab(preview_tab.id);
+			tabs.pin_tab(preview_tab.id);
 
 			assert.isNull(tabs.preview_tab_id);
 		});
 
-		test('open_tab selects the tab it promotes', () => {
+		test('pin_tab selects the tab it promotes', () => {
 			const other = tabs.open(to_file_tab_address(TEST_PATH_2));
 			const preview_tab = tabs.preview(to_file_tab_address(TEST_PATH_1));
 			tabs.select_tab(other.id);
 
-			tabs.open_tab(preview_tab.id);
+			tabs.pin_tab(preview_tab.id);
 
 			assert.isNull(tabs.preview_tab_id);
 			assert.strictEqual(tabs.selected_tab_id, preview_tab.id);
 			assert.strictEqual(tabs.recent_tab_ids[0], preview_tab.id);
 		});
 
-		test('open_tab ignores an unknown tab', () => {
+		test('pin_tab ignores an unknown tab', () => {
 			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
-			tabs.open_tab(create_uuid());
+			tabs.pin_tab(create_uuid());
 
 			assert.strictEqual(tabs.selected_tab_id, tab.id);
 		});
 
-		test('open_tab does nothing for permanent tab', () => {
+		test('pin_tab does nothing for permanent tab', () => {
 			// Create a permanent tab
 			const tab = tabs.open(to_file_tab_address(TEST_PATH_1));
 
@@ -657,7 +657,7 @@ describe('EditorGroup', () => {
 			assert.isNull(tabs.preview_tab_id);
 
 			// Try to make it permanent again
-			tabs.open_tab(tab.id);
+			tabs.pin_tab(tab.id);
 
 			// State should be unchanged
 			assert.isNull(tabs.preview_tab_id);
@@ -1134,7 +1134,7 @@ describe('EditorGroup', () => {
 			assert.ok(preview.is_preview);
 
 			// Double-click simulation - promote to permanent
-			tabs.open_tab(preview.id);
+			tabs.pin_tab(preview.id);
 			assert.ok(!preview.is_preview);
 			assert.isNull(tabs.preview_tab_id);
 

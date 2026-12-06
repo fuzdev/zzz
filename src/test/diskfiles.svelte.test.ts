@@ -1519,7 +1519,7 @@ describe('create_file selects the new file', () => {
 
 	test('a tab change through the editor drops the pending selection', async () => {
 		const scenarios: Array<[string, (a_tab: EditorTab, c_tab: EditorTab) => void]> = [
-			['open', (a_tab) => app.editor.open_tab(a_tab)],
+			['pin', (a_tab) => app.editor.pin_tab(a_tab)],
 			['close the selected tab', (_, c_tab) => app.editor.close_tab(c_tab)],
 			[
 				'reopen',
