@@ -19,7 +19,8 @@ import { create_single_index, create_derived_index } from './indexed_collection_
 import { to_reordered_list } from './list_helpers.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import { get_unique_name } from './helpers.ts';
-import { goto_unless_current, to_prompts_url } from './nav.ts';
+import { goto_unless_current } from './nav.ts';
+import { to_prompts_url } from './views.ts';
 import { cell_json_schema } from './cell_types.ts';
 
 export const PromptsJson = cell_json_schema(

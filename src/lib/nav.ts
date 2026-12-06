@@ -1,27 +1,12 @@
 import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
 import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import {
-	icon_capability,
-	icon_chat,
-	icon_file,
-	icon_log,
-	icon_model,
-	icon_prompt,
-	icon_provider,
-	icon_settings,
-	icon_list,
-	icon_project
-} from '@fuzdev/fuz_ui/icons.ts';
-
-import { logo_zzz } from './logos.ts';
-import { icon_microphone } from './media_icons.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import type { ViewName } from './action_specs.ts';
+import { VIEWS, to_view_url } from './views.ts';
 
 export interface NavLinkItem {
 	label: string;
@@ -57,56 +42,26 @@ export const to_nav_link_href = (app: Frontend, label: string, href: string): st
 	return href;
 };
 
+const to_nav_link_item = (view: ViewName): NavLinkItem => ({
+	label: view,
+	href: to_view_url(view),
+	icon: VIEWS[view].icon
+});
+
 // TODO make this configurable
 export const main_nav_items_default: Array<NavItem> = [
 	{
 		group: 'main',
-		items: [
-			{ label: 'chats', href: resolve('/chats'), icon: icon_chat },
-			{ label: 'prompts', href: resolve('/prompts'), icon: icon_prompt },
-			{ label: 'files', href: resolve('/files'), icon: icon_file },
-			{ label: 'projects', href: resolve('/projects'), icon: icon_project },
-			{ label: 'recordings', href: resolve('/recordings'), icon: icon_microphone },
-			{ label: 'jobs', href: resolve('/jobs'), icon: icon_list }
-		]
+		items: (['chats', 'prompts', 'files', 'projects', 'recordings', 'jobs'] as const).map(
+			to_nav_link_item
+		)
 	},
-	{
-		group: 'llms',
-		items: [
-			{ label: 'models', href: resolve('/models'), icon: icon_model },
-			{ label: 'providers', href: resolve('/providers'), icon: icon_provider }
-		]
-	},
+	{ group: 'llms', items: (['models', 'providers'] as const).map(to_nav_link_item) },
 	{
 		group: 'system',
-		items: [
-			{ label: 'about', href: resolve('/about'), icon: logo_zzz },
-			{ label: 'capabilities', href: resolve('/capabilities'), icon: icon_capability },
-			{ label: 'actions', href: resolve('/actions'), icon: icon_log },
-			{ label: 'settings', href: resolve('/settings'), icon: icon_settings }
-		]
+		items: (['about', 'capabilities', 'actions', 'settings'] as const).map(to_nav_link_item)
 	}
 ];
-
-export const to_chats_url = (chat_id: Uuid | null): string =>
-	chat_id ? resolve('/chats/[chat_id]', { chat_id }) : resolve('/chats');
-
-export const to_prompts_url = (prompt_id: Uuid | null): string =>
-	prompt_id ? resolve('/prompts/[prompt_id]', { prompt_id }) : resolve('/prompts');
-
-/** The URL of a page `view_show` goes to — a chat or prompt by `id`, ignored for other pages. */
-export const to_view_url = (view: ViewName, id?: Uuid): string => {
-	switch (view) {
-		case 'home':
-			return resolve('/');
-		case 'chats':
-			return to_chats_url(id ?? null);
-		case 'prompts':
-			return to_prompts_url(id ?? null);
-		default:
-			return resolve(`/${view}`);
-	}
-};
 
 /**
  * Navigate to a path only if we're not already on that path.

@@ -846,11 +846,11 @@ Create `src/routes/my_route/+page.svelte`:
 <h1>My Route</h1>
 ```
 
-To list it in the main nav, add an entry to `main_nav_items_default` in
-`src/lib/nav.ts`. Add its name to `ViewName` (`src/lib/action_specs.ts`),
-which `view_show` goes by (a test holds it to the routes), and to
-`PALETTE_VIEWS` (`src/lib/palette_commands.ts`) if the command palette
-should list it.
+Add its name to `ViewName` (`src/lib/action_specs.ts`), which `view_show`
+goes by (a test holds it to the routes), and its entry to `VIEWS`
+(`src/lib/views.ts`) — its icon, and whether the command palette lists it.
+To list it in the main nav, add its name to `main_nav_items_default` in
+`src/lib/nav.ts`.
 
 ## Common Patterns
 

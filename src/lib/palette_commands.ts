@@ -9,7 +9,7 @@
  * @module
  */
 
-import { all_intent_specs, type ViewName } from './action_specs.ts';
+import { all_intent_specs } from './action_specs.ts';
 import type { LocalCallActionMethod } from './action_metatypes.ts';
 import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
 import { prompt_rename_diskfile, to_home_path } from './diskfile_helpers.ts';
@@ -18,29 +18,9 @@ import type { Frontend } from './frontend.svelte.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
 import { MARKDOWN_VIEW_MODES, MARKDOWN_VIEW_MODE_LABELS } from './markdown_view_mode.ts';
 import type { RecentIntent } from './recent_intents.svelte.ts';
-import { to_view_url } from './nav.ts';
+import { LISTED_VIEW_NAMES, to_view_url } from './views.ts';
 import { to_keymap_labels } from './keymap.ts';
 import { to_file_tab_address } from './tab_address.ts';
-
-/**
- * The pages the palette goes to (`view_show`), in its order — the dashboard's
- * main ones, not the experimental pages behind futuremode.
- */
-export const PALETTE_VIEWS: ReadonlyArray<ViewName> = [
-	'home',
-	'chats',
-	'prompts',
-	'files',
-	'projects',
-	'recordings',
-	'jobs',
-	'models',
-	'providers',
-	'capabilities',
-	'actions',
-	'settings',
-	'about'
-];
 
 /** One entry in the command palette. */
 export interface PaletteCommand {
@@ -280,7 +260,7 @@ export const create_palette_commands = (
 	}
 
 	// the pages, but the one shown
-	for (const view of PALETTE_VIEWS) {
+	for (const view of LISTED_VIEW_NAMES) {
 		if (to_view_url(view) === pathname) continue;
 		add_intent('view_show', { view }, view === 'home' ? 'go home' : `go to ${view}`);
 	}

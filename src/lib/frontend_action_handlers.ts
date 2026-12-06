@@ -8,7 +8,8 @@ import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
-import { goto_unless_current, to_view_url } from './nav.ts';
+import { goto_unless_current } from './nav.ts';
+import { to_view_url } from './views.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 // TODO stubbing out a lot of these
