@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_view_href } from './location.ts';
 	import { PROJECT_DEGRADED_NOTICE } from './project_helpers.ts';
 	import { create_view_link_onclick } from './nav.ts';
 
@@ -60,7 +59,7 @@
 {/if}
 <p class="mb_0">
 	<a
-		href={resolve('/projects')}
+		href={to_view_href(app, 'projects')}
 		onclick={(e) => {
 			show_projects(e);
 			onpick?.();

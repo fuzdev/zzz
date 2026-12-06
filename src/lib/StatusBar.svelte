@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import PopoverButton from '@fuzdev/fuz_app/ui/PopoverButton.svelte';
 	import {
 		icon_arrow_left,
@@ -10,6 +9,7 @@
 	} from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_view_href } from './location.ts';
 	import Icon from './Icon.svelte';
 	import ProjectList from './ProjectList.svelte';
 	import RecorderIndicator from './RecorderIndicator.svelte';
@@ -135,7 +135,7 @@
 	{#if jobs_running > 0}
 		<a
 			class="status-bar-item"
-			href={resolve('/jobs')}
+			href={to_view_href(app, 'jobs')}
 			title="the jobs page"
 			onclick={create_view_link_onclick(app, 'jobs')}
 		>

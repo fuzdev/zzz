@@ -19,15 +19,17 @@
 		children: Snippet<[selected: boolean, selected_descendent: boolean]>;
 	} = $props();
 
-	const href_normalized = $derived(strip_end(href, '/'));
+	// the path alone: an href may carry the project param (`to_location_href`)
+	const href_path = $derived(href.split(/[?#]/, 1)[0]!);
+	const href_normalized = $derived(strip_end(href_path, '/'));
 	const pathname_normalized = $derived(strip_end(page.url.pathname, '/'));
 
 	const selected = $derived(selected_prop ?? pathname_normalized === href_normalized);
 	const selected_descendent = $derived(
 		show_selected_descendent &&
-			(selected || href_normalized === resolve('/')
+			(selected || href_path === resolve('/')
 				? false
-				: (pathname_normalized + '/').startsWith(href + '/'))
+				: (pathname_normalized + '/').startsWith(href_path + '/'))
 	);
 
 	// TODO link styles should have focus always be blue, and active should be thicker

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_view_href } from './location.ts';
 	import ProviderLink from './ProviderLink.svelte';
 	import PromptList from './PromptList.svelte';
 	import ChatList from './ChatList.svelte';
@@ -27,7 +27,9 @@
 		<p>Zzz is a software garage for power users and devs.</p>
 		<p>
 			It's an early work in progress, see the
-			<a href={resolve('/about')} onclick={create_view_link_onclick(app, 'about')}>about page</a>.
+			<a href={to_view_href(app, 'about')} onclick={create_view_link_onclick(app, 'about')}>
+				about page
+			</a>.
 		</p>
 	</div>
 </section>
@@ -38,7 +40,7 @@
 			<h3 class="mt_0 mb_lg flex align-items:center justify-content:space-between">
 				<a
 					class="font-weight:500 text_80"
-					href={resolve('/chats')}
+					href={to_view_href(app, 'chats')}
 					onclick={create_sidebar_link_onclick(app, 'chats')}
 				>
 					chats
@@ -74,7 +76,7 @@
 			<h3 class="mt_0 mb_lg flex align-items:center justify-content:space-between">
 				<a
 					class="font-weight:500 text_80"
-					href={resolve('/prompts')}
+					href={to_view_href(app, 'prompts')}
 					onclick={create_view_link_onclick(app, 'prompts')}
 				>
 					prompts
@@ -108,7 +110,7 @@
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<div class="mb_lg">
 				<a
-					href={resolve('/providers')}
+					href={to_view_href(app, 'providers')}
 					class="text_80"
 					onclick={create_view_link_onclick(app, 'providers')}
 				>
@@ -135,7 +137,7 @@
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<div class="mb_lg">
 				<a
-					href={resolve('/models')}
+					href={to_view_href(app, 'models')}
 					class="text_80"
 					onclick={create_view_link_onclick(app, 'models')}
 				>

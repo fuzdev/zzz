@@ -10,7 +10,9 @@
 
 	import type { Provider } from './provider.svelte.ts';
 	import ProviderLogo from './ProviderLogo.svelte';
-	import { to_location_path } from './location.ts';
+	import { to_location_path, to_tab_href } from './location.ts';
+	import { create_tab_link_onclick } from './nav.ts';
+	import type { ViewTabAddress } from './action_specs.ts';
 
 	const {
 		provider,
@@ -20,7 +22,7 @@
 		fallback,
 		children,
 		...rest
-	}: SvelteHTMLElements['a'] & {
+	}: Omit<SvelteHTMLElements['a'], 'onclick'> & {
 		provider: Provider | null | undefined;
 		/**
 		 * Icon rendered before the label. `SvgData` renders via `Svg`;
@@ -46,17 +48,21 @@
 		});
 	}
 
-	const href = $derived(
-		provider
-			? to_location_path({ kind: 'view', view: 'providers', id: provider.name }, null, null)
-			: null
+	const address: ViewTabAddress | null = $derived(
+		provider ? { kind: 'view', view: 'providers', id: provider.name } : null
 	);
-	const selected = $derived(href !== null && page.url.pathname === href);
+	const href = $derived(provider && address ? to_tab_href(provider.app, address) : null);
+	const selected = $derived(
+		address !== null && page.url.pathname === to_location_path(address, null, null)
+	);
+	const onclick = $derived(
+		provider && address ? create_tab_link_onclick(provider.app, address) : undefined
+	);
 </script>
 
 <!-- whitespace is tricky here, the icon branches control it with an explicit nbsp -->
 {#if provider}
-	<a {...rest} {href} class="selected-plain" class:selected>
+	<a {...rest} {href} {onclick} class="selected-plain" class:selected>
 		{#if children}
 			{@render children()}
 		{:else}

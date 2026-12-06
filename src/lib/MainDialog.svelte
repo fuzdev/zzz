@@ -5,7 +5,8 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import Icon from './Icon.svelte';
 	import NavLink from './NavLink.svelte';
-	import { MAIN_MENU_VIEW_NAMES, VIEWS, to_view_url } from './views.ts';
+	import { MAIN_MENU_VIEW_NAMES, VIEWS } from './views.ts';
+	import { to_view_href } from './location.ts';
 	import { create_view_link_onclick } from './nav.ts';
 
 	/*
@@ -38,7 +39,7 @@
 						{@const show_view = create_view_link_onclick(app, view)}
 						<li>
 							<NavLink
-								href={to_view_url(view)}
+								href={to_view_href(app, view)}
 								class="row gap_sm p_sm font_size_lg"
 								onclick={(e) => {
 									show_view(e);

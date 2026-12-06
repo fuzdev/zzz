@@ -5,9 +5,14 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { open_project_path, parse_project_path } from './project_helpers.ts';
-	import { PROJECT_URL_PARAM, to_project_url, to_project_url_param } from './project_url.ts';
+	import { PROJECT_URL_PARAM, to_project_url_param } from './project_url.ts';
 	import type { DiskfileDirectoryPath } from './diskfile_types.ts';
-	import { to_location_path, to_location_request, type LocationRequest } from './location.ts';
+	import {
+		to_location_href,
+		to_location_path,
+		to_location_request,
+		type LocationRequest
+	} from './location.ts';
 	import { is_workbench_route } from './views.ts';
 	import { tab_address_equals } from './tab_address.ts';
 
@@ -122,12 +127,11 @@
 		const { projects } = app;
 		if (!projects.url_project_settled || projects.url_notice?.reopen) return;
 		const root = projects.active?.root ?? null;
-		const wanted = root && to_project_url_param(root, app.home_dir);
 		const pathname = is_workbench_route(route_id)
 			? to_location_path(app.editor.active_group.selected_tab?.address ?? null, root, app.home_dir)
 			: url.pathname;
 		// the location and the project alone: any other param, and a hash, rewritten away
-		const next = to_project_url(new URL(pathname, url), wanted);
+		const next = new URL(to_location_href(pathname, root, app.home_dir), url);
 		// taken even when the URL names it already: a mark left would push a later write
 		const push = app.take_location_push() || held_push;
 		held_push = false;

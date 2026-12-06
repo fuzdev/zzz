@@ -50,7 +50,8 @@
 	import Icon from './Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { SidebarViewName } from './action_specs.ts';
-	import { EXPERIMENTAL_VIEW_NAMES, VIEWS, to_view_url } from './views.ts';
+	import { EXPERIMENTAL_VIEW_NAMES, VIEWS } from './views.ts';
+	import { to_view_href } from './location.ts';
 	import { create_view_link_onclick } from './nav.ts';
 
 	/*
@@ -80,7 +81,7 @@
 
 <nav class="rail" aria-label="nav">
 	<NavLink
-		href={resolve('/')}
+		href={to_view_href(app, 'home')}
 		title={app.futuremode ? 'futuremode' : 'home'}
 		class="rail-item click-effect-scale"
 		onclick={(e) => {
@@ -117,7 +118,7 @@
 		{#each EXPERIMENTAL_VIEW_NAMES as view (view)}
 			{@const { label, icon } = VIEWS[view]}
 			<NavLink
-				href={to_view_url(view)}
+				href={to_view_href(app, view)}
 				title={label}
 				aria-label={label}
 				class="rail-item"
@@ -140,7 +141,7 @@
 		<Icon data={icon_workspace} />
 	</button>
 	<NavLink
-		href={to_view_url('settings')}
+		href={to_view_href(app, 'settings')}
 		title={VIEWS.settings.label}
 		aria-label={VIEWS.settings.label}
 		class="rail-item"

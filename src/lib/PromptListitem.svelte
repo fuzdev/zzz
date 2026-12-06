@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-
 	import NavLink from './NavLink.svelte';
+	import { to_tab_href } from './location.ts';
 	import { icon_prompt } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import PromptContextmenu from './PromptContextmenu.svelte';
@@ -19,7 +18,7 @@
 
 <PromptContextmenu {prompt}>
 	<NavLink
-		href={resolve('/prompts/[prompt_id=uuid]', { prompt_id: prompt.id })}
+		href={to_tab_href(prompt.app, { kind: 'view', view: 'prompts', id: prompt.id })}
 		{selected}
 		onclick={create_view_link_onclick(prompt.app, 'prompts', prompt.id)}
 		class="justify-content:space-between"

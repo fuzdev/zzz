@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { slide } from 'svelte/transition';
-	import { resolve } from '$app/paths';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_tab_href } from './location.ts';
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import PartSummary from './PartSummary.svelte';
 	import { create_view_link_onclick } from './nav.ts';
@@ -37,7 +37,7 @@
 						<span class="text_50">In prompt{referenced_by_prompts.length !== 1 ? 's' : ''}:</span>
 						{#each referenced_by_prompts as prompt (prompt.id)}
 							<a
-								href={resolve('/prompts/[prompt_id=uuid]', { prompt_id: prompt.id })}
+								href={to_tab_href(app, { kind: 'view', view: 'prompts', id: prompt.id })}
 								class="prompt-ref"
 								onclick={create_view_link_onclick(app, 'prompts', prompt.id)}
 							>

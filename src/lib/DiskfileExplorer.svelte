@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 	import PendingButton from '@fuzdev/fuz_ui/PendingButton.svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_view_href } from './location.ts';
 	import DiskfileList from './DiskfileList.svelte';
 	import DiskfileTree from './DiskfileTree.svelte';
 	import {
@@ -76,7 +76,10 @@
 				</small>
 			{:else}
 				<small class="ellipsis">
-					<a href={resolve('/projects')} onclick={create_view_link_onclick(app, 'projects')}>
+					<a
+						href={to_view_href(app, 'projects')}
+						onclick={create_view_link_onclick(app, 'projects')}
+					>
 						open a project
 					</a> to create files
 				</small>

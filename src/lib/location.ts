@@ -12,9 +12,16 @@ import { resolve } from '$app/paths';
 import { parse } from '@fuzdev/fuz_schema/schema.ts';
 
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
-import { to_route_outside_view } from './views.ts';
-import type { EditorTabAddress, EditorViewName, SidebarViewName } from './action_specs.ts';
+import { to_route_outside_view, to_view_url } from './views.ts';
+import type {
+	EditorTabAddress,
+	EditorViewName,
+	SidebarViewName,
+	ViewName
+} from './action_specs.ts';
 import { parse_url_param_uuid } from './nav.ts';
+import { to_project_url, to_project_url_param } from './project_url.ts';
+import type { Frontend } from './frontend.svelte.ts';
 
 /**
  * What a URL asks of the window: a tab focused (opened as a preview where it
@@ -123,6 +130,38 @@ export const to_location_path = (
 		}
 	}
 };
+
+/**
+ * `path` with `?project=` naming the project at `root` (none for `null`) —
+ * the URL `LocationSync` writes for a location, and a link's href, so a
+ * modified click's new browser tab opens in the same project.
+ *
+ * @param path - an absolute path, as `to_location_path` gives it
+ * @param root - the window's project root with its trailing `/`, `null` with no project
+ * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
+ */
+export const to_location_href = (
+	path: string,
+	root: DiskfileDirectoryPath | null,
+	home_dir: DiskfileDirectoryPath | null
+): string => {
+	// any base: only the path and query are kept (a `//` path parses as a host, leaving `/`)
+	const url = to_project_url(
+		new URL(path, 'http://localhost'),
+		root && to_project_url_param(root, home_dir)
+	);
+	return url.pathname + url.search;
+};
+
+/** A link's href to the tab at `address`, in the window's project (`to_location_href`). */
+export const to_tab_href = (app: Frontend, address: EditorTabAddress): string => {
+	const root = app.projects.active?.root ?? null;
+	return to_location_href(to_location_path(address, root, app.home_dir), root, app.home_dir);
+};
+
+/** A link's href to `view`'s page, in the window's project (`to_location_href`). */
+export const to_view_href = (app: Frontend, view: ViewName): string =>
+	to_location_href(to_view_url(view), app.projects.active?.root ?? null, app.home_dir);
 
 /** The routes that each name a view's tab, by route id. */
 const VIEW_ROUTES: ReadonlyMap<string, EditorViewName> = new Map(

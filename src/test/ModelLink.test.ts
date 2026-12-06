@@ -65,3 +65,40 @@ test('another model at the URL leaves it unhighlighted', () => {
 	flushSync();
 	assert.isFalse(a.classList.contains('selected'));
 });
+
+test('its href carries the window’s project, its highlight the path alone', () => {
+	const a = mount_link('m');
+	assert.strictEqual(a.getAttribute('href'), '/models/m');
+	app.projects.add({ root: '/w/' as never });
+	flushSync();
+	assert.strictEqual(a.getAttribute('href'), '/models/m?project=/w');
+	fake_page.url = new URL('http://localhost/models/m?project=/w');
+	flushSync();
+	assert.isTrue(a.classList.contains('selected'));
+});
+
+test('a plain click opens its tab through `tab_open`, a modified one is the browser’s', () => {
+	const a = mount_link('m');
+	const modified = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+	let prevented_by_link = false;
+	// jsdom has no navigation: keep it from trying, noting whether the link prevented it first
+	target.addEventListener('click', (e) => {
+		prevented_by_link = e.defaultPrevented;
+		e.preventDefault();
+	});
+	a.dispatchEvent(modified);
+	assert.isFalse(prevented_by_link);
+	assert.strictEqual(app.recent_intents.entries.length, 0);
+	const plain = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+	a.dispatchEvent(plain);
+	assert.isTrue(prevented_by_link);
+	assert.deepEqual(
+		app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
+		[['tab_open', { tab: { kind: 'view', view: 'models', id: 'm' } }]]
+	);
+	assert.deepEqual(app.editor.active_group.selected_tab?.address, {
+		kind: 'view',
+		view: 'models',
+		id: 'm'
+	});
+});

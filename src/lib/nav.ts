@@ -2,7 +2,7 @@ import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
-import type { SidebarViewName, ViewShowName } from './action_specs.ts';
+import type { EditorTabAddress, SidebarViewName, ViewShowName } from './action_specs.ts';
 
 /** Whether a click is a plain one — the left button, no modifier — not one for a new browser tab. */
 const is_plain_click = (e: MouseEvent): boolean =>
@@ -33,6 +33,19 @@ export const create_sidebar_link_onclick =
 		if (!is_plain_click(e)) return;
 		e.preventDefault();
 		app.intents.sidebar_toggle({ show: true, view });
+	};
+
+/**
+ * A link's click handler that opens the tab at `tab` (`tab_open`) — a
+ * model's, a provider's — and leaves a modified or other-button click to the
+ * browser.
+ */
+export const create_tab_link_onclick =
+	(app: Frontend, tab: EditorTabAddress): ((e: MouseEvent) => void) =>
+	(e) => {
+		if (!is_plain_click(e)) return;
+		e.preventDefault();
+		app.intents.tab_open({ tab });
 	};
 
 /**

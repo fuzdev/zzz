@@ -11,14 +11,8 @@ import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
-import {
-	is_editor_view,
-	to_route_outside_view,
-	to_view_tab_id_error,
-	to_view_url
-} from './views.ts';
-import { to_location_path } from './location.ts';
-import { to_project_url, to_project_url_param } from './project_url.ts';
+import { is_editor_view, to_route_outside_view, to_view_tab_id_error } from './views.ts';
+import { to_location_href, to_location_path, to_view_href } from './location.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 /**
@@ -70,12 +64,7 @@ const show_editor_area = (frontend: Frontend): void => {
 	const root = frontend.projects.active?.root ?? null;
 	const path = to_location_path(address, root, frontend.home_dir);
 	// the project param carried, so `LocationSync` has nothing to put back
-	void goto(
-		to_project_url(
-			new URL(path, page.url.href),
-			root && to_project_url_param(root, frontend.home_dir)
-		)
-	);
+	void goto(to_location_href(path, root, frontend.home_dir));
 };
 
 export const create_frontend_action_handlers = (frontend: Frontend): FrontendActionHandlers => ({
@@ -500,7 +489,8 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 			const { view, id } = input;
 			if (!is_editor_view(view)) {
 				// about and tabs render whole, outside the workbench: a page of their own
-				void goto(to_view_url(view));
+				// the project param carried, so `LocationSync` has nothing to put back
+				void goto(to_view_href(frontend, view));
 				return;
 			}
 			const group = frontend.editor.active_group;

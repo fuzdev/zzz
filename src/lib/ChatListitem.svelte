@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-
 	import NavLink from './NavLink.svelte';
+	import { to_tab_href } from './location.ts';
 	import ChatContextmenu from './ChatContextmenu.svelte';
 	import { icon_chat } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
@@ -19,7 +18,7 @@
 
 <ChatContextmenu {chat}>
 	<NavLink
-		href={resolve('/chats/[chat_id=uuid]', { chat_id: chat.id })}
+		href={to_tab_href(chat.app, { kind: 'chat', id: chat.id })}
 		{selected}
 		onclick={create_chat_link_onclick(chat.app, chat.id)}
 		class="justify-content:space-between"

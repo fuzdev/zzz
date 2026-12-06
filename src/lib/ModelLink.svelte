@@ -9,14 +9,16 @@
 	import type { Model } from './model.svelte.ts';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import ModelContextmenu from './ModelContextmenu.svelte';
-	import { to_location_path } from './location.ts';
+	import { to_location_path, to_tab_href } from './location.ts';
+	import { create_tab_link_onclick } from './nav.ts';
+	import type { ViewTabAddress } from './action_specs.ts';
 
 	const {
 		model,
 		icon,
 		children,
 		...rest
-	}: SvelteHTMLElements['a'] & {
+	}: Omit<SvelteHTMLElements['a'], 'onclick'> & {
 		model: Model;
 		/**
 		 * Icon rendered before the model name. `SvgData` renders via `Svg`;
@@ -33,15 +35,15 @@
 		});
 	}
 
-	const href = $derived(
-		to_location_path({ kind: 'view', view: 'models', id: model.name }, null, null)
-	);
-	const selected = $derived(page.url.pathname === href);
+	const address: ViewTabAddress = $derived({ kind: 'view', view: 'models', id: model.name });
+	const href = $derived(to_tab_href(model.app, address));
+	const selected = $derived(page.url.pathname === to_location_path(address, null, null));
+	const onclick = $derived(create_tab_link_onclick(model.app, address));
 </script>
 
 <!-- TODO this contextmenu appears as a duplicate, I think a de-duped key is the best fix, not manually disabling it -->
 <ModelContextmenu {model}>
-	<a {...rest} {href} class="selected-plain" class:selected>
+	<a {...rest} {href} {onclick} class="selected-plain" class:selected>
 		{#if children}
 			{@render children()}
 		{:else}

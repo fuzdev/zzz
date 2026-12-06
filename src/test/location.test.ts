@@ -8,6 +8,7 @@ import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import {
 	parse_file_location_param,
 	to_file_location_path,
+	to_location_href,
 	to_location_path,
 	to_location_request
 } from '#lib/location.ts';
@@ -94,6 +95,18 @@ describe('the location’s path', () => {
 			to_location_path({ kind: 'file', path: file('/home/me/dev/zzz/a.ts') }, ROOT, HOME),
 			'/files/a.ts'
 		);
+	});
+});
+
+describe('a location’s href', () => {
+	test('names the window’s project, `~`-relative under home, the encoded path kept', () => {
+		assert.strictEqual(
+			to_location_href('/files/a%20b.md', ROOT, HOME),
+			'/files/a%20b.md?project=~/dev/zzz'
+		);
+		assert.strictEqual(to_location_href('/jobs', ROOT, null), '/jobs?project=/home/me/dev/zzz');
+		assert.strictEqual(to_location_href('/jobs', null, HOME), '/jobs', 'no project, no param');
+		assert.strictEqual(to_location_href('/', ROOT, HOME), '/?project=~/dev/zzz');
 	});
 });
 

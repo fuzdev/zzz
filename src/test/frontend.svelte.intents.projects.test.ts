@@ -168,6 +168,15 @@ describe('project_activate and view_show', () => {
 		);
 	});
 
+	test('`view_show` of a page outside the workbench carries the project param', () => {
+		app.projects.add(info(ROOT, 'w'));
+		app.intents.view_show({ view: 'about' });
+		assert.deepEqual(
+			navigation.goto.mock.calls.map((call) => call[0]),
+			['/about?project=/w']
+		);
+	});
+
 	test('`view_show` from a page outside the workbench goes to the view’s location', () => {
 		state.page.route = { id: '/about' };
 		app.intents.view_show({ view: 'settings' });

@@ -320,9 +320,13 @@ menu, the prompt list, the logo, the rail's pages, home's links to about
 and its sections, the status bar's jobs, the project list's and the
 explorer's projects links, a file's prompt references), to a sidebar view
 (`create_sidebar_link_onclick`: home's chats), and to a chat
-(`create_chat_link_onclick`, its input asking for the focus) call their
-intent rather than navigating, the URL following; the rest (`ModelLink`,
-`ProviderLink`, a few in prose) navigate, the URL applied as above.
+(`create_chat_link_onclick`, its input asking for the focus), and to a
+model's or provider's tab (`create_tab_link_onclick`: `ModelLink`,
+`ProviderLink`) call their intent rather than navigating, the URL
+following; the rest (a few in prose, the model menu's link) navigate, the
+URL applied as above. The intent links' hrefs, and the model menu's,
+carry the window's project (`to_tab_href`, `to_view_href`), so a modified
+click's new browser tab opens in it; the prose links' are bare paths.
 `view_show` shows a page in a tab — a prompt by its id, home only beside
 other tabs — or goes to a page outside the workbench (about, tabs); from
 about or tabs, `view_show`, `tab_open`, and `path_open` go to the tab they
