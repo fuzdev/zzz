@@ -21,10 +21,10 @@ import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 
 /** The status bar: the toggles, the project switcher, git, jobs, and the connection. */
 
-// `path_open` waits out navigations and reads the page's path
+// `path_open` and `view_show` read the page
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/files') }
+	page: { url: new URL('http://localhost/files'), route: { id: '/files' } }
 }));
 
 const project_info = (root: string, name: string, kind: ProjectKind): ProjectInfoJson => ({
@@ -308,7 +308,7 @@ describe('the status bar', () => {
 		assert.deepEqual(project_status_params.at(-1), { root: '/w/dev/', key: 'site' });
 	});
 
-	test('counts the running jobs, linking to the jobs page', () => {
+	test('counts the running jobs, linking to the jobs page through `view_show`', () => {
 		mount_bar();
 		assert.notInclude(to_visible_text(bar()), 'job');
 		const snapshot = {
@@ -330,6 +330,20 @@ describe('the status bar', () => {
 		app.jobs.receive_changed({ ...snapshot, job_id: create_uuid(), status: 'queued' });
 		flushSync();
 		assert.strictEqual(to_visible_text(link), '2 jobs');
+
+		// a modified click is the browser's — a new browser tab
+		const modified = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+		link.dispatchEvent(modified);
+		assert.notOk(modified.defaultPrevented);
+		assert.strictEqual(app.recent_intents.entries.length, 0);
+		const plain = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+		link.dispatchEvent(plain);
+		assert.ok(plain.defaultPrevented);
+		assert.deepEqual(
+			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
+			[['view_show', { view: 'jobs' }]]
+		);
+		assert.deepEqual(app.editor.active_group.selected_tab?.address, { kind: 'view', view: 'jobs' });
 	});
 });
 

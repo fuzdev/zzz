@@ -3,6 +3,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { PROJECT_DEGRADED_NOTICE } from './project_helpers.ts';
+	import { create_view_link_onclick } from './nav.ts';
 
 	/*
 
@@ -19,6 +20,8 @@
 	} = $props();
 
 	const app = frontend_context.get();
+
+	const show_projects = create_view_link_onclick(app, 'projects');
 </script>
 
 {#if app.projects.items.by_id.size > 0}
@@ -56,5 +59,13 @@
 	<p class="text_50">no projects open</p>
 {/if}
 <p class="mb_0">
-	<a href={resolve('/projects')} onclick={() => onpick?.()}>open and close projects</a>
+	<a
+		href={resolve('/projects')}
+		onclick={(e) => {
+			show_projects(e);
+			onpick?.();
+		}}
+	>
+		open and close projects
+	</a>
 </p>

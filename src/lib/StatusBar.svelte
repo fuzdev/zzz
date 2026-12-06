@@ -16,6 +16,7 @@
 	import StatusBarGit from './StatusBarGit.svelte';
 	import StatusBarConnection from './StatusBarConnection.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
+	import { create_view_link_onclick } from './nav.ts';
 	import { select_project_repo } from './repo_status_poll.svelte.ts';
 	import type { DiskfilePath } from './diskfile_types.ts';
 
@@ -132,7 +133,12 @@
 	{/if}
 	<div class="flex:1"></div>
 	{#if jobs_running > 0}
-		<a class="status-bar-item" href={resolve('/jobs')} title="the jobs page">
+		<a
+			class="status-bar-item"
+			href={resolve('/jobs')}
+			title="the jobs page"
+			onclick={create_view_link_onclick(app, 'jobs')}
+		>
 			{jobs_running}
 			{jobs_running === 1 ? 'job' : 'jobs'}
 		</a>

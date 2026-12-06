@@ -2,7 +2,7 @@ import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
-import type { ViewShowName } from './action_specs.ts';
+import type { SidebarViewName, ViewShowName } from './action_specs.ts';
 
 /** Whether a click is a plain one — the left button, no modifier — not one for a new browser tab. */
 const is_plain_click = (e: MouseEvent): boolean =>
@@ -19,6 +19,20 @@ export const create_view_link_onclick =
 		if (!is_plain_click(e)) return;
 		e.preventDefault();
 		app.intents.view_show(id === undefined ? { view } : { view, id });
+	};
+
+/**
+ * A link's click handler that shows the sidebar's `view` (`sidebar_toggle`)
+ * rather than navigating to its bare URL — which shows it too, but leaves
+ * a history entry the rewrite to the location makes a duplicate of the one
+ * before — and leaves a modified or other-button click to the browser.
+ */
+export const create_sidebar_link_onclick =
+	(app: Frontend, view: SidebarViewName): ((e: MouseEvent) => void) =>
+	(e) => {
+		if (!is_plain_click(e)) return;
+		e.preventDefault();
+		app.intents.sidebar_toggle({ show: true, view });
 	};
 
 /**

@@ -17,6 +17,7 @@
 	} from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import { prompt_create_diskfile } from './diskfile_helpers.ts';
+	import { create_view_link_onclick } from './nav.ts';
 	import type { DiskfileCreateKind, DiskfileTreeDirRow } from './diskfile_tree_state.svelte.ts';
 	import { icon_microphone } from './media_icons.ts';
 
@@ -75,7 +76,9 @@
 				</small>
 			{:else}
 				<small class="ellipsis">
-					<a href={resolve('/projects')}>open a project</a> to create files
+					<a href={resolve('/projects')} onclick={create_view_link_onclick(app, 'projects')}>
+						open a project
+					</a> to create files
 				</small>
 			{/if}
 			<div class="flex gap_xs2">

@@ -11,6 +11,7 @@
 	import Icon from './Icon.svelte';
 	import { logo_zzz } from './logos.ts';
 	import PageFooter from './PageFooter.svelte';
+	import { create_sidebar_link_onclick, create_view_link_onclick } from './nav.ts';
 
 	const app = frontend_context.get();
 </script>
@@ -25,7 +26,8 @@
 		</div>
 		<p>Zzz is a software garage for power users and devs.</p>
 		<p>
-			It's an early work in progress, see the <a href={resolve('/about')}>about page</a>.
+			It's an early work in progress, see the
+			<a href={resolve('/about')} onclick={create_view_link_onclick(app, 'about')}>about page</a>.
 		</p>
 	</div>
 </section>
@@ -34,7 +36,13 @@
 	<section class="flex flex-wrap:wrap align-items:start gap_lg">
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<h3 class="mt_0 mb_lg flex align-items:center justify-content:space-between">
-				<a class="font-weight:500 text_80" href={resolve('/chats')}>chats</a>
+				<a
+					class="font-weight:500 text_80"
+					href={resolve('/chats')}
+					onclick={create_sidebar_link_onclick(app, 'chats')}
+				>
+					chats
+				</a>
 				<button
 					type="button"
 					class="plain icon-button font_size_md"
@@ -64,7 +72,13 @@
 		</div>
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<h3 class="mt_0 mb_lg flex align-items:center justify-content:space-between">
-				<a class="font-weight:500 text_80" href={resolve('/prompts')}>prompts</a>
+				<a
+					class="font-weight:500 text_80"
+					href={resolve('/prompts')}
+					onclick={create_view_link_onclick(app, 'prompts')}
+				>
+					prompts
+				</a>
 				<button
 					type="button"
 					class="plain icon-button font_size_md"
@@ -93,7 +107,11 @@
 		</div>
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<div class="mb_lg">
-				<a href={resolve('/providers')} class="text_80">
+				<a
+					href={resolve('/providers')}
+					class="text_80"
+					onclick={create_view_link_onclick(app, 'providers')}
+				>
 					<Icon data={icon_provider} />
 					<h3 class="display:inline my_0">providers</h3>
 				</a>
@@ -116,7 +134,11 @@
 		</div>
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<div class="mb_lg">
-				<a href={resolve('/models')} class="text_80">
+				<a
+					href={resolve('/models')}
+					class="text_80"
+					onclick={create_view_link_onclick(app, 'models')}
+				>
 					<Icon data={icon_model} />
 					<h3 class="display:inline my_0">models</h3>
 				</a>

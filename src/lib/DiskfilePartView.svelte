@@ -5,6 +5,7 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import PartSummary from './PartSummary.svelte';
+	import { create_view_link_onclick } from './nav.ts';
 
 	const {
 		diskfile
@@ -38,6 +39,7 @@
 							<a
 								href={resolve('/prompts/[prompt_id=uuid]', { prompt_id: prompt.id })}
 								class="prompt-ref"
+								onclick={create_view_link_onclick(app, 'prompts', prompt.id)}
 							>
 								{prompt.name}
 							</a>
