@@ -101,10 +101,14 @@ type IntentInput<TMethod extends LocalCallActionMethod> = Parameters<
  *
  * Reads the app's state, so it re-runs inside a `$derived`; the commands'
  * `run`s call `app.intents` and must only run from an event handler.
+ *
+ * @param route_id - the shown page's SvelteKit route id (`page.route.id`),
+ *   `null` for a page not found — required, so a caller can't fall into
+ *   the workbench's commands by omission
  */
 export const create_palette_commands = (
 	app: Frontend,
-	route_id: string | null = '/'
+	route_id: string | null
 ): Array<PaletteCommand> => {
 	const commands: Array<PaletteCommand> = [];
 

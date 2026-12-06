@@ -46,7 +46,7 @@ const labels = (commands: ReadonlyArray<PaletteCommand>): Array<string> =>
 	commands.map((c) => c.label);
 
 const find = (label: string): PaletteCommand => {
-	const command = create_palette_commands(app).find((c) => c.label === label);
+	const command = create_palette_commands(app, '/').find((c) => c.label === label);
 	assert.ok(command, `a "${label}" command`);
 	return command;
 };
@@ -85,7 +85,7 @@ describe('to_palette_recent_key', () => {
 
 describe('create_palette_commands', () => {
 	test('with no tab, only the commands that need none', () => {
-		const all = labels(create_palette_commands(app)).filter((l) => !l.startsWith('go '));
+		const all = labels(create_palette_commands(app, '/')).filter((l) => !l.startsWith('go '));
 		assert.deepEqual(all, [
 			'show the files as a list',
 			'hide the nav',
@@ -105,16 +105,18 @@ describe('create_palette_commands', () => {
 	test('the terminals: each not shown, and the shown one while the panel hides', () => {
 		const a = app.terminals.add({ command: 'a' });
 		const b = app.terminals.add({ command: 'b' });
-		assert.includeMembers(labels(create_palette_commands(app)), [
+		assert.includeMembers(labels(create_palette_commands(app, '/')), [
 			'show the terminal $ a',
 			'show the terminal $ b'
 		]);
 		app.intents.terminal_select({ id: b.id });
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.include(all, 'show the terminal $ a');
 		assert.notInclude(all, 'show the terminal $ b', 'shown already');
 		assert.include(all, 'hide the panel');
-		const command = create_palette_commands(app).find((c) => c.label === 'show the terminal $ a');
+		const command = create_palette_commands(app, '/').find(
+			(c) => c.label === 'show the terminal $ a'
+		);
 		command!.run();
 		assert.strictEqual(app.terminals.active, a);
 	});
@@ -128,14 +130,14 @@ describe('create_palette_commands', () => {
 		app.projects.add(project('/q/'));
 		app.terminals.add({ command: 'mine', cwd: '/p/x' });
 		app.terminals.add({ command: 'theirs', cwd: '/q' });
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.include(all, 'show the terminal $ mine');
 		assert.notInclude(all, 'show the terminal $ theirs');
 	});
 
 	test("a markdown file's tab adds its tab, reveal, and the modes not shown", () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD } });
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.includeMembers(all, [
 			'keep the preview tab open',
 			'close the tab',
@@ -146,21 +148,21 @@ describe('create_palette_commands', () => {
 		]);
 		assert.notInclude(all, 'show the markdown split view', 'the mode already shown');
 		app.intents.tab_pin({ tab: { kind: 'file', path: MD } });
-		assert.notInclude(labels(create_palette_commands(app)), 'keep the preview tab open');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'keep the preview tab open');
 	});
 
 	test('a file that is not markdown gets no markdown modes', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
-		assert.notOk(labels(create_palette_commands(app)).some((l) => l.includes('markdown')));
+		assert.notOk(labels(create_palette_commands(app, '/')).some((l) => l.includes('markdown')));
 	});
 
 	test("a file's tab offers comparing it, then stopping, and runs the intent", () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
-		assert.notInclude(labels(create_palette_commands(app)), 'stop comparing the file');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'stop comparing the file');
 		find('compare the file with the disk').run();
 		const tab = app.editor.active_group.get(to_file_tab_address(TXT));
 		assert.strictEqual(tab?.compare_base, 'disk');
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.notInclude(all, 'compare the file with the disk');
 		find('stop comparing the file').run();
 		assert.isNull(tab?.compare_base);
@@ -170,7 +172,7 @@ describe('create_palette_commands', () => {
 		const audio = parse_or_throw(DiskfilePath, '/w/c.mp3');
 		write_diskfile(app, audio);
 		app.intents.tab_open({ tab: { kind: 'file', path: audio }, permanent: true });
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.notInclude(all, 'compare the file with the disk');
 		assert.notInclude(all, 'stop comparing the file');
 	});
@@ -180,10 +182,10 @@ describe('create_palette_commands', () => {
 		binary.content = null;
 		binary.unloaded_status = 'unloadable';
 		app.intents.tab_open({ tab: { kind: 'file', path: binary.path }, permanent: true });
-		assert.notInclude(labels(create_palette_commands(app)), 'compare the file with the disk');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'compare the file with the disk');
 		const transcript = write_diskfile(app, '/w/e.mp3.transcript.json');
 		app.intents.tab_open({ tab: { kind: 'file', path: transcript.path }, permanent: true });
-		assert.notInclude(labels(create_palette_commands(app)), 'compare the file with the disk');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'compare the file with the disk');
 	});
 
 	test('while comparing, the palette switches the diff between one column and two', () => {
@@ -198,11 +200,11 @@ describe('create_palette_commands', () => {
 	test("reopen shows only with a closed tab, and back / forward are the browser's", () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
-		assert.notInclude(labels(create_palette_commands(app)), 'reopen the closed tab');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'reopen the closed tab');
 		find('close the tab').run();
-		assert.include(labels(create_palette_commands(app)), 'reopen the closed tab');
-		assert.notInclude(labels(create_palette_commands(app)), 'go back');
-		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
+		assert.include(labels(create_palette_commands(app, '/')), 'reopen the closed tab');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'go back');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'go forward');
 	});
 
 	test('off the workbench no command acts on the hidden tabs', () => {
@@ -241,7 +243,7 @@ describe('create_palette_commands', () => {
 			'source'
 		);
 		// the opposite commands now
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.include(all, 'show the files as a list');
 		assert.include(all, 'show the markdown split view');
 		assert.notInclude(all, 'show the markdown source');
@@ -254,7 +256,7 @@ describe('create_palette_commands', () => {
 		assert.isTrue(app.workspace.show_nav);
 		find('show the auxbar').run();
 		assert.isTrue(app.workspace.panes.auxbar.show);
-		assert.include(labels(create_palette_commands(app)), 'hide the auxbar');
+		assert.include(labels(create_palette_commands(app, '/')), 'hide the auxbar');
 	});
 
 	test("a command shows its intent's chords from the keymap", () => {
@@ -265,7 +267,7 @@ describe('create_palette_commands', () => {
 	});
 
 	test('collapsing all folders is a command, not an intent', () => {
-		assert.notInclude(labels(create_palette_commands(app)), 'collapse all folders');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'collapse all folders');
 		app.intents.file_reveal({ path: MD });
 		const command = find('collapse all folders');
 		assert.isNull(command.recent_key);
@@ -273,13 +275,13 @@ describe('create_palette_commands', () => {
 		command.run();
 		assert.strictEqual(app.diskfiles.explorer.tree.expanded.size, 0);
 		assert.strictEqual(app.recent_intents.entries.length, before, 'nothing recorded');
-		assert.notInclude(labels(create_palette_commands(app)), 'collapse all folders');
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'collapse all folders');
 	});
 
 	test('every key is unique', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD } });
 		app.intents.file_reveal({ path: MD });
-		const keys = create_palette_commands(app).map((c) => c.key);
+		const keys = create_palette_commands(app, '/').map((c) => c.key);
 		assert.strictEqual(new Set(keys).size, keys.length);
 	});
 });
@@ -287,11 +289,11 @@ describe('create_palette_commands', () => {
 describe('the page and project commands', () => {
 	test('every view but the one shown, each going there', () => {
 		app.intents.sidebar_toggle({ view: 'files', show: true });
-		const all = labels(create_palette_commands(app));
+		const all = labels(create_palette_commands(app, '/'));
 		assert.includeMembers(all, ['go to chats', 'go to projects', 'go to settings']);
 		assert.notInclude(all, 'go to files', 'the sidebar shows it');
 		assert.notInclude(all, 'go home', 'an empty editor area is home');
-		const command = create_palette_commands(app).find((c) => c.label === 'go to settings');
+		const command = create_palette_commands(app, '/').find((c) => c.label === 'go to settings');
 		assert.ok(command);
 		command.run();
 		assert.deepEqual(app.recent_intents.entries.at(-1)?.input, { view: 'settings' });
@@ -304,11 +306,11 @@ describe('the page and project commands', () => {
 			[],
 			'the URL follows the tab'
 		);
-		const after = labels(create_palette_commands(app));
+		const after = labels(create_palette_commands(app, '/'));
 		assert.notInclude(after, 'go to settings', 'its tab selected');
 		assert.include(after, 'go home', 'beside a tab, a home tab');
 		app.intents.sidebar_toggle({ show: false });
-		assert.include(labels(create_palette_commands(app)), 'go to files', 'the sidebar hidden');
+		assert.include(labels(create_palette_commands(app, '/')), 'go to files', 'the sidebar hidden');
 	});
 
 	test('off the workbench, the route’s own view is the one shown — no editor area', () => {
@@ -318,13 +320,13 @@ describe('the page and project commands', () => {
 		app.intents.view_show({ view: 'settings' });
 		assert.include(labels(create_palette_commands(app, '/tabs')), 'go to settings');
 		assert.include(labels(create_palette_commands(app, null)), 'go to about', 'a page not found');
-		assert.include(labels(create_palette_commands(app)), 'go to about');
+		assert.include(labels(create_palette_commands(app, '/')), 'go to about');
 	});
 });
 
 describe('the file mode', () => {
 	test('"go to a file" switches the mode, offered once anything is indexed', () => {
-		const command = create_palette_commands(app).find((c) => c.label === 'go to a file');
+		const command = create_palette_commands(app, '/').find((c) => c.label === 'go to a file');
 		assert.ok(command);
 		assert.strictEqual(command.mode, 'files');
 	});
@@ -377,7 +379,7 @@ describe('the file mode', () => {
 
 	test('with no file indexed there is no "go to a file"', () => {
 		const empty = monkeypatch_zzz_for_tests(new Frontend());
-		assert.notInclude(labels(create_palette_commands(empty)), 'go to a file');
+		assert.notInclude(labels(create_palette_commands(empty, '/')), 'go to a file');
 		empty.dispose();
 	});
 
@@ -424,7 +426,7 @@ describe('the project commands', () => {
 		app.projects.add(info('/a/zzz/'));
 		app.projects.add(info('/b/zzz/'));
 		app.projects.add({ root: parse_or_throw(DiskfileDirectoryPath, '/c/other/'), name: 'other' });
-		const all = labels(create_palette_commands(app)).filter((l) => l.startsWith('switch'));
+		const all = labels(create_palette_commands(app, '/')).filter((l) => l.startsWith('switch'));
 		// the first added is active
 		assert.deepEqual(all, ['switch to the project /b/zzz/', 'switch to the project other']);
 	});
