@@ -54,7 +54,7 @@ export type FrontendRpcApi = Omit<FrontendActionsApi, LocalCallActionMethod>;
  * Wraps the intents client so every call runs untracked: an intent is a
  * user's action, never a derivation, so neither its handler's reads nor the
  * recent-intents record may become dependencies of an `$effect` that calls
- * it (`main_menu_toggle()` reads the flag it flips, and would loop one). An
+ * it (`nav_toggle()` reads the flag it flips, and would loop one). An
  * async intent's part after its first `await` runs outside any reaction
  * anyway; the nesting warning covers only its sync part.
  *

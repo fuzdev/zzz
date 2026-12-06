@@ -446,13 +446,12 @@ registry's repos opening as its checkout or directory — says where it
 rooted and why, and focuses the repo
 holding the path (./projects.md § Projects). A file the
 open indexed then opens in a tab; a directory, or a file the index skips
-(an ignored one), shows the projects page saying where it landed. The
-daemon
-holds the opened directory and the project's root to its root rules
-(§ Environment Variables → `ZZZ_ROOTS_OUTSIDE_HOME`): `zzz ~`, a file directly in `~`,
-`/`, an ancestor of `$HOME`, or anything under `/proc`, `/sys`, or `/dev`
-is refused (`root_not_allowed`), and any other directory outside `$HOME`
-needs that list (`root_outside_home` without it).
+(an ignored one), shows the sidebar's projects view saying where it
+landed. The daemon holds the opened directory and the project's root to its
+root rules (§ Environment Variables → `ZZZ_ROOTS_OUTSIDE_HOME`): `zzz ~`, a
+file directly in `~`, `/`, an ancestor of `$HOME`, or anything under
+`/proc`, `/sys`, or `/dev` is refused (`root_not_allowed`), and any other
+directory outside `$HOME` needs that list (`root_outside_home` without it).
 
 `zzz` opens that URL in the browser (`xdg-open` / `open` / `start`) unless an
 **opener** — an open command to run instead — is configured:
@@ -845,9 +844,10 @@ Add its name to `ViewName`, `EditorViewName`, and `ViewShowName`
 holds `ViewName` to the routes) — its body
 as a branch of `ViewTabView`, and its entry to `VIEWS` (`src/lib/views.ts`)
 — its label, icon, and default home, and whether it's experimental. The
-main menu and the command palette list it from there; a view whose home is
-the sidebar is on the nav's rail instead (`SidebarViewName`), and a route
-outside the workbench (`is_workbench_route`) renders whole.
+rail's foot and the command palette list it from there; a view whose home
+is the sidebar is among the rail's sidebar views instead (`SidebarViewName`,
+a branch of `Sidebar`), and a route outside the workbench
+(`is_workbench_route`) renders whole.
 
 ## Common Patterns
 
@@ -893,7 +893,7 @@ const result = await app.api.completion_create({
 });
 
 // UI intent (sync, see § Adding an Intent)
-app.intents.main_menu_toggle();
+app.intents.palette_toggle();
 ```
 
 ### Component Pattern (Svelte 5)

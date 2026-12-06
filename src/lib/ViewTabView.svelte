@@ -10,7 +10,6 @@
 	import DashboardJobs from './DashboardJobs.svelte';
 	import DashboardModel from './DashboardModel.svelte';
 	import DashboardModels from './DashboardModels.svelte';
-	import DashboardProjects from './DashboardProjects.svelte';
 	import DashboardPrompts from './DashboardPrompts.svelte';
 	import DashboardProvider from './DashboardProvider.svelte';
 	import DashboardProviders from './DashboardProviders.svelte';
@@ -49,8 +48,6 @@
 		{:else}
 			<DashboardModel name={id} />
 		{/if}
-	{:else if view === 'projects'}
-		<DashboardProjects />
 	{:else if view === 'prompts'}
 		<DashboardPrompts prompt_id={id as Uuid | undefined} />
 	{:else if view === 'providers'}

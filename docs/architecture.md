@@ -273,20 +273,22 @@ rail (`DashboardNav`); the **sidebar** beside it (`Sidebar`); the main area
 (`is_workbench_route`), which render whole there, as a page not found
 does — with the **panel** under
 it (`TerminalPanel`, below);
-and the **auxbar** on the right (`Auxbar`, the open projects to switch the
-active one), over the **status bar** (`StatusBar`).
+and the **auxbar** on the right (`Auxbar`, empty until a view of its own —
+a chat beside the editor is planned), over the **status bar**
+(`StatusBar`).
 
 The app's views are one registry (`VIEWS` in `views.ts`, a `ViewName`
 each): its label, icon, default home — the sidebar or a tab of the editor
 area — and whether it's an experimental page behind futuremode. The
 rail shows the logo (home, and futuremode's switch), the sidebar's views
-(`SidebarViewName`: the file explorer and the chats), futuremode's pages
-in futuremode, then the main menu's button and settings; the main menu
-(`MainDialog`) lists the other views, and the palette every one but the
-experimental. A click on a sidebar view's icon shows it in the sidebar
-and focuses it, or hides the sidebar when it shows that view already
-(`sidebar_toggle {view}`, VS Code's activity bar). The workspace keeps the
-sidebar's view (`Workspace.sidebar_view`).
+(`SidebarViewName`: the file explorer, the chats, and the projects),
+futuremode's pages in futuremode, then at its foot the other pages
+(`RAIL_PAGE_VIEW_NAMES` — all but home and settings, and about, which home
+links) and settings; the palette lists every view but the experimental. A
+click on a sidebar view's icon shows it in the sidebar and focuses it, or
+hides the sidebar when it shows that view already (`sidebar_toggle {view}`,
+VS Code's activity bar). The workspace keeps the sidebar's view
+(`Workspace.sidebar_view`).
 
 The URL names the window's location — the active group's focused tab
 (`location.ts`): `/chats/<id>`, `/settings`, `/models/<name>`,
@@ -336,7 +338,7 @@ and prompt lists highlight the focused tab's (`Chats.selected_id`,
 `Prompts.selected_id`), none while anything else is focused.
 
 The status bar holds, left to right, the sidebar's toggle; the project
-switcher (the active project, its popover the auxbar's list,
+switcher (the active project, its popover the open projects,
 `ProjectList`); the active project's git status (`StatusBarGit` — a
 checkout's, or a registry's focused entry, polled alone through
 `project_status`'s `key` while shown and the tab visible, so a big
@@ -384,7 +386,7 @@ tree's expanded folders and active row aren't kept. A rename follows a
 parked tab (`Workspaces.move_parked_path`); a file deleted while its
 project is closed comes back struck through, its body saying the file
 is gone, as a chat deleted meanwhile does. The
-tutorial flags, the main menu, and the palette stay `Ui`'s, the app's.
+tutorial flags and the palette stay `Ui`'s, the app's.
 Workspaces live in page memory.
 
 The window shows one project: the explorer's roots are the app directory,

@@ -390,8 +390,10 @@ describe('CommandPalette', () => {
 		type(get_input(target), 'the auxbar');
 		const [option] = options(target);
 		assert.strictEqual(option?.querySelector('kbd')?.textContent, '~');
-		type(get_input(target), 'the main menu');
-		assert.isNull(options(target)[0]?.querySelector('kbd') ?? null);
+		type(get_input(target), 'the file details');
+		const [none] = options(target);
+		assert.ok(none, 'a command matches');
+		assert.isNull(none.querySelector('kbd'));
 	});
 
 	test('the most recently used commands come first', () => {

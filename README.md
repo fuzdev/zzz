@@ -84,8 +84,8 @@ ready.
 - [#7 integrate database](https://github.com/fuzdev/zzz/issues/7)
 - persisted workspaces and a VS Code-like layout over projects (a
   `repos.toml` registry, a git repo, or a plain directory)
-- a read-only reader for your local git repos — each repo's status shows on
-  the projects page today
+- a read-only reader for your local git repos — each repo's status shows in
+  the projects view today
 - publish to npm
 - input welcome
 

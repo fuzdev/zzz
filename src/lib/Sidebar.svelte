@@ -5,12 +5,13 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import DiskfileExplorer from './DiskfileExplorer.svelte';
 	import ChatsSidebarView from './ChatsSidebarView.svelte';
+	import ProjectsSidebarView from './ProjectsSidebarView.svelte';
 	import { create_pane_focus } from './pane_focus.svelte.ts';
 
 	/*
 
 	The sidebar, the frame's left pane beside the nav (`Dashboard` places it): the view the rail
-	picked (`Workspace.sidebar_view`) — the file explorer, or the chats.
+	picked (`Workspace.sidebar_view`) — the file explorer, the chats, or the projects.
 
 	*/
 
@@ -48,8 +49,10 @@
 				<p class="p_md"><PendingAnimation inline /></p>
 			{/if}
 		</div>
-	{:else}
+	{:else if app.workspace.sidebar_view === 'chats'}
 		<ChatsSidebarView />
+	{:else if app.workspace.sidebar_view === 'projects'}
+		<ProjectsSidebarView />
 	{/if}
 </aside>
 

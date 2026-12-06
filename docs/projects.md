@@ -166,16 +166,17 @@ shows the active project — its workspace (layout, the explorer's state,
 the panel's shown terminal), its root in the explorer, its terminals in the
 panel — and switching swaps them, a history entry the URL's
 `?project=<root>` names (./architecture.md § The workspace).
-The auxbar (`Auxbar.svelte`) and the projects page list the open projects to switch
-it (the `project_activate` intent, by root). Opening happens on
-`/projects`, from the projects page's open form or a load's
-`?open=<path>` query param (`LocationSync`) — this is how the CLI's
-`zzz <path>` lands the browser there. Both call the `path_open` intent
+The sidebar's projects view (`ProjectsSidebarView`, the rail's projects
+button, or a bare `/projects`) and the status bar's switcher list the open
+projects to switch it (the `project_activate` intent, by root). Opening
+happens from the projects view's open form or a load's `?open=<path>`
+query param (`LocationSync`) — this is how the CLI's `zzz <path>` lands the
+browser there. Both call the `path_open` intent
 (`Projects.open_path`): `project_open`, activate the project it returns,
 and then open a file the open indexed in a tab of the active group; a
-directory, or a file the index skips, opens no tab, and the projects page
+directory, or a file the index skips, opens no tab, and the projects view
 says where it landed (`Projects.open_notice` — the param shows the
-projects tab for it). Both take an
+projects view for it). Both take an
 absolute path or one starting `~` or `~/`, expanded to the daemon's home
 (`session_load`'s `home_dir`; the param waits for the session) — `~user`
 is refused. The query param is handled once and then stripped from the
@@ -309,14 +310,14 @@ not from the index: a focused repo as a folder row, an unfocused one as a
 dimmed lazy row with nothing under it, which expanding — Right, Enter,
 Space, a click, or its menu's "focus repo" — focuses
 (`DiskfileTreeState.focus_repo`), turning it into its folder row, expanded.
-A missing or refused entry isn't shown (the projects page says why). A
+A missing or refused entry isn't shown (the projects view says why). A
 repo's folder is always a row of its own, never part of a compact one, so
 its row keeps its identity as it's focused or unfocused. A focused repo's
 folder menu unfocuses it. A restart's reopen restores every focus however
 it was made, in one `project_open` of the root with each focused directory
 in its `focus`.
 
-**Repo status.** The projects page shows each present registry entry's git
+**Repo status.** The projects view shows each present registry entry's git
 state from local refs — the branch when it isn't the followed one, an
 operation in progress, uncommitted counts, distance from origin, stashes —
 read as `repos status` reads it, no fetch (`project_status`,
@@ -482,8 +483,8 @@ without a watch are rescanned every 5 seconds or more (retrying their
 watches each time), so changes there show up late. `project_open` returns
 this as `watch_status` (`'full'` or `'degraded'`, degraded when any of the
 project's filers is), which the tab that opened it keeps on its `Project`
-cell and shows on the projects page and in the auxbar. It's reported at
-open time only (another tab or a reload shows `'full'`) — a filer that
+cell and shows in the projects view and the project switcher. It's reported
+at open time only (another tab or a reload shows `'full'`) — a filer that
 degrades or recovers later is just logged. A project root or focused
 directory that can't be listed fails `project_open` (`forbidden` /
 `permission_denied`, or `not_found`); a running filer whose root disappears
@@ -496,7 +497,7 @@ The limits of projects, focus, and the filer; the app's other limits are
 
 - **Projects and focus** — focus is by hand: a repo is indexed only once
   it's focused (opening a path in it, the file tree's lazy row, the
-  projects page), and stays focused until it's unfocused, its project
+  projects view), and stays focused until it's unfocused, its project
   closes, or a later open finds its entry missing or the root's kind
   changed. Under a registry's root the registry's project indexes only
   its loose files and its focused repos — an unregistered directory only
@@ -534,7 +535,7 @@ The limits of projects, focus, and the filer; the app's other limits are
   limit is reached (or no watcher can be created), the project still opens
   with every file the scans found, but in **degraded mode**: `project_open`
   returns `watch_status: 'degraded'` (kept on the opening tab's `Project`
-  cell; the projects page and the auxbar show it — another tab or a
+  cell; the projects view and the project switcher show it — another tab or a
   reload shows `'full'`), and the directories without a watch are rescanned
   every 5 seconds or more (retrying their watches each time), so changes
   there show up late. A project that degrades or recovers after it opened

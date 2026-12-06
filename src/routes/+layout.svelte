@@ -200,7 +200,7 @@
 				content: 'settings',
 				icon: icon_settings,
 				run: () => {
-					app?.intents.main_menu_toggle({ show: true });
+					app?.intents.view_show({ view: 'settings' });
 				}
 			}
 		},

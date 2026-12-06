@@ -134,7 +134,7 @@ export const create_palette_commands = (
 		commands.push({ key, label, recent_key: null, run });
 	};
 
-	const { diskfiles, ui, workspace } = app;
+	const { diskfiles, workspace } = app;
 
 	if (diskfiles.index.size) {
 		commands.push({
@@ -267,7 +267,6 @@ export const create_palette_commands = (
 		{ show: !workspace.show_diskfile_details },
 		workspace.show_diskfile_details ? 'hide the file details' : 'show the file details'
 	);
-	if (!ui.show_main_dialog) add_intent('main_menu_toggle', { show: true }, 'show the main menu');
 
 	// the other open projects
 	const names: Map<string, number> = new Map();

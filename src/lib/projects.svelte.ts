@@ -74,7 +74,7 @@ export interface ProjectUrlNotice {
 	readonly reopen: { readonly path: DiskfilePath; readonly label: string } | null;
 }
 
-/** What the projects page says of the last open — see `Projects.open_notice`. */
+/** What the projects view says of the last open — see `Projects.open_notice`. */
 export interface ProjectOpenNotice {
 	readonly message: string;
 	/** Whether the open failed, `message` saying why. */
@@ -823,8 +823,8 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	url_project_settled: boolean = $state.raw(true);
 
 	/**
-	 * Where the last open from the projects page or its `?open=` param
-	 * landed and why, or why it failed — the projects page says it.
+	 * Where the last open from the projects view or its `?open=` param
+	 * landed and why, or why it failed — the projects view says it.
 	 */
 	open_notice: ProjectOpenNotice | null = $state.raw(null);
 }

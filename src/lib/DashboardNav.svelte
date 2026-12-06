@@ -43,14 +43,13 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import { icon_workspace } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { logo_zzz } from './logos.ts';
 	import NavLink from './NavLink.svelte';
 	import Icon from './Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { SidebarViewName } from './action_specs.ts';
-	import { EXPERIMENTAL_VIEW_NAMES, VIEWS } from './views.ts';
+	import { EXPERIMENTAL_VIEW_NAMES, RAIL_PAGE_VIEW_NAMES, VIEWS } from './views.ts';
 	import { to_view_href } from './location.ts';
 	import { create_view_link_onclick } from './nav.ts';
 
@@ -58,7 +57,7 @@
 
 	The frame's nav, an icon rail (`Dashboard` places it): the logo, home and futuremode's
 	switch; the sidebar's views, a click showing one or hiding the one shown; futuremode's
-	experimental pages; then the main menu, listing the rest, and settings.
+	experimental pages; then at its foot the other pages, each opening its tab, and settings.
 
 	*/
 
@@ -129,17 +128,18 @@
 		{/each}
 	{/if}
 	<div class="flex:1"></div>
-	<button
-		type="button"
-		class="rail-item icon-button plain"
-		aria-label="main menu"
-		title="main menu"
-		aria-haspopup="dialog"
-		aria-expanded={app.ui.show_main_dialog}
-		onclick={() => app.intents.main_menu_toggle({ show: true })}
-	>
-		<Icon data={icon_workspace} />
-	</button>
+	{#each RAIL_PAGE_VIEW_NAMES as view (view)}
+		{@const { label, icon } = VIEWS[view]}
+		<NavLink
+			href={to_view_href(app, view)}
+			title={label}
+			aria-label={label}
+			class="rail-item"
+			onclick={create_view_link_onclick(app, view)}
+		>
+			<Icon data={icon} />
+		</NavLink>
+	{/each}
 	<NavLink
 		href={to_view_href(app, 'settings')}
 		title={VIEWS.settings.label}
@@ -161,5 +161,8 @@
 		padding: var(--space_xs);
 		font-size: var(--font_size_lg);
 		border-right: var(--border_width) solid var(--border_color);
+		/* a short window scrolls the rail rather than clipping its foot */
+		overflow-y: auto;
+		scrollbar-width: none;
 	}
 </style>

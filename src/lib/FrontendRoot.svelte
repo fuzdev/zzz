@@ -5,7 +5,6 @@
 
 	import { Frontend, frontend_context } from './frontend.svelte.ts';
 	import Dashboard from './Dashboard.svelte';
-	import MainDialog from './MainDialog.svelte';
 	import CommandPalette from './CommandPalette.svelte';
 	import DiskfileCloseDialog from './DiskfileCloseDialog.svelte';
 
@@ -31,7 +30,6 @@
 
 <ThemeRoot>
 	<ContextmenuRoot>
-		<MainDialog />
 		<CommandPalette />
 		<DiskfileCloseDialog />
 		<!-- TODO user-defined pages should be able to control the full page at runtime -->

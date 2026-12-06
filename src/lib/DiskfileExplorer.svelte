@@ -18,7 +18,7 @@
 	} from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import { prompt_create_diskfile, to_home_path } from './diskfile_helpers.ts';
-	import { create_view_link_onclick } from './nav.ts';
+	import { create_sidebar_link_onclick } from './nav.ts';
 	import type { DiskfileCreateKind, DiskfileTreeDirRow } from './diskfile_tree_state.svelte.ts';
 	import { icon_microphone } from './media_icons.ts';
 
@@ -83,7 +83,7 @@
 				<small class="ellipsis">
 					<a
 						href={to_view_href(app, 'projects')}
-						onclick={create_view_link_onclick(app, 'projects')}
+						onclick={create_sidebar_link_onclick(app, 'projects')}
 					>
 						open a project
 					</a> to create files

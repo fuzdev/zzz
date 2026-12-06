@@ -4,7 +4,7 @@ import { console_action_log, type ActionLog } from '@fuzdev/fuz_app/actions/acti
 /**
  * Methods the app calls as flow control rather than on anyone's behalf,
  * often: `terminal_ack` many times a second under a flood of terminal
- * output, `project_status` every few seconds while the projects page shows
+ * output, `project_status` every few seconds while the projects view shows
  * a registry (its failures are shown there). Their
  * calls are kept out of the actions log, whose bounded history they would
  * turn over in seconds, and a failed send isn't reported by the

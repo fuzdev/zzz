@@ -122,6 +122,10 @@ describe('what a route asks', () => {
 			kind: 'sidebar',
 			view: 'chats'
 		});
+		assert.deepEqual(to_location_request('/projects', {}, ROOT, HOME), {
+			kind: 'sidebar',
+			view: 'projects'
+		});
 		assert.deepEqual(to_location_request('/about', {}, ROOT, HOME), { kind: 'outside' });
 		assert.deepEqual(to_location_request('/tabs', {}, ROOT, HOME), { kind: 'outside' });
 		assert.deepEqual(to_location_request('/settings', {}, ROOT, HOME), {

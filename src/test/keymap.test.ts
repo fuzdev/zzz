@@ -460,7 +460,7 @@ describe('the keymap as data', () => {
 		for (const binding of KEYMAP) assert.ok(binding.label, binding.method);
 		assert.strictEqual(PALETTE_SHORTCUTS, 'Ctrl+K or Ctrl+Space');
 		assert.strictEqual(to_keymap_title_suffix('nav_toggle'), ' [backtick `]');
-		assert.strictEqual(to_keymap_title_suffix('main_menu_toggle'), '');
+		assert.strictEqual(to_keymap_title_suffix('explorer_mode_set'), '');
 		assert.strictEqual(to_keymap_title_suffix('panel_toggle'), ' [Ctrl+J]');
 	});
 });

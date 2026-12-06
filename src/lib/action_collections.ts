@@ -33,7 +33,6 @@ export const ActionSpecs: ActionSpecs = {
 	job_changed: specs.job_changed_action_spec,
 	completion_create: specs.completion_create_action_spec,
 	completion_progress: specs.completion_progress_action_spec,
-	main_menu_toggle: specs.main_menu_toggle_action_spec,
 	palette_toggle: specs.palette_toggle_action_spec,
 	nav_toggle: specs.nav_toggle_action_spec,
 	sidebar_toggle: specs.sidebar_toggle_action_spec,
@@ -100,7 +99,6 @@ export type ActionSpecs = {
 	readonly job_changed: typeof specs.job_changed_action_spec;
 	readonly completion_create: typeof specs.completion_create_action_spec;
 	readonly completion_progress: typeof specs.completion_progress_action_spec;
-	readonly main_menu_toggle: typeof specs.main_menu_toggle_action_spec;
 	readonly palette_toggle: typeof specs.palette_toggle_action_spec;
 	readonly nav_toggle: typeof specs.nav_toggle_action_spec;
 	readonly sidebar_toggle: typeof specs.sidebar_toggle_action_spec;
@@ -174,7 +172,6 @@ export interface ActionInputs {
 	job_changed: Infer<typeof specs.job_changed_action_spec.input>;
 	completion_create: Infer<typeof specs.completion_create_action_spec.input>;
 	completion_progress: Infer<typeof specs.completion_progress_action_spec.input>;
-	main_menu_toggle: Infer<typeof specs.main_menu_toggle_action_spec.input>;
 	palette_toggle: Infer<typeof specs.palette_toggle_action_spec.input>;
 	nav_toggle: Infer<typeof specs.nav_toggle_action_spec.input>;
 	sidebar_toggle: Infer<typeof specs.sidebar_toggle_action_spec.input>;
@@ -246,7 +243,6 @@ export interface ActionCallInputs {
 	job_changed: InferInput<typeof specs.job_changed_action_spec.input>;
 	completion_create: InferInput<typeof specs.completion_create_action_spec.input>;
 	completion_progress: InferInput<typeof specs.completion_progress_action_spec.input>;
-	main_menu_toggle: InferInput<typeof specs.main_menu_toggle_action_spec.input>;
 	palette_toggle: InferInput<typeof specs.palette_toggle_action_spec.input>;
 	nav_toggle: InferInput<typeof specs.nav_toggle_action_spec.input>;
 	sidebar_toggle: InferInput<typeof specs.sidebar_toggle_action_spec.input>;
@@ -318,7 +314,6 @@ export interface ActionOutputs {
 	job_changed: Infer<typeof specs.job_changed_action_spec.output>;
 	completion_create: Infer<typeof specs.completion_create_action_spec.output>;
 	completion_progress: Infer<typeof specs.completion_progress_action_spec.output>;
-	main_menu_toggle: Infer<typeof specs.main_menu_toggle_action_spec.output>;
 	palette_toggle: Infer<typeof specs.palette_toggle_action_spec.output>;
 	nav_toggle: Infer<typeof specs.nav_toggle_action_spec.output>;
 	sidebar_toggle: Infer<typeof specs.sidebar_toggle_action_spec.output>;
@@ -448,11 +443,6 @@ export interface ActionEventDatas {
 	completion_progress: ActionEventRemoteNotificationData<
 		'completion_progress',
 		ActionInputs['completion_progress']
-	>;
-	main_menu_toggle: ActionEventLocalCallData<
-		'main_menu_toggle',
-		ActionInputs['main_menu_toggle'],
-		ActionOutputs['main_menu_toggle']
 	>;
 	palette_toggle: ActionEventLocalCallData<
 		'palette_toggle',

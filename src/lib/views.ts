@@ -1,7 +1,7 @@
 /**
  * The app's views — every named surface `view_show` or `sidebar_toggle`
- * reveals — and what the nav's rail, the main menu, the command palette,
- * and the URLs read about each. One entry per `ViewName`, so a view added
+ * reveals — and what the nav's rail, the command palette, and the URLs
+ * read about each. One entry per `ViewName`, so a view added
  * to the schema without one fails the typecheck.
  *
  * @module
@@ -50,7 +50,7 @@ export type ViewIdKind = 'uuid' | 'name' | null;
 
 /** What the frame knows about one view. */
 export interface ViewInfo {
-	/** How the rail and the main menu name it. */
+	/** How the rail and the palette name it. */
 	readonly label: string;
 	readonly icon: SvgData;
 	readonly home: ViewHome;
@@ -61,7 +61,7 @@ export interface ViewInfo {
 	readonly id: ViewIdKind;
 	/**
 	 * An experimental page behind futuremode — the rail shows it in
-	 * futuremode, the palette and the main menu never.
+	 * futuremode, the palette and the rail's foot never.
 	 */
 	readonly experimental: boolean;
 }
@@ -75,7 +75,7 @@ export const VIEWS: Readonly<Record<ViewName, ViewInfo>> = {
 	projects: {
 		label: 'projects',
 		icon: icon_project,
-		home: 'editor',
+		home: 'sidebar',
 		id: null,
 		experimental: false
 	},
@@ -128,13 +128,14 @@ export const EXPERIMENTAL_VIEW_NAMES: ReadonlyArray<ViewShowName> = VIEW_NAMES.f
 );
 
 /**
- * The views the main menu lists: the listed ones the rail doesn't show — not
+ * The pages the rail lists at its foot, above settings: the listed views not
  * the sidebar's, nor home and settings, which have the rail's logo and its
- * own button.
+ * last item, nor about, whose icon is the logo's — home links it, and the
+ * palette goes there.
  */
-export const MAIN_MENU_VIEW_NAMES: ReadonlyArray<ViewShowName> = LISTED_VIEW_NAMES.filter(
+export const RAIL_PAGE_VIEW_NAMES: ReadonlyArray<ViewShowName> = LISTED_VIEW_NAMES.filter(
 	(view): view is ViewShowName =>
-		VIEWS[view].home !== 'sidebar' && view !== 'home' && view !== 'settings'
+		VIEWS[view].home !== 'sidebar' && view !== 'home' && view !== 'settings' && view !== 'about'
 );
 
 /** The URL of a view's page — `/` for home. */

@@ -5,6 +5,7 @@ import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import Dashboard from '#lib/Dashboard.svelte';
+import { RAIL_PAGE_VIEW_NAMES, VIEWS } from '#lib/views.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -187,10 +188,29 @@ describe('the rail', () => {
 		});
 	});
 
-	test('its main menu button opens the main menu', () => {
-		rail_button('main menu').click();
+	test('its foot lists the other pages above settings, each opening its tab', () => {
+		const links = Array.from(
+			target.querySelectorAll<HTMLAnchorElement>('nav[aria-label="nav"] a[aria-label]')
+		).map((link) => link.getAttribute('aria-label'));
+		assert.deepEqual(links.slice(-RAIL_PAGE_VIEW_NAMES.length - 1), [
+			...RAIL_PAGE_VIEW_NAMES.map((view) => VIEWS[view].label),
+			'settings'
+		]);
+		assert.notInclude(links, 'projects', "projects is the sidebar's");
+		const jobs = target.querySelector<HTMLAnchorElement>(
+			'nav[aria-label="nav"] a[aria-label="jobs"]'
+		);
+		assert.ok(jobs);
+		jobs.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
 		flushSync();
-		assert.isTrue(app.ui.show_main_dialog);
+		assert.deepEqual(app.editor.active_group.selected_tab?.address, { kind: 'view', view: 'jobs' });
+	});
+
+	test('its projects button shows the projects view in the sidebar', () => {
+		rail_button('projects').click();
+		flushSync();
+		assert.strictEqual(app.workspace.sidebar_view, 'projects');
+		assert.include(sidebar()?.textContent, 'no projects open');
 	});
 });
 

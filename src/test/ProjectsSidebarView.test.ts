@@ -8,19 +8,17 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
-import ProjectsPage from '#lib/DashboardProjects.svelte';
+import ProjectsSidebarView from '#lib/ProjectsSidebarView.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 
-/** The projects page's per-entry focus and unfocus buttons for a registry project. */
+/** The projects view's per-entry focus and unfocus buttons for a registry project. */
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/projects'), route: { id: '/projects' } }
 }));
-// the footer reads the site context, which isn't the page's concern here
-vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 
 const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
 const APP = parse_or_throw(DiskfileDirectoryPath, '/dev/app/');
@@ -82,7 +80,7 @@ beforeEach(() => {
 	document.body.append(target);
 	mounted = mount(FrontendContextHarness, {
 		target,
-		props: { app, component: ProjectsPage, props: {} }
+		props: { app, component: ProjectsSidebarView, props: {} }
 	});
 	flushSync();
 });
@@ -112,7 +110,7 @@ const tick = async (): Promise<void> => {
 	flushSync();
 };
 
-describe('a registry project on the projects page', () => {
+describe('a registry project on the projects view', () => {
 	test('lists each entry: present ones with a focus toggle, the rest with why not', () => {
 		assert.deepEqual(entry_texts(), [
 			'app/ unfocus …',
@@ -252,9 +250,11 @@ const fallback_info = (fallback: ProjectInfoJson['fallback'], rev = 1): ProjectI
 
 /** The projects listed, each row's text as it reads. */
 const project_texts = (): Array<string> =>
-	Array.from(target.querySelectorAll('section > ul > li')).map((el) => to_visible_text(el));
+	Array.from(target.querySelectorAll('ul[aria-label="open projects"] > li')).map((el) =>
+		to_visible_text(el)
+	);
 
-describe('a project opened past a registry on the projects page', () => {
+describe('a project opened past a registry on the projects view', () => {
 	const REGISTRY = parse_or_throw(DiskfilePath, '/dev/repos.toml');
 
 	test('says the registry above it lists no cloned repo holding it', () => {

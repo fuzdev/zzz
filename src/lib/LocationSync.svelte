@@ -34,7 +34,8 @@
 	**The URL moving** — a load, back or forward, a pasted link, a link clicked — is applied to the
 	window: its project first, then its location — the tab selected where it's open in the active
 	group, else opened as a preview; `/` the empty area, home's tab where other tabs are open; a
-	bare `/files` or `/chats` shows that view in the sidebar and is rewritten to the location.
+	bare `/files`, `/chats`, or `/projects` shows that view in the sidebar and is rewritten to the
+	location.
 	A project param not open is opened first when the page loaded with it; reached by back or
 	forward, it's offered instead — reopening a project closed since, which every window would see,
 	waits for a click — in `Projects.url_notice`, the entry left naming it, so a reopen lands on
@@ -260,7 +261,7 @@
 
 	/**
 	 * Opens what a load's `?open=` names — its project, and a file in a tab;
-	 * an open that lands no file, or fails, shows the projects tab, which
+	 * an open that lands no file, or fails, shows the projects view, which
 	 * says why (`Projects.open_notice`).
 	 */
 	const apply_open_param = async (param: string): Promise<void> => {
@@ -274,7 +275,7 @@
 	};
 
 	const show_projects = (): void => {
-		app.intents.tab_open({ tab: { kind: 'view', view: 'projects' } });
+		app.intents.sidebar_toggle({ show: true, view: 'projects' });
 	};
 
 	const refuse = (current: string, message: string): void => {

@@ -252,11 +252,6 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'completion_progress', 'receive', 'handling'>
 		) => void | Promise<void>;
 	};
-	main_menu_toggle?: {
-		execute?: (
-			action_event: TypedActionEvent<'main_menu_toggle', 'execute', 'handling'>
-		) => ActionOutputs['main_menu_toggle'];
-	};
 	palette_toggle?: {
 		execute?: (
 			action_event: TypedActionEvent<'palette_toggle', 'execute', 'handling'>

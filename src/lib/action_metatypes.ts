@@ -29,7 +29,6 @@ export const ActionMethod = one_of([
 	'job_changed',
 	'completion_create',
 	'completion_progress',
-	'main_menu_toggle',
 	'palette_toggle',
 	'nav_toggle',
 	'sidebar_toggle',
@@ -131,7 +130,6 @@ export type RemoteNotificationActionMethod = Infer<typeof RemoteNotificationActi
  * Names of all local_call actions.
  */
 export const LocalCallActionMethod = one_of([
-	'main_menu_toggle',
 	'palette_toggle',
 	'nav_toggle',
 	'sidebar_toggle',
@@ -187,7 +185,6 @@ export const FrontendActionMethod = one_of([
 	'job_changed',
 	'completion_create',
 	'completion_progress',
-	'main_menu_toggle',
 	'palette_toggle',
 	'nav_toggle',
 	'sidebar_toggle',
@@ -422,9 +419,6 @@ export interface FrontendActionsApi {
 	) => Promise<
 		Result<{ value: ActionOutputs['completion_progress'] }, { error: JsonrpcErrorObject }>
 	>;
-	main_menu_toggle: (
-		input?: ActionCallInputs['main_menu_toggle']
-	) => ActionOutputs['main_menu_toggle'];
 	palette_toggle: (input?: ActionCallInputs['palette_toggle']) => ActionOutputs['palette_toggle'];
 	nav_toggle: (input?: ActionCallInputs['nav_toggle']) => ActionOutputs['nav_toggle'];
 	sidebar_toggle: (input?: ActionCallInputs['sidebar_toggle']) => ActionOutputs['sidebar_toggle'];

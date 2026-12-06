@@ -9,10 +9,17 @@
 		parse_project_path,
 		PROJECT_DEGRADED_NOTICE
 	} from './project_helpers.ts';
-	import { icon_add, icon_delete, icon_directory, icon_project } from '@fuzdev/fuz_ui/icons.ts';
+	import { icon_delete, icon_project } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import ProjectRegistryEntries from './ProjectRegistryEntries.svelte';
-	import PageFooter from './PageFooter.svelte';
+
+	/*
+
+	The projects view, in the sidebar: open a file or folder — its project, and a file in a tab — and
+	the open projects, each to make active or close, a registry's with its entries to focus or
+	unfocus.
+
+	*/
 
 	const app = frontend_context.get();
 
@@ -64,25 +71,10 @@
 	};
 </script>
 
-<div class="projects_page p_xl">
-	<header class="mb_xl">
-		<h1><Icon data={icon_project} /> Projects</h1>
-		<p class="text_50">
-			Open a file or directory to open its project — and a file in a tab: a trusted
-			<code>repos.toml</code> found above it, else its git repo, else the directory. A path below
-			the registry's folder in none of its repos opens as its git repo or directory instead, as does
-			one under a registry in a checkout that can't be used — each says why. The repo holding the
-			path is focused — its files are indexed and watched. A registry's own folder indexes only its
-			loose files and its focused repos; focus or unfocus its other repos here or from the file
-			tree.
-		</p>
-	</header>
-
-	<!-- open a project -->
-	<section class="mb_xl">
-		<h2 class="mt_0"><Icon data={icon_add} /> Open a File or Folder</h2>
+<section class="height:100% overflow:auto scrollbar-width:thin" aria-label="projects">
+	<div class="p_sm">
 		<form
-			class="row gap_sm"
+			class="row gap_xs mb_xs"
 			onsubmit={(e) => {
 				e.preventDefault();
 				void handle_open();
@@ -91,49 +83,50 @@
 			<input
 				type="text"
 				bind:value={new_path}
-				placeholder="~/dev/project or /home/you/dev/project"
-				class="flex:1"
+				placeholder="~/dev/project"
+				aria-label="a file or folder to open"
+				title="a file or folder to open: its project opens — a trusted repos.toml above it, else its git repo, else the folder — and the repo holding it is focused, its files indexed and watched"
+				class="flex:1 min-width:0 sized_sm"
 				disabled={opening}
 			/>
-			<button type="submit" disabled={opening || !new_path.trim()}>
-				{opening ? 'opening...' : 'open'}
+			<button type="submit" class="sized_sm" disabled={opening || !new_path.trim()}>
+				{opening ? 'opening…' : 'open'}
 			</button>
 		</form>
 		{#if error_message}
-			<p class="color_c_60 mt_sm">{error_message}</p>
+			<p class="color_c_60 font_size_sm">{error_message}</p>
 		{:else if app.projects.open_notice}
 			{@const { message, error } = app.projects.open_notice}
-			<p class="mt_sm" class:color_c_60={error} class:text_50={!error}>{message}</p>
+			<p class="font_size_sm" class:color_c_60={error} class:text_50={!error}>{message}</p>
 		{/if}
-	</section>
 
-	<!-- list open projects -->
-	<section>
-		<h2 class="mt_0"><Icon data={icon_directory} /> Open Projects</h2>
 		{#if app.projects.items.by_id.size === 0}
-			<p class="text_50">
-				No projects open. Use the form above or run <code>zzz &lt;path&gt;</code> to open one.
+			<p class="text_50 font_size_sm">
+				no projects open — open one above, or run <code>zzz &lt;path&gt;</code>
 			</p>
 		{:else}
-			<ul class="unstyled">
+			<ul class="unstyled" aria-label="open projects">
 				{#each app.projects.items.values as project (project.id)}
 					{@const active = project.id === app.projects.active_id}
-					<li class="p_sm">
-						<div class="row gap_sm">
+					<li class="mb_sm">
+						<div class="row gap_xs">
 							<button
 								type="button"
-								class="flex:1 text-align:left gap_sm"
+								class="plain flex:1 min-width:0 justify-content:start text-align:left"
 								class:selected={active}
 								aria-pressed={active}
+								title={active
+									? `${project.root_label} is the active project`
+									: `make ${project.root_label} the active project`}
 								onclick={() => app.intents.project_activate({ root: project.root })}
 							>
 								<Icon data={icon_project} />
-								<span class="flex:1">
-									<strong>{project.name}</strong>
-									<span class="font_size_sm font_family_mono ml_sm" class:text_50={!active}>
+								<span class="flex:1 min-width:0 ml_xs">
+									<span class="block ellipsis">{project.name}</span>
+									<small class="block ellipsis font_family_mono" class:text_50={!active}>
 										{project.root_label}
-									</span>
-									<small class="ml_sm" class:text_50={!active}>{KIND_LABELS[project.kind]}</small>
+									</small>
+									<small class="block" class:text_50={!active}>{KIND_LABELS[project.kind]}</small>
 									{#if project.fallback}
 										<small class="block" class:text_50={!active}>
 											{format_project_fallback(project.fallback, app.home_dir)}
@@ -148,6 +141,7 @@
 								type="button"
 								class="icon-button sized_sm plain"
 								title="close project"
+								aria-label="close {project.root_label}"
 								onclick={() => void handle_close(project.root)}
 							>
 								<Icon data={icon_delete} />
@@ -163,7 +157,5 @@
 				{/each}
 			</ul>
 		{/if}
-	</section>
-</div>
-
-<PageFooter />
+	</div>
+</section>

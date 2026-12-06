@@ -2,12 +2,12 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_view_href } from './location.ts';
 	import { PROJECT_DEGRADED_NOTICE } from './project_helpers.ts';
-	import { create_view_link_onclick } from './nav.ts';
+	import { create_sidebar_link_onclick } from './nav.ts';
 
 	/*
 
 	The open projects, each a button that makes it the active one, and a link to the projects
-	page — the auxbar's list and the status bar's project switcher.
+	view in the sidebar — the status bar's project switcher.
 
 	*/
 
@@ -20,7 +20,7 @@
 
 	const app = frontend_context.get();
 
-	const show_projects = create_view_link_onclick(app, 'projects');
+	const show_projects = create_sidebar_link_onclick(app, 'projects');
 </script>
 
 {#if app.projects.items.by_id.size > 0}

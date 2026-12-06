@@ -5,7 +5,6 @@ import { cell_json_schema } from './cell_types.ts';
 
 export const UiJson = cell_json_schema(
 	{
-		show_main_dialog: with_default(boolean, false),
 		show_palette: with_default(boolean, false),
 		tutorial_for_database: with_default(boolean, true),
 		tutorial_for_chats: with_default(boolean, true),
@@ -19,7 +18,6 @@ export type UiJsonInput = InferInput<typeof UiJson>;
 
 export interface UiOptions extends CellOptions<typeof UiJson> {}
 export class Ui extends Cell<typeof UiJson> {
-	show_main_dialog: boolean = $state.raw()!;
 	show_palette: boolean = $state.raw()!;
 	tutorial_for_database: boolean = $state.raw()!;
 	tutorial_for_chats: boolean = $state.raw()!;
@@ -33,16 +31,6 @@ export class Ui extends Cell<typeof UiJson> {
 	constructor(options: UiOptions) {
 		super(UiJson, options);
 		this.init();
-	}
-
-	// TODO think about the main menu allowing any components to add snippets
-	/**
-	 * Toggle the main menu visibility. The `main_menu_toggle` intent's
-	 * implementation — UI calls `app.intents.main_menu_toggle`, not this.
-	 */
-	toggle_main_menu(value: boolean = !this.show_main_dialog): boolean {
-		this.show_main_dialog = value;
-		return value;
 	}
 
 	/**

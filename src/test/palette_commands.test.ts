@@ -98,8 +98,7 @@ describe('create_palette_commands', () => {
 			'run the terminal preset check',
 			'run the terminal preset build',
 			'run the terminal preset dev',
-			'hide the file details',
-			'show the main menu'
+			'hide the file details'
 		]);
 	});
 
@@ -264,7 +263,7 @@ describe('create_palette_commands', () => {
 		assert.strictEqual(find('hide the nav').chord, 'backtick `');
 		assert.strictEqual(find('show the auxbar').chord, '~');
 		assert.strictEqual(find('hide the sidebar').chord, 'Ctrl+B');
-		assert.isUndefined(find('show the main menu').chord);
+		assert.isUndefined(find('hide the file details').chord);
 	});
 
 	test('collapsing and expanding all folders are commands, not intents', () => {

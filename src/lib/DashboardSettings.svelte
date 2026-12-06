@@ -37,16 +37,6 @@
 					show the nav <code class="ml_md">[{to_keymap_labels('nav_toggle').join(' or ')}]</code>
 				</label>
 			</div>
-			<!-- TODO idk <div class="my_md">
-				<label class="row">
-					<input
-						type="checkbox"
-						bind:checked={app.ui.show_main_dialog}
-						aria-label="show main dialog"
-					/>
-					show main dialog
-				</label>
-			</div> -->
 		</div>
 
 		<div class="mt_lg">

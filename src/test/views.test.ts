@@ -4,7 +4,7 @@ import { EditorViewName, SidebarViewName, ViewName } from '#lib/action_specs.ts'
 import {
 	EXPERIMENTAL_VIEW_NAMES,
 	LISTED_VIEW_NAMES,
-	MAIN_MENU_VIEW_NAMES,
+	RAIL_PAGE_VIEW_NAMES,
 	VIEWS,
 	VIEW_NAMES,
 	to_view_url
@@ -53,17 +53,15 @@ describe('the views the frame lists', () => {
 		assert.deepEqual(EXPERIMENTAL_VIEW_NAMES, ['tabs']);
 	});
 
-	test("the main menu lists the rest the rail doesn't show", () => {
-		assert.deepEqual(MAIN_MENU_VIEW_NAMES, [
+	test("the rail's foot lists the pages but home, settings, and about", () => {
+		assert.deepEqual(RAIL_PAGE_VIEW_NAMES, [
 			'prompts',
-			'projects',
 			'recordings',
 			'jobs',
 			'models',
 			'providers',
 			'capabilities',
-			'actions',
-			'about'
+			'actions'
 		]);
 	});
 });

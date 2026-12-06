@@ -65,7 +65,7 @@
 	{#each project.entries as entry (`${entry.kind}:${entry.key}`)}
 		{@const focused = project.focused.includes(entry.dir)}
 		{@const status = entry.state === 'present' ? poll.statuses.get(entry.key) : undefined}
-		<li class="row gap_sm">
+		<li class="row_wrap gap_sm">
 			<span class="font_family_mono" class:text_50={!focused}>
 				{to_relative(entry.dir, project.root)}
 			</span>

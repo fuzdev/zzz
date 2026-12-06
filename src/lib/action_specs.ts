@@ -378,10 +378,10 @@ export const CompletionProgressInput = object({
 export type CompletionProgressInput = Infer<typeof CompletionProgressInput>;
 
 /**
- * Input for the show / hide intents (`main_menu_toggle`, `palette_toggle`,
- * `nav_toggle`, `auxbar_toggle`, `panel_toggle`, `terminal_toggle`,
- * `diskfile_details_toggle`). Optional — omit it to toggle,
- * pass `{show}` to set.
+ * Input for the show / hide intents (`palette_toggle`, `nav_toggle`,
+ * `auxbar_toggle`, `panel_toggle`, `terminal_toggle`,
+ * `diskfile_details_toggle`). Optional — omit it to toggle, pass `{show}` to
+ * set.
  */
 export const UiToggleInput = optional(object({ show: optional(boolean) }));
 export type UiToggleInput = Infer<typeof UiToggleInput>;
@@ -453,7 +453,7 @@ export const ViewName = one_of([
 export type ViewName = Infer<typeof ViewName>;
 
 /** The views the sidebar shows, one at a time — the rail's. */
-export const SidebarViewName = one_of(['files', 'chats'] satisfies Array<ViewName>);
+export const SidebarViewName = one_of(['files', 'chats', 'projects'] satisfies Array<ViewName>);
 export type SidebarViewName = Infer<typeof SidebarViewName>;
 
 /**
@@ -482,7 +482,6 @@ export const ViewShowName = one_of([
 	'capabilities',
 	'jobs',
 	'models',
-	'projects',
 	'prompts',
 	'providers',
 	'recordings',
@@ -508,9 +507,9 @@ export const TerminalTabAddress = object({ kind: literal('terminal'), id: Uuid }
 export type TerminalTabAddress = Infer<typeof TerminalTabAddress>;
 
 /**
- * The views that open as editor tabs — every view but the sidebar's (files
- * and chats, whose tabs are their own kinds) and the pages outside the
- * workbench (about, tabs).
+ * The views that open as editor tabs — every view but the sidebar's (files,
+ * chats, projects — a file and a chat have tab kinds of their own) and the
+ * pages outside the workbench (about, tabs).
  */
 export const EditorViewName = one_of([
 	'home',
@@ -518,7 +517,6 @@ export const EditorViewName = one_of([
 	'capabilities',
 	'jobs',
 	'models',
-	'projects',
 	'prompts',
 	'providers',
 	'recordings',
@@ -1259,21 +1257,6 @@ export const completion_progress_action_spec = {
 	description: 'Streams a completion chunk to the frontend during a streaming AI response.'
 } satisfies RemoteNotificationActionSpec;
 
-export const main_menu_toggle_action_spec = {
-	method: 'main_menu_toggle',
-	kind: 'local_call',
-	label: 'toggle the main menu',
-	initiator: 'frontend',
-	auth: null,
-	side_effects: true,
-	input: UiToggleInput,
-	output: UiToggleOutput,
-	async: false,
-	version: 1,
-	history: 'layout',
-	description: 'Toggle or set the visibility of the main menu.'
-} satisfies IntentActionSpec;
-
 export const palette_toggle_action_spec = {
 	method: 'palette_toggle',
 	kind: 'local_call',
@@ -1489,7 +1472,7 @@ export const tab_open_action_spec = {
 	input: TabOpenInput,
 	output: fuz_void,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'navigation',
 	description:
 		'Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so.'
@@ -1505,7 +1488,7 @@ export const tab_select_action_spec = {
 	input: TabInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'navigation',
 	description: 'Select a tab.'
 } satisfies IntentActionSpec;
@@ -1520,7 +1503,7 @@ export const tab_pin_action_spec = {
 	input: TabInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'layout',
 	description: 'Make a preview tab permanent, and select it.'
 } satisfies IntentActionSpec;
@@ -1535,7 +1518,7 @@ export const tab_close_action_spec = {
 	input: TabCloseInput,
 	output: TabCloseOutput,
 	async: false,
-	version: 4,
+	version: 5,
 	history: 'layout',
 	description:
 		"Close a tab, the selected one when omitted — or, for a file with a draft, ask first: save, don't save, or cancel."
@@ -1551,7 +1534,7 @@ export const tab_move_action_spec = {
 	input: TabMoveInput,
 	output: TabMoveOutput,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'layout',
 	description: 'Move a tab in front of another of its group, or to the end.'
 } satisfies IntentActionSpec;
@@ -1627,7 +1610,7 @@ export const markdown_mode_set_action_spec = {
 	input: MarkdownModeSetInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'layout',
 	description:
 		"Choose how a markdown file's tab shows it: its source beside a preview, the preview alone, or the source alone. Kept by the tab, so another tab of the file keeps its own."
@@ -1643,7 +1626,7 @@ export const file_compare_set_action_spec = {
 	input: FileCompareSetInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'layout',
 	description:
 		"Show a file's changes in its tab: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it."
@@ -1706,7 +1689,7 @@ export const view_show_action_spec = {
 	input: ViewShowInput,
 	output: fuz_void,
 	async: false,
-	version: 6,
+	version: 7,
 	history: 'navigation',
 	description:
 		'Show a page of the app in a tab of the active editor group — a prompt by its id, home only beside other tabs (an empty editor area shows it) — or go to a page outside the workbench (about, tabs). The URL follows the focused tab.'
@@ -1722,7 +1705,7 @@ export const tab_close_resolve_action_spec = {
 	input: TabCloseResolveInput,
 	output: TabCloseResolveOutput,
 	async: true,
-	version: 3,
+	version: 4,
 	history: 'none',
 	description:
 		"Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab."
@@ -1938,7 +1921,6 @@ export const project_changed_action_spec = {
  * `local_call` spec belongs here.
  */
 export const all_intent_specs: Array<IntentActionSpec> = [
-	main_menu_toggle_action_spec,
 	palette_toggle_action_spec,
 	nav_toggle_action_spec,
 	sidebar_toggle_action_spec,

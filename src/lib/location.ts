@@ -26,9 +26,9 @@ import type { Frontend } from './frontend.svelte.ts';
 /**
  * What a URL asks of the window: a tab focused (opened as a preview where it
  * isn't open), the editor area empty (`/`, home), a sidebar view shown (a
- * bare `/files` or `/chats`, not a location: the URL is rewritten to the
- * focused one), or nothing — a route outside the workbench (about, tabs),
- * whose page renders whole.
+ * bare `/files`, `/chats`, or `/projects`, not a location: the URL is
+ * rewritten to the focused one), or nothing — a route outside the workbench
+ * (about, tabs), whose page renders whole.
  */
 export type LocationRequest =
 	| { readonly kind: 'tab'; readonly address: EditorTabAddress }
@@ -171,7 +171,6 @@ const VIEW_ROUTES: ReadonlyMap<string, EditorViewName> = new Map(
 			'capabilities',
 			'jobs',
 			'models',
-			'projects',
 			'prompts',
 			'providers',
 			'recordings',
@@ -205,6 +204,8 @@ export const to_location_request = (
 			return { kind: 'sidebar', view: 'files' };
 		case '/chats':
 			return { kind: 'sidebar', view: 'chats' };
+		case '/projects':
+			return { kind: 'sidebar', view: 'projects' };
 		case '/files/[...path]': {
 			const path = parse_file_location_param(params.path ?? '', root, home_dir);
 			return path ? { kind: 'tab', address: { kind: 'file', path } } : null;

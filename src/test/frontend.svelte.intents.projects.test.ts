@@ -147,8 +147,8 @@ describe('project_activate and view_show', () => {
 		const selected = () => app.editor.active_group.selected_tab?.address;
 		app.intents.view_show({ view: 'home' });
 		assert.isUndefined(selected(), 'home is the empty editor area — no tab');
-		app.intents.view_show({ view: 'projects' });
-		assert.deepEqual(selected(), { kind: 'view', view: 'projects' });
+		app.intents.view_show({ view: 'jobs' });
+		assert.deepEqual(selected(), { kind: 'view', view: 'jobs' });
 		app.intents.view_show({ view: 'home' });
 		assert.deepEqual(selected(), { kind: 'view', view: 'home' }, 'beside other tabs, a home tab');
 		const prompt_id = app.prompts.add().id;
