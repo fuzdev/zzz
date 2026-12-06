@@ -75,8 +75,13 @@ export const to_group_json_with_items = (
  */
 export const to_workspace_snapshot = (app: Frontend, workspace: Workspace): WorkspaceSnapshot => {
 	const json = workspace.to_json();
+	// a restarting one's last id, as for a terminal tab below
+	const panel_terminal = json.active_terminal_id
+		? app.terminals.items.get(json.active_terminal_id)
+		: undefined;
 	const terminal_id =
-		(json.active_terminal_id && app.terminals.items.get(json.active_terminal_id)?.terminal_id) ||
+		(panel_terminal &&
+			(panel_terminal.terminal_id ?? app.terminals.find_past_terminal_id(panel_terminal))) ||
 		null;
 	const groups = json.groups.map((group) => {
 		if (

@@ -266,7 +266,7 @@ describe('the snapshot', () => {
 		reloaded.dispose();
 	});
 
-	test('a terminal tab restarting keeps its last daemon id', () => {
+	test('a terminal tab or the panel’s pick, restarting, keeps its last daemon id', () => {
 		// the new process's spawn never answers: the terminal stays restarting
 		(app.api as unknown as Record<string, unknown>).terminal_create = () => new Promise(() => {});
 		const terminal_id = create_uuid();
@@ -279,6 +279,12 @@ describe('the snapshot', () => {
 			group?.items.map((tab) => tab.address),
 			[{ kind: 'terminal', id: terminal_id }]
 		);
+		// the panel's pick too
+		const panel_id = create_uuid();
+		const panel = app.terminals.add({ command: 'sh', status: 'exited', terminal_id: panel_id });
+		app.workspace.active_terminal_id = panel.id;
+		void app.terminals.restart(panel);
+		assert.strictEqual(to_workspace_snapshot(app, app.workspace).terminal_id, panel_id);
 	});
 
 	test('one saved at another version, or that doesn’t parse, is dropped', () => {
