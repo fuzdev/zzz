@@ -19,7 +19,7 @@
 
 <PromptContextmenu {prompt}>
 	<NavLink
-		href={resolve('/prompts/[prompt_id]', { prompt_id: prompt.id })}
+		href={resolve('/prompts/[prompt_id=uuid]', { prompt_id: prompt.id })}
 		{selected}
 		onclick={create_view_link_onclick(prompt.app, 'prompts', prompt.id)}
 		class="justify-content:space-between"

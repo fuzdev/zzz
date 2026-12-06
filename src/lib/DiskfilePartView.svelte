@@ -36,7 +36,7 @@
 						<span class="text_50">In prompt{referenced_by_prompts.length !== 1 ? 's' : ''}:</span>
 						{#each referenced_by_prompts as prompt (prompt.id)}
 							<a
-								href={resolve('/prompts/[prompt_id]', { prompt_id: prompt.id })}
+								href={resolve('/prompts/[prompt_id=uuid]', { prompt_id: prompt.id })}
 								class="prompt-ref"
 							>
 								{prompt.name}

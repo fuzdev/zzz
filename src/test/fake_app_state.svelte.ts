@@ -1,54 +1,104 @@
 /**
- * A reactive stand-in for SvelteKit's `$app/state` `page`, with a history
- * that `fake_goto` moves as SvelteKit's `goto` does for a shallow entry
- * (`page.shallow.url`, `page.url` left alone) or a full one.
+ * A reactive stand-in for SvelteKit's `$app/state` — `page` with the route
+ * and params zzz's routes would match, and `navigating` — with a history
+ * that `fake_goto` moves as SvelteKit's `goto` does.
  */
 
 export interface FakePage {
 	url: URL;
-	shallow: { url: URL } | null;
+	route: { id: string | null };
+	params: Record<string, string>;
 	state: Record<string, unknown>;
 }
 
 export const fake_page: FakePage = $state({
 	url: new URL('http://localhost/'),
-	shallow: null,
+	route: { id: '/' },
+	params: {},
 	state: {}
 });
 
-interface FakeEntry {
-	url: URL;
-	shallow: boolean;
-}
+/** `$app/state`'s `navigating`: `type` set while a navigation is under way. */
+export const fake_navigating: { type: string | null } = $state({ type: null });
 
-let entries: Array<FakeEntry> = [];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const STATIC_ROUTES = [
+	'/',
+	'/about',
+	'/actions',
+	'/capabilities',
+	'/chats',
+	'/files',
+	'/jobs',
+	'/models',
+	'/projects',
+	'/prompts',
+	'/providers',
+	'/recordings',
+	'/settings',
+	'/tabs'
+];
+
+/** The route zzz's `src/routes` would match for `pathname`, and its params, decoded. */
+export const to_fake_route = (
+	pathname: string
+): { id: string | null; params: Record<string, string> } => {
+	if (STATIC_ROUTES.includes(pathname)) return { id: pathname, params: {} };
+	if (pathname.startsWith('/files/')) {
+		const path = pathname.slice('/files/'.length).split('/').map(decodeURIComponent).join('/');
+		return { id: '/files/[...path]', params: { path } };
+	}
+	const [, first, second, ...rest] = pathname.split('/');
+	if (second === undefined || rest.length) return { id: null, params: {} };
+	const param = decodeURIComponent(second);
+	switch (first) {
+		case 'chats':
+			return UUID.test(param)
+				? { id: '/chats/[chat_id=uuid]', params: { chat_id: param } }
+				: { id: null, params: {} };
+		case 'prompts':
+			return UUID.test(param)
+				? { id: '/prompts/[prompt_id=uuid]', params: { prompt_id: param } }
+				: { id: null, params: {} };
+		case 'models':
+		case 'providers':
+			return { id: `/${first}/[slug]`, params: { slug: param } };
+		default:
+			return { id: null, params: {} };
+	}
+};
+
+let entries: Array<URL> = [];
 let index = 0;
 
-const show = (entry: FakeEntry): void => {
-	if (entry.shallow) {
-		fake_page.shallow = { url: entry.url };
-	} else {
-		fake_page.url = entry.url;
-		fake_page.shallow = null;
-	}
+const show = (url: URL): void => {
+	const { id, params } = to_fake_route(url.pathname);
+	fake_page.url = url;
+	fake_page.route = { id };
+	fake_page.params = params;
 };
 
 /** Starts the history at `href`, a loaded page. */
 export const reset_fake_history = (href: string): void => {
-	entries = [{ url: new URL(href), shallow: false }];
+	entries = [new URL(href)];
 	index = 0;
+	fake_navigating.type = null;
 	show(entries[0]!);
 };
 
-/** What `goto` does: a new entry, or the current one replaced; shallow keeps the page. */
-export const fake_goto = (
+/**
+ * What `goto` does, in the kit's order: `navigating` set, a turn later the
+ * entry written and `page` updated, then `navigating` cleared — an effect
+ * reading both sees the old `page.url` while the navigation is under way.
+ */
+export const fake_goto = async (
 	url: string | URL,
-	options?: { shallow?: boolean; replace?: boolean }
+	options?: { replace?: boolean; reset?: boolean }
 ): Promise<void> => {
-	const entry: FakeEntry = {
-		url: new URL(String(url), 'http://localhost/'),
-		shallow: !!options?.shallow
-	};
+	fake_navigating.type = 'goto';
+	await Promise.resolve();
+	const entry = new URL(String(url), 'http://localhost/');
 	if (options?.replace) {
 		entries[index] = entry;
 	} else {
@@ -57,7 +107,8 @@ export const fake_goto = (
 		index++;
 	}
 	show(entry);
-	return Promise.resolve();
+	await Promise.resolve();
+	fake_navigating.type = null;
 };
 
 /** The browser's back button. */
@@ -67,8 +118,15 @@ export const fake_back = (): void => {
 	show(entries[index]!);
 };
 
+/** The browser's forward button. */
+export const fake_forward = (): void => {
+	if (index === entries.length - 1) return;
+	index++;
+	show(entries[index]!);
+};
+
 /** The history's hrefs, and which is current. */
 export const fake_history = (): { hrefs: Array<string>; index: number } => ({
-	hrefs: entries.map((entry) => entry.url.href),
+	hrefs: entries.map((entry) => entry.href),
 	index
 });

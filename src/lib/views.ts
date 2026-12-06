@@ -31,6 +31,7 @@ import {
 	EditorViewName,
 	SidebarViewName,
 	type ViewName,
+	type ViewShowName,
 	type ViewTabAddress
 } from './action_specs.ts';
 
@@ -119,8 +120,8 @@ export const LISTED_VIEW_NAMES: ReadonlyArray<ViewName> = VIEW_NAMES.filter(
 );
 
 /** The experimental views, which the rail shows in futuremode. */
-export const EXPERIMENTAL_VIEW_NAMES: ReadonlyArray<ViewName> = VIEW_NAMES.filter(
-	(view) => VIEWS[view].experimental
+export const EXPERIMENTAL_VIEW_NAMES: ReadonlyArray<ViewShowName> = VIEW_NAMES.filter(
+	(view): view is ViewShowName => VIEWS[view].experimental && VIEWS[view].home !== 'sidebar'
 );
 
 /**
@@ -128,15 +129,16 @@ export const EXPERIMENTAL_VIEW_NAMES: ReadonlyArray<ViewName> = VIEW_NAMES.filte
  * the sidebar's, nor home and settings, which have the rail's logo and its
  * own button.
  */
-export const MAIN_MENU_VIEW_NAMES: ReadonlyArray<ViewName> = LISTED_VIEW_NAMES.filter(
-	(view) => VIEWS[view].home !== 'sidebar' && view !== 'home' && view !== 'settings'
+export const MAIN_MENU_VIEW_NAMES: ReadonlyArray<ViewShowName> = LISTED_VIEW_NAMES.filter(
+	(view): view is ViewShowName =>
+		VIEWS[view].home !== 'sidebar' && view !== 'home' && view !== 'settings'
 );
 
 export const to_chats_url = (chat_id: Uuid | null): string =>
-	chat_id ? resolve('/chats/[chat_id]', { chat_id }) : resolve('/chats');
+	chat_id ? resolve('/chats/[chat_id=uuid]', { chat_id }) : resolve('/chats');
 
 export const to_prompts_url = (prompt_id: Uuid | null): string =>
-	prompt_id ? resolve('/prompts/[prompt_id]', { prompt_id }) : resolve('/prompts');
+	prompt_id ? resolve('/prompts/[prompt_id=uuid]', { prompt_id }) : resolve('/prompts');
 
 /** The URL of a view's page, which `view_show` goes to — a chat or prompt by `id`, ignored for other views. */
 export const to_view_url = (view: ViewName, id?: Uuid): string => {

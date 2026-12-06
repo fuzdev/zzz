@@ -202,7 +202,7 @@ describe('the tab intents', () => {
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.history]),
 			[
-				['tab_open', 'layout'],
+				['tab_open', 'navigation'],
 				['tab_pin', 'layout'],
 				['tab_close', 'layout']
 			]

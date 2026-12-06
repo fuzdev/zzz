@@ -62,7 +62,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `palette_toggle` (toggle the command palette) — Toggle or set the visibility of the command palette. Version: 1. History: none
 - `pane_resize` (resize a pane) — Set the size of one of the frame's panes — a side pane's width, the panel's height — clamped to its bounds; a splitter's drag ends in one call. Version: 2. History: layout
 - `panel_toggle` (toggle the panel) — Toggle or set the visibility of the panel, the frame's bottom pane, where the terminals are. Version: 1. History: layout
-- `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab of the active editor group. Version: 2. History: none
+- `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab of the active editor group. Version: 2. History: navigation
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
 - `sidebar_toggle` (toggle the sidebar) — Toggle or set the visibility of the sidebar, the frame's left pane, or show a view in it — a view it shows already hides it. Version: 1. History: layout
 - `tab_back` (go back) — Go back to the tab the selection last left: select it, or preview it if its tab closed. Version: 3. History: navigation
@@ -70,7 +70,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 3. History: none
 - `tab_forward` (go forward) — Go forward again after going back. Version: 3. History: navigation
 - `tab_move` (move a tab) — Move a tab in front of another of its group, or to the end. Version: 3. History: layout
-- `tab_open` (open a tab) — Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so. Version: 3. History: layout
+- `tab_open` (open a tab) — Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so. Version: 3. History: navigation
 - `tab_pin` (keep the preview tab open) — Make a preview tab permanent, and select it. Version: 3. History: layout
 - `tab_reopen_closed` (reopen the closed tab) — Reopen the most recently closed tab of a group whose address is not open there. Version: 3. History: layout
 - `tab_select` (select a tab) — Select a tab. Version: 3. History: navigation
@@ -80,7 +80,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `terminal_restart` (restart a terminal) — Close a panel terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
 - `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it — one the panel lists, the window's project's or no project's. Version: 1. History: layout
 - `terminal_toggle` (toggle the terminal) — Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal. Version: 1. History: layout
-- `view_show` (show a page) — Show one of the app's views where it lives: the explorer or the chat list in the sidebar, a page in a tab of the active editor group — a chat or prompt by its id, home only beside other tabs (an empty editor area shows it) — and go to its URL, which the sidebar's views have none of without a chat. Version: 5. History: navigation
+- `view_show` (show a page) — Show a page of the app in a tab of the active editor group — a prompt by its id, home only beside other tabs (an empty editor area shows it) — or go to a page outside the workbench (about, tabs). The URL follows the focused tab. Version: 6. History: navigation
 
 ## Cell classes (35)
 

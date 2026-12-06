@@ -196,6 +196,25 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 */
 	readonly intents: FrontendIntentsApi;
 	readonly recent_intents: RecentIntents = new RecentIntents();
+
+	/**
+	 * Whether the next write of the URL is a new history entry — set when a
+	 * `navigation` intent starts (`IntentActionSpec.history`), cleared a turn
+	 * after it settles, so its location change is pushed, async ones'
+	 * included, and anything else (a close, a deletion) rewrites the entry in
+	 * place. `LocationSync` takes it (`take_location_push`). An async intent's
+	 * mark lasts its whole round trip (`path_open`'s, the daemon's reply), so a
+	 * change nobody asked for in that window — a deletion closing a tab — is
+	 * pushed too: accepted, the window being a reply's length. Not reactive.
+	 */
+	#location_push = false;
+
+	/** Whether a `navigation` intent asked for the next URL write to push — consumed. */
+	take_location_push(): boolean {
+		const push = this.#location_push;
+		this.#location_push = false;
+		return push;
+	}
 	readonly peer: ActionDispatcher;
 
 	// Cells - these are managed objects/collections that contain the app state
@@ -440,13 +459,21 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 				on_action_event: (event) => {
 					const spec = event.spec;
 					if (!is_intent_action_spec(spec)) return;
+					const navigation = spec.history === 'navigation';
+					if (navigation) this.#location_push = true;
+					// a turn after it settles, past the flush where `LocationSync` writes its change
+					const settle_navigation = (): void => {
+						if (navigation) queueMicrotask(() => (this.#location_push = false));
+					};
 					// a sync intent is parsed and handled right after this returns
 					const stop = event.observe((data, old_data) => {
 						if (data.step === 'handled') {
 							stop();
+							settle_navigation();
 							this.recent_intents.record(spec, data.input, 'applied');
 						} else if (data.step === 'failed') {
 							stop();
+							settle_navigation();
 							// input that failed its schema is whatever the caller passed (an
 							// event, a cycle) — not kept, nor rendered
 							const input = old_data.step === 'initial' ? null : data.input;

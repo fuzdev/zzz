@@ -83,7 +83,7 @@ src/
 │   ├── *.gen.ts                # generators — `gro gen` writes their outputs
 │   ├── fuz_terminal/           # libghostty-vt binding + FuzTerminal.svelte
 │   └── *.svelte                # UI components
-├── routes/                     # SvelteKit routes, one dir per view, each opening its tab
+├── routes/                     # SvelteKit routes, empty declarations of the URL's locations
 ├── env.ts                      # PUBLIC_ZZZ_* declarations (`$app/env/public`)
 └── test/                       # tests (not co-located)
 ```

@@ -1,31 +1,33 @@
 // @vitest-environment jsdom
 
 /**
- * The projects route's `?open=` param (`ProjectOpenParam`, what `zzz <path>`
- * lands the browser on), and the projects page's open form, which says where
- * an open landed (`Projects.open_notice`).
+ * A load's `?open=` param (`LocationSync`, what `zzz <path>` lands the
+ * browser on), and the projects page's open form, which says where an open
+ * landed (`Projects.open_notice`).
  */
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { goto } from '$app/navigation';
-import { page } from '$app/state';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
 import ProjectsPage from '#lib/DashboardProjects.svelte';
-import ProjectOpenParam from '#lib/ProjectOpenParam.svelte';
-import ProjectsRoute from '#routes/projects/+page.svelte';
+import LocationSync from '#lib/LocationSync.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { fake_history, fake_navigating, reset_fake_history } from './fake_app_state.svelte.ts';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
-vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/projects') },
-	navigating: { complete: null as Promise<void> | null }
-}));
+vi.mock('$app/navigation', async () => {
+	const { fake_goto } = await import('./fake_app_state.svelte.ts');
+	return { goto: vi.fn(fake_goto) };
+});
+vi.mock('$app/state', async () => {
+	const { fake_page, fake_navigating } = await import('./fake_app_state.svelte.ts');
+	return { page: fake_page, navigating: fake_navigating };
+});
 vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 
 const HOME = parse_or_throw(DiskfileDirectoryPath, '/home/me/');
@@ -38,9 +40,9 @@ let target: HTMLElement;
 let mounted: Array<ReturnType<typeof mount>>;
 
 const mount_at = (search: string): void => {
-	(page as unknown as { url: URL }).url = new URL(`http://localhost/projects${search}`);
-	// the route's handler, and the page a projects tab shows
-	for (const component of [ProjectOpenParam, ProjectsPage]) {
+	reset_fake_history(`http://localhost/projects${search}`);
+	// the window's URL sync, and the page a projects tab shows
+	for (const component of [LocationSync, ProjectsPage]) {
 		mounted.push(mount(FrontendContextHarness, { target, props: { app, component, props: {} } }));
 	}
 	flushSync();
@@ -82,6 +84,12 @@ afterEach(() => {
 
 const gone_to = (): Array<string> => vi.mocked(goto).mock.calls.map(([url]) => String(url));
 
+/** The history's paths, the current one's index — a load's `?open=` entry is replaced. */
+const paths = (): { paths: Array<string>; index: number } => {
+	const { hrefs, index } = fake_history();
+	return { paths: hrefs.map((href) => new URL(href).pathname + new URL(href).search), index };
+};
+
 /** The active group's tabs, by address. */
 const tabs = (): Array<unknown> => app.editor.active_group.ordered_tabs.map((t) => t.address);
 
@@ -94,7 +102,7 @@ describe('?open= on the projects route', () => {
 		await tick();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/README.md']);
 		assert.deepEqual(selected, [['/home/me/dev/zzz/README.md', true]]);
-		assert.deepEqual(gone_to(), ['/projects'], 'only the param stripped');
+		assert.deepEqual(paths(), { paths: ['/'], index: 0 }, 'the param stripped in place');
 		assert.deepEqual(tabs(), []);
 	});
 
@@ -103,8 +111,28 @@ describe('?open= on the projects route', () => {
 		await tick();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/']);
 		assert.deepEqual(selected, []);
-		assert.deepEqual(gone_to(), ['/projects'], 'only the param stripped');
 		assert.deepEqual(tabs(), [PROJECTS_TAB]);
+		assert.deepEqual(paths(), { paths: ['/projects'], index: 0 }, 'the param stripped in place');
+	});
+
+	test('an open landing mid-navigation, ending before it, still replaces the entry', async () => {
+		let resolve_open!: () => void;
+		vi.mocked(app.projects.open).mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					resolve_open = () => resolve({ ok: true, value: { project: null } } as never);
+				})
+		);
+		mount_at('?open=%2Fhome%2Fme%2Fdev%2Fzzz%2F');
+		await tick();
+		assert.deepEqual(paths(), { paths: ['/'], index: 0 });
+		fake_navigating.type = 'link';
+		resolve_open();
+		await tick();
+		assert.deepEqual(tabs(), [PROJECTS_TAB]);
+		fake_navigating.type = null;
+		await tick();
+		assert.deepEqual(paths(), { paths: ['/projects'], index: 0 }, 'in place');
 	});
 
 	test('~ expands to the daemon home, once the session has loaded', async () => {
@@ -155,28 +183,5 @@ describe('?open= on the projects route', () => {
 		assert.deepEqual(selected, []);
 		assert.deepEqual(gone_to(), []);
 		assert.strictEqual(target.querySelector('input')!.value, '');
-	});
-});
-
-describe('the projects route', () => {
-	const mount_route = (search: string): void => {
-		(page as unknown as { url: URL }).url = new URL(`http://localhost/projects${search}`);
-		mounted.push(
-			mount(FrontendContextHarness, { target, props: { app, component: ProjectsRoute, props: {} } })
-		);
-		flushSync();
-	};
-
-	test('opens the projects tab', () => {
-		mount_route('');
-		assert.deepEqual(tabs(), [PROJECTS_TAB]);
-	});
-
-	test('landed on with `?open=` of a file, leaves the tab to the file — no projects tab', async () => {
-		indexed.add('/home/me/a.md');
-		mount_route('?open=%2Fhome%2Fme%2Fa.md');
-		await tick();
-		assert.deepEqual(selected, [['/home/me/a.md', true]]);
-		assert.deepEqual(tabs(), []);
 	});
 });

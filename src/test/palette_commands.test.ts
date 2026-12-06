@@ -292,7 +292,7 @@ describe('create_palette_commands', () => {
 
 describe('the page and project commands', () => {
 	test('every view but the one shown, each going there', () => {
-		app.intents.view_show({ view: 'files' });
+		app.intents.sidebar_toggle({ view: 'files', show: true });
 		const all = labels(create_palette_commands(app));
 		assert.includeMembers(all, ['go to chats', 'go to projects', 'go to settings']);
 		assert.notInclude(all, 'go to files', 'the sidebar shows it');
@@ -307,7 +307,8 @@ describe('the page and project commands', () => {
 		});
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => call[0]),
-			['/settings']
+			[],
+			'the URL follows the tab'
 		);
 		const after = labels(create_palette_commands(app));
 		assert.notInclude(after, 'go to settings', 'its tab selected');

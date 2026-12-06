@@ -1,37 +1,39 @@
 import { parse } from '@fuzdev/fuz_schema/schema.ts';
-import { goto } from '$app/navigation';
-import { page } from '$app/state';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
-import type { ViewName } from './action_specs.ts';
+import type { ViewShowName } from './action_specs.ts';
+
+/** Whether a click is a plain one — the left button, no modifier — not one for a new browser tab. */
+const is_plain_click = (e: MouseEvent): boolean =>
+	!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /**
- * A link's click handler that shows `view` (`view_show`) — opening its tab,
- * which a click on the URL already shown wouldn't, the URL lagging the
- * focused tab — and leaves a modified or other-button click (a new browser
- * tab) to the browser.
+ * A link's click handler that shows `view` (`view_show`) — an intent,
+ * where the link's own navigation would only name it — and leaves a
+ * modified or other-button click (a new browser tab) to the browser.
  */
 export const create_view_link_onclick =
-	(app: Frontend, view: ViewName, id?: Uuid): ((e: MouseEvent) => void) =>
+	(app: Frontend, view: ViewShowName, id?: Uuid): ((e: MouseEvent) => void) =>
 	(e) => {
-		if (e.defaultPrevented || e.button !== 0) return;
-		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		if (!is_plain_click(e)) return;
 		e.preventDefault();
 		app.intents.view_show(id === undefined ? { view } : { view, id });
 	};
 
 /**
- * Navigate to a path only if we're not already on that path.
- * This avoids unnecessary navigation history changes when already at the destination.
+ * A chat link's click handler: opens the chat's tab (`tab_open`), its input
+ * asking for the focus, and leaves a modified or other-button click to the
+ * browser.
  */
-export const goto_unless_current = async (
-	path: string | URL,
-	options?: Parameters<typeof goto>[1]
-): Promise<void> => {
-	if (page.url.pathname === path) return;
-	await goto(path, options);
-};
+export const create_chat_link_onclick =
+	(app: Frontend, chat_id: Uuid): ((e: MouseEvent) => void) =>
+	(e) => {
+		if (!is_plain_click(e)) return;
+		e.preventDefault();
+		app.intents.tab_open({ tab: { kind: 'chat', id: chat_id } });
+		app.ui.pending_element_to_focus_key = chat_id;
+	};
 
 /**
  * Parse and validate a UUID parameter value from the URL.

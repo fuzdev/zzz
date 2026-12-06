@@ -1,1 +1,1 @@
-<!-- the chat list shows in the sidebar (the layout asks for it) -->
+<!-- a request, not a location: `LocationSync` shows the chat list in the sidebar -->

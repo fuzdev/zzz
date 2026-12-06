@@ -273,7 +273,9 @@ export const create_palette_commands = (
 	// the views, but the one shown
 	for (const view of LISTED_VIEW_NAMES) {
 		if (is_view_shown(app, view, route_id)) continue;
-		add_intent('view_show', { view }, view === 'home' ? 'go home' : `go to ${view}`);
+		const label = view === 'home' ? 'go home' : `go to ${view}`;
+		if (is_sidebar_view(view)) add_intent('sidebar_toggle', { view, show: true }, label);
+		else add_intent('view_show', { view }, label);
 	}
 
 	return commands;
@@ -285,7 +287,7 @@ export const create_palette_commands = (
  * active group's selected tab its own (a chat's or prompt's by id is
  * another), home an empty editor area; off one, the route's own view
  * (`to_route_outside_view`), the editor area not shown — so going there
- * would do nothing. Not the URL's path: it lags the focused tab.
+ * would do nothing. Not the URL's path, which follows the focused tab a navigation later.
  */
 export const is_view_shown = (app: Frontend, view: ViewName, route_id: string | null): boolean => {
 	if (is_sidebar_view(view)) {

@@ -438,7 +438,7 @@ or `cargo xtask install`), which keeps serving the old one until restarted.
 `zzz <path>` expands `~`, resolves the path against the current directory,
 and canonicalizes it before building the `/projects?open=<path>` URL —
 a directory with a trailing `/`, a file as itself; a missing path is an
-error. The projects route's param (`ProjectOpenParam`) opens it with
+error. A load's `?open=` (`LocationSync`) opens it with
 `path_open`, which calls `project_open`: the daemon resolves the
 project holding it (a file, its parent's) — a trusted `repos.toml` above
 it, else its git checkout, else the directory, with a path in none of the
@@ -835,19 +835,14 @@ A UI intent (./architecture.md § Intents) is a `local_call` spec:
 
 ### Adding a New View
 
-Create `src/routes/my_view/+page.svelte`, which opens the view's tab in
-the active group:
+Create `src/routes/my_view/+page.svelte` — an empty declaration of the
+view's location (a comment saying so): `LocationSync` opens its tab when
+the URL names it. Add the route to `to_location_request`'s view routes
+(`src/lib/location.ts`).
 
-```svelte
-<script lang="ts">
-	import { open_route_tab } from '#lib/route_tab.svelte.ts';
-
-	open_route_tab(() => ({ kind: 'view', view: 'my_view' }));
-</script>
-```
-
-Add its name to `ViewName` and `EditorViewName` (`src/lib/action_specs.ts`)
-— `view_show` goes by `ViewName` (a test holds it to the routes) — its body
+Add its name to `ViewName`, `EditorViewName`, and `ViewShowName`
+(`src/lib/action_specs.ts`) — `view_show` goes by `ViewShowName` (a test
+holds `ViewName` to the routes) — its body
 as a branch of `ViewTabView`, and its entry to `VIEWS` (`src/lib/views.ts`)
 — its label, icon, and default home, and whether it's experimental. The
 main menu and the command palette list it from there; a view whose home is

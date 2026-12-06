@@ -809,7 +809,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Whether a switch since the last call was a navigation (`activate`'s
-	 * `navigation`), clearing it — `ProjectUrlSync` pushes the URL for one.
+	 * `navigation`), clearing it — `LocationSync` pushes the URL for one.
 	 */
 	take_navigation(): boolean {
 		const pending = this.#navigation_pending;
@@ -821,16 +821,16 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * What the status bar says of the project the URL's `?project=` named
 	 * and the window didn't switch to — refused, or, reached by back or
 	 * forward, not open and offered for a reopen — until dismissed or the
-	 * next one opens. `ProjectUrlSync` sets it.
+	 * next one opens. `LocationSync` sets it.
 	 */
 	url_notice: ProjectUrlNotice | null = $state.raw(null);
 
 	/**
 	 * Whether the URL's project at load (`?project=`) has been applied — made
-	 * active, opened first if it wasn't open, or refused — so a route's tab opens
-	 * in its workspace (`open_route_tab`). Each `ProjectUrlSync` mount
-	 * unsettles it until the load's param is applied; with no sync mounted
-	 * (tests) it stays settled.
+	 * active, opened first if it wasn't open, or refused — so the URL's
+	 * location opens in its workspace, and nothing is written over the URL
+	 * meanwhile. Each `LocationSync` mount unsettles it until the load's
+	 * param is applied; with no sync mounted (tests) it stays settled.
 	 */
 	url_project_settled: boolean = $state.raw(true);
 

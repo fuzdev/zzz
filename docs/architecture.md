@@ -285,22 +285,42 @@ in futuremode, then the main menu's button and settings; the main menu
 experimental. A click on a sidebar view's icon shows it in the sidebar
 and focuses it, or hides the sidebar when it shows that view already
 (`sidebar_toggle {view}`, VS Code's activity bar). The workspace keeps the
-sidebar's view (`Workspace.sidebar_view`); the `/files` and `/chats`
-routes ask for theirs as they mount.
+sidebar's view (`Workspace.sidebar_view`).
 
-A workbench route renders nothing of its own: it opens or selects its tab
-in the active group (`open_route_tab`, a preview, once the session has
-loaded) — `/chats/<id>` a chat's, `/models/<name>` a view's — so a link or
-a load lands in the editor area. `/` opens none: an empty editor area
-shows home, and the logo opens a home tab only beside other tabs. A
-selection in the area doesn't move the URL yet; links to a view
-(`create_view_link_onclick`: the main menu, the chat and prompt lists, the
-logo) show it by `view_show`, which opens its tab even when the URL already
-names it. `view_show` reveals a view where it lives — the explorer or the
-chat list in the sidebar, any other in a tab, a chat or prompt by its id —
-and goes to its URL. The chat and prompt lists highlight the focused tab's
-(`Chats.selected_id`, `Prompts.selected_id`), none while anything else is
-focused.
+The URL names the window's location — the active group's focused tab
+(`location.ts`): `/chats/<id>`, `/settings`, `/models/<name>`,
+`/prompts/<id>`, and a file's `/files/<path under the project root>`, else
+`/files/~/<path under the home>` or `/files//<absolute path>`, each segment
+percent-encoded; `/` is an empty editor area, which shows home. The routes
+render nothing of their own — each is a declaration of a location — and a
+malformed chat or prompt id matches no route (`src/params.ts`), so it is
+SvelteKit's 404, rendered whole, as an unknown path is. `LocationSync`
+(below) keeps the URL and the window one. State first, the URL following:
+a new focused tab is written as a real navigation (`goto` without `reset`
+— the routes swap nothing, the focus and scroll stay), a new history entry
+when a `navigation` intent made it (`IntentActionSpec.history`: `tab_open`,
+`tab_select`, `view_show`, `project_activate`, `path_open`, …;
+`Frontend.take_location_push`), in place for anything else — a close, a
+deletion, a load. The browser's back and forward are the one history: the
+URL moving — back, forward, a reload, a pasted link, a link clicked — is
+applied as `zzz <path>` would be, the tab selected where it's open in the
+active group, else opened as a preview; `/` beside open tabs selects home's
+tab. A bare `/files` or `/chats` isn't a location but a request: it shows
+that view in the sidebar, then the URL is rewritten in place to the
+location. One write at a time: none while a navigation is under way (a
+`goto` then would abort it, and a replace landing before an earlier push
+would eat the entry before it), the latest state written once it ends, a
+push if any navigation intent asked for one meanwhile. The dashboard is
+`data-sveltekit-reset="false"`, so a plain link's navigation keeps the
+panes' scroll too. Links to a view (`create_view_link_onclick`: the main
+menu, the prompt list, the logo, the rail's pages) and to a chat
+(`create_chat_link_onclick`, its input asking for the focus) call their
+intent rather than navigating, the URL following. `view_show` shows a page
+in a tab — a prompt by its id, home only beside other tabs — or goes to a
+page outside the workbench (about, tabs); the sidebar's views are
+`sidebar_toggle`'s, a chat's tab `tab_open`'s. The chat and prompt lists
+highlight the focused tab's (`Chats.selected_id`, `Prompts.selected_id`),
+none while anything else is focused.
 
 The status bar holds, left to right, the sidebar's toggle; the project
 switcher (the active project, its popover the auxbar's list,
@@ -363,27 +383,26 @@ terminals start in the active project.
 
 The URL names the window's project: `?project=` is its root, `~/`-relative
 under the daemon's home, without the trailing slash (`?project=~/dev/zzz`;
-`project_url.ts`). `ProjectUrlSync` keeps the two one. A change of the
-param — a load, back or forward, a pasted link — switches the window: to
-the open project it names, or — when the page loaded with it — to one it
-opens first, as `?open=` opens one (the param then follows the opened
-project's root). Reached by back or forward, a project not open (closed
-since, say) isn't reopened on its own: the status bar offers it
-(`Projects.url_notice`, a "reopen" button calling `path_open`), since a
-reopen is the daemon's and every window sees it; the entry keeps naming
-it, so the reopen switches in place. A refused one is said there too, the
-param rewritten in place to the window's project, which it keeps either
-way. A notice lasts until the window's project moves; an offer ending
-without a switch — dismissed, or a refused reopen — rewrites the entry in
-place to the window's project.
-A switch with a gesture behind it — `project_activate`, showing another
-project's terminal, `path_open` — is a new history entry; one without (the
-first project of a load, the next after a close) and a link dropping the
-param rewrite the current entry: a change nobody asked for only names where
-the window already is. Entries are SvelteKit's shallow ones, written with
-`pushState` / `replaceState` — not `goto`'s `shallow`, which would take the
-navigation token and abort a full navigation loading at the time (a link
-clicked as an open's switch lands) — so the page doesn't load again.
+`project_url.ts`), written with the location (above) by `LocationSync`. A
+change of the param — a load, back or forward, a pasted link — switches the
+window, before its location is applied: to the open project it names, or —
+when the page loaded with it — to one it opens first, as `?open=` opens one
+(the param then follows the opened project's root). Reached by back or
+forward, a project not open (closed since, say) isn't reopened on its own:
+the status bar offers it (`Projects.url_notice`, a "reopen" button calling
+`path_open`), since a reopen is the daemon's and every window sees it; the
+entry keeps naming it and its location, so the reopen switches in place
+and lands on that location. A refused one is said there too, the param
+rewritten in place to the window's project, which it keeps either way. A
+notice lasts until the window's project moves; an offer ending without a
+switch — dismissed, or a refused reopen — rewrites the entry in place to
+the window's project. A switch with a gesture behind it —
+`project_activate`, showing another project's terminal, `path_open` — is a
+new history entry; one without (the first project of a load, the next
+after a close) and a link dropping the param rewrite the current entry: a
+change nobody asked for only names where the window already is. A load
+with `?open=` (what `zzz <path>` lands on) opens what it names, its writes
+replacing that entry, so a reload never opens it again.
 
 The global chords are data (`KEYMAP` in `keymap.ts`): each binding is a
 chord, the intent it calls, the label the UI shows, and where it applies

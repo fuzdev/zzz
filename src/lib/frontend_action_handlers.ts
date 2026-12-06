@@ -1,5 +1,7 @@
 import { JSONRPC_ERROR_CODES, ThrownJsonrpcError } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
 
 import type { Frontend } from './frontend.svelte.ts';
 import type { EditorGroup } from './editor_group.svelte.ts';
@@ -9,8 +11,14 @@ import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
-import { goto_unless_current } from './nav.ts';
-import { is_editor_view, is_sidebar_view, to_view_tab_id_error, to_view_url } from './views.ts';
+import {
+	is_editor_view,
+	to_route_outside_view,
+	to_view_tab_id_error,
+	to_view_url
+} from './views.ts';
+import { to_location_path } from './location.ts';
+import { to_project_url, to_project_url_param } from './project_url.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 // TODO stubbing out a lot of these
@@ -487,17 +495,16 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	view_show: {
 		execute: ({ data: { input } }) => {
 			const { view, id } = input;
+			if (!is_editor_view(view)) {
+				// about and tabs render whole, outside the workbench: a page of their own
+				void goto(to_view_url(view));
+				return;
+			}
 			const group = frontend.editor.active_group;
-			if (is_sidebar_view(view)) {
-				frontend.workspace.toggle_sidebar(true, view);
-				// the chat list's home is the sidebar; a chat's, a tab — its input asked for the focus
-				if (view !== 'chats' || id === undefined) return;
-				open_tab(frontend, { kind: 'chat', id }, group);
-				frontend.ui.pending_element_to_focus_key = id;
-			} else if (view === 'home') {
+			if (view === 'home') {
 				// with no tab the area shows home already, and opens none on its own
 				if (group.ordered_tabs.length) open_tab(frontend, { kind: 'view', view }, group);
-			} else if (is_editor_view(view)) {
+			} else {
 				// only a prompt's tab takes the id: models and providers name theirs, not by Uuid
 				open_tab(
 					frontend,
@@ -507,8 +514,20 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 					group
 				);
 			}
-			// the URL follows where it has a location, until it names the focused tab
-			void goto_unless_current(to_view_url(view, id));
+			// on a page outside the workbench (about, tabs) the editor area isn't shown: go to
+			// the view's location, which `LocationSync` leaves for the page shown
+			if (to_route_outside_view(page.route?.id ?? null) !== null) {
+				const address = group.selected_tab?.address ?? null;
+				const root = frontend.projects.active?.root ?? null;
+				const path = to_location_path(address, root, frontend.home_dir);
+				// the project param carried, so `LocationSync` has nothing to put back
+				void goto(
+					to_project_url(
+						new URL(path, page.url.href),
+						root && to_project_url_param(root, frontend.home_dir)
+					)
+				);
+			}
 		}
 	},
 

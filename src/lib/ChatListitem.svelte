@@ -6,7 +6,7 @@
 	import { icon_chat } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import type { Chat } from './chat.svelte.ts';
-	import { create_view_link_onclick } from './nav.ts';
+	import { create_chat_link_onclick } from './nav.ts';
 
 	const {
 		chat,
@@ -19,9 +19,9 @@
 
 <ChatContextmenu {chat}>
 	<NavLink
-		href={resolve('/chats/[chat_id]', { chat_id: chat.id })}
+		href={resolve('/chats/[chat_id=uuid]', { chat_id: chat.id })}
 		{selected}
-		onclick={create_view_link_onclick(chat.app, 'chats', chat.id)}
+		onclick={create_chat_link_onclick(chat.app, chat.id)}
 		class="justify-content:space-between"
 		style="min-height: 0;"
 	>

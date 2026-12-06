@@ -22,7 +22,7 @@
 	the auxbar, each side pane beside a splitter, with the panel and its splitter
 	under the main area, over the status bar. The main area is the editor area on every route but
 	the few outside the workbench (`is_workbench_route`), which render whole there; a workbench
-	route renders nothing of its own — it opens its tab (`open_route_tab`).
+	route renders nothing of its own — it names a location, which `LocationSync` shows.
 
 	The hidden panel stays mounted, laid over the main area's bottom at its
 	size, invisible and inert, so its terminals keep parsing at the size they
@@ -63,8 +63,10 @@
 
 <svelte:window onkeydowncapture={(e) => handle_keymap_keydown(e, app)} />
 
+<!-- a link's navigation is a location change: the panes keep their scroll (`LocationSync`) -->
 <div
 	class="dashboard"
+	data-sveltekit-reset="false"
 	style:--sidebar_width="{sidebar.size}px"
 	style:--auxbar_width="{auxbar.size}px"
 	style:--panel_height="{panel.size}px"

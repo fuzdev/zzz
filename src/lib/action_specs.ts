@@ -467,8 +467,29 @@ export type SidebarToggleInput = Infer<typeof SidebarToggleInput>;
 export const SidebarToggleOutput = object({ show: boolean, view: SidebarViewName });
 export type SidebarToggleOutput = Infer<typeof SidebarToggleOutput>;
 
-/** Input for `view_show`: the view, and for `chats` or `prompts` the one to show (else ignored). */
-export const ViewShowInput = object({ view: ViewName, id: optional(Uuid) });
+/**
+ * The views `view_show` shows: the editor area's, as tabs, and the pages
+ * outside the workbench (about, tabs) — not the sidebar's, which
+ * `sidebar_toggle` shows, a chat's tab being `tab_open`'s.
+ */
+export const ViewShowName = one_of([
+	'home',
+	'about',
+	'actions',
+	'capabilities',
+	'jobs',
+	'models',
+	'projects',
+	'prompts',
+	'providers',
+	'recordings',
+	'settings',
+	'tabs'
+] satisfies Array<ViewName>);
+export type ViewShowName = Infer<typeof ViewShowName>;
+
+/** Input for `view_show`: the view, and for `prompts` the one to show (else ignored). */
+export const ViewShowInput = object({ view: ViewShowName, id: optional(Uuid) });
 export type ViewShowInput = Infer<typeof ViewShowInput>;
 
 /** A file's tab: the file at `path`. */
@@ -1466,7 +1487,7 @@ export const tab_open_action_spec = {
 	output: fuz_void,
 	async: false,
 	version: 3,
-	history: 'layout',
+	history: 'navigation',
 	description:
 		'Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so.'
 } satisfies IntentActionSpec;
@@ -1667,7 +1688,7 @@ export const path_open_action_spec = {
 	output: PathOpenOutput,
 	async: true,
 	version: 2,
-	history: 'none',
+	history: 'navigation',
 	description:
 		'Open the project holding a path and make it the active one, then a file the open indexed in a tab of the active editor group.'
 } satisfies IntentActionSpec;
@@ -1713,10 +1734,10 @@ export const view_show_action_spec = {
 	input: ViewShowInput,
 	output: fuz_void,
 	async: false,
-	version: 5,
+	version: 6,
 	history: 'navigation',
 	description:
-		"Show one of the app's views where it lives: the explorer or the chat list in the sidebar, a page in a tab of the active editor group — a chat or prompt by its id, home only beside other tabs (an empty editor area shows it) — and go to its URL, which the sidebar's views have none of without a chat."
+		'Show a page of the app in a tab of the active editor group — a prompt by its id, home only beside other tabs (an empty editor area shows it) — or go to a page outside the workbench (about, tabs). The URL follows the focused tab.'
 } satisfies IntentActionSpec;
 
 export const tab_close_resolve_action_spec = {

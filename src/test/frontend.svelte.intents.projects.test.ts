@@ -14,7 +14,10 @@ import { install_fake_disk, seed_diskfile, type FakeDisk } from './diskfile_test
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
 const state = vi.hoisted(() => ({
-	page: { url: new URL('http://localhost/projects') },
+	page: {
+		url: new URL('http://localhost/projects'),
+		route: { id: '/projects' }
+	},
 	navigating: { complete: null as Promise<void> | null }
 }));
 vi.mock('$app/state', () => state);
@@ -45,6 +48,7 @@ beforeEach(async () => {
 	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	navigation.goto.mockClear();
 	state.page.url = new URL('http://localhost/projects');
+	state.page.route = { id: '/projects' };
 	state.navigating.complete = null;
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, '/w/');
@@ -141,22 +145,10 @@ describe('project_activate and view_show', () => {
 		assert.strictEqual(app.projects.active?.root, other);
 	});
 
-	test('`view_show` shows a view where it lives, going to its URL where it has one', () => {
+	test('`view_show` shows a page in a tab, going nowhere itself — the URL follows the tab', () => {
 		const selected = () => app.editor.active_group.selected_tab?.address;
-		app.intents.view_show({ view: 'files' });
-		assert.isTrue(app.workspace.panes.sidebar.show);
-		assert.strictEqual(app.workspace.sidebar_view, 'files');
 		app.intents.view_show({ view: 'home' });
 		assert.isUndefined(selected(), 'home is the empty editor area — no tab');
-		const id = app.chats.add().id;
-		app.intents.view_show({ view: 'chats', id });
-		assert.strictEqual(app.workspace.sidebar_view, 'chats');
-		assert.deepEqual(selected(), { kind: 'chat', id });
-		assert.strictEqual(
-			app.ui.pending_element_to_focus_key,
-			id,
-			"the chat's input asked for the focus"
-		);
 		app.intents.view_show({ view: 'projects' });
 		assert.deepEqual(selected(), { kind: 'view', view: 'projects' });
 		app.intents.view_show({ view: 'home' });
@@ -166,11 +158,45 @@ describe('project_activate and view_show', () => {
 		assert.deepEqual(selected(), { kind: 'view', view: 'prompts', id: prompt_id });
 		app.intents.view_show({ view: 'jobs', id: prompt_id });
 		assert.deepEqual(selected(), { kind: 'view', view: 'jobs' }, 'an id the view takes none of');
+		assert.strictEqual(navigation.goto.mock.calls.length, 0);
+	});
+
+	test('`view_show` goes to a page outside the workbench, opening no tab', () => {
+		app.intents.view_show({ view: 'about' });
+		assert.isUndefined(app.editor.active_group.selected_tab);
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => call[0]),
-			// the sidebar's bare views have no location; the page shown isn't gone to
-			['/', `/chats/${id}`, '/', `/prompts/${prompt_id}`, '/jobs']
+			['/about']
 		);
+	});
+
+	test('`view_show` from a page outside the workbench goes to the view’s location', () => {
+		state.page.route = { id: '/about' };
+		app.intents.view_show({ view: 'settings' });
+		assert.deepEqual(app.editor.active_group.selected_tab?.address, {
+			kind: 'view',
+			view: 'settings'
+		});
+		app.intents.view_show({ view: 'home' });
+		assert.deepEqual(
+			navigation.goto.mock.calls.map((call) => new URL(call[0], 'http://localhost/').href),
+			['http://localhost/settings', 'http://localhost/'],
+			'home’s tab, beside another, is `/` too'
+		);
+	});
+
+	test('`view_show` off the workbench carries the project param', () => {
+		app.projects.add(info(ROOT, 'w'));
+		state.page.route = { id: '/about' };
+		app.intents.view_show({ view: 'settings' });
+		assert.deepEqual(
+			navigation.goto.mock.calls.map((call) => new URL(call[0], 'http://localhost/').href),
+			['http://localhost/settings?project=/w']
+		);
+	});
+
+	test('`view_show` refuses a sidebar view — `sidebar_toggle` shows those', () => {
+		assert.throws(() => app.intents.view_show({ view: 'files' } as never));
 	});
 });
 
