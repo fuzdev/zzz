@@ -2,7 +2,7 @@
 //! `App.broadcast` connection shim.
 //!
 //! The per-domain handler modules (`core`, `filesystem`, `job`, `media`,
-//! `provider`, `terminal`, `project`) hold the zzz-specific RPC handlers in the spine
+//! `provider`, `terminal`, `project`, `workspace`) hold the zzz-specific RPC handlers in the spine
 //! signature `(params: Value, ctx: ActionContext<'_>, app: Arc<App>) ->
 //! Result<Value, JsonrpcError>`, or with a `NoDbActionContext` for a no-db spec.
 //! They are registered into
@@ -26,6 +26,7 @@ pub mod media;
 pub mod project;
 pub mod provider;
 pub mod terminal;
+pub mod workspace;
 
 use std::sync::Arc;
 

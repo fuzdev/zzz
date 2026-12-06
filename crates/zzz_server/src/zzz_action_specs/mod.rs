@@ -6,7 +6,8 @@
 //! the `ActionRegistry::compile(...)` input.
 //!
 //! Each builder registers the zzz-specific handlers in `crate::handlers::*`
-//! (`core`, `project`, `filesystem`, `media`, `job`, `terminal`, `provider`)
+//! (`core`, `project`, `filesystem`, `media`, `job`, `terminal`, `provider`,
+//! `workspace`)
 //! into the
 //! `ActionRegistry`.
 
@@ -17,6 +18,7 @@ pub mod media;
 pub mod project;
 pub mod provider;
 pub mod terminal;
+pub mod workspace;
 
 pub use core::build_core_specs;
 pub use filesystem::build_filesystem_specs;
@@ -25,6 +27,7 @@ pub use media::build_media_specs;
 pub use project::build_project_specs;
 pub use provider::build_provider_specs;
 pub use terminal::build_terminal_specs;
+pub use workspace::build_workspace_specs;
 
 /// Every production zzz-owned [`ActionSpec`](fuz_actions::ActionSpec), in
 /// registry-composition order.
@@ -54,6 +57,7 @@ pub fn build_zzz_owned_specs(
     specs.extend(build_job_specs(std::sync::Arc::clone(app)));
     specs.extend(build_terminal_specs(std::sync::Arc::clone(app)));
     specs.extend(build_provider_specs(std::sync::Arc::clone(app)));
+    specs.extend(build_workspace_specs(std::sync::Arc::clone(app)));
     specs
 }
 
@@ -114,6 +118,7 @@ pub const ZZZ_RATE_LIMIT_EXEMPTIONS: &[(&str, &str)] = &[
     ("terminal_ack", TERMINAL_STREAM_REASON),
     ("terminal_close", LOCAL_WRITE_REASON),
     ("completion_create", LOCAL_WRITE_REASON),
+    ("workspace_save", LOCAL_WRITE_REASON),
 ];
 
 /// The permissive-credential census — zzz's half of the spine's
@@ -339,6 +344,11 @@ mod any_credential_surface {
                     "model": "pool_census",
                     "prompt": "pool census",
                 }}),
+            ),
+            ("workspace_load", json!({"root": null})),
+            (
+                "workspace_save",
+                json!({"root": null, "version": 1, "data": {}}),
             ),
         ]
     }

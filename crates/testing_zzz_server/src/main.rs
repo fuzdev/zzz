@@ -123,10 +123,10 @@ async fn main() -> ExitCode {
     // wipe the optional scratch dir.
     let extra_specs_factory: zzz_server::ExtraActionSpecsFactory = Box::new(move |app, runtime| {
         let app_for_reset = Arc::clone(&app);
-        // zzz's domain state is in-memory (projects + terminals +
-        // scratch dir), so the in-tx `ActionDb` handed in by the spine
-        // reset is ignored here — only DB-domain consumers (fuz_forge)
-        // use it.
+        // zzz's reset state is in memory (projects + terminals + scratch
+        // dir), so the in-tx `ActionDb` handed in by the spine reset is
+        // ignored here — its one table, `zzz_workspace`, goes with the
+        // spine's account deletes (`ON DELETE CASCADE`).
         let reset_state: ResetStateFn = Arc::new(move |_db| {
             let app = Arc::clone(&app_for_reset);
             let scratch_dir = scratch_dir.clone();

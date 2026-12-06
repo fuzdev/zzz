@@ -34,7 +34,7 @@ the boot-compiled `ActionRegistry`. One `/api/rpc` + `/api/ws`
 dispatch:
 
 - **zzz's specs** come from `zzz_action_specs/` (project, filesystem,
-  media, job, terminal, provider), their handlers in `handlers/`, which
+  media, job, terminal, provider, workspace), their handlers in `handlers/`, which
   also holds `App` state and a `broadcast` shim over `App.realtime`.
 - **fuz_auth's standard bundle** comes from fuz_actions'
   `auth_adapter::build_auth_spec_set`: account self-service, admin
@@ -55,6 +55,7 @@ RPC methods zzz exposes and uses: `ping`, `session_load`, `project_*`,
 `repo_focus`, `repo_unfocus`, `repo_files`, `diskfile_*`,
 `directory_create`, `media_finalize`, `transcription_create`,
 `job_cancel`, `terminal_*`, `provider_load_status`, `completion_create`,
+`workspace_load`, `workspace_save`,
 `account_verify`, `account_session_list`, `account_session_revoke`,
 `account_session_revoke_all`, `account_token_create`,
 `account_token_list`, `account_token_revoke`, `admin_session_revoke_all`,
@@ -429,7 +430,8 @@ crates/zzz_server/src/
 │   ├── media.rs      # media_finalize, transcription_create (+ `tool_error`, the `ToolError` → JSON-RPC mapping)
 │   ├── project.rs    # project_list, project_open, project_close, repo_focus, repo_unfocus, repo_files, project_status: the resolve and what an open focuses, each change handed to `ProjectManager`, its refusals mapped to the wire (`lifecycle_error`, and per requested focus of an open `focus_refusal_reason`)
 │   ├── provider.rs   # provider_load_status, completion_create
-│   └── terminal.rs   # terminal_create, terminal_data_send, terminal_resize, terminal_ack, terminal_close
+│   ├── terminal.rs   # terminal_create, terminal_data_send, terminal_resize, terminal_ack, terminal_close
+│   └── workspace.rs  # workspace_load, workspace_save: an account's saved workspace per project root, an opaque JSON snapshot bounded by `WORKSPACE_DATA_MAX_BYTES`
 ├── zzz_action_specs/ # Per-domain `ActionSpec` builders consumed by `run_app`'s `ActionRegistry::compile`; each captures `Arc<App>` and calls the matching `handlers::*` fn
 │   ├── mod.rs
 │   ├── core.rs
@@ -438,9 +440,11 @@ crates/zzz_server/src/
 │   ├── media.rs
 │   ├── project.rs
 │   ├── provider.rs
-│   └── terminal.rs
+│   ├── terminal.rs
+│   └── workspace.rs
 ├── job_manager.rs    # Jobs: long-running tool work that outlives its request — in memory, one at a time with a queue, owned by an account, cancellable (dropping the work kills its tool), bounded history; `job_changed` notifications
 ├── origin_allowlist.rs # `FUZ_ALLOWED_ORIGINS` at boot: parsed by `fuz_http` (a malformed entry refuses the boot), the warning for each wildcard entry
+├── migrations.rs     # zzz's own migration namespace (`zzz`, after the spine's auth): `zzz_workspace`; `ZZZ_COLUMN_PROJECTIONS` for the column guard (`tests/db.rs`)
 ├── media.rs          # Media containers (by extension) and the `ffmpeg` runs over them — confined to file handles zzz opened (`fd:` protocol only, named input format); `remux`, `decode_speech` (16 kHz mono PCM), unnamed scratch files
 ├── provider/         # AI provider system
 │   ├── mod.rs        # ProviderName, ProviderStatus, Provider enum, ProviderManager, CompletionOptions
@@ -475,6 +479,7 @@ crates/zzz_server/src/
 ├── transcription/    # Speech to timed text by a local model
 │   ├── mod.rs        # `TranscriptionBackend` (enum-dispatched seam), the `Transcript` sidecar, `run_transcription` (the job's work: hash → decode → recognize → sidecar)
 │   └── whisper_cpp.rs # The whisper.cpp backend: `whisper-cli` arguments, segment / progress / version line parsing, the JSON result → segments and words
+├── workspace_queries.rs # `zzz_workspace` queries: get by `(account_id, root)`, upsert (the last save wins), the snapshot written as `::text::jsonb` and read as text
 └── utf8_stream.rs    # Incremental UTF-8 decoder (split sequences held back, invalid bytes → U+FFFD) shared by provider SSE and PTY output
 ```
 

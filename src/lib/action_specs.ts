@@ -16,8 +16,10 @@ import {
 	one_of,
 	optional,
 	pipe,
+	record,
 	safe_integer,
 	string,
+	unknown,
 	variant,
 	void as fuz_void,
 	with_default,
@@ -302,6 +304,63 @@ export const JobCancelInput = object({
 	job_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } })
 });
 export type JobCancelInput = Infer<typeof JobCancelInput>;
+
+/**
+ * A saved workspace's root: the project's root directory, `null` for the
+ * window with no project open.
+ */
+export const WorkspaceRoot = nullable(DiskfileDirectoryPath);
+export type WorkspaceRoot = Infer<typeof WorkspaceRoot>;
+
+/**
+ * A saved workspace's snapshot version, positive and within an `i32` (the
+ * row's `version` column).
+ */
+export const WorkspaceVersion = pipe(number, integer, min_value(1), max_value(2_147_483_647));
+export type WorkspaceVersion = Infer<typeof WorkspaceVersion>;
+
+/**
+ * A saved workspace's snapshot: a JSON object, opaque to the daemon — the
+ * frontend's `Workspace` JSON at `version`, which it reads only at its own.
+ * Key order isn't kept (the daemon and `jsonb` reorder keys): any order the
+ * frontend needs lives in arrays. A NUL anywhere in it (`\u0000`, which
+ * `jsonb` can't store) is refused before any handler, as in every action's
+ * params (fuz_app's `ERROR_PARAMS_NUL`).
+ */
+export const WorkspaceData = record(unknown);
+export type WorkspaceData = Infer<typeof WorkspaceData>;
+
+/**
+ * The largest snapshot `workspace_save` stores, in bytes of compact JSON
+ * (UTF-8) — twin of the daemon's `WORKSPACE_DATA_MAX_BYTES`.
+ */
+export const WORKSPACE_DATA_MAX_BYTES = 1024 * 1024;
+
+/** `workspace_save`'s refusal of a snapshot over `WORKSPACE_DATA_MAX_BYTES` (`invalid_params`). */
+export const ERROR_WORKSPACE_TOO_LARGE = 'workspace_too_large';
+
+/** Input for `workspace_load`. */
+export const WorkspaceLoadInput = object({ root: WorkspaceRoot });
+export type WorkspaceLoadInput = Infer<typeof WorkspaceLoadInput>;
+
+/** A workspace as saved: its snapshot and the version it was written at. */
+export const SavedWorkspace = object({ version: WorkspaceVersion, data: WorkspaceData });
+export type SavedWorkspace = Infer<typeof SavedWorkspace>;
+
+/** Output for `workspace_load`: the saved workspace, `null` when none is saved at the root. */
+export const WorkspaceLoadOutput = object({ workspace: nullable(SavedWorkspace) });
+export type WorkspaceLoadOutput = Infer<typeof WorkspaceLoadOutput>;
+
+/**
+ * Input for `workspace_save`. The daemon refuses a `data` over
+ * `WORKSPACE_DATA_MAX_BYTES` of compact JSON (`workspace_too_large`).
+ */
+export const WorkspaceSaveInput = object({
+	root: WorkspaceRoot,
+	version: WorkspaceVersion,
+	data: WorkspaceData
+});
+export type WorkspaceSaveInput = Infer<typeof WorkspaceSaveInput>;
 
 /** Input for the `job_changed` notification. */
 export const JobChangedInput = object({
@@ -1220,6 +1279,32 @@ export const job_cancel_action_spec = {
 		'Cancel a job: a queued one never starts, the running one is stopped. A job that is already over is left as it is.'
 } satisfies RequestResponseActionSpec;
 
+export const workspace_load_action_spec = {
+	method: 'workspace_load',
+	kind: 'request_response',
+	initiator: 'frontend',
+	auth: { account: 'required', actor: 'none' },
+	side_effects: false,
+	input: WorkspaceLoadInput,
+	output: WorkspaceLoadOutput,
+	async: true,
+	description:
+		"Load the account's saved workspace at a project's root (`null` for the window with no project open): its snapshot and version, or `null` when none is saved."
+} satisfies RequestResponseActionSpec;
+
+export const workspace_save_action_spec = {
+	method: 'workspace_save',
+	kind: 'request_response',
+	initiator: 'frontend',
+	auth: { account: 'required', actor: 'none' },
+	side_effects: true,
+	input: WorkspaceSaveInput,
+	output: literal(null),
+	async: true,
+	description:
+		"Save the account's workspace at a project's root, replacing the one saved there — the last save wins."
+} satisfies RequestResponseActionSpec;
+
 export const job_changed_action_spec = {
 	method: 'job_changed',
 	kind: 'remote_notification',
@@ -1978,6 +2063,8 @@ export const all_action_specs: Array<ActionSpecUnion> = [
 	transcription_create_action_spec,
 	transcription_progress_action_spec,
 	job_cancel_action_spec,
+	workspace_load_action_spec,
+	workspace_save_action_spec,
 	job_changed_action_spec,
 	completion_create_action_spec,
 	completion_progress_action_spec,

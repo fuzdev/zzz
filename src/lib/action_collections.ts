@@ -30,6 +30,8 @@ export const ActionSpecs: ActionSpecs = {
 	transcription_create: specs.transcription_create_action_spec,
 	transcription_progress: specs.transcription_progress_action_spec,
 	job_cancel: specs.job_cancel_action_spec,
+	workspace_load: specs.workspace_load_action_spec,
+	workspace_save: specs.workspace_save_action_spec,
 	job_changed: specs.job_changed_action_spec,
 	completion_create: specs.completion_create_action_spec,
 	completion_progress: specs.completion_progress_action_spec,
@@ -96,6 +98,8 @@ export type ActionSpecs = {
 	readonly transcription_create: typeof specs.transcription_create_action_spec;
 	readonly transcription_progress: typeof specs.transcription_progress_action_spec;
 	readonly job_cancel: typeof specs.job_cancel_action_spec;
+	readonly workspace_load: typeof specs.workspace_load_action_spec;
+	readonly workspace_save: typeof specs.workspace_save_action_spec;
 	readonly job_changed: typeof specs.job_changed_action_spec;
 	readonly completion_create: typeof specs.completion_create_action_spec;
 	readonly completion_progress: typeof specs.completion_progress_action_spec;
@@ -169,6 +173,8 @@ export interface ActionInputs {
 	transcription_create: Infer<typeof specs.transcription_create_action_spec.input>;
 	transcription_progress: Infer<typeof specs.transcription_progress_action_spec.input>;
 	job_cancel: Infer<typeof specs.job_cancel_action_spec.input>;
+	workspace_load: Infer<typeof specs.workspace_load_action_spec.input>;
+	workspace_save: Infer<typeof specs.workspace_save_action_spec.input>;
 	job_changed: Infer<typeof specs.job_changed_action_spec.input>;
 	completion_create: Infer<typeof specs.completion_create_action_spec.input>;
 	completion_progress: Infer<typeof specs.completion_progress_action_spec.input>;
@@ -240,6 +246,8 @@ export interface ActionCallInputs {
 	transcription_create: InferInput<typeof specs.transcription_create_action_spec.input>;
 	transcription_progress: InferInput<typeof specs.transcription_progress_action_spec.input>;
 	job_cancel: InferInput<typeof specs.job_cancel_action_spec.input>;
+	workspace_load: InferInput<typeof specs.workspace_load_action_spec.input>;
+	workspace_save: InferInput<typeof specs.workspace_save_action_spec.input>;
 	job_changed: InferInput<typeof specs.job_changed_action_spec.input>;
 	completion_create: InferInput<typeof specs.completion_create_action_spec.input>;
 	completion_progress: InferInput<typeof specs.completion_progress_action_spec.input>;
@@ -311,6 +319,8 @@ export interface ActionOutputs {
 	transcription_create: Infer<typeof specs.transcription_create_action_spec.output>;
 	transcription_progress: Infer<typeof specs.transcription_progress_action_spec.output>;
 	job_cancel: Infer<typeof specs.job_cancel_action_spec.output>;
+	workspace_load: Infer<typeof specs.workspace_load_action_spec.output>;
+	workspace_save: Infer<typeof specs.workspace_save_action_spec.output>;
 	job_changed: Infer<typeof specs.job_changed_action_spec.output>;
 	completion_create: Infer<typeof specs.completion_create_action_spec.output>;
 	completion_progress: Infer<typeof specs.completion_progress_action_spec.output>;
@@ -433,6 +443,16 @@ export interface ActionEventDatas {
 		'job_cancel',
 		ActionInputs['job_cancel'],
 		ActionOutputs['job_cancel']
+	>;
+	workspace_load: ActionEventRequestResponseData<
+		'workspace_load',
+		ActionInputs['workspace_load'],
+		ActionOutputs['workspace_load']
+	>;
+	workspace_save: ActionEventRequestResponseData<
+		'workspace_save',
+		ActionInputs['workspace_save'],
+		ActionOutputs['workspace_save']
 	>;
 	job_changed: ActionEventRemoteNotificationData<'job_changed', ActionInputs['job_changed']>;
 	completion_create: ActionEventRequestResponseData<

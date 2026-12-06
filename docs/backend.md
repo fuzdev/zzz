@@ -12,8 +12,8 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   `pub async fn run_app(options: RunAppOptions)` in `src/lib.rs` owns the
   full lifecycle over the spine's server toolkit (`fuz_actions::server`:
   `create_app_backend` boots the core — keyring, the READ COMMITTED guard,
-  the auth migrations, the keeper, bootstrap
-  availability, the revocation listeners — then `serve_until_shutdown`
+  the migrations (the spine's auth namespace, then zzz's own), the keeper,
+  bootstrap availability, the revocation listeners — then `serve_until_shutdown`
   binds, runs the auth cleanup beside the server, and at shutdown, all
   within one drain timeout, drains the requests, joins the cleanup, then
   drains the audit writes in flight; zzz's jobs and PTYs are torn down
@@ -60,7 +60,9 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   `create_testing_origin_check_action_spec`, and
   `create_testing_shorten_credential_expiry_action_spec` (the
   credential-deadline close). zzz's reset closure ignores the in-tx
-  `ActionDb` handle (its domain state is in-memory, not in PG) — it closes
+  `ActionDb` handle (its in-memory domain state needs none, and its saved
+  workspaces go with the auth wipe's account deletes through their `ON
+  DELETE CASCADE`) — it closes
   every zzz project through the production close path
   (`ProjectManager::close_all` — filers stopped, `ScopedFs`
   roots removed, `project_changed` broadcast, restoring the boot-time
@@ -422,6 +424,14 @@ commands):
   `spec.output` / `spec.input` (the frontend rejects what doesn't), and
   every void-input method is sent over a WebSocket with `params` both
   omitted and `{}`. `completion_*` needs a live provider and isn't covered.
+- **`workspace.cross.test.ts`** — the saved workspaces (`workspace_load` /
+  `workspace_save`): a save resumes on load as saved, the last save wins,
+  a root's missing trailing slash added as the twin adds it, the window with
+  no project keeping one of its own, each account seeing only its own, and
+  the refusals (a relative root, a version out of range, a snapshot that
+  isn't an object, one holding a NUL — the dispatcher's `params_nul`, never
+  a failed write — and one over `WORKSPACE_DATA_MAX_BYTES` with
+  `workspace_too_large`, one at the cap taken).
 - **`session.cross.test.ts`** — the per-port session cookie
   (`__Host-zzz_session_<port>`: set on login, the shared `__Host-fuz_session` name not
   read; fuz_app's hardened-attribute suite runs under it in
@@ -885,7 +895,14 @@ commands):
 
 - **DB**: `tokio-postgres` + `deadpool-postgres` pool in `App`. Required at
   startup — server fails fast if `DATABASE_URL` is missing or unreachable.
-  Migrations run on every startup (CREATE TABLE IF NOT EXISTS).
+  Migrations run on every startup (CREATE TABLE IF NOT EXISTS): the spine's
+  auth namespace, then zzz's own (`zzz`, `migrations.rs`) — today one
+  table, `zzz_workspace`, an account's saved workspace per project root
+  (`NULL` for the window with no project), its snapshot an opaque JSON
+  object with the frontend's `version` beside it, cascading with the
+  account. `tests/db.rs` holds the column projections to the live schema
+  and runs the queries (`workspace_queries.rs`) on pglet, or PostgreSQL
+  under `FUZ_TEST_POSTGRES_URL`.
 - **Credentials**: cookie signing, session and API-token hashing, and
   password hashing are `fuz_auth`'s, byte-compatible with fuz_app's formats;
   `zzz_server` holds no credential crypto of its own (its one direct hash is

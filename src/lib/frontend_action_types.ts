@@ -228,6 +228,34 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'job_cancel', 'receive_error', 'handling'>
 		) => void | Promise<void>;
 	};
+	workspace_load?: {
+		send_request?: (
+			action_event: TypedActionEvent<'workspace_load', 'send_request', 'handling'>
+		) => void | Promise<void>;
+		receive_response?: (
+			action_event: TypedActionEvent<'workspace_load', 'receive_response', 'handling'>
+		) => void | Promise<void>;
+		send_error?: (
+			action_event: TypedActionEvent<'workspace_load', 'send_error', 'handling'>
+		) => void | Promise<void>;
+		receive_error?: (
+			action_event: TypedActionEvent<'workspace_load', 'receive_error', 'handling'>
+		) => void | Promise<void>;
+	};
+	workspace_save?: {
+		send_request?: (
+			action_event: TypedActionEvent<'workspace_save', 'send_request', 'handling'>
+		) => void | Promise<void>;
+		receive_response?: (
+			action_event: TypedActionEvent<'workspace_save', 'receive_response', 'handling'>
+		) => void | Promise<void>;
+		send_error?: (
+			action_event: TypedActionEvent<'workspace_save', 'send_error', 'handling'>
+		) => void | Promise<void>;
+		receive_error?: (
+			action_event: TypedActionEvent<'workspace_save', 'receive_error', 'handling'>
+		) => void | Promise<void>;
+	};
 	job_changed?: {
 		receive?: (
 			action_event: TypedActionEvent<'job_changed', 'receive', 'handling'>

@@ -26,6 +26,7 @@ pub mod git;
 pub mod handlers;
 pub mod job_manager;
 pub mod media;
+pub mod migrations;
 mod origin_allowlist;
 pub mod project;
 pub mod project_manager;
@@ -39,6 +40,7 @@ pub mod static_files;
 pub mod tool;
 pub mod transcription;
 pub mod utf8_stream;
+pub mod workspace_queries;
 pub mod zzz_action_specs;
 
 use std::ffi::OsString;
@@ -176,9 +178,12 @@ pub type ExtraActionSpecsFactory = fuz_actions::ExtraActionSpecsFactory<handlers
 /// The name zzz's sentinels carry (`zzz_server listening on …`).
 pub const SERVER_NAME: &str = "zzz_server";
 
-/// The migration chain zzz applies: the spine's auth namespace alone (zzz's
-/// own state is in-memory and on disk).
-pub const ZZZ_MIGRATION_NAMESPACES: &[fuz_db::MigrationNamespace] = &[fuz_auth::AUTH_MIGRATIONS];
+/// The migration chain zzz applies: the spine's auth namespace, then zzz's own.
+///
+/// zzz's ([`migrations::ZZZ_MIGRATIONS`], the saved workspaces) references
+/// `account`. The rest of zzz's state is in memory and on disk.
+pub const ZZZ_MIGRATION_NAMESPACES: &[fuz_db::MigrationNamespace] =
+    &[fuz_auth::AUTH_MIGRATIONS, migrations::ZZZ_MIGRATIONS];
 
 /// Options for [`run_app`].
 pub struct RunAppOptions {
@@ -223,9 +228,11 @@ impl std::fmt::Debug for RunAppOptions {
     }
 }
 
-/// What zzz's server is on `port`: its per-port session cookie, the auth
-/// chain, the admin audit stream, and its browser gates. No `/ready`
-/// fixture: zzz is a local daemon with no deploy gate.
+/// What zzz's server is on `port`.
+///
+/// Its per-port session cookie, the migration chain (the spine's auth
+/// namespace, then zzz's own), the admin audit stream, and its browser gates.
+/// No `/ready` fixture: zzz is a local daemon with no deploy gate.
 ///
 /// The spine's route states take the cookie name as `&'static str`; it is
 /// fixed for the life of the process, so its one allocation is leaked. The
@@ -245,7 +252,7 @@ pub fn zzz_backend_spec(port: u16) -> AppBackendSpec {
 ///
 /// Reads the config (command line + env), boots the spine core
 /// (`fuz_actions::server::create_app_backend`: the keyring, the READ
-/// COMMITTED guard, the auth migrations, the keeper,
+/// COMMITTED guard, the migrations (`ZZZ_MIGRATION_NAMESPACES`), the keeper,
 /// bootstrap availability, the revocation listeners and the audit-row fan-out
 /// to the admin audit streams), builds zzz's app over it, compiles the action
 /// registry, starts the permanent file watchers, mounts the routes, and

@@ -26,6 +26,8 @@ export const ActionMethod = one_of([
 	'transcription_create',
 	'transcription_progress',
 	'job_cancel',
+	'workspace_load',
+	'workspace_save',
 	'job_changed',
 	'completion_create',
 	'completion_progress',
@@ -94,6 +96,8 @@ export const RequestResponseActionMethod = one_of([
 	'media_finalize',
 	'transcription_create',
 	'job_cancel',
+	'workspace_load',
+	'workspace_save',
 	'completion_create',
 	'provider_load_status',
 	'terminal_create',
@@ -182,6 +186,8 @@ export const FrontendActionMethod = one_of([
 	'transcription_create',
 	'transcription_progress',
 	'job_cancel',
+	'workspace_load',
+	'workspace_save',
 	'job_changed',
 	'completion_create',
 	'completion_progress',
@@ -253,6 +259,8 @@ export const BackendActionMethod = one_of([
 	'transcription_create',
 	'transcription_progress',
 	'job_cancel',
+	'workspace_load',
+	'workspace_save',
 	'job_changed',
 	'completion_create',
 	'completion_progress',
@@ -296,6 +304,8 @@ export const BackendRequestResponseMethod = one_of([
 	'media_finalize',
 	'transcription_create',
 	'job_cancel',
+	'workspace_load',
+	'workspace_save',
 	'completion_create',
 	'provider_load_status',
 	'terminal_create',
@@ -403,6 +413,14 @@ export interface FrontendActionsApi {
 		input: ActionCallInputs['job_cancel'],
 		options?: RpcClientCallOptions
 	) => Promise<Result<{ value: ActionOutputs['job_cancel'] }, { error: JsonrpcErrorObject }>>;
+	workspace_load: (
+		input: ActionCallInputs['workspace_load'],
+		options?: RpcClientCallOptions
+	) => Promise<Result<{ value: ActionOutputs['workspace_load'] }, { error: JsonrpcErrorObject }>>;
+	workspace_save: (
+		input: ActionCallInputs['workspace_save'],
+		options?: RpcClientCallOptions
+	) => Promise<Result<{ value: ActionOutputs['workspace_save'] }, { error: JsonrpcErrorObject }>>;
 	job_changed: (
 		input: ActionCallInputs['job_changed'],
 		options?: RpcClientCallOptions

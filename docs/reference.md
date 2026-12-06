@@ -5,7 +5,7 @@
 Generated from `action_specs.ts` and `cell_classes.ts` by `reference.gen.ts`.
 Run `gro gen` to refresh it; `gro check` fails if it drifts. Don't edit by hand.
 
-## Action specs (32)
+## Action specs (34)
 
 The fuz_app protocol actions `heartbeat` (WS-only) and `peer/ping` are
 registered too but omitted here — they belong to the shared runtime, not zzz
@@ -43,6 +43,8 @@ registered too but omitted here — they belong to the shared runtime, not zzz
 - `terminal_resize` — Update PTY dimensions for a terminal. Fails with `not_found` when the caller has no live terminal with the id. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 - `transcription_create` — Queue a transcription of an audio file by the local speech model, and return its job. The transcript is written beside the file as `<name>.<model>.transcript.json`; fails with `conflict` (`already_exists`) if that model's transcript is already there. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 - `transcription_progress` — Segments a running transcription just decoded — a preview; the transcript file is written when the job succeeds. Kind: remote_notification. Initiator: backend. Auth: public
+- `workspace_load` — Load the account's saved workspace at a project's root (`null` for the window with no project open): its snapshot and version, or `null` when none is saved. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
+- `workspace_save` — Save the account's workspace at a project's root, replacing the one saved there — the last save wins. Kind: request_response. Initiator: frontend. Auth: account=required, actor=none
 
 ## Intents (29)
 

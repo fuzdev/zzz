@@ -42,10 +42,11 @@ are the user's.
 ## Development Stage
 
 Early development, v0.0.1; breaking changes are expected and welcome.
-PostgreSQL holds auth only; domain state (files, terminals, projects, jobs)
-is in memory, lost on a daemon restart. Auth, HTTP, realtime (WS + SSE),
-dispatch, and DB come from the spine crates (`fuz_db`, `fuz_auth`,
-`fuz_http`, `fuz_realtime`, `fuz_actions`); a single `/api/rpc` + `/api/ws`
+PostgreSQL holds auth and each account's saved workspaces (`zzz_workspace`,
+zzz's own migration namespace); the rest of the domain state (files,
+terminals, projects, jobs) is in memory, lost on a daemon restart. Auth,
+HTTP, realtime (WS + SSE), dispatch, and DB come from the spine crates
+(`fuz_db`, `fuz_auth`, `fuz_http`, `fuz_realtime`, `fuz_actions`); a single `/api/rpc` + `/api/ws`
 serves the boot-compiled `ActionRegistry`, with zzz's handlers in
 `handlers/`. The `cross_backend_*` vitest projects run fuz_app's shared
 suites against `zzz_server` over real HTTP. See ./crates/CLAUDE.md, and

@@ -77,7 +77,8 @@ const rate_limit_exemptions: Record<string, string> = {
 	terminal_resize: TERMINAL_STREAM_REASON,
 	terminal_ack: TERMINAL_STREAM_REASON,
 	terminal_close: LOCAL_WRITE_REASON,
-	completion_create: LOCAL_WRITE_REASON
+	completion_create: LOCAL_WRITE_REASON,
+	workspace_save: LOCAL_WRITE_REASON
 };
 
 // the gated skips this backend owes: each capability flag it lacks, then the
