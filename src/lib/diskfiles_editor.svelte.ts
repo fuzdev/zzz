@@ -252,7 +252,8 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	/**
 	 * Switches the file explorer to its tree and shows the file or folder at
 	 * `path` there (`DiskfileTreeState.reveal`) — "reveal in tree" from a list
-	 * row or a tab, both on the files page beside the explorer.
+	 * row or a tab; the `file_reveal` intent also shows the explorer in the
+	 * sidebar.
 	 *
 	 * @param path - a file's path, or a folder's with a trailing `/`
 	 * @returns whether the path is in the tree

@@ -848,9 +848,10 @@ Create `src/routes/my_route/+page.svelte`:
 
 Add its name to `ViewName` (`src/lib/action_specs.ts`), which `view_show`
 goes by (a test holds it to the routes), and its entry to `VIEWS`
-(`src/lib/views.ts`) — its icon, and whether the command palette lists it.
-To list it in the main nav, add its name to `main_nav_items_default` in
-`src/lib/nav.ts`.
+(`src/lib/views.ts`) — its label, icon, and default home, and whether it's
+experimental. The main menu and the command palette list it from there; a
+view whose home is the sidebar is on the nav's rail instead
+(`SidebarViewName`).
 
 ## Common Patterns
 

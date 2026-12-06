@@ -150,7 +150,7 @@ describe('the folder contextmenu', () => {
 		await open_menu(find_row(target, 'a'), 'folder');
 		await choose_menuitem('open terminal here');
 		assert.deepEqual(cwds, ['/w/a']);
-		assert.isTrue(app.workspace.show_panel);
+		assert.isTrue(app.workspace.panes.panel.show);
 		const last = app.recent_intents.entries.at(-1);
 		assert.deepEqual([last?.method, last?.input], ['terminal_open', { cwd: '/w/a' }]);
 		assert.deepEqual(navigation.goto.mock.calls, [], 'no page to go to');
@@ -311,7 +311,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		await open_menu(find_row(target, 'x.md'), 'file');
 		await choose_menuitem('open terminal in its folder');
 		assert.deepEqual(cwds, ['/w/a']);
-		assert.isTrue(app.workspace.show_panel);
+		assert.isTrue(app.workspace.panes.panel.show);
 		const last = app.recent_intents.entries.at(-1);
 		assert.deepEqual([last?.method, last?.input], ['terminal_open', { cwd: '/w/a' }]);
 		assert.deepEqual(navigation.goto.mock.calls, [], 'no page to go to');

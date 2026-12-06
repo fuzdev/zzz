@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 
 	import { frontend_context } from './frontend.svelte.ts';
@@ -10,12 +10,14 @@
 	import TerminalPanel from './TerminalPanel.svelte';
 	import { handle_keymap_keydown } from './keymap.ts';
 	import { PaneSizing } from './pane_sizing.svelte.ts';
+	import Sidebar from './Sidebar.svelte';
+	import type { SidebarViewName } from './action_specs.ts';
 
 	/*
 
-	The frame: a grid of the nav, the main area, and the auxbar, each side pane
-	beside a splitter, with the panel and its splitter under the main area, over
-	the status bar. The routes render in the main area.
+	The frame: a grid of the nav (the icon rail), the sidebar, the main area, and
+	the auxbar, each side pane beside a splitter, with the panel and its splitter
+	under the main area, over the status bar. The routes render in the main area.
 
 	The hidden panel stays mounted, laid over the main area's bottom at its
 	size, invisible and inert, so its terminals keep parsing at the size they
@@ -31,9 +33,21 @@
 
 	const app = frontend_context.get();
 
-	const nav = new PaneSizing(() => app.workspace.nav_width);
-	const auxbar = new PaneSizing(() => app.workspace.auxbar_width);
-	const panel = new PaneSizing(() => app.workspace.panel_height);
+	const { panes } = $derived(app.workspace);
+	const sidebar = new PaneSizing(() => panes.sidebar.size);
+	const auxbar = new PaneSizing(() => panes.auxbar.size);
+	const panel = new PaneSizing(() => panes.panel.size);
+
+	let sidebar_view: Sidebar | undefined = $state.raw();
+
+	/**
+	 * The rail's click on a view: shows it in the sidebar and focuses it, or
+	 * hides the sidebar when it shows it already.
+	 */
+	const show_view = (view: SidebarViewName): void => {
+		const { show } = app.intents.sidebar_toggle({ view });
+		if (show) void tick().then(() => sidebar_view?.focus());
+	};
 
 	// the logo's futuremode switch, kept while the nav hides
 	const futureclicks = new Futureclicks();
@@ -44,27 +58,32 @@
 
 <div
 	class="dashboard"
-	style:--nav_width="{nav.size}px"
+	style:--sidebar_width="{sidebar.size}px"
 	style:--auxbar_width="{auxbar.size}px"
 	style:--panel_height="{panel.size}px"
 >
 	{#if app.workspace.show_nav}
-		<div class="dashboard-nav" bind:offsetWidth={nav.rendered}>
-			<DashboardNav {futureclicks} />
+		<div class="dashboard-nav">
+			<DashboardNav {futureclicks} onshow_view={show_view} />
 		</div>
-		<div class="dashboard-nav-splitter">
+	{/if}
+	{#if panes.sidebar.show}
+		<div class="dashboard-sidebar" bind:offsetWidth={sidebar.rendered}>
+			<Sidebar bind:this={sidebar_view} />
+		</div>
+		<div class="dashboard-sidebar-splitter">
 			<PaneSplitter
-				pane="nav"
-				size={nav.splitter_size}
-				label="resize the nav"
-				onpreview={(w) => (nav.preview = w)}
+				pane="sidebar"
+				size={sidebar.splitter_size}
+				label="resize the sidebar"
+				onpreview={(w) => (sidebar.preview = w)}
 			/>
 		</div>
 	{/if}
 	<div class="dashboard-main">
 		{@render children()}
 	</div>
-	{#if app.workspace.show_panel}
+	{#if panes.panel.show}
 		<div class="dashboard-panel-splitter">
 			<PaneSplitter
 				pane="panel"
@@ -76,13 +95,13 @@
 	{/if}
 	<div
 		class="dashboard-panel"
-		class:hidden={!app.workspace.show_panel}
-		inert={!app.workspace.show_panel}
+		class:hidden={!panes.panel.show}
+		inert={!panes.panel.show}
 		bind:offsetHeight={panel.rendered}
 	>
 		<TerminalPanel />
 	</div>
-	{#if app.workspace.show_auxbar}
+	{#if panes.auxbar.show}
 		<div class="dashboard-auxbar-splitter">
 			<PaneSplitter
 				pane="auxbar"
@@ -106,23 +125,28 @@
 		position: fixed;
 		inset: 0;
 		display: grid;
-		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+		grid-template-columns: auto auto auto minmax(0, 1fr) auto auto;
 		grid-template-rows: minmax(0, 1fr) auto auto auto;
 		grid-template-areas:
-			'nav nav-splitter main auxbar-splitter auxbar'
-			'nav nav-splitter panel-splitter auxbar-splitter auxbar'
-			'nav nav-splitter panel auxbar-splitter auxbar'
-			'status status status status status';
+			'nav sidebar sidebar-splitter main auxbar-splitter auxbar'
+			'nav sidebar sidebar-splitter panel-splitter auxbar-splitter auxbar'
+			'nav sidebar sidebar-splitter panel auxbar-splitter auxbar'
+			'status status status status status status';
 	}
 	.dashboard-nav {
 		grid-area: nav;
-		/* a pane never takes more than its share of a narrow window */
-		width: min(var(--nav_width), 40vw);
+		min-height: 0;
 		overflow: auto;
 		scrollbar-width: thin;
 	}
-	.dashboard-nav-splitter {
-		grid-area: nav-splitter;
+	.dashboard-sidebar {
+		grid-area: sidebar;
+		/* a pane never takes more than its share of a narrow window */
+		width: min(var(--sidebar_width), 40vw);
+		min-height: 0;
+	}
+	.dashboard-sidebar-splitter {
+		grid-area: sidebar-splitter;
 	}
 	.dashboard-main {
 		grid-area: main;

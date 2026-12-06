@@ -10,6 +10,7 @@
 	import TerminalPresetBar from './TerminalPresetBar.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 	import { TERMINAL_PANEL_ATTRIBUTE, format_terminal_status } from './terminal_panel.ts';
+	import { create_pane_focus } from './pane_focus.svelte.ts';
 
 	/*
 
@@ -22,7 +23,7 @@
 	parsing.
 
 	The panel answers `Terminals.focus_requests` by focusing the shown terminal. When the panel
-	hides with the focus in it, the focus goes back to where it came from.
+	hides with the focus in it, the focus goes back to where it came from (`create_pane_focus`).
 
 	*/
 
@@ -34,8 +35,6 @@
 		`new terminal in ${terminals.default_cwd() ?? 'the daemon’s folder'}`
 	);
 	const hide_title = 'hide the panel' + to_keymap_title_suffix('panel_toggle');
-
-	let root: HTMLElement | undefined = $state.raw();
 
 	/** Each terminal's view, to focus — `bind:this` targets, not reactive. */
 	const views: Record<Uuid, TerminalPanelView | null | undefined> = {};
@@ -52,36 +51,14 @@
 		void tick().then(() => views[id]?.focus());
 	});
 
-	/** Where the focus was before it entered the panel. */
-	let return_focus: HTMLElement | null = null;
-
-	const onfocusin = (e: FocusEvent): void => {
-		const from = e.relatedTarget;
-		if (from instanceof Node && root?.contains(from)) return;
-		// from the page or another window, there's nowhere to go back to
-		return_focus = from instanceof HTMLElement ? from : null;
-	};
-
-	// before the hidden panel turns inert, which would drop the focus to the page
-	$effect.pre(() => {
-		if (app.workspace.show_panel) return;
-		untrack(() => {
-			const focused = document.activeElement;
-			if (!(focused instanceof HTMLElement) || !root?.contains(focused)) return;
-			const target = return_focus;
-			return_focus = null;
-			if (target?.isConnected) target.focus();
-			else focused.blur();
-		});
-	});
+	const pane_focus = create_pane_focus(() => app.workspace.panes.panel.show);
 </script>
 
 <section
 	class="terminal-panel"
 	aria-label="panel"
 	{...{ [TERMINAL_PANEL_ATTRIBUTE]: '' }}
-	bind:this={root}
-	{onfocusin}
+	{@attach pane_focus}
 >
 	<div class="terminal-panel-toolbar">
 		<button

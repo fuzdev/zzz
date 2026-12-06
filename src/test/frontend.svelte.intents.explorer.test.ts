@@ -43,8 +43,11 @@ describe('the explorer and markdown intents', () => {
 
 	test('`file_reveal` shows the tree with the file active, its folders expanded', () => {
 		const { editor } = app.diskfiles;
+		app.intents.sidebar_toggle({ view: 'chats', show: true });
 		assert.deepEqual(app.intents.file_reveal({ path: MD }), { revealed: true });
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
+		assert.isTrue(app.workspace.panes.sidebar.show, 'in the sidebar');
+		assert.strictEqual(app.workspace.sidebar_view, 'files');
 		assert.strictEqual(editor.tree.active_row?.path, MD);
 		assert.isTrue(editor.tree.expanded.has('/w/a/'));
 	});
@@ -58,8 +61,11 @@ describe('the explorer and markdown intents', () => {
 
 	test('`file_reveal` of a path not in the tree reports it, the tree still shown', () => {
 		const { editor } = app.diskfiles;
+		app.intents.sidebar_toggle({ show: false });
+		app.recent_intents.clear();
 		assert.deepEqual(app.intents.file_reveal({ path: NONE }), { revealed: false });
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
+		assert.isTrue(app.workspace.panes.sidebar.show, 'the explorer shown');
 		assert.isUndefined(editor.tree.active_row);
 		const [entry] = app.recent_intents.entries;
 		assert.strictEqual(entry?.outcome, 'applied', 'an expected no-op, not a failure');

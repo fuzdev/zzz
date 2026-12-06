@@ -15,7 +15,6 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson, ProjectKind } from '#lib/project_types.ts';
 import StatusBar from '#lib/StatusBar.svelte';
-import { AUXBAR_BUTTON_FOCUS_KEY } from '#lib/Auxbar.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -104,24 +103,24 @@ const button_by_label = (label: string): HTMLButtonElement =>
 	target.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!;
 
 describe('the status bar', () => {
-	test('its toggles show and hide the nav and the auxbar through their intents', () => {
+	test('its toggles show and hide the sidebar and the auxbar through their intents', () => {
 		mount_bar();
-		const nav = button_by_label('hide the nav');
-		assert.strictEqual(nav.getAttribute('aria-pressed'), 'true');
-		nav.click();
+		const sidebar = button_by_label('hide the sidebar');
+		assert.strictEqual(sidebar.getAttribute('aria-pressed'), 'true');
+		sidebar.click();
 		flushSync();
-		assert.isFalse(app.workspace.show_nav);
-		assert.ok(button_by_label('show the nav'));
+		assert.isFalse(app.workspace.panes.sidebar.show);
+		assert.ok(button_by_label('show the sidebar'));
 
 		const auxbar = button_by_label('show the auxbar');
 		assert.strictEqual(auxbar.getAttribute('aria-pressed'), 'false');
 		auxbar.click();
 		flushSync();
-		assert.isTrue(app.workspace.show_auxbar);
+		assert.isTrue(app.workspace.panes.auxbar.show);
 		assert.strictEqual(button_by_label('hide the auxbar').getAttribute('aria-pressed'), 'true');
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => entry.method),
-			['nav_toggle', 'auxbar_toggle']
+			['sidebar_toggle', 'auxbar_toggle']
 		);
 	});
 
@@ -146,7 +145,7 @@ describe('the status bar', () => {
 		);
 		toggle.click();
 		flushSync();
-		assert.isTrue(app.workspace.show_panel);
+		assert.isTrue(app.workspace.panes.panel.show);
 		assert.strictEqual(button_by_label('hide the panel').getAttribute('aria-pressed'), 'true');
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => entry.method),
@@ -218,14 +217,6 @@ describe('the status bar', () => {
 		await vi.waitFor(() =>
 			assert.deepEqual(app.projects.url_notice, { message: "can't open ~/b: gone", reopen: null })
 		);
-	});
-
-	test('the auxbar toggle takes focus handed back from the closing auxbar', () => {
-		mount_bar();
-		app.ui.pending_element_to_focus_key = AUXBAR_BUTTON_FOCUS_KEY;
-		flushSync();
-		assert.strictEqual(document.activeElement, button_by_label('show the auxbar'));
-		assert.isNull(app.ui.pending_element_to_focus_key);
 	});
 
 	test('the switcher names the active project and lists the open ones to switch', async () => {

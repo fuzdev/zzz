@@ -243,8 +243,8 @@ describe('the Ui intents', () => {
 		const app = create_app();
 		const cases = [
 			['nav_toggle', () => app.workspace.show_nav],
-			['auxbar_toggle', () => app.workspace.show_auxbar],
-			['panel_toggle', () => app.workspace.show_panel],
+			['auxbar_toggle', () => app.workspace.panes.auxbar.show],
+			['panel_toggle', () => app.workspace.panes.panel.show],
 			['diskfile_details_toggle', () => app.workspace.show_diskfile_details]
 		] as const;
 		for (const [method, read] of cases) {
@@ -256,29 +256,74 @@ describe('the Ui intents', () => {
 		}
 	});
 
+	test("sidebar_toggle toggles, or sets, the sidebar, and a view hides it only when it's shown", () => {
+		const app = create_app();
+		const { workspace } = app;
+		assert.deepEqual(app.intents.sidebar_toggle(), { show: false, view: 'files' });
+		assert.deepEqual(app.intents.sidebar_toggle({ show: true }), { show: true, view: 'files' });
+		assert.deepEqual(app.intents.sidebar_toggle({ view: 'chats' }), { show: true, view: 'chats' });
+		assert.deepEqual(
+			app.intents.sidebar_toggle({ view: 'chats' }),
+			{ show: false, view: 'chats' },
+			'the shown view hides the sidebar'
+		);
+		assert.deepEqual(
+			app.intents.sidebar_toggle({ view: 'chats' }),
+			{ show: true, view: 'chats' },
+			'and shows it again'
+		);
+		assert.deepEqual(
+			app.intents.sidebar_toggle({ view: 'chats', show: true }),
+			{ show: true, view: 'chats' },
+			'`show` sets it, even for the shown view'
+		);
+		app.intents.sidebar_toggle({ show: false });
+		assert.deepEqual(
+			app.intents.sidebar_toggle({ view: 'files' }),
+			{ show: true, view: 'files' },
+			'a hidden sidebar shows the view asked for'
+		);
+		assert.deepEqual(
+			app.intents.sidebar_toggle({ view: 'chats', show: false }),
+			{ show: false, view: 'files' },
+			'hiding keeps the view'
+		);
+		assert.isFalse(workspace.panes.sidebar.show);
+		assert.throws(() => app.intents.sidebar_toggle({ view: 'settings' } as never));
+	});
+
 	test('pane_resize sets a pane size, clamped to its bounds and rounded', () => {
 		const app = create_app();
-		assert.deepEqual(app.intents.pane_resize({ pane: 'nav', size: 300.4 }), { size: 300 });
-		assert.strictEqual(app.workspace.nav_width, 300);
-		assert.deepEqual(app.intents.pane_resize({ pane: 'nav', size: 1 }), {
-			size: PANE_SIZES.nav.min
+		assert.deepEqual(app.intents.pane_resize({ pane: 'sidebar', size: 300.4 }), { size: 300 });
+		assert.strictEqual(app.workspace.panes.sidebar.size, 300);
+		assert.deepEqual(app.intents.pane_resize({ pane: 'sidebar', size: 1 }), {
+			size: PANE_SIZES.sidebar.min
 		});
 		assert.deepEqual(app.intents.pane_resize({ pane: 'auxbar', size: 1e6 }), {
 			size: PANE_SIZES.auxbar.max
 		});
-		assert.strictEqual(app.workspace.auxbar_width, PANE_SIZES.auxbar.max);
-		assert.strictEqual(app.workspace.nav_width, PANE_SIZES.nav.min, 'each pane its own width');
-		assert.throws(() => app.intents.pane_resize({ pane: 'nav', size: Number.NaN }));
+		assert.strictEqual(app.workspace.panes.auxbar.size, PANE_SIZES.auxbar.max);
 		assert.strictEqual(
-			app.workspace.nav_width,
-			PANE_SIZES.nav.min,
+			app.workspace.panes.sidebar.size,
+			PANE_SIZES.sidebar.min,
+			'each pane its own width'
+		);
+		assert.throws(() => app.intents.pane_resize({ pane: 'sidebar', size: Number.NaN }));
+		assert.strictEqual(
+			app.workspace.panes.sidebar.size,
+			PANE_SIZES.sidebar.min,
 			'a refused input changes nothing'
 		);
 		assert.deepEqual(app.intents.pane_resize({ pane: 'panel', size: 1 }), {
 			size: PANE_SIZES.panel.min
 		});
-		assert.strictEqual(app.workspace.panel_height, PANE_SIZES.panel.min, "the panel's height");
-		assert.throws(() => app.intents.pane_resize({ pane: 'sidebar', size: 100 } as never));
+		assert.strictEqual(app.workspace.panes.panel.size, PANE_SIZES.panel.min, "the panel's height");
+		assert.throws(
+			() => app.intents.pane_resize({ pane: 'nav', size: 100 } as never),
+			undefined,
+			undefined,
+			'the retired nav pane'
+		);
 	});
 
 	test('the keymap calls them, and they land in the recent intents', () => {
@@ -289,11 +334,11 @@ describe('the Ui intents', () => {
 		assert.ok(press('`'));
 		assert.strictEqual(app.workspace.show_nav, !nav);
 		assert.ok(press('~'));
-		assert.isTrue(app.workspace.show_auxbar);
+		assert.isTrue(app.workspace.panes.auxbar.show);
 		assert.isFalse(press('Escape'), 'Escape is no chord: the auxbar is a pane, not an overlay');
-		assert.isTrue(app.workspace.show_auxbar);
+		assert.isTrue(app.workspace.panes.auxbar.show);
 		assert.ok(press('j', { ctrlKey: true }));
-		assert.isTrue(app.workspace.show_panel);
+		assert.isTrue(app.workspace.panes.panel.show);
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[

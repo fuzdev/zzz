@@ -29,7 +29,7 @@
 		 * drag's preview, so a drag's end compares with where it started.
 		 */
 		size: number;
-		/** Names the separator, like "resize the nav". */
+		/** Names the separator, like "resize the sidebar". */
 		label: string;
 		/** A drag's size as it moves, then `null` when it ends or is cancelled. */
 		onpreview: (size: number | null) => void;
@@ -42,8 +42,8 @@
 	/** The panel is sized by its height, the side panes by their widths. */
 	const resizes_height = $derived(pane === 'panel');
 
-	/** The nav grows rightward, the auxbar leftward, the panel upward. */
-	const direction = $derived(pane === 'nav' ? 1 : -1);
+	/** The sidebar grows rightward, the auxbar leftward, the panel upward. */
+	const direction = $derived(pane === 'sidebar' ? 1 : -1);
 
 	const KEY_STEP = 16;
 	const KEY_STEP_LARGE = 64;

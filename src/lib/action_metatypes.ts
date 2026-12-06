@@ -32,6 +32,7 @@ export const ActionMethod = one_of([
 	'main_menu_toggle',
 	'palette_toggle',
 	'nav_toggle',
+	'sidebar_toggle',
 	'auxbar_toggle',
 	'pane_resize',
 	'panel_toggle',
@@ -135,6 +136,7 @@ export const LocalCallActionMethod = one_of([
 	'main_menu_toggle',
 	'palette_toggle',
 	'nav_toggle',
+	'sidebar_toggle',
 	'auxbar_toggle',
 	'pane_resize',
 	'panel_toggle',
@@ -192,6 +194,7 @@ export const FrontendActionMethod = one_of([
 	'main_menu_toggle',
 	'palette_toggle',
 	'nav_toggle',
+	'sidebar_toggle',
 	'auxbar_toggle',
 	'pane_resize',
 	'panel_toggle',
@@ -430,6 +433,7 @@ export interface FrontendActionsApi {
 	) => ActionOutputs['main_menu_toggle'];
 	palette_toggle: (input?: ActionCallInputs['palette_toggle']) => ActionOutputs['palette_toggle'];
 	nav_toggle: (input?: ActionCallInputs['nav_toggle']) => ActionOutputs['nav_toggle'];
+	sidebar_toggle: (input?: ActionCallInputs['sidebar_toggle']) => ActionOutputs['sidebar_toggle'];
 	auxbar_toggle: (input?: ActionCallInputs['auxbar_toggle']) => ActionOutputs['auxbar_toggle'];
 	pane_resize: (input: ActionCallInputs['pane_resize']) => ActionOutputs['pane_resize'];
 	panel_toggle: (input?: ActionCallInputs['panel_toggle']) => ActionOutputs['panel_toggle'];

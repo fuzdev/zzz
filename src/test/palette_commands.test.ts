@@ -89,6 +89,7 @@ describe('create_palette_commands', () => {
 		assert.deepEqual(all, [
 			'show the files as a list',
 			'hide the nav',
+			'hide the sidebar',
 			'show the auxbar',
 			'show the panel',
 			'open a new terminal',
@@ -258,13 +259,14 @@ describe('create_palette_commands', () => {
 		find('show the nav').run();
 		assert.isTrue(app.workspace.show_nav);
 		find('show the auxbar').run();
-		assert.isTrue(app.workspace.show_auxbar);
+		assert.isTrue(app.workspace.panes.auxbar.show);
 		assert.include(labels(create_palette_commands(app)), 'hide the auxbar');
 	});
 
 	test("a command shows its intent's chords from the keymap", () => {
 		assert.strictEqual(find('hide the nav').chord, 'backtick `');
 		assert.strictEqual(find('show the auxbar').chord, '~');
+		assert.strictEqual(find('hide the sidebar').chord, 'Ctrl+B');
 		assert.isUndefined(find('show the main menu').chord);
 	});
 

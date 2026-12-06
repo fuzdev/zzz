@@ -156,7 +156,7 @@ test('closing a project parks its workspace, tabs and layout, and reopening rest
 	assert.strictEqual(restored.active_group.id, a_group_id);
 	assert.deepEqual(tab_paths(), [A_X, A_Y]);
 	assert.strictEqual(app.diskfiles.selected_path, A_X);
-	assert.isTrue(restored.show_panel, 'its layout too');
+	assert.isTrue(restored.panes.panel.show, 'its layout too');
 	assert.isTrue(app.diskfiles.is_acquired(A_X), 'its tabs hold their files again');
 });
 

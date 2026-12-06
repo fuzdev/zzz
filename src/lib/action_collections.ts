@@ -36,6 +36,7 @@ export const ActionSpecs: ActionSpecs = {
 	main_menu_toggle: specs.main_menu_toggle_action_spec,
 	palette_toggle: specs.palette_toggle_action_spec,
 	nav_toggle: specs.nav_toggle_action_spec,
+	sidebar_toggle: specs.sidebar_toggle_action_spec,
 	auxbar_toggle: specs.auxbar_toggle_action_spec,
 	pane_resize: specs.pane_resize_action_spec,
 	panel_toggle: specs.panel_toggle_action_spec,
@@ -104,6 +105,7 @@ export type ActionSpecs = {
 	readonly main_menu_toggle: typeof specs.main_menu_toggle_action_spec;
 	readonly palette_toggle: typeof specs.palette_toggle_action_spec;
 	readonly nav_toggle: typeof specs.nav_toggle_action_spec;
+	readonly sidebar_toggle: typeof specs.sidebar_toggle_action_spec;
 	readonly auxbar_toggle: typeof specs.auxbar_toggle_action_spec;
 	readonly pane_resize: typeof specs.pane_resize_action_spec;
 	readonly panel_toggle: typeof specs.panel_toggle_action_spec;
@@ -179,6 +181,7 @@ export interface ActionInputs {
 	main_menu_toggle: Infer<typeof specs.main_menu_toggle_action_spec.input>;
 	palette_toggle: Infer<typeof specs.palette_toggle_action_spec.input>;
 	nav_toggle: Infer<typeof specs.nav_toggle_action_spec.input>;
+	sidebar_toggle: Infer<typeof specs.sidebar_toggle_action_spec.input>;
 	auxbar_toggle: Infer<typeof specs.auxbar_toggle_action_spec.input>;
 	pane_resize: Infer<typeof specs.pane_resize_action_spec.input>;
 	panel_toggle: Infer<typeof specs.panel_toggle_action_spec.input>;
@@ -252,6 +255,7 @@ export interface ActionCallInputs {
 	main_menu_toggle: InferInput<typeof specs.main_menu_toggle_action_spec.input>;
 	palette_toggle: InferInput<typeof specs.palette_toggle_action_spec.input>;
 	nav_toggle: InferInput<typeof specs.nav_toggle_action_spec.input>;
+	sidebar_toggle: InferInput<typeof specs.sidebar_toggle_action_spec.input>;
 	auxbar_toggle: InferInput<typeof specs.auxbar_toggle_action_spec.input>;
 	pane_resize: InferInput<typeof specs.pane_resize_action_spec.input>;
 	panel_toggle: InferInput<typeof specs.panel_toggle_action_spec.input>;
@@ -325,6 +329,7 @@ export interface ActionOutputs {
 	main_menu_toggle: Infer<typeof specs.main_menu_toggle_action_spec.output>;
 	palette_toggle: Infer<typeof specs.palette_toggle_action_spec.output>;
 	nav_toggle: Infer<typeof specs.nav_toggle_action_spec.output>;
+	sidebar_toggle: Infer<typeof specs.sidebar_toggle_action_spec.output>;
 	auxbar_toggle: Infer<typeof specs.auxbar_toggle_action_spec.output>;
 	pane_resize: Infer<typeof specs.pane_resize_action_spec.output>;
 	panel_toggle: Infer<typeof specs.panel_toggle_action_spec.output>;
@@ -468,6 +473,11 @@ export interface ActionEventDatas {
 		'nav_toggle',
 		ActionInputs['nav_toggle'],
 		ActionOutputs['nav_toggle']
+	>;
+	sidebar_toggle: ActionEventLocalCallData<
+		'sidebar_toggle',
+		ActionInputs['sidebar_toggle'],
+		ActionOutputs['sidebar_toggle']
 	>;
 	auxbar_toggle: ActionEventLocalCallData<
 		'auxbar_toggle',

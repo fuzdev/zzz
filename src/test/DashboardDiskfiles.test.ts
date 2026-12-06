@@ -90,6 +90,16 @@ const render = () => {
 const details_button = (target: HTMLElement): HTMLButtonElement | null =>
 	target.querySelector<HTMLButtonElement>(`button[aria-controls="${DISKFILE_DETAILS_DRAWER_ID}"]`);
 
+describe('the files page', () => {
+	test('is the editor group alone — the explorer is the sidebar’s', async () => {
+		await write_file('/w/a.md', 'a');
+		const target = render();
+		assert.ok(target.querySelector('menu'), 'the tab strip');
+		assert.isNull(target.querySelector('[role="tree"]'));
+		assert.isNull(target.querySelector('[role="listbox"]'));
+	});
+});
+
 describe('DashboardDiskfiles header', () => {
 	test('the details toggle shows only with a file view', async () => {
 		await write_file('/w/a.txt', 'hello');

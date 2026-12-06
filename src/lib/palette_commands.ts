@@ -210,15 +210,21 @@ export const create_palette_commands = (
 		{ show: !workspace.show_nav },
 		workspace.show_nav ? 'hide the nav' : 'show the nav'
 	);
+	const { panes } = workspace;
+	add_intent(
+		'sidebar_toggle',
+		{ show: !panes.sidebar.show },
+		panes.sidebar.show ? 'hide the sidebar' : 'show the sidebar'
+	);
 	add_intent(
 		'auxbar_toggle',
-		{ show: !workspace.show_auxbar },
-		workspace.show_auxbar ? 'hide the auxbar' : 'show the auxbar'
+		{ show: !panes.auxbar.show },
+		panes.auxbar.show ? 'hide the auxbar' : 'show the auxbar'
 	);
 	add_intent(
 		'panel_toggle',
-		{ show: !workspace.show_panel },
-		workspace.show_panel ? 'hide the panel' : 'show the panel'
+		{ show: !panes.panel.show },
+		panes.panel.show ? 'hide the panel' : 'show the panel'
 	);
 
 	// the terminals
@@ -232,7 +238,7 @@ export const create_palette_commands = (
 	}
 	const { active } = app.terminals;
 	for (const terminal of app.terminals.listed) {
-		if (terminal === active && workspace.show_panel) continue;
+		if (terminal === active && panes.panel.show) continue;
 		add_intent(
 			'terminal_select',
 			{ id: terminal.id },

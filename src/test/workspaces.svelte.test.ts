@@ -3,6 +3,7 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
+import { PANE_SIZES } from '#lib/workspace.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
 import { is_terminal_listed, to_terminal_project_root } from '#lib/terminals.svelte.ts';
@@ -55,7 +56,7 @@ describe('the workspace', () => {
 		assert.notStrictEqual(workspace, app.workspaces.unscoped);
 		assert.strictEqual(workspace.root, A);
 		assert.isFalse(workspace.show_nav);
-		assert.strictEqual(workspace.panel_height, 400);
+		assert.strictEqual(workspace.panes.panel.size, 400);
 		assert.isFalse(workspace.show_diskfile_details);
 		assert.isTrue(workspace.diff_split);
 		assert.strictEqual(workspace.explorer_mode, 'tree');
@@ -69,34 +70,37 @@ describe('the workspace', () => {
 		app.intents.nav_toggle({ show: false });
 		app.intents.auxbar_toggle({ show: true });
 		app.intents.panel_toggle({ show: true });
-		app.intents.pane_resize({ pane: 'nav', size: 300 });
+		app.intents.pane_resize({ pane: 'sidebar', size: 300 });
 		app.intents.diskfile_details_toggle({ show: false });
 		app.intents.diff_split_toggle({ split: true });
 		app.intents.explorer_mode_set({ mode: 'list' });
+		app.intents.sidebar_toggle({ view: 'chats' });
 
 		assert.deepEqual(app.intents.project_activate({ root: B }), { found: true });
 		const b = app.workspace;
 		assert.strictEqual(b.root, B);
 		assert.isTrue(b.show_nav, 'B took A’s layout before A changed');
-		assert.isFalse(b.show_auxbar);
-		assert.isFalse(b.show_panel);
-		assert.strictEqual(b.nav_width, 180);
+		assert.isFalse(b.panes.auxbar.show);
+		assert.isFalse(b.panes.panel.show);
+		assert.strictEqual(b.panes.sidebar.size, PANE_SIZES.sidebar.initial);
+		assert.strictEqual(b.sidebar_view, 'files');
 		assert.isTrue(b.show_diskfile_details);
 		assert.isFalse(b.diff_split);
 		assert.strictEqual(b.explorer_mode, 'tree');
-		app.intents.pane_resize({ pane: 'nav', size: 200 });
+		app.intents.pane_resize({ pane: 'sidebar', size: 200 });
 
 		app.intents.project_activate({ root: A });
 		const a = app.workspace;
 		assert.strictEqual(a.root, A);
 		assert.isFalse(a.show_nav);
-		assert.isTrue(a.show_auxbar);
-		assert.isTrue(a.show_panel);
-		assert.strictEqual(a.nav_width, 300);
+		assert.isTrue(a.panes.auxbar.show);
+		assert.isTrue(a.panes.panel.show);
+		assert.strictEqual(a.panes.sidebar.size, 300);
+		assert.strictEqual(a.sidebar_view, 'chats');
 		assert.isFalse(a.show_diskfile_details);
 		assert.isTrue(a.diff_split);
 		assert.strictEqual(a.explorer_mode, 'list');
-		assert.strictEqual(app.workspaces.get(B)!.nav_width, 200);
+		assert.strictEqual(app.workspaces.get(B)!.panes.sidebar.size, 200);
 	});
 
 	test('closing a project drops its workspace, the window showing the next project’s', () => {
@@ -109,7 +113,7 @@ describe('the workspace', () => {
 		app.intents.nav_toggle({ show: false });
 		app.projects.remove(app.projects.get_by_root(B)!.id);
 		assert.strictEqual(app.workspace, app.workspaces.unscoped);
-		assert.isTrue(app.workspace.show_panel, 'the last one’s layout kept');
+		assert.isTrue(app.workspace.panes.panel.show, 'the last one’s layout kept');
 		assert.isFalse(app.workspace.show_nav);
 	});
 
@@ -118,7 +122,7 @@ describe('the workspace', () => {
 		assert.strictEqual(app.workspace, app.workspaces.unscoped);
 		app.intents.panel_toggle({ show: true });
 		app.projects.remove(app.projects.get_by_root(A)!.id);
-		assert.isTrue(app.workspace.show_panel);
+		assert.isTrue(app.workspace.panes.panel.show);
 	});
 });
 
@@ -267,7 +271,7 @@ describe('the panel’s terminals', () => {
 		const { id } = app.intents.terminal_open({ cwd: '/a/sub' });
 		assert.strictEqual(app.projects.active?.root, A);
 		assert.strictEqual(app.terminals.active?.id, id);
-		assert.isTrue(app.workspace.show_panel);
+		assert.isTrue(app.workspace.panes.panel.show);
 		assert.strictEqual(app.terminals.focus_requests, requests + 1);
 		assert.strictEqual(app.workspaces.get(B)!.active_terminal_id, b1.id, 'B’s pick untouched');
 	});

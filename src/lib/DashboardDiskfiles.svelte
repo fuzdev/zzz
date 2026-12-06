@@ -3,7 +3,6 @@
 	import { onMount } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
-	import DiskfileExplorer from './DiskfileExplorer.svelte';
 	import EditorGroupView from './EditorGroupView.svelte';
 	import ErrorMessage from './ErrorMessage.svelte';
 
@@ -46,10 +45,6 @@
 			</div>
 		</div>
 	{:else}
-		<div class="height:100% overflow:hidden width_atmost_sm">
-			<DiskfileExplorer />
-		</div>
-
 		<EditorGroupView group={editor.active_group} />
 	{/if}
 </div>

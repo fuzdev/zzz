@@ -15,14 +15,13 @@
 	import RecorderIndicator from './RecorderIndicator.svelte';
 	import StatusBarGit from './StatusBarGit.svelte';
 	import StatusBarConnection from './StatusBarConnection.svelte';
-	import { AUXBAR_BUTTON_FOCUS_KEY } from './Auxbar.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 	import { select_project_repo } from './repo_status_poll.svelte.ts';
 	import type { DiskfilePath } from './diskfile_types.ts';
 
 	/*
 
-	The status bar, the frame's bottom row (`Dashboard` places it): the nav's toggle, the project
+	The status bar, the frame's bottom row (`Dashboard` places it): the sidebar's toggle, the project
 	switcher, the active project's git status, running jobs, the recorder while the microphone is
 	live, the connection, the panel's toggle with its running terminals (the project's,
 	`Terminals.listed`), and the auxbar's toggle.
@@ -47,19 +46,19 @@
 		app.terminals.listed.filter((terminal) => terminal.running).length
 	);
 
-	const nav_title = $derived(
-		(app.workspace.show_nav ? 'hide the nav' : 'show the nav') +
-			to_keymap_title_suffix('nav_toggle')
+	const sidebar_title = $derived(
+		(app.workspace.panes.sidebar.show ? 'hide the sidebar' : 'show the sidebar') +
+			to_keymap_title_suffix('sidebar_toggle')
 	);
 	const panel_title = $derived(
-		(app.workspace.show_panel ? 'hide the panel' : 'show the panel') +
+		(app.workspace.panes.panel.show ? 'hide the panel' : 'show the panel') +
 			(terminals_running === 0
 				? ''
 				: ` — ${terminals_running} ${terminals_running === 1 ? 'terminal' : 'terminals'} running`) +
 			to_keymap_title_suffix('panel_toggle')
 	);
 	const auxbar_title = $derived(
-		(app.workspace.show_auxbar ? 'hide the auxbar' : 'show the auxbar') +
+		(app.workspace.panes.auxbar.show ? 'hide the auxbar' : 'show the auxbar') +
 			to_keymap_title_suffix('auxbar_toggle')
 	);
 </script>
@@ -68,12 +67,12 @@
 	<button
 		type="button"
 		class="status-bar-item status-bar-fixed plain selectable"
-		aria-label={nav_title}
-		title={nav_title}
-		aria-pressed={app.workspace.show_nav}
-		onclick={() => app.intents.nav_toggle()}
+		aria-label={sidebar_title}
+		title={sidebar_title}
+		aria-pressed={app.workspace.panes.sidebar.show}
+		onclick={() => app.intents.sidebar_toggle()}
 	>
-		<Icon data={app.workspace.show_nav ? icon_arrow_left : icon_arrow_right} />
+		<Icon data={app.workspace.panes.sidebar.show ? icon_arrow_left : icon_arrow_right} />
 	</button>
 	<PopoverButton
 		position="top"
@@ -145,7 +144,7 @@
 		class="status-bar-item status-bar-fixed plain selectable"
 		aria-label={panel_title}
 		title={panel_title}
-		aria-pressed={app.workspace.show_panel}
+		aria-pressed={app.workspace.panes.panel.show}
 		onclick={() => app.intents.panel_toggle()}
 	>
 		<Icon data={icon_terminal} />
@@ -156,14 +155,8 @@
 		class="status-bar-item status-bar-fixed plain selectable"
 		aria-label={auxbar_title}
 		title={auxbar_title}
-		aria-pressed={app.workspace.show_auxbar}
+		aria-pressed={app.workspace.panes.auxbar.show}
 		onclick={() => app.intents.auxbar_toggle()}
-		{@attach (el) => {
-			if (app.ui.pending_element_to_focus_key === AUXBAR_BUTTON_FOCUS_KEY) {
-				app.ui.pending_element_to_focus_key = null;
-				el.focus();
-			}
-		}}
 	>
 		<Icon data={icon_desk} />
 	</button>

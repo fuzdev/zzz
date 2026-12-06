@@ -1,9 +1,12 @@
 import { describe, test, assert } from 'vitest';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import { ViewName } from '#lib/action_specs.ts';
+import { SidebarViewName, ViewName } from '#lib/action_specs.ts';
 import {
+	EXPERIMENTAL_VIEW_NAMES,
 	LISTED_VIEW_NAMES,
+	MAIN_MENU_VIEW_NAMES,
+	VIEWS,
 	VIEW_NAMES,
 	to_chats_url,
 	to_prompts_url,
@@ -29,6 +32,33 @@ describe('VIEWS', () => {
 			'capabilities',
 			'actions',
 			'settings',
+			'about'
+		]);
+	});
+});
+
+describe('the views the frame lists', () => {
+	test("the sidebar's views are the ones whose home is the sidebar", () => {
+		assert.deepEqual(
+			VIEW_NAMES.filter((view) => VIEWS[view].home === 'sidebar').sort(),
+			[...SidebarViewName.def].sort()
+		);
+	});
+
+	test("the experimental ones are futuremode's", () => {
+		assert.deepEqual(EXPERIMENTAL_VIEW_NAMES, ['tabs']);
+	});
+
+	test("the main menu lists the rest the rail doesn't show", () => {
+		assert.deepEqual(MAIN_MENU_VIEW_NAMES, [
+			'prompts',
+			'projects',
+			'recordings',
+			'jobs',
+			'models',
+			'providers',
+			'capabilities',
+			'actions',
 			'about'
 		]);
 	});

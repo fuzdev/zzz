@@ -38,8 +38,8 @@
 		/** The file's path — no menu when `null` or `undefined`. */
 		path: DiskfilePath | null | undefined;
 		/**
-		 * Whether to offer "reveal in tree" — on the files page's list rows and
-		 * tabs, beside the explorer, not on the tree's own rows.
+		 * Whether to offer "reveal in tree" — on the explorer's list rows and
+		 * the files page's tabs, not on the tree's own rows.
 		 */
 		reveal_in_tree?: boolean | undefined;
 		/**

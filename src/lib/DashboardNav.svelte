@@ -16,6 +16,20 @@
 		/** Whether the clicks have switched futuremode once. */
 		activated: boolean = $state.raw(false);
 
+		/**
+		 * Counts a click on the logo.
+		 *
+		 * @param on_home - whether the page shown is home
+		 * @returns whether the click switches futuremode
+		 */
+		clicked(on_home: boolean): boolean {
+			if (this.activated) return on_home;
+			this.count++;
+			if (this.count < Futureclicks.CLICKS) return false;
+			this.activated = true;
+			return true;
+		}
+
 		/** Leaving home before the switch starts the count over. */
 		navigated(navigation: OnNavigateEvent): void {
 			if (!this.activated && navigation.from?.route.id === '/' && navigation.to?.route.id !== '/') {
@@ -29,100 +43,110 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import { slide } from 'svelte/transition';
-	import { icon_tab } from '@fuzdev/fuz_ui/icons.ts';
+	import { icon_workspace } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { logo_zzz } from './logos.ts';
 	import NavLink from './NavLink.svelte';
+	import Icon from './Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
-	import { main_nav_items_default, to_nav_link_href } from './nav.ts';
+	import { SidebarViewName } from './action_specs.ts';
+	import { EXPERIMENTAL_VIEW_NAMES, VIEWS, to_view_url } from './views.ts';
 
 	/*
 
-	The frame's nav (`Dashboard` places it): the logo, home and futuremode's switch, over the
-	pages' links.
+	The frame's nav, an icon rail (`Dashboard` places it): the logo, home and futuremode's
+	switch; the sidebar's views, a click showing one or hiding the one shown; futuremode's
+	experimental pages; then the main menu, listing the rest, and settings.
 
 	*/
 
 	const {
-		futureclicks
+		futureclicks,
+		onshow_view
 	}: {
 		futureclicks: Futureclicks;
+		/** Shows a view in the sidebar, or hides the sidebar when it shows it already. */
+		onshow_view: (view: SidebarViewName) => void;
 	} = $props();
 
 	const app = frontend_context.get();
 
-	const dashboard_nav_items = $derived.by(() => {
-		const nav_items = structuredClone(main_nav_items_default);
-
-		if (app.futuremode) {
-			const main_section = nav_items.find((s) => s.group === 'main');
-			if (main_section) {
-				main_section.items.unshift({ label: 'tabs', href: resolve('/tabs'), icon: icon_tab });
-			}
-		}
-
-		return nav_items;
-	});
+	const { panes, sidebar_view } = $derived(app.workspace);
 </script>
 
-<!-- TODO refactor -->
-<div class="p_sm">
-	<!-- TODO support `max_height_100` in fuz_css -->
-	<nav class="font_size_lg">
-		{#each dashboard_nav_items as section (section.group)}
-			{#if section.group === 'main'}
-				<div class="flex p_sm mb_sm">
-					<NavLink
-						href={resolve('/')}
-						title={app.futuremode ? 'futuremode' : 'home'}
-						class="click-effect-scale"
-						onclick={() => {
-							if (futureclicks.activated) {
-								// If already activated once, toggle immediately when on root
-								if (page.url.pathname === resolve('/')) {
-									app.futuremode = !app.futuremode;
-								}
-							} else {
-								futureclicks.count++;
-								if (futureclicks.count >= Futureclicks.CLICKS) {
-									app.futuremode = !app.futuremode;
-									futureclicks.activated = true;
-								}
-							}
-						}}
-					>
-						<Svg
-							data={logo_zzz}
-							size="var(--icon_size_md)"
-							fill={app.futuremode ? 'var(--palette_h_50)' : undefined}
-							style="transition: transform 200ms ease"
-							class={app.futuremode ? 'transform:scaleX(-1)' : ''}
-						/>
-					</NavLink>
-				</div>
-			{:else}
-				<div class="font_size_xl font_family_serif mt_xl7 mb_md text_70">
-					{section.group}
-				</div>
-			{/if}
-
-			{#each section.items as link (link.label)}
-				<div transition:slide>
-					<NavLink href={to_nav_link_href(app, link.label, link.href)}>
-						{#snippet children(selected)}
-							<span class="icon-xs">
-								<Svg
-									data={link.icon}
-									fill={selected ? 'var(--link_color)' : 'var(--text_90)'}
-									size="var(--icon_size_xs)"
-								/>
-							</span>
-							{link.label}
-						{/snippet}
-					</NavLink>
-				</div>
-			{/each}
+<nav class="rail" aria-label="nav">
+	<NavLink
+		href={resolve('/')}
+		title={app.futuremode ? 'futuremode' : 'home'}
+		class="rail-item click-effect-scale"
+		onclick={() => {
+			if (futureclicks.clicked(page.url.pathname === resolve('/'))) {
+				app.futuremode = !app.futuremode;
+			}
+		}}
+	>
+		<Svg
+			data={logo_zzz}
+			size="var(--icon_size_sm)"
+			fill={app.futuremode ? 'var(--palette_h_50)' : undefined}
+			style="transition: transform 200ms ease"
+			class={app.futuremode ? 'transform:scaleX(-1)' : ''}
+		/>
+	</NavLink>
+	{#each SidebarViewName.def as view (view)}
+		{@const { label, icon } = VIEWS[view]}
+		{@const shown = panes.sidebar.show && sidebar_view === view}
+		<button
+			type="button"
+			class="rail-item icon-button plain selectable"
+			class:selected={shown}
+			aria-label={label}
+			title={label}
+			aria-pressed={shown}
+			onclick={() => onshow_view(view)}
+		>
+			<Icon data={icon} />
+		</button>
+	{/each}
+	{#if app.futuremode}
+		{#each EXPERIMENTAL_VIEW_NAMES as view (view)}
+			{@const { label, icon } = VIEWS[view]}
+			<NavLink href={to_view_url(view)} title={label} aria-label={label} class="rail-item">
+				<Icon data={icon} />
+			</NavLink>
 		{/each}
-	</nav>
-</div>
+	{/if}
+	<div class="flex:1"></div>
+	<button
+		type="button"
+		class="rail-item icon-button plain"
+		aria-label="main menu"
+		title="main menu"
+		aria-haspopup="dialog"
+		aria-expanded={app.ui.show_main_dialog}
+		onclick={() => app.intents.main_menu_toggle({ show: true })}
+	>
+		<Icon data={icon_workspace} />
+	</button>
+	<NavLink
+		href={to_view_url('settings')}
+		title={VIEWS.settings.label}
+		aria-label={VIEWS.settings.label}
+		class="rail-item"
+	>
+		<Icon data={VIEWS.settings.icon} />
+	</NavLink>
+</nav>
+
+<style>
+	.rail {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space_xs);
+		padding: var(--space_xs);
+		font-size: var(--font_size_lg);
+		border-right: var(--border_width) solid var(--border_color);
+	}
+</style>

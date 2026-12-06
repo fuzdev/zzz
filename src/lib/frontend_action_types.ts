@@ -267,6 +267,11 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'nav_toggle', 'execute', 'handling'>
 		) => ActionOutputs['nav_toggle'];
 	};
+	sidebar_toggle?: {
+		execute?: (
+			action_event: TypedActionEvent<'sidebar_toggle', 'execute', 'handling'>
+		) => ActionOutputs['sidebar_toggle'];
+	};
 	auxbar_toggle?: {
 		execute?: (
 			action_event: TypedActionEvent<'auxbar_toggle', 'execute', 'handling'>

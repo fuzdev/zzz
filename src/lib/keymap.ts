@@ -2,12 +2,13 @@
  * The workbench's keymap: each global chord as data — the chord, the intent
  * it calls, and where it applies — run by one handler in the capture phase
  * on `window` (`Dashboard`), so it wins over whatever has focus. Ctrl+K and
- * Ctrl+Space toggle the command palette, backtick the nav, `~` the auxbar,
- * Ctrl+J the panel, and Ctrl+backtick the terminal.
+ * Ctrl+Space toggle the command palette, backtick the nav, Ctrl+B the
+ * sidebar, `~` the auxbar, Ctrl+J the panel, and Ctrl+backtick the terminal.
  *
  * A key meant for what has focus is left alone: a terminal view that takes
  * keys (`is_fuz_terminal_key_target`) keeps every key but one — a backtick,
- * a `~`, Ctrl+K (kill-line), Ctrl+Space (NUL), Ctrl+J (a newline) — since
+ * a `~`, Ctrl+K (kill-line), Ctrl+Space (NUL), Ctrl+B (back a character),
+ * Ctrl+J (a newline) — since
  * any may be the program's. The one is Ctrl+backtick, which a terminal
  * yields (`always`, `is_terminal_yield_key`), so the focus can leave it. A
  * text field keeps the printable keys, but not the chords with Ctrl: they
@@ -46,7 +47,12 @@ export interface KeyChord {
 
 /** The intents a chord calls — each with no input, so a chord toggles. */
 export type KeymapMethod =
-	'palette_toggle' | 'nav_toggle' | 'auxbar_toggle' | 'panel_toggle' | 'terminal_toggle';
+	| 'palette_toggle'
+	| 'nav_toggle'
+	| 'sidebar_toggle'
+	| 'auxbar_toggle'
+	| 'panel_toggle'
+	| 'terminal_toggle';
 
 /**
  * Where a binding applies: `always` everywhere, a terminal view taking keys
@@ -84,6 +90,12 @@ export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 		when: 'not_in_terminal'
 	},
 	{ chord: { key: '`' }, label: 'backtick `', method: 'nav_toggle', when: 'not_in_text' },
+	{
+		chord: { key: 'b', ctrl: true },
+		label: 'Ctrl+B',
+		method: 'sidebar_toggle',
+		when: 'not_in_terminal'
+	},
 	{ chord: { key: '~' }, label: '~', method: 'auxbar_toggle', when: 'not_in_text' },
 	{
 		chord: { key: 'j', ctrl: true },

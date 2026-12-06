@@ -233,6 +233,10 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		execute: ({ data: { input } }) => ({ show: frontend.workspace.toggle_nav(input?.show) })
 	},
 
+	sidebar_toggle: {
+		execute: ({ data: { input } }) => frontend.workspace.toggle_sidebar(input?.show, input?.view)
+	},
+
 	auxbar_toggle: {
 		execute: ({ data: { input } }) => ({ show: frontend.workspace.toggle_auxbar(input?.show) })
 	},
@@ -251,7 +255,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		execute: ({ data: { input } }) => {
 			const { terminals, workspace } = frontend;
 			// omitted, VS Code's toggle: away from the focused panel, else to its terminal
-			const show = input?.show ?? !(workspace.show_panel && is_focus_in_terminal_panel());
+			const show = input?.show ?? !(workspace.panes.panel.show && is_focus_in_terminal_panel());
 			if (!show) return { show: workspace.toggle_panel(false) };
 			const { active } = terminals;
 			if (active) terminals.show(active);
@@ -393,9 +397,12 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	},
 
 	file_reveal: {
-		execute: ({ data: { input } }) => ({
-			revealed: frontend.diskfiles.editor.reveal_in_tree(input.path)
-		})
+		execute: ({ data: { input } }) => {
+			const revealed = frontend.diskfiles.editor.reveal_in_tree(input.path);
+			// the explorer is the sidebar's view — shown even for a path it can't hold, which leaves its mode as is
+			frontend.workspace.toggle_sidebar(true, 'files');
+			return { revealed };
+		}
 	},
 
 	markdown_mode_set: {

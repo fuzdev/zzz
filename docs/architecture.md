@@ -266,26 +266,50 @@ meaning changes; and `history` —
 
 ### The frame and the keymap
 
-`Dashboard` lays the app out as a grid: the **nav** on the left, the main
-area the routes render in with the **panel** under it (`TerminalPanel`,
-below), and the **auxbar** on the right (`Auxbar`, the open projects to
-switch the active one), over the **status bar** (`StatusBar`). The status bar holds, left to right, the
-nav's toggle; the project switcher (the active project, its popover the
-auxbar's list, `ProjectList`); the active project's git status
-(`StatusBarGit` — a checkout's, or a registry's focused entry, polled
-alone through `project_status`'s `key` while shown and the tab visible, so
-a big registry's other entries cost nothing, a click reading it again); the running jobs; the recorder while the microphone may be open
+`Dashboard` lays the app out as a grid: the **nav** on the left, an icon
+rail (`DashboardNav`); the **sidebar** beside it (`Sidebar`); the main area
+the routes render in with the **panel** under it (`TerminalPanel`, below);
+and the **auxbar** on the right (`Auxbar`, the open projects to switch the
+active one), over the **status bar** (`StatusBar`).
+
+The app's views are one registry (`VIEWS` in `views.ts`, a `ViewName`
+each): its label, icon, default home — the sidebar or, as its page, the
+main area — and whether it's an experimental page behind futuremode. The
+rail shows the logo (home, and futuremode's switch), the sidebar's views
+(`SidebarViewName`: the file explorer and the chats), futuremode's pages
+in futuremode, then the main menu's button and settings; the main menu
+(`MainDialog`) lists the other views, and the palette every one but the
+experimental. A click on a sidebar view's icon shows it in the sidebar
+and focuses it, or hides the sidebar when it shows that view already
+(`sidebar_toggle {view}`, VS Code's activity bar). The workspace keeps the
+sidebar's view (`Workspace.sidebar_view`); the files and chats pages ask
+for theirs as they mount. Until the editor area is in every page, a file
+the explorer opens while another page shows goes to the files page.
+
+The status bar holds, left to right, the sidebar's toggle; the project
+switcher (the active project, its popover the auxbar's list,
+`ProjectList`); the active project's git status (`StatusBarGit` — a
+checkout's, or a registry's focused entry, polled alone through
+`project_status`'s `key` while shown and the tab visible, so a big
+registry's other entries cost nothing, a click reading it again); the
+running jobs; the recorder while the microphone may be open
 (`RecorderIndicator`); the connection (`StatusBarConnection`, with a
 reconnect button once the server closed this socket as the account's oldest
 over the limit, which never reopens on its own); the panel's toggle, with
-the count of running terminals; and the auxbar's toggle. Each pane shows
-and hides by its intent (`nav_toggle`, `auxbar_toggle`, `panel_toggle`)
-and sits beside a `PaneSplitter` — a focusable separator a drag or the
-arrow keys along its axis resize (Shift for a bigger step, Home and End to
-the bounds, a double click back to the initial size): a side pane's width,
-the panel's height. A drag previews its size in the component and ends in
-one `pane_resize` call, so the recent intents hold one entry per resize;
-the workspace clamps each size to `PANE_SIZES`. None of it persists yet.
+the count of running terminals; and the auxbar's toggle.
+
+Each pane shows and hides by its intent (`nav_toggle`, `sidebar_toggle`,
+`auxbar_toggle`, `panel_toggle`). The sidebar, the auxbar, and the panel
+(`Workspace.panes`) each sit beside a `PaneSplitter` — a focusable
+separator a drag or the arrow keys along its axis resize (Shift for a
+bigger step, Home and End to the bounds, a double click back to the
+initial size): a side pane's width, the panel's height. A drag previews
+its size in the component (`PaneSizing`) and ends in one `pane_resize`
+call, so the recent intents hold one entry per resize; the workspace
+clamps each size to `PANE_SIZES`. The three share one focus model
+(`create_pane_focus`): showing a pane leaves the focus where it is, and a
+pane hiding with the focus in it gives the focus back to where it came
+from, else blurs it. None of it persists yet.
 
 ### The workspace
 
@@ -293,7 +317,7 @@ The window's layout is its project's: `app.workspace` (`Workspace`,
 `workspace.svelte.ts`) is the active project's, one per open project in
 `app.workspaces` (`Workspaces`), plus one for the window with no project
 active (`Workspaces.unscoped`). It holds the panes' visibility and sizes,
-the file views' details drawer and diff layout, the explorer's mode and its
+the sidebar's view, the file views' details drawer and diff layout, the explorer's mode and its
 tree's expanded folders and active row, the panel's shown terminal, and
 the editor area's groups (`EditorGroup`, one until splits) with their tabs
 — so switching project (`project_activate`) swaps all of it, tabs
@@ -348,8 +372,9 @@ navigation token and abort a full navigation loading at the time
 The global chords are data (`KEYMAP` in `keymap.ts`): each binding is a
 chord, the intent it calls, the label the UI shows, and where it applies
 (`when`). One handler (`handle_keymap_keydown`) runs them in the capture
-phase on `window`: Ctrl+K and Ctrl+Space toggle the palette and Ctrl+J the
-panel from anywhere but a terminal taking keys; backtick and `~` toggle the
+phase on `window`: Ctrl+K and Ctrl+Space toggle the palette, Ctrl+B the
+sidebar, and Ctrl+J the panel from anywhere but a terminal taking keys;
+backtick and `~` toggle the
 nav and the auxbar anywhere but a text field or a terminal taking keys, and
 only without Ctrl, Alt, or Meta (AltGr typing the symbol aside); and
 Ctrl+backtick toggles the terminal (`terminal_toggle`) from anywhere, a
@@ -1017,7 +1042,7 @@ Recorder.stop()                                                        status: s
 
 **The file is the recording.** It is created under its final name — the
 local time it started, like `2026-01-31_09-05-07.webm` — in the directory
-`start` is given (the files page passes `Diskfiles.new_files_dir`), and
+`start` is given (the explorer's record button passes `Diskfiles.new_files_dir`), and
 grows in place as chunks arrive. Nothing is buffered for the length of the
 recording: a crashed tab loses at most the last chunk (`chunk_duration`, a
 few seconds), and the file left behind still plays.
@@ -1342,7 +1367,7 @@ non-writable directory fails with `directory_not_writable`. Only regular
 files are written — a directory, FIFO, socket, or device node target is
 refused. A crash mid-save can orphan a staging file; the filer's walk
 deletes exact `.zzz-tmp-<uuid>` regular files older than an hour (ones
-inside ignored directories stay). The files page's header buttons for a new
+inside ignored directories stay). The explorer's header buttons for a new
 file and a new folder create in the active project (`Project.new_files_dir`:
 the directory this client's last open of it focused, while still focused,
 else its root) and are disabled while no project is open; a new file or
@@ -2211,7 +2236,7 @@ on one is lost when it scrolls away.
 
 ### The explorer's two modes
 
-The files page's explorer (`DiskfileExplorer`) shows the same files as a
+The explorer (`DiskfileExplorer`, the sidebar's files view) shows the same files as a
 folder tree (`DiskfileTree`, the default) or as a flat, sortable list
 (`DiskfileList`),
 switched by the folder toggle in its header (the `explorer_mode_set` intent,
@@ -2260,9 +2285,9 @@ path relative to the innermost indexed root holding it (the same from any row
 showing it, `to_diskfile_copy_paths`), and its name; opens a terminal in its
 folder, unless the file is deleted on disk (`terminal_open` with that `cwd`,
 shown in the panel and named by its folder, since it runs no command); and, on
-list rows and tabs, reveals it in the tree (the `file_reveal` intent,
-`DiskfilesEditor.reveal_in_tree`: switches the explorer to the tree,
-expands its folders, makes its row active, and scrolls to it). A folder
+list rows and tabs, reveals it in the tree (the `file_reveal` intent, which
+shows the explorer in the sidebar, over `DiskfilesEditor.reveal_in_tree`:
+switches the explorer to the tree, expands its folders, makes its row active, and scrolls to it). A folder
 or root row's menu (`DiskfileDirectoryContextmenu`)
 creates a new file or folder inside it, opens a terminal there, expands every
 folder below it or collapses them, and copies its path, relative path, and name

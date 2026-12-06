@@ -223,7 +223,7 @@ describe('the terminal panel', () => {
 		await vi.waitFor(() => assert.include(intents(), 'terminal_restart'));
 		button_by_label('hide the panel').click();
 		flushSync();
-		assert.isFalse(app.workspace.show_panel);
+		assert.isFalse(app.workspace.panes.panel.show);
 		assert.deepEqual(intents(), ['panel_toggle', 'terminal_restart', 'panel_toggle']);
 		assert.include(sent, 'terminal_create', 'the restart spawns');
 	});

@@ -724,7 +724,7 @@ describe('the keymap around a terminal', () => {
 		}
 		assert.strictEqual(await sent_input(), '`~\x1b');
 		assert.strictEqual(app.workspace.show_nav, nav, 'the nav stayed');
-		assert.isTrue(app.workspace.show_auxbar, 'the auxbar stayed');
+		assert.isTrue(app.workspace.panes.auxbar.show, 'the auxbar stayed');
 	});
 
 	test('the shortcuts still work with focus elsewhere, and on a terminal that takes no keys', async () => {
@@ -746,7 +746,7 @@ describe('the keymap around a terminal', () => {
 			assert.strictEqual(app.workspace.show_nav, !nav, 'backtick toggles the nav');
 			app.workspace.toggle_auxbar(false);
 			key(target, { key: '~', code: 'Backquote', shiftKey: true });
-			assert.isTrue(app.workspace.show_auxbar, 'tilde shows the auxbar');
+			assert.isTrue(app.workspace.panes.auxbar.show, 'tilde shows the auxbar');
 		}
 		assert.strictEqual(await sent_input(), '');
 	});

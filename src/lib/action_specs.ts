@@ -449,6 +449,24 @@ export const ViewName = one_of([
 ]);
 export type ViewName = Infer<typeof ViewName>;
 
+/** The views the sidebar shows, one at a time — the rail's. */
+export const SidebarViewName = one_of(['files', 'chats'] satisfies Array<ViewName>);
+export type SidebarViewName = Infer<typeof SidebarViewName>;
+
+/**
+ * Input for `sidebar_toggle`. Optional — omit it to toggle the sidebar;
+ * `view` shows that view, or hides the sidebar when it shows it already
+ * (VS Code's activity bar), unless `show` sets it.
+ */
+export const SidebarToggleInput = optional(
+	object({ show: optional(boolean), view: optional(SidebarViewName) })
+);
+export type SidebarToggleInput = Infer<typeof SidebarToggleInput>;
+
+/** Output for `sidebar_toggle`: whether the sidebar shows now, and its view. */
+export const SidebarToggleOutput = object({ show: boolean, view: SidebarViewName });
+export type SidebarToggleOutput = Infer<typeof SidebarToggleOutput>;
+
 /** Input for `view_show`: the page, and for `chats` or `prompts` the one to show (else ignored). */
 export const ViewShowInput = object({ view: ViewName, id: optional(Uuid) });
 export type ViewShowInput = Infer<typeof ViewShowInput>;
@@ -599,10 +617,11 @@ export const TabCloseResolveOutput = object({
 export type TabCloseResolveOutput = Infer<typeof TabCloseResolveOutput>;
 
 /**
- * A frame pane a splitter resizes: the nav on the left, the auxbar on the
- * right — each by its width — and the panel below the main area, by its height.
+ * A frame pane a splitter resizes: the sidebar on the left, the auxbar on
+ * the right — each by its width — and the panel below the main area, by its
+ * height.
  */
-export const PaneName = one_of(['nav', 'auxbar', 'panel']);
+export const PaneName = one_of(['sidebar', 'auxbar', 'panel']);
 export type PaneName = Infer<typeof PaneName>;
 
 /**
@@ -1221,7 +1240,23 @@ export const nav_toggle_action_spec = {
 	async: false,
 	version: 1,
 	history: 'layout',
-	description: "Toggle or set the visibility of the nav, the frame's left pane."
+	description: "Toggle or set the visibility of the nav, the frame's icon rail."
+} satisfies IntentActionSpec;
+
+export const sidebar_toggle_action_spec = {
+	method: 'sidebar_toggle',
+	kind: 'local_call',
+	label: 'toggle the sidebar',
+	initiator: 'frontend',
+	auth: null,
+	side_effects: true,
+	input: SidebarToggleInput,
+	output: SidebarToggleOutput,
+	async: false,
+	version: 1,
+	history: 'layout',
+	description:
+		"Toggle or set the visibility of the sidebar, the frame's left pane, or show a view in it — a view it shows already hides it."
 } satisfies IntentActionSpec;
 
 export const auxbar_toggle_action_spec = {
@@ -1361,7 +1396,7 @@ export const pane_resize_action_spec = {
 	input: PaneResizeInput,
 	output: PaneResizeOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'layout',
 	description:
 		"Set the size of one of the frame's panes — a side pane's width, the panel's height — clamped to its bounds; a splitter's drag ends in one call."
@@ -1545,10 +1580,10 @@ export const file_reveal_action_spec = {
 	input: FileRevealInput,
 	output: FileRevealOutput,
 	async: false,
-	version: 1,
+	version: 2,
 	history: 'navigation',
 	description:
-		"Show the file explorer's tree and reveal a file or folder there: expand its folders and make its row active."
+		"Show the file explorer's tree in the sidebar and reveal a file or folder there: expand its folders and make its row active."
 } satisfies IntentActionSpec;
 
 export const markdown_mode_set_action_spec = {
@@ -1875,6 +1910,7 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 	main_menu_toggle_action_spec,
 	palette_toggle_action_spec,
 	nav_toggle_action_spec,
+	sidebar_toggle_action_spec,
 	auxbar_toggle_action_spec,
 	pane_resize_action_spec,
 	panel_toggle_action_spec,

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 
 	import { frontend_context } from '#lib/frontend.svelte.ts';
 
@@ -10,6 +10,11 @@
 	} = $props();
 
 	const app = frontend_context.get();
+
+	// the page asks for its view, the chats, in the sidebar
+	onMount(() => {
+		app.intents.sidebar_toggle({ view: 'chats', show: true });
+	});
 
 	// TODO refactor? probably belongs at the layout or page level bc it owns focus, but maybe improve?
 	$effect(() => {

@@ -103,7 +103,7 @@ describe('the auxbar', () => {
 		assert.include(hide.title, '[~]');
 		hide.click();
 		flushSync();
-		assert.isFalse(app.workspace.show_auxbar);
+		assert.isFalse(app.workspace.panes.auxbar.show);
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
 			[['auxbar_toggle', { show: false }]]

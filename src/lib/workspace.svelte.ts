@@ -3,6 +3,7 @@ import {
 	boolean,
 	nullable,
 	number,
+	object,
 	with_default,
 	with_default_fn,
 	type Infer,
@@ -14,7 +15,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts';
-import type { PaneName } from './action_specs.ts';
+import { SidebarViewName, type PaneName } from './action_specs.ts';
 import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
 
@@ -30,7 +31,7 @@ export interface PaneSizeBounds {
 
 /** The frame's panes' sizes (`pane_resize`), in CSS pixels. */
 export const PANE_SIZES: Readonly<Record<PaneName, PaneSizeBounds>> = {
-	nav: { initial: 180, min: 120, max: 480 },
+	sidebar: { initial: 300, min: 160, max: 640 },
 	auxbar: { initial: 260, min: 200, max: 640 },
 	panel: { initial: 280, min: 100, max: 1200 }
 };
@@ -42,16 +43,34 @@ export const clamp_pane_size = (pane: PaneName, size: number): number => {
 	return Math.min(max, Math.max(min, Math.round(size)));
 };
 
+/** One of the frame's panes: whether it shows, and its size — a side pane's width, the panel's height. */
+export const WorkspacePaneJson = object({ show: boolean, size: number });
+export type WorkspacePaneJson = Infer<typeof WorkspacePaneJson>;
+
+/** The frame's panes, by name — see `PANE_SIZES` for the sizes' bounds. */
+export const WorkspacePanesJson = object({
+	sidebar: WorkspacePaneJson,
+	auxbar: WorkspacePaneJson,
+	panel: WorkspacePaneJson
+});
+export type WorkspacePanesJson = Infer<typeof WorkspacePanesJson>;
+
+/** The panes a new workspace starts with: the sidebar shown, the auxbar and the panel hidden. */
+export const create_workspace_panes_default = (): WorkspacePanesJson => ({
+	sidebar: { show: true, size: PANE_SIZES.sidebar.initial },
+	auxbar: { show: false, size: PANE_SIZES.auxbar.initial },
+	panel: { show: false, size: PANE_SIZES.panel.initial }
+});
+
 export const WorkspaceJson = cell_json_schema(
 	{
 		/** The project's root, `null` for the window with no project open. */
 		root: with_default(nullable(DiskfileDirectoryPath), null),
+		/** Whether the nav, the frame's icon rail, shows. */
 		show_nav: with_default(boolean, true),
-		nav_width: with_default(number, PANE_SIZES.nav.initial),
-		show_auxbar: with_default(boolean, false),
-		auxbar_width: with_default(number, PANE_SIZES.auxbar.initial),
-		show_panel: with_default(boolean, false),
-		panel_height: with_default(number, PANE_SIZES.panel.initial),
+		panes: with_default_fn(WorkspacePanesJson, create_workspace_panes_default),
+		/** The view the sidebar shows. */
+		sidebar_view: with_default(SidebarViewName, 'files'),
 		/** Every file view's details drawer, shared by every file. */
 		show_diskfile_details: with_default(boolean, true),
 		/** Whether diffs show the two versions side by side, shared by every diff. */
@@ -81,11 +100,8 @@ export interface WorkspaceOptions extends CellOptions<typeof WorkspaceJson> {}
 export class Workspace extends Cell<typeof WorkspaceJson> {
 	root: DiskfileDirectoryPath | null = $state.raw()!;
 	show_nav: boolean = $state.raw()!;
-	nav_width: number = $state.raw()!;
-	show_auxbar: boolean = $state.raw()!;
-	auxbar_width: number = $state.raw()!;
-	show_panel: boolean = $state.raw()!;
-	panel_height: number = $state.raw()!;
+	panes: WorkspacePanesJson = $state()!; // $state because each pane's fields are set in place
+	sidebar_view: SidebarViewName = $state.raw()!;
 	show_diskfile_details: boolean = $state.raw()!;
 	diff_split: boolean = $state.raw()!;
 	explorer_mode: DiskfileExplorerMode = $state.raw()!;
@@ -152,11 +168,8 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 */
 	copy_layout(from: Workspace): void {
 		this.show_nav = from.show_nav;
-		this.nav_width = from.nav_width;
-		this.show_auxbar = from.show_auxbar;
-		this.auxbar_width = from.auxbar_width;
-		this.show_panel = from.show_panel;
-		this.panel_height = from.panel_height;
+		this.panes = $state.snapshot(from.panes);
+		this.sidebar_view = from.sidebar_view;
 		this.show_diskfile_details = from.show_diskfile_details;
 		this.diff_split = from.diff_split;
 		this.explorer_mode = from.explorer_mode;
@@ -172,11 +185,28 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	}
 
 	/**
+	 * Show or hide the sidebar, or show a view in it — VS Code's activity bar:
+	 * a `view` with no `show` shows that view, or hides the sidebar when it
+	 * already shows it. The `sidebar_toggle` intent's implementation — UI calls
+	 * `app.intents.sidebar_toggle`, not this.
+	 *
+	 * @returns whether the sidebar shows, and its view
+	 */
+	toggle_sidebar(show?: boolean, view?: SidebarViewName): { show: boolean; view: SidebarViewName } {
+		const pane = this.panes.sidebar;
+		const value =
+			show ?? (view === undefined ? !pane.show : !(pane.show && view === this.sidebar_view));
+		pane.show = value;
+		if (view !== undefined && value) this.sidebar_view = view;
+		return { show: value, view: this.sidebar_view };
+	}
+
+	/**
 	 * Toggle the auxbar's visibility. The `auxbar_toggle` intent's
 	 * implementation — UI calls `app.intents.auxbar_toggle`, not this.
 	 */
-	toggle_auxbar(value: boolean = !this.show_auxbar): boolean {
-		this.show_auxbar = value;
+	toggle_auxbar(value: boolean = !this.panes.auxbar.show): boolean {
+		this.panes.auxbar.show = value;
 		return value;
 	}
 
@@ -184,8 +214,8 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 * Toggle the panel's visibility. The `panel_toggle` intent's
 	 * implementation — UI calls `app.intents.panel_toggle`, not this.
 	 */
-	toggle_panel(value: boolean = !this.show_panel): boolean {
-		this.show_panel = value;
+	toggle_panel(value: boolean = !this.panes.panel.show): boolean {
+		this.panes.panel.show = value;
 		return value;
 	}
 
@@ -198,17 +228,7 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 */
 	resize_pane(pane: PaneName, size: number): number {
 		const clamped = clamp_pane_size(pane, size);
-		switch (pane) {
-			case 'nav':
-				this.nav_width = clamped;
-				break;
-			case 'auxbar':
-				this.auxbar_width = clamped;
-				break;
-			case 'panel':
-				this.panel_height = clamped;
-				break;
-		}
+		this.panes[pane].size = clamped;
 		return clamped;
 	}
 

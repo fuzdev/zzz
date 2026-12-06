@@ -17,6 +17,7 @@ import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_
 /** A stand-in app: its `Ui` state, and intents that set it as the real handlers do. */
 interface TestApp extends KeymapApp {
 	show_nav: boolean;
+	show_sidebar: boolean;
 	show_auxbar: boolean;
 	show_palette: boolean;
 	show_panel: boolean;
@@ -27,6 +28,7 @@ interface TestApp extends KeymapApp {
 const create_ui = (): TestApp => {
 	const ui: TestApp = {
 		show_nav: false,
+		show_sidebar: false,
 		show_auxbar: false,
 		show_palette: false,
 		show_panel: false,
@@ -37,6 +39,10 @@ const create_ui = (): TestApp => {
 		intents: {
 			auxbar_toggle: (input) => ({ show: (ui.show_auxbar = input?.show ?? !ui.show_auxbar) }),
 			nav_toggle: (input) => ({ show: (ui.show_nav = input?.show ?? !ui.show_nav) }),
+			sidebar_toggle: (input) => ({
+				show: (ui.show_sidebar = input?.show ?? !ui.show_sidebar),
+				view: input?.view ?? 'files'
+			}),
 			palette_toggle: (input) => ({ show: (ui.show_palette = input?.show ?? !ui.show_palette) }),
 			panel_toggle: (input) => ({ show: (ui.show_panel = input?.show ?? !ui.show_panel) }),
 			terminal_toggle: () => {
@@ -138,6 +144,22 @@ describe('handle_keymap_keydown', () => {
 		const { event, ran } = press(terminal, 'j', ui, { ctrlKey: true });
 		assert.isFalse(ran || event.defaultPrevented, 'a newline for the program');
 		assert.isFalse(ui.show_panel);
+	});
+
+	test('Ctrl+B toggles the sidebar, from a text field too, but a terminal keeps it', () => {
+		const ui = create_ui();
+		const button = add(document.createElement('button'));
+		assert.ok(press(button, 'b', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.isTrue(ui.show_sidebar);
+		const input = add(document.createElement('input'));
+		assert.isTrue(press(input, 'b', ui, { ctrlKey: true }).ran);
+		assert.isFalse(ui.show_sidebar);
+		assert.isFalse(press(button, 'b', ui).ran, 'a bare b is no chord');
+		const terminal = add(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		const { event, ran } = press(terminal, 'b', ui, { ctrlKey: true });
+		assert.isFalse(ran || event.defaultPrevented, 'back a character, for the program');
+		assert.isFalse(ui.show_sidebar);
 	});
 
 	test('Ctrl+backtick toggles the terminal from anywhere, a terminal taking keys included', () => {
