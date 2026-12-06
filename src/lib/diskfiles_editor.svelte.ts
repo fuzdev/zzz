@@ -61,9 +61,6 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	/** The tab `pending_close_request` asks about. */
 	readonly pending_close_tab: EditorTab | undefined = $derived(this.pending_close_request?.tab);
 
-	/** The id of `pending_close_tab`. */
-	readonly pending_close_tab_id: Uuid | null = $derived(this.pending_close_tab?.id ?? null);
-
 	constructor(options: DiskfilesEditorOptions) {
 		super(DiskfilesEditorJson, options);
 		this.init();
@@ -132,7 +129,7 @@ export class DiskfilesEditor extends Cell<typeof DiskfilesEditorJson> {
 	/**
 	 * Closes a tab as the user asked, like VS Code: a tab whose kind has a
 	 * question first (`EditorTabKind.close_question` — a file with a draft)
-	 * isn't closed yet — it becomes `pending_close_tab_id`, for the user to
+	 * isn't closed yet — it becomes `pending_close_tab`, for the user to
 	 * save, not save (`DiskfileEditorState.discard_draft`), or cancel. (An
 	 * address has at most one tab in a group — see `EditorGroup`.)
 	 *

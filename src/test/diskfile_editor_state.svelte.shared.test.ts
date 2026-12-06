@@ -180,7 +180,7 @@ describe('closing a tab (request_close_tab)', () => {
 		const { tab } = await setup_tab();
 		assert.isTrue(app.diskfiles.editor.request_close_tab(tab));
 		assert.strictEqual(app.diskfiles.editor.active_group.items.size, 0);
-		assert.isNull(app.diskfiles.editor.pending_close_tab_id);
+		assert.isUndefined(app.diskfiles.editor.pending_close_tab);
 	});
 
 	test('waits on the user for the last tab of a file with a draft', async () => {
@@ -193,13 +193,13 @@ describe('closing a tab (request_close_tab)', () => {
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 
 		editor.active_group.cancel_close();
-		assert.isNull(editor.pending_close_tab_id);
+		assert.isUndefined(editor.pending_close_tab);
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 
 		// closing it (after a choice) clears the pending close
 		editor.request_close_tab(tab);
 		editor.close_tab(tab);
-		assert.isNull(editor.pending_close_tab_id);
+		assert.isUndefined(editor.pending_close_tab);
 		assert.strictEqual(editor_state.current_content, 'draft', 'the draft outlives the tab');
 	});
 

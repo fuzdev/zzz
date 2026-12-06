@@ -214,12 +214,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		return question_id === request.question_id ? request : null;
 	});
 
-	/** The tab `pending_close_request` asks about. */
-	readonly pending_close_tab: EditorTab | undefined = $derived(this.pending_close_request?.tab);
-
-	/** The id of `pending_close_tab`. */
-	readonly pending_close_tab_id: Uuid | null = $derived(this.pending_close_tab?.id ?? null);
-
 	constructor(options: EditorGroupOptions) {
 		super(EditorGroupJson, options);
 
