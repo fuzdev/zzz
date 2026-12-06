@@ -48,7 +48,6 @@
 	import { format_placeholder } from './helpers.ts';
 	import DiskfilePartView from './DiskfilePartView.svelte';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
-	import DiskfileEditorNav from './DiskfileEditorNav.svelte';
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
 	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
 	import DiskfileSaveErrorNotice from './DiskfileSaveErrorNotice.svelte';
@@ -553,10 +552,6 @@
 			</div>
 
 			<MarkdownBrokenLinks {links} onselect={reveal_link} attrs={{ class: 'px_md mb_lg' }} />
-
-			<div class="px_md mb_lg">
-				<DiskfileEditorNav {editor_state} />
-			</div>
 
 			<div class="px_md mb_lg">
 				<DiskfileInfo {diskfile} {editor_state} />

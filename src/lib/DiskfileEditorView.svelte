@@ -15,7 +15,6 @@
 	import { format_placeholder } from './helpers.ts';
 	import DiskfilePartView from './DiskfilePartView.svelte';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
-	import DiskfileEditorNav from './DiskfileEditorNav.svelte';
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
 	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
 	import DiskfileSaveErrorNotice from './DiskfileSaveErrorNotice.svelte';
@@ -161,10 +160,6 @@
 					delete_position="right"
 					{tab}
 				/>
-			</div>
-
-			<div class="px_md mb_lg">
-				<DiskfileEditorNav {editor_state} />
 			</div>
 
 			<div class="px_md mb_lg">
