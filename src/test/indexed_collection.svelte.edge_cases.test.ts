@@ -360,7 +360,8 @@ describe('IndexedCollection - Edge Cases', () => {
 	});
 
 	test('multi-index array instance consistency', () => {
-		// Test that multi-indexes return the same array instance for the same key
+		// The index is recomputed on a change, then cached: reads between changes
+		// return the same array instances
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -370,9 +371,9 @@ describe('IndexedCollection - Edge Cases', () => {
 			]
 		});
 
-		// Get array before adding items
-		const true_items_before = $derived(collection.where('by_boolean_a', true));
-		const false_items_before = $derived(collection.where('by_boolean_a', false));
+		// Get the array before adding items
+		const true_items_before = collection.where('by_boolean_a', true);
+		assert.strictEqual(true_items_before.length, 0);
 
 		// Add items
 		const item1 = create_test_item('a1', 1, [], true);
@@ -383,17 +384,20 @@ describe('IndexedCollection - Edge Cases', () => {
 		const true_items_after = collection.where('by_boolean_a', true);
 		const false_items_after = collection.where('by_boolean_a', false);
 
-		// Should be the same array instances
-		assert.strictEqual(true_items_before, true_items_after);
-		assert.strictEqual(false_items_before, false_items_after);
+		// Reading again without a change returns the same array instances
+		assert.strictEqual(collection.where('by_boolean_a', true), true_items_after);
+		assert.strictEqual(collection.where('by_boolean_a', false), false_items_after);
 
 		// Arrays should have the correct content
-		assert.strictEqual(true_items_after.length, 1);
-		assert.strictEqual(false_items_after.length, 1);
+		assert.deepEqual(true_items_after, [item1]);
+		assert.deepEqual(false_items_after, [item2]);
+
+		// The array read before the change is a snapshot, not a live view
+		assert.strictEqual(true_items_before.length, 0);
 	});
 
 	test('multi-index reactivity behavior outside reactive context', () => {
-		// Test that arrays are updated but we can't observe reactively outside Svelte components
+		// A `$derived` outside any effect follows the collection when read
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -408,25 +412,23 @@ describe('IndexedCollection - Edge Cases', () => {
 			]
 		});
 
-		// Get initial references
 		const small_items = $derived(collection.where('by_number_group', 'small'));
 		const medium_items = $derived(collection.where('by_number_group', 'medium'));
 		const large_items = $derived(collection.where('by_number_group', 'large'));
+		const lengths = () => [small_items.length, medium_items.length, large_items.length];
 
 		// Initial state
-		assert.strictEqual(small_items.length, 0);
-		assert.strictEqual(medium_items.length, 0);
-		assert.strictEqual(large_items.length, 0);
+		assert.deepEqual(lengths(), [0, 0, 0]);
 
 		// Add items
 		collection.add(create_test_item('a1', 5));
-		assert.strictEqual(small_items.length, 1);
+		assert.deepEqual(lengths(), [1, 0, 0]);
 
 		collection.add(create_test_item('a2', 25));
-		assert.strictEqual(medium_items.length, 1);
+		assert.deepEqual(lengths(), [1, 1, 0]);
 
 		collection.add(create_test_item('a3', 75));
-		assert.strictEqual(large_items.length, 1);
+		assert.deepEqual(lengths(), [1, 1, 1]);
 
 		// Add multiple items
 		collection.add_many([
@@ -434,13 +436,11 @@ describe('IndexedCollection - Edge Cases', () => {
 			create_test_item('a5', 35),
 			create_test_item('a6', 100)
 		]);
-		assert.strictEqual(small_items.length, 2);
-		assert.strictEqual(medium_items.length, 2);
-		assert.strictEqual(large_items.length, 2);
+		assert.deepEqual(lengths(), [2, 2, 2]);
 	});
 
 	test('multi-index maintains same array with complex extractors', () => {
-		// Test reactivity with extractors that return arrays or undefined
+		// Extractors that return arrays or undefined
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -457,11 +457,6 @@ describe('IndexedCollection - Edge Cases', () => {
 			]
 		});
 
-		// Get initial references
-		const tag1_items = $derived(collection.where('by_tags', 'tag1'));
-		const tag2_items = $derived(collection.where('by_tags', 'tag2'));
-		const conditional_tag1_items = $derived(collection.where('by_conditional_tags', 'tag1'));
-
 		// Add items with various tag configurations
 		const item1 = create_test_item('a1', 1, ['tag1', 'tag2'], true);
 		const item2 = create_test_item('a2', 2, ['tag2', 'tag3'], false);
@@ -469,19 +464,19 @@ describe('IndexedCollection - Edge Cases', () => {
 
 		collection.add_many([item1, item2, item3]);
 
+		const tag1_items = collection.where('by_tags', 'tag1');
+		const tag2_items = collection.where('by_tags', 'tag2');
+		const conditional_tag1_items = collection.where('by_conditional_tags', 'tag1');
+
 		// Verify state
 		assert.strictEqual(tag1_items.length, 2); // item1, item3
 		assert.strictEqual(tag2_items.length, 2); // item1, item2
 		assert.strictEqual(conditional_tag1_items.length, 2); // item1, item3 (both have boolean_a true)
 
 		// Get references again - should be same instances
-		const tag1_items_2 = $derived(collection.where('by_tags', 'tag1'));
-		const tag2_items_2 = $derived(collection.where('by_tags', 'tag2'));
-		const conditional_tag1_items_2 = $derived(collection.where('by_conditional_tags', 'tag1'));
-
-		assert.strictEqual(tag1_items, tag1_items_2);
-		assert.strictEqual(tag2_items, tag2_items_2);
-		assert.strictEqual(conditional_tag1_items, conditional_tag1_items_2);
+		assert.strictEqual(collection.where('by_tags', 'tag1'), tag1_items);
+		assert.strictEqual(collection.where('by_tags', 'tag2'), tag2_items);
+		assert.strictEqual(collection.where('by_conditional_tags', 'tag1'), conditional_tag1_items);
 	});
 
 	test('multi-index sort functionality', () => {
@@ -528,7 +523,7 @@ describe('IndexedCollection - Edge Cases', () => {
 	});
 
 	test('multi-index empty bucket behavior', () => {
-		// Test creation and deletion of empty buckets
+		// A value's items appear with its first item and are gone with its last
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -538,18 +533,16 @@ describe('IndexedCollection - Edge Cases', () => {
 			]
 		});
 
-		// Get initial reference
-		const category_x = $derived(collection.where('by_category', 'x'));
-		assert.strictEqual(category_x.length, 0);
+		const category_x = () => collection.where('by_category', 'x');
+		assert.strictEqual(category_x().length, 0);
 
 		// Add item to create bucket
 		const item1 = create_test_item('x_1', 1);
 		collection.add(item1);
-		assert.strictEqual(category_x.length, 1);
+		assert.strictEqual(category_x().length, 1);
 
-		// Get new reference - should be same instance
-		const category_x_after = $derived(collection.where('by_category', 'x'));
-		assert.strictEqual(category_x, category_x_after);
+		// Reading again without a change returns the same instance
+		assert.strictEqual(category_x(), category_x());
 
 		// Add more items
 		collection.add_many([
@@ -557,19 +550,19 @@ describe('IndexedCollection - Edge Cases', () => {
 			create_test_item('x_3', 3),
 			create_test_item('y_1', 4)
 		]);
-
-		assert.strictEqual(category_x.length, 3);
+		assert.strictEqual(category_x().length, 3);
 
 		// Remove all x items
-		const x_ids = category_x.map((item) => item.id);
+		const x_ids = category_x().map((item) => item.id);
 		collection.remove_many(x_ids);
 
-		// After removal, the same array is empty
-		assert.strictEqual(category_x_after.length, 0);
+		// After removal, x reads empty and y is untouched
+		assert.strictEqual(category_x().length, 0);
+		assert.strictEqual(collection.where('by_category', 'y').length, 1);
 	});
 
 	test('multi-index behavior with bucket deletion and recreation', () => {
-		// Test that buckets are deleted when empty and recreated as needed
+		// A value's items are gone when its last item is, and back with a new one
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -579,23 +572,22 @@ describe('IndexedCollection - Edge Cases', () => {
 			]
 		});
 
-		// Get reference before adding any items
-		const a_items_1 = $derived(collection.where('by_prefix', 'a'));
-		assert.strictEqual(a_items_1.length, 0);
+		const a_items = () => collection.where('by_prefix', 'a');
+		assert.strictEqual(a_items().length, 0);
 
 		// Add and remove items
 		const item1 = create_test_item('a1', 1);
 		collection.add(item1);
-		assert.strictEqual(a_items_1.length, 1);
+		assert.deepEqual(a_items(), [item1]);
 
 		collection.remove(item1.id);
 		// The array is now empty
-		assert.strictEqual(a_items_1.length, 0);
+		assert.strictEqual(a_items().length, 0);
 
-		// Add items again - updates the same array
+		// Add items again
 		const item2 = create_test_item('a2', 2);
 		collection.add(item2);
-		assert.strictEqual(a_items_1.length, 1); // both references see the update
+		assert.deepEqual(a_items(), [item2]);
 	});
 
 	test('multi-index with undefined extractor results', () => {
@@ -631,7 +623,7 @@ describe('IndexedCollection - Edge Cases', () => {
 	});
 
 	test('multi-index preserves array reference consistency', () => {
-		// Comprehensive test of array reference preservation
+		// Comprehensive test of array references between and across changes
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -641,11 +633,12 @@ describe('IndexedCollection - Edge Cases', () => {
 			]
 		});
 
-		// Step 1: Get initial empty array references
-		const cat_a = $derived(collection.where('by_category', 'a'));
-		const cat_b = $derived(collection.where('by_category', 'b'));
-		assert.strictEqual(cat_a.length, 0);
-		assert.strictEqual(cat_b.length, 0);
+		const cat_a = () => collection.where('by_category', 'a');
+		const cat_b = () => collection.where('by_category', 'b');
+
+		// Step 1: Initially empty
+		assert.strictEqual(cat_a().length, 0);
+		assert.strictEqual(cat_b().length, 0);
 
 		// Step 2: Add items
 		collection.add_many([
@@ -654,26 +647,22 @@ describe('IndexedCollection - Edge Cases', () => {
 			create_test_item('b_1', 3)
 		]);
 
-		// Step 3: Verify same array instances are updated
-		assert.strictEqual(cat_a.length, 2);
-		assert.strictEqual(cat_b.length, 1);
-		assert.strictEqual(collection.where('by_category', 'a'), cat_a);
-		assert.strictEqual(collection.where('by_category', 'b'), cat_b);
+		// Step 3: Verify the arrays, the same instances between changes
+		assert.strictEqual(cat_a().length, 2);
+		assert.strictEqual(cat_b().length, 1);
+		assert.strictEqual(collection.where('by_category', 'a'), cat_a());
+		assert.strictEqual(collection.where('by_category', 'b'), cat_b());
 
 		// Step 4: Remove some items
-		const a_1 = cat_a.find((i) => i.string_a === 'a_1');
+		const a_1 = cat_a().find((i) => i.string_a === 'a_1');
 		collection.remove(a_1!.id);
-		assert.strictEqual(cat_a.length, 1);
+		assert.strictEqual(cat_a().length, 1);
 
 		// Step 5: Remove all items from a category
-		const a_2 = cat_a.find((i) => i.string_a === 'a_2');
+		const a_2 = cat_a().find((i) => i.string_a === 'a_2');
 		collection.remove(a_2!.id);
-		// Array is now empty but still exists
-		assert.strictEqual(cat_a.length, 0);
-
-		// Step 6: Verify we still get the same instance
-		const cat_a_new = collection.where('by_category', 'a');
-		assert.strictEqual(cat_a_new.length, 0);
+		assert.strictEqual(cat_a().length, 0);
+		assert.strictEqual(cat_b().length, 1);
 	});
 
 	test('reactive context tracking with $derived', () => {
@@ -690,10 +679,10 @@ describe('IndexedCollection - Edge Cases', () => {
 		// Create derived values that track array lengths
 		const true_count = $derived(collection.where('by_boolean_a', true).length);
 		const false_count = $derived(collection.where('by_boolean_a', false).length);
+		const counts = () => [true_count, false_count];
 
 		// Initial state
-		assert.strictEqual(true_count, 0);
-		assert.strictEqual(false_count, 0);
+		assert.deepEqual(counts(), [0, 0]);
 
 		// Add items
 		collection.add_many([
@@ -703,19 +692,16 @@ describe('IndexedCollection - Edge Cases', () => {
 		]);
 
 		// Derived values should update
-		assert.strictEqual(true_count, 2);
-		assert.strictEqual(false_count, 1);
+		assert.deepEqual(counts(), [2, 1]);
 
 		// Remove an item
 		const items = collection.where('by_boolean_a', true);
 		collection.remove(items[0]!.id);
 
-		assert.strictEqual(true_count, 1);
-		assert.strictEqual(false_count, 1);
+		assert.deepEqual(counts(), [1, 1]);
 	});
 
-	test('multi-index with $state creates reactive arrays', () => {
-		// Test that the $state([]) in add_to_multi_map creates reactive arrays
+	test('a $derived over a multi index follows adds and removes', () => {
 		const collection: IndexedCollection<TestItem> = new IndexedCollection({
 			indexes: [
 				create_multi_index({
@@ -727,9 +713,10 @@ describe('IndexedCollection - Edge Cases', () => {
 
 		// Create reactive context to observe changes
 		const tag1_derived_length = $derived(collection.where('by_tags', 'tag1').length);
+		const tag1_length = () => tag1_derived_length;
 
 		// Initial state
-		assert.strictEqual(tag1_derived_length, 0);
+		assert.strictEqual(tag1_length(), 0);
 
 		// Add items
 		collection.add_many([
@@ -738,13 +725,13 @@ describe('IndexedCollection - Edge Cases', () => {
 		]);
 
 		// Derived value should update
-		assert.strictEqual(tag1_derived_length, 2);
+		assert.strictEqual(tag1_length(), 2);
 
 		// Remove an item
 		const tag1_items = collection.where('by_tags', 'tag1');
 		collection.remove(tag1_items[0]!.id);
 
 		// Derived value should update again
-		assert.strictEqual(tag1_derived_length, 1);
+		assert.strictEqual(tag1_length(), 1);
 	});
 });
