@@ -79,7 +79,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `terminal_restart` (restart a terminal) — Close a panel terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
 - `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it — one the panel lists, the window's project's or no project's. Version: 1. History: layout
 - `terminal_toggle` (toggle the terminal) — Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal. Version: 1. History: layout
-- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 3. History: navigation
+- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 4. History: navigation
 
 ## Cell classes (35)
 

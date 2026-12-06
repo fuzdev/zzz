@@ -435,10 +435,8 @@ export const ViewName = one_of([
 	'home',
 	'about',
 	'actions',
-	'bots',
 	'capabilities',
 	'chats',
-	'feeds',
 	'files',
 	'jobs',
 	'models',
@@ -446,10 +444,8 @@ export const ViewName = one_of([
 	'prompts',
 	'providers',
 	'recordings',
-	'repos',
 	'settings',
-	'tabs',
-	'views'
+	'tabs'
 ]);
 export type ViewName = Infer<typeof ViewName>;
 
@@ -1644,7 +1640,7 @@ export const view_show_action_spec = {
 	input: ViewShowInput,
 	output: fuz_void,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'navigation',
 	description:
 		"Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown."
