@@ -156,7 +156,7 @@
 					: null;
 			wanted.set(anchor, {
 				mark: to_markdown_link_mark(link.status),
-				title: to_markdown_link_title(link, readme_path)
+				title: to_markdown_link_title(link, readme_path, app?.home_dir ?? null)
 			});
 		}
 		for (const anchor of container.querySelectorAll('a')) {

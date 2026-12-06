@@ -18,7 +18,7 @@
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
 	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
 	import DiskfileSaveErrorNotice from './DiskfileSaveErrorNotice.svelte';
-	import DiskfileCompareView from './DiskfileCompareView.svelte';
+	import DiskfileCompareView, { return_focus_on_compare_stop } from './DiskfileCompareView.svelte';
 	import TutorialForDiskfiles from './TutorialForDiskfiles.svelte';
 	import DiskfileLoadingNotice from './DiskfileLoadingNotice.svelte';
 	import { DISKFILE_UNCOVERED_LABEL, to_diskfile_unloaded_message } from './diskfile_helpers.ts';
@@ -48,6 +48,13 @@
 	let content_editor: { focus: () => void } | undefined = $state.raw();
 	let conflict_notice: { focus: () => boolean } | undefined = $state.raw();
 	let compare_view: { focus: () => void } | undefined = $state.raw();
+	let root_el: HTMLElement | undefined = $state.raw();
+
+	return_focus_on_compare_stop(
+		app,
+		() => tab,
+		() => root_el
+	);
 
 	// a blocked save points at the conflict notice rather than doing nothing silently
 	const save = (): Promise<void> => save_from_view(editor_state, () => conflict_notice);
@@ -73,7 +80,7 @@
 <DiskfileContextmenu path={diskfile.path} {tab}>
 	<!-- a stacking context, so the details drawer's z-index (over the editor it slides across) stays
 	inside the view, under the status bar's popovers (`StatusBar`) -->
-	<div class="flex height:100% isolation:isolate">
+	<div bind:this={root_el} class="flex height:100% isolation:isolate">
 		<div class="flex:1 width_atleast_sm height:100% column">
 			{#if editor_state.content_loading}
 				<DiskfileLoadingNotice
@@ -110,7 +117,14 @@
 			<DiskfileConflictNotice
 				bind:this={conflict_notice}
 				{editor_state}
-				onresolve={() => (tab.comparing ? compare_view?.focus() : content_editor?.focus())}
+				onresolve={() => {
+					if (tab.comparing) {
+						compare_view?.focus();
+					} else {
+						// the editor, once it shows (`focus_key`) — a compare the settling stopped sets it too
+						app.ui.pending_element_to_focus_key = tab.id;
+					}
+				}}
 				{tab}
 				attrs={{ class: 'px_md py_xs' }}
 			/>
@@ -120,7 +134,6 @@
 					bind:this={compare_view}
 					{editor_state}
 					{tab}
-					onclose={() => content_editor?.focus()}
 					focus_key={tab.id}
 					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					attrs={{ class: 'flex:1 min-height:0' }}
@@ -138,7 +151,7 @@
 					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					token_count={editor_state.current_token_count}
 					placeholder={editor_state.content_loaded
-						? format_placeholder(diskfile.path_relative)
+						? format_placeholder(diskfile.path_label)
 						: editor_state.content_loading
 							? ''
 							: '[content not loaded]'}

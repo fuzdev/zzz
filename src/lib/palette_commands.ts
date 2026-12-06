@@ -202,8 +202,11 @@ export const create_palette_commands = (
 		add_intent('explorer_mode_set', { mode: 'tree' }, 'show the files as a tree');
 	}
 	if (path) add_intent('file_reveal', { path });
-	if (tree.expanded.size)
+	if (tree.has_expanded) {
 		add_command('tree_collapse_all', 'collapse all folders', () => tree.collapse_all());
+	} else if (tree.rows.length) {
+		add_command('tree_expand_all', 'expand all folders', () => tree.expand_all());
+	}
 
 	// the markdown view
 	if (selected_tab && path && to_diskfile_content_kind(path) === 'markdown') {
@@ -274,7 +277,7 @@ export const create_palette_commands = (
 	for (const project of app.projects.items.values) {
 		if (project.id === app.projects.active_id) continue;
 		// by root where two share a name
-		const name = names.get(project.name)! > 1 ? project.root : project.name;
+		const name = names.get(project.name)! > 1 ? project.root_label : project.name;
 		add_intent('project_activate', { root: project.root }, `switch to the project ${name}`);
 	}
 

@@ -116,7 +116,7 @@ export const to_failed_file_parts_message = (failed: ReadonlyArray<DiskfilePart>
 	const errors: Map<string, string> = new Map();
 	for (const part of failed) {
 		const error = part.diskfile?.content_error;
-		if (part.path && error != null) errors.set(part.path, error);
+		if (part.path && error != null) errors.set(part.diskfile?.path_label ?? part.path, error);
 	}
 	const files = Array.from(errors, ([path, error]) => `${path}: ${error}`).join('; ');
 	return failed.length === 1

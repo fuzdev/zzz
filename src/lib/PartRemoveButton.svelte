@@ -22,7 +22,7 @@
 		part.name
 			? `"${part.name}"`
 			: part.type === 'diskfile' && part.path
-				? `"${part.diskfile?.path_relative || part.path}"`
+				? `"${part.diskfile?.path_label || part.path}"`
 				: null
 	);
 </script>

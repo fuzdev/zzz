@@ -38,8 +38,8 @@
 		<span class="chip" class:color_c_60={job.status === 'failed'}>{job.status}</span>
 		<span>{job.kind}</span>
 		{#if show_input}
-			<small class="word-break:break-all" title={job.input_path}>
-				{app.diskfiles.to_relative_path(job.input_path) || job.input_path}
+			<small class="word-break:break-all">
+				{app.diskfiles.to_path_label(job.input_path)}
 			</small>
 		{/if}
 		{#if job.status === 'running'}

@@ -4,7 +4,7 @@ import type { JsonrpcErrorObject } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import { type Datetime } from './datetime.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import type { DiskfileDirectoryPath, DiskfilePath } from './diskfile_types.ts';
-import type { FileIndexIgnoreRule } from './diskfile_helpers.ts';
+import { to_home_path, type FileIndexIgnoreRule } from './diskfile_helpers.ts';
 import {
 	ProjectJson,
 	type ProjectEntryJson,
@@ -48,6 +48,9 @@ export class Project extends Cell<typeof ProjectJson> {
 	 * Transient client state, not serialized.
 	 */
 	last_focus: DiskfileDirectoryPath | null = $state.raw(null);
+
+	/** The root as zzz prints it, `~`-relative under the daemon's home (`to_home_path`). */
+	readonly root_label: string = $derived(to_home_path(this.root, this.app.home_dir));
 
 	/**
 	 * Where new files and folders go: the last open's focus while it's still

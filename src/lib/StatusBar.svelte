@@ -80,7 +80,7 @@
 		align="start"
 		popover_container_attrs={{ class: 'min-width:0 display:flex' }}
 		class="status-bar-item plain"
-		title={active ? `${active.root} — switch projects` : 'open a project'}
+		title={active ? `${active.root_label} — switch projects` : 'open a project'}
 	>
 		<span class="ellipsis">{active?.name ?? 'no project'}</span>
 		<span aria-hidden="true">▾</span>

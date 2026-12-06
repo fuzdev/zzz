@@ -51,7 +51,7 @@
 	import DiskfileDormantNotice from './DiskfileDormantNotice.svelte';
 	import DiskfileConflictNotice, { save_from_view } from './DiskfileConflictNotice.svelte';
 	import DiskfileSaveErrorNotice from './DiskfileSaveErrorNotice.svelte';
-	import DiskfileCompareView from './DiskfileCompareView.svelte';
+	import DiskfileCompareView, { return_focus_on_compare_stop } from './DiskfileCompareView.svelte';
 	import TutorialForDiskfiles from './TutorialForDiskfiles.svelte';
 	import DiskfileLoadingNotice from './DiskfileLoadingNotice.svelte';
 	import Icon from './Icon.svelte';
@@ -142,6 +142,12 @@
 	let root_el: HTMLElement | undefined = $state.raw();
 	let conflict_notice: { focus: () => boolean } | undefined = $state.raw();
 	let compare_view: { focus: () => void } | undefined = $state.raw();
+
+	return_focus_on_compare_stop(
+		app,
+		() => tab,
+		() => root_el
+	);
 
 	// the text the editor holds - a CRLF file's line breaks read as the textarea reads them, so its
 	// caret and mdz's offsets agree; typing writes the textarea's text to the draft, as it always has.
@@ -469,7 +475,14 @@
 			<DiskfileConflictNotice
 				bind:this={conflict_notice}
 				{editor_state}
-				onresolve={() => (tab.comparing ? compare_view?.focus() : source_editor?.focus())}
+				onresolve={() => {
+					if (tab.comparing) {
+						compare_view?.focus();
+					} else {
+						// the shown pane — the source, else the preview alone (`focus_key`)
+						app.ui.pending_element_to_focus_key = tab.id;
+					}
+				}}
 				{tab}
 				attrs={{ class: 'px_md py_xs' }}
 			/>
@@ -479,7 +492,6 @@
 					bind:this={compare_view}
 					{editor_state}
 					{tab}
-					onclose={() => source_editor?.focus()}
 					focus_key={tab.id}
 					bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 					attrs={{ class: 'flex:1 min-height:0' }}
@@ -500,7 +512,7 @@
 							focus_key={tab.comparing ? null : tab.id}
 							bind:pending_element_to_focus_key={app.ui.pending_element_to_focus_key}
 							placeholder={editor_state.content_loaded
-								? format_placeholder(diskfile.path_relative)
+								? format_placeholder(diskfile.path_label)
 								: editor_state.content_loading
 									? ''
 									: '[content not loaded]'}

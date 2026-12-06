@@ -49,6 +49,44 @@ const dir_row = (path: string, root: string = '/w/'): DiskfileTreeDirRow => {
 	return row;
 };
 
+describe('collapse all and expand all', () => {
+	test('expand all restores what collapse all closed, a root left collapsed staying so', () => {
+		app.scoped_dirs = ['/v/'];
+		write('/w/a/b/x.md');
+		write('/w/a/y.md');
+		write('/w/e/z.md');
+		write('/v/y.md', '/v/');
+		const { tree } = app.diskfiles.explorer;
+		tree.set_expanded(dir_row('/w/a/'), true);
+		tree.set_expanded(dir_row('/v/', '/v/'), false);
+		const before = outline(tree.rows);
+		assert.isTrue(tree.has_expanded);
+
+		tree.collapse_all();
+		assert.isFalse(tree.has_expanded);
+		assert.deepEqual(outline(tree.rows), ['+ /w/', '+ /v/']);
+
+		tree.expand_all();
+		assert.deepEqual(outline(tree.rows), before);
+		assert.isNull(app.workspace.tree_collapsed_all, 'used once');
+	});
+
+	test('with nothing kept, or nothing kept showing, expand all opens every root a level', () => {
+		write('/w/a/x.md');
+		const { tree } = app.diskfiles.explorer;
+		// nothing kept: collapsed by hand
+		tree.set_expanded(dir_row('/w/'), false);
+		assert.isFalse(tree.has_expanded);
+		tree.expand_all();
+		assert.deepEqual(outline(tree.rows), ['- /w/', '  + a']);
+		// kept, but all closed: a collapse of a collapsed tree
+		tree.set_expanded(dir_row('/w/'), false);
+		tree.collapse_all();
+		tree.expand_all();
+		assert.deepEqual(outline(tree.rows), ['- /w/', '  + a']);
+	});
+});
+
 describe('expand all below and collapse below', () => {
 	test('expand all below opens every folder under the row, and no ignored one', () => {
 		app.scoped_dirs = ['/w/a/node_modules/pkg/'];

@@ -76,30 +76,39 @@ describe('format_project_fallback', () => {
 
 	test('names the registry and why it was passed over', () => {
 		assert.strictEqual(
-			format_project_fallback({ kind: 'unregistered', registry_path }),
+			format_project_fallback({ kind: 'unregistered', registry_path }, null),
 			'/dev/repos.toml lists no cloned repo holding it'
 		);
 		assert.strictEqual(
-			format_project_fallback({
-				kind: 'registry_refused',
-				registry_path,
-				reason: 'registry_untrusted'
-			}),
+			format_project_fallback(
+				{
+					kind: 'registry_refused',
+					registry_path,
+					reason: 'registry_untrusted'
+				},
+				null
+			),
 			"/dev/repos.toml isn't trusted: it or a folder above it has another owner or loose permissions"
 		);
 		assert.strictEqual(
-			format_project_fallback({
-				kind: 'registry_refused',
-				registry_path,
-				reason: 'registry_not_confined'
-			}),
+			format_project_fallback(
+				{
+					kind: 'registry_refused',
+					registry_path,
+					reason: 'registry_not_confined'
+				},
+				null
+			),
 			'/dev/repos.toml is a link out of its folder, or through another link'
 		);
 	});
 
 	test('an unknown reason is shown as given', () => {
 		assert.strictEqual(
-			format_project_fallback({ kind: 'registry_refused', registry_path, reason: 'new_reason' }),
+			format_project_fallback(
+				{ kind: 'registry_refused', registry_path, reason: 'new_reason' },
+				null
+			),
 			'/dev/repos.toml was refused (new_reason)'
 		);
 	});
@@ -110,19 +119,42 @@ describe('format_project_opened', () => {
 
 	test('names the root only when it differs from the path', () => {
 		assert.strictEqual(
-			format_project_opened('/dev/zzz', { root, kind: 'git_repo', fallback: null }),
-			'Opened /dev/zzz/ — a git checkout.'
+			format_project_opened('/dev/zzz', { root, kind: 'git_repo', fallback: null }, null),
+			'Opened /dev/zzz — a git checkout.'
 		);
 		assert.strictEqual(
-			format_project_opened('/dev/zzz/src/a.ts', {
-				root,
-				kind: 'git_repo',
-				fallback: {
-					kind: 'unregistered',
-					registry_path: parse_or_throw(DiskfilePath, '/dev/repos.toml')
-				}
-			}),
-			'Opened /dev/zzz/src/a.ts, rooted at /dev/zzz/ — a git checkout; /dev/repos.toml lists no cloned repo holding it.'
+			format_project_opened(
+				'/dev/zzz/src/a.ts',
+				{
+					root,
+					kind: 'git_repo',
+					fallback: {
+						kind: 'unregistered',
+						registry_path: parse_or_throw(DiskfilePath, '/dev/repos.toml')
+					}
+				},
+				null
+			),
+			'Opened /dev/zzz/src/a.ts, rooted at /dev/zzz — a git checkout; /dev/repos.toml lists no cloned repo holding it.'
+		);
+	});
+
+	test('prints paths under the home `~`-relative', () => {
+		const home_root = parse_or_throw(DiskfileDirectoryPath, '/home/me/dev/zzz/');
+		assert.strictEqual(
+			format_project_opened(
+				'/home/me/dev/zzz/src/a.ts',
+				{
+					root: home_root,
+					kind: 'git_repo',
+					fallback: {
+						kind: 'unregistered',
+						registry_path: parse_or_throw(DiskfilePath, '/home/me/dev/repos.toml')
+					}
+				},
+				'/home/me/'
+			),
+			'Opened ~/dev/zzz/src/a.ts, rooted at ~/dev/zzz — a git checkout; ~/dev/repos.toml lists no cloned repo holding it.'
 		);
 	});
 });

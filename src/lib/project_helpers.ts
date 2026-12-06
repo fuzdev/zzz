@@ -2,6 +2,7 @@ import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import type { Result } from '@fuzdev/fuz_util/result.ts';
 
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
+import { to_home_path } from './diskfile_helpers.ts';
 import type { ProjectFallbackJson, ProjectInfoJson, ProjectKind } from './project_types.ts';
 import type { Frontend } from './frontend.svelte.ts';
 
@@ -63,12 +64,16 @@ const REGISTRY_REFUSAL_PHRASES: Record<string, string> = {
  * project is in none of the registry's present entries, or is the root of a
  * checkout with none present.
  */
-export const format_project_fallback = (fallback: ProjectFallbackJson): string => {
+export const format_project_fallback = (
+	fallback: ProjectFallbackJson,
+	home_dir: string | null
+): string => {
+	const registry_path = to_home_path(fallback.registry_path, home_dir);
 	if (fallback.kind === 'unregistered') {
-		return `${fallback.registry_path} lists no cloned repo holding it`;
+		return `${registry_path} lists no cloned repo holding it`;
 	}
 	const { reason } = fallback;
-	return `${fallback.registry_path} ${REGISTRY_REFUSAL_PHRASES[reason] ?? `was refused (${reason})`}`;
+	return `${registry_path} ${REGISTRY_REFUSAL_PHRASES[reason] ?? `was refused (${reason})`}`;
 };
 
 /**
@@ -77,13 +82,15 @@ export const format_project_fallback = (fallback: ProjectFallbackJson): string =
  */
 export const format_project_opened = (
 	path: string,
-	project: Pick<ProjectInfoJson, 'root' | 'kind' | 'fallback'>
+	project: Pick<ProjectInfoJson, 'root' | 'kind' | 'fallback'>,
+	home_dir: string | null
 ): string => {
+	const root = to_home_path(project.root, home_dir);
 	const at =
 		path === project.root || `${path}/` === project.root
-			? `Opened ${project.root}`
-			: `Opened ${path}, rooted at ${project.root}`;
-	const why = project.fallback ? `; ${format_project_fallback(project.fallback)}` : '';
+			? `Opened ${root}`
+			: `Opened ${to_home_path(path, home_dir)}, rooted at ${root}`;
+	const why = project.fallback ? `; ${format_project_fallback(project.fallback, home_dir)}` : '';
 	return `${at} — ${PROJECT_KIND_PHRASES[project.kind]}${why}.`;
 };
 
@@ -153,6 +160,9 @@ export const open_project_path = async (
 	// `null` when it's closed already — a close this client applied after the open landed
 	const project = root ? app.projects.get_by_root(root) : undefined;
 	if (project)
-		app.projects.open_notice = { message: format_project_opened(path, project), error: false };
+		app.projects.open_notice = {
+			message: format_project_opened(path, project, app.home_dir),
+			error: false
+		};
 	return file;
 };

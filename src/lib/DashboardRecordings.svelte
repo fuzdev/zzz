@@ -6,6 +6,7 @@
 	import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_home_path } from './diskfile_helpers.ts';
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import { DiskfileDirectoryPath, type DiskfilePath } from './diskfile_types.ts';
 	import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
@@ -112,7 +113,7 @@
 				disabled={recordings_dir === null}
 				title={recordings_dir === null
 					? 'waiting for the session to load'
-					: `record to a new file in ${recordings_dir}`}
+					: `record to a new file in ${to_home_path(recordings_dir, app.home_dir)}/`}
 				onclick={() => {
 					// in the click itself: the microphone opens only on a user gesture
 					if (recordings_dir) recorder.start(recordings_dir).catch(() => undefined);

@@ -98,10 +98,16 @@ export class Diskfile extends Cell<typeof DiskfileJson> {
 		this.app.parts.find_part_by_diskfile_path(this.path)
 	);
 
-	/** e.g. `bar/foo.json` inside the zzz dir, or an absolute path outside it. */
+	/**
+	 * e.g. `bar/foo.json` inside the zzz dir, or an absolute path outside it —
+	 * what a prompt's XML `path` attribute names; the UI prints `path_label`.
+	 */
 	readonly path_relative: string | null | undefined = $derived(
 		this.app.diskfiles.to_relative_path(this.path)
 	);
+
+	/** The path as the UI prints it — see `Diskfiles.to_path_label`. */
+	readonly path_label: string = $derived(this.app.diskfiles.to_path_label(this.path));
 
 	/**
 	 * Whether the file's content is loaded (`content_status`). While it isn't

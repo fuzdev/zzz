@@ -229,7 +229,7 @@ describe('a registry project on the projects page', () => {
 		await tick();
 		assert.include(
 			to_visible_text(target),
-			'failed to focus /dev/site/: failed to focus repo: gone'
+			'failed to focus /dev/site: failed to focus repo: gone'
 		);
 	});
 });
@@ -305,7 +305,7 @@ describe('a project opened past a registry on the projects page', () => {
 		await tick();
 		assert.include(
 			to_visible_text(target),
-			'Opened /dev/loose/src, rooted at /dev/loose/ — a git checkout; /dev/repos.toml lists no cloned repo holding it.'
+			'Opened /dev/loose/src, rooted at /dev/loose — a git checkout; /dev/repos.toml lists no cloned repo holding it.'
 		);
 		const entry = app.recent_intents.entries.at(-1);
 		assert.ok(entry);

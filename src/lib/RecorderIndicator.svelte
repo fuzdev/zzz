@@ -2,6 +2,7 @@
 	import { icon_close, icon_pause, icon_stop } from '@fuzdev/fuz_ui/icons.ts';
 
 	import Icon from './Icon.svelte';
+	import { to_home_path } from './diskfile_helpers.ts';
 	import { icon_record } from './media_icons.ts';
 	import type { Recorder } from './recorder.svelte.ts';
 	import { format_recording_duration } from './recording_helpers.ts';
@@ -37,7 +38,9 @@
 			<span>{status}</span>
 			<span class="font_family_mono">{duration_text}</span>
 			{#if filename}
-				<small class="ellipsis text_50" title={path}>{filename}</small>
+				<small class="ellipsis text_50" title={path && to_home_path(path, recorder.app.home_dir)}>
+					{filename}
+				</small>
 			{/if}
 			<label
 				class="row gap_xs3 mb_0"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_home_path } from './diskfile_helpers.ts';
 	import type { DiskfileDirectoryPath } from './diskfile_types.ts';
 	import type { Project } from './project.svelte.ts';
 	import {
@@ -48,7 +49,8 @@
 	const handle_close = async (root: DiskfileDirectoryPath): Promise<void> => {
 		error_message = null;
 		const result = await app.close_project(root);
-		if (!result.ok) error_message = `failed to close ${root}: ${result.error.message}`;
+		if (!result.ok)
+			error_message = `failed to close ${to_home_path(root, app.home_dir)}: ${result.error.message}`;
 	};
 
 	/** Focuses or unfocuses a registry entry of `project`, saying why when it can't. */
@@ -57,7 +59,7 @@
 		const unfocus = project.focused.includes(dir);
 		const result = unfocus ? await project.unfocus_repo(dir) : await project.focus_repo(dir);
 		if (!result.ok) {
-			error_message = `failed to ${unfocus ? 'unfocus' : 'focus'} ${dir}: ${result.error.message}`;
+			error_message = `failed to ${unfocus ? 'unfocus' : 'focus'} ${to_home_path(dir, app.home_dir)}: ${result.error.message}`;
 		}
 	};
 </script>
@@ -129,12 +131,12 @@
 								<span class="flex:1">
 									<strong>{project.name}</strong>
 									<span class="font_size_sm font_family_mono ml_sm" class:text_50={!active}>
-										{project.root}
+										{project.root_label}
 									</span>
 									<small class="ml_sm" class:text_50={!active}>{KIND_LABELS[project.kind]}</small>
 									{#if project.fallback}
 										<small class="block" class:text_50={!active}>
-											{format_project_fallback(project.fallback)}
+											{format_project_fallback(project.fallback, app.home_dir)}
 										</small>
 									{/if}
 									{#if project.watch_status === 'degraded'}

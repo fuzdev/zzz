@@ -670,7 +670,10 @@ export const prompt_create_diskfile = async (
 	diskfiles: Diskfiles,
 	kind: 'file' | 'folder'
 ): Promise<void> => {
-	const name = prompt(`new ${kind} name in ${diskfiles.new_files_dir}:`); // eslint-disable-line no-alert
+	// a folder's path, as the explorer prints one, ends in `/`
+	const dir =
+		diskfiles.new_files_dir && to_home_path(diskfiles.new_files_dir, diskfiles.app.home_dir) + '/';
+	const name = prompt(`new ${kind} name in ${dir}:`); // eslint-disable-line no-alert
 	if (!name) return;
 
 	try {
@@ -734,7 +737,7 @@ export const delete_diskfile = async (
 		await diskfiles.delete(path);
 		return true;
 	} catch (error) {
-		const display_path = diskfiles.to_relative_path(path) || path;
+		const display_path = diskfiles.to_path_label(path);
 		alert(`couldn't delete ${display_path}: ${to_error_message(error)}`); // eslint-disable-line no-alert
 		return false;
 	}

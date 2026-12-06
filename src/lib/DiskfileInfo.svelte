@@ -4,7 +4,6 @@
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import { icon_file } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
-	import { frontend_context } from './frontend.svelte.ts';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 	import DiskfileMetrics from './DiskfileMetrics.svelte';
 
@@ -15,14 +14,12 @@
 		diskfile: Diskfile;
 		editor_state: DiskfileEditorState;
 	} = $props();
-
-	const app = frontend_context.get();
 </script>
 
 <div class="flex flex-direction:column gap_xs width:100%">
 	<small class="word-break:break-all width:100%">
 		<Icon data={icon_file} />
-		{app.diskfiles.to_relative_path(diskfile.path)}
+		{diskfile.path_label}
 	</small>
 
 	<small>

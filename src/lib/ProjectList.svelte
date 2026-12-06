@@ -34,8 +34,8 @@
 					class:selected={active}
 					aria-pressed={active}
 					title={active
-						? `${project.root} is the active project`
-						: `make ${project.root} the active project`}
+						? `${project.root_label} is the active project`
+						: `make ${project.root_label} the active project`}
 					onclick={() => {
 						app.intents.project_activate({ root: project.root });
 						onpick?.();
@@ -44,7 +44,7 @@
 					<span class="flex:1 text-align:left">
 						<span class="block">{project.name}</span>
 						<span class="block font_size_sm font_family_mono" class:text_50={!active}>
-							{project.root}
+							{project.root_label}
 						</span>
 					</span>
 					{#if project.watch_status === 'degraded'}

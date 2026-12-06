@@ -2,6 +2,7 @@
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_home_path } from './diskfile_helpers.ts';
 
 	const app = frontend_context.get();
 	const { capabilities } = app;
@@ -63,13 +64,15 @@
 			{:else if zzz_dir === ''}
 				<small>no zzz directory configured</small>
 			{:else}
-				<small>{zzz_dir}</small>
+				<small>{to_home_path(zzz_dir, app.home_dir)}</small>
 			{/if}
 			{#each scoped_dirs as dir (dir)}
-				<small>{dir}</small>
+				<small>{to_home_path(dir, app.home_dir)}</small>
 			{/each}
 			{#each project_roots as dir (dir)}
-				<small class="text_50">{dir} <span class="font_size_xs">(project)</span></small>
+				<small class="text_50">
+					{to_home_path(dir, app.home_dir)} <span class="font_size_xs">(project)</span>
+				</small>
 			{/each}
 		</div>
 	</div>

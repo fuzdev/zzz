@@ -88,6 +88,7 @@ describe('create_palette_commands', () => {
 		const all = labels(create_palette_commands(app, '/')).filter((l) => !l.startsWith('go '));
 		assert.deepEqual(all, [
 			'show the files as a list',
+			'collapse all folders',
 			'hide the nav',
 			'hide the sidebar',
 			'show the auxbar',
@@ -266,16 +267,24 @@ describe('create_palette_commands', () => {
 		assert.isUndefined(find('show the main menu').chord);
 	});
 
-	test('collapsing all folders is a command, not an intent', () => {
-		assert.notInclude(labels(create_palette_commands(app, '/')), 'collapse all folders');
+	test('collapsing and expanding all folders are commands, not intents', () => {
+		const { tree } = app.diskfiles.explorer;
 		app.intents.file_reveal({ path: MD });
-		const command = find('collapse all folders');
-		assert.isNull(command.recent_key);
+		const expanded = Array.from(tree.expanded);
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'expand all folders');
+		const collapse = find('collapse all folders');
+		assert.isNull(collapse.recent_key);
 		const before = app.recent_intents.entries.length;
-		command.run();
-		assert.strictEqual(app.diskfiles.explorer.tree.expanded.size, 0);
-		assert.strictEqual(app.recent_intents.entries.length, before, 'nothing recorded');
+		collapse.run();
+		assert.strictEqual(tree.expanded.size, 0);
+		assert.isFalse(tree.has_expanded);
 		assert.notInclude(labels(create_palette_commands(app, '/')), 'collapse all folders');
+		const expand = find('expand all folders');
+		assert.isNull(expand.recent_key);
+		expand.run();
+		assert.deepEqual(Array.from(tree.expanded), expanded, 'what the collapse closed');
+		assert.isTrue(tree.has_expanded);
+		assert.strictEqual(app.recent_intents.entries.length, before, 'nothing recorded');
 	});
 
 	test('every key is unique', () => {
@@ -428,7 +437,7 @@ describe('the project commands', () => {
 		app.projects.add({ root: parse_or_throw(DiskfileDirectoryPath, '/c/other/'), name: 'other' });
 		const all = labels(create_palette_commands(app, '/')).filter((l) => l.startsWith('switch'));
 		// the first added is active
-		assert.deepEqual(all, ['switch to the project /b/zzz/', 'switch to the project other']);
+		assert.deepEqual(all, ['switch to the project /b/zzz', 'switch to the project other']);
 	});
 });
 

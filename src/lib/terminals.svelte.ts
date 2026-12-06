@@ -16,6 +16,7 @@ import { TerminalOutputBuffer } from './terminal_helpers.ts';
 import { to_project_terminal_cwd } from './repo_status_poll.svelte.ts';
 import { TerminalDisplay, type TerminalInfo } from './action_specs.ts';
 import type { DiskfileDirectoryPath } from './diskfile_types.ts';
+import { to_home_path } from './diskfile_helpers.ts';
 
 export const TerminalsJson = cell_json_schema(
 	{
@@ -449,7 +450,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 			if (!result.ok) {
 				const what = terminal.display_command
 					? `run "${terminal.display_command}"`
-					: `start a shell in ${terminal.cwd ?? 'the daemon’s folder'}`;
+					: `start a shell in ${terminal.cwd === undefined ? 'the daemon’s folder' : to_home_path(terminal.cwd, this.app.home_dir)}`;
 				terminal.fail(`failed to ${what}: ${result.error.message}`);
 				return;
 			}

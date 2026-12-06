@@ -433,6 +433,11 @@ describe('to_markdown_link_title', () => {
 			]
 		);
 	});
+
+	test('prints paths under the home `~`-relative', () => {
+		const [link] = to_markdown_links(mdz_parse('[a](./gone.md)'), { file_path: FILE, index });
+		assert.strictEqual(to_markdown_link_title(link!, null, '/w/'), 'not found: ~/docs/gone.md');
+	});
 });
 
 describe('to_markdown_link_title for what the index skips', () => {

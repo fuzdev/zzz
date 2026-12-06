@@ -18,6 +18,7 @@ import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts
 import { SidebarViewName, type PaneName } from './action_specs.ts';
 import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
+import type { DiskfileTreeExpansion } from './diskfile_tree_state.svelte.ts';
 
 /**
  * A pane's size in CSS pixels — a side pane's width, the panel's height:
@@ -125,6 +126,12 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 
 	/** The explorer tree's collapsed roots — see `DiskfileTreeState.collapsed_roots`. */
 	readonly tree_collapsed_roots: SvelteSet<string> = new SvelteSet();
+
+	/**
+	 * What the explorer tree's last collapse-all closed, which expanding all
+	 * restores — see `DiskfileTreeState.collapse_all`.
+	 */
+	tree_collapsed_all: DiskfileTreeExpansion | null = $state.raw(null);
 
 	/** The explorer tree's active row's `key` — see `DiskfileTreeState.active_key`. */
 	tree_active_key: string | null = $state.raw(null);

@@ -19,6 +19,7 @@ import type { MdzNode, MdzNodeHeading } from '@fuzdev/mdz/mdz.ts';
 import { mdz_is_safe_reference } from '@fuzdev/mdz/mdz_helpers.ts';
 
 import {
+	to_home_path,
 	to_innermost_unindexed_part,
 	type FileIndexIgnoreRule,
 	type FileIndexUnindexedPart
@@ -515,28 +516,31 @@ const to_unindexed_cause = (part: FileIndexUnindexedPart | null): string => {
  *
  * @param link - a resolved link
  * @param readme_path - for a folder link, the README it opens, if any
+ * @param home_dir - the daemon's home, under which paths print `~`-relative (`to_home_path`)
  */
 export const to_markdown_link_title = (
 	link: MarkdownLink,
-	readme_path: string | null = null
+	readme_path: string | null = null,
+	home_dir: string | null = null
 ): string | null => {
 	const { target, status } = link;
 	if (target.kind !== 'path') return null;
+	const path = to_home_path(target.path, home_dir);
 	switch (status) {
 		case 'broken':
-			return `not found: ${target.path}`;
+			return `not found: ${path}`;
 		case 'outside':
-			return `outside the open projects: ${target.path}`;
+			return `outside the open projects: ${path}`;
 		case 'unfocused':
-			return `in a repo that isn't focused, which the file index doesn't cover: ${target.path}`;
+			return `in a repo that isn't focused, which the file index doesn't cover: ${path}`;
 		case 'skipped':
-			return `not indexed, ${to_unindexed_cause(link.unindexed)}: ${target.path}`;
+			return `not indexed, ${to_unindexed_cause(link.unindexed)}: ${path}`;
 		case 'root_relative':
-			return `not found from the project root: ${target.path}`;
+			return `not found from the project root: ${path}`;
 		case 'directory':
 			return readme_path === null
-				? `a folder, which zzz has no view for: ${target.path}`
-				: `opens the folder's readme: ${readme_path}`;
+				? `a folder, which zzz has no view for: ${path}/`
+				: `opens the folder's readme: ${to_home_path(readme_path, home_dir)}`;
 		default:
 			return null;
 	}

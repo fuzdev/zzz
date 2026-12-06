@@ -249,6 +249,7 @@ describe('prompt_create_diskfile', () => {
 		};
 		const diskfiles = {
 			new_files_dir: '/ws/',
+			app: { home_dir: null },
 			create_file: create('file'),
 			create_directory: create('directory')
 		} as unknown as Diskfiles;
@@ -313,7 +314,7 @@ describe('delete_diskfile', () => {
 	});
 
 	const path = parse_or_throw(DiskfilePath, '/ws/a.txt');
-	const to_relative_path = () => 'ws/a.txt';
+	const to_path_label = () => 'ws/a.txt';
 
 	test('deletes the file', async () => {
 		const deleted: Array<string> = [];
@@ -322,7 +323,7 @@ describe('delete_diskfile', () => {
 				deleted.push(p);
 				return Promise.resolve();
 			},
-			to_relative_path
+			to_path_label
 		} as unknown as Diskfiles;
 		vi.stubGlobal('alert', () => assert.fail('no alert expected'));
 
@@ -336,7 +337,7 @@ describe('delete_diskfile', () => {
 		const diskfiles = {
 			delete: () =>
 				Promise.reject(new Error('failed to delete file: Permission denied: /ws/a.txt')),
-			to_relative_path
+			to_path_label
 		} as unknown as Diskfiles;
 
 		assert.ok(!(await delete_diskfile(diskfiles, path)));

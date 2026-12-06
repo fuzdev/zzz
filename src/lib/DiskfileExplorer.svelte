@@ -9,6 +9,7 @@
 	import DiskfileTree from './DiskfileTree.svelte';
 	import {
 		icon_chevron_up,
+		icon_chevron_down,
 		icon_create_directory,
 		icon_create_file,
 		icon_directory,
@@ -16,7 +17,7 @@
 		icon_project
 	} from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
-	import { prompt_create_diskfile } from './diskfile_helpers.ts';
+	import { prompt_create_diskfile, to_home_path } from './diskfile_helpers.ts';
 	import { create_view_link_onclick } from './nav.ts';
 	import type { DiskfileCreateKind, DiskfileTreeDirRow } from './diskfile_tree_state.svelte.ts';
 	import { icon_microphone } from './media_icons.ts';
@@ -33,6 +34,10 @@
 
 	const { zzz_dir } = $derived(app);
 	const { new_files_dir } = $derived(diskfiles);
+	// a folder's path, as the explorer prints one, ends in `/`
+	const new_files_label = $derived(
+		new_files_dir && to_home_path(new_files_dir, app.home_dir) + '/'
+	);
 	const tree_mode = $derived(app.workspace.explorer_mode === 'tree');
 
 	// TODO need awaitable websocket calls?
@@ -72,7 +77,7 @@
 			{#if new_files_dir}
 				<small class="ellipsis" title="new files and folders go in the active project's root">
 					<Icon data={icon_project} />
-					{new_files_dir}
+					{new_files_label}
 				</small>
 			{:else}
 				<small class="ellipsis">
@@ -89,7 +94,7 @@
 					pending={TODO_create_file_pending}
 					class="plain sized_sm"
 					title={new_files_dir
-						? `create file in ${new_files_dir}`
+						? `create file in ${new_files_label}`
 						: 'open a project to create files'}
 					disabled={!new_files_dir}
 					onclick={() => create('file')}
@@ -103,7 +108,7 @@
 						? 'open a project to record'
 						: recorder.active
 							? 'a recording is under way'
-							: `record audio to a new file in ${new_files_dir}`}
+							: `record audio to a new file in ${new_files_label}`}
 					disabled={!new_files_dir || recorder.active}
 					onclick={() => {
 						// in the click itself: the microphone opens only on a user gesture —
@@ -117,7 +122,7 @@
 					pending={TODO_create_folder_pending}
 					class="plain sized_sm"
 					title={new_files_dir
-						? `create folder in ${new_files_dir}`
+						? `create folder in ${new_files_label}`
 						: 'open a project to create folders'}
 					disabled={!new_files_dir}
 					onclick={() => create('folder')}
@@ -125,15 +130,29 @@
 					<Icon data={icon_create_directory} />
 				</PendingButton>
 				{#if tree_mode}
-					<button
-						type="button"
-						class="plain sized_sm"
-						aria-label="collapse all folders"
-						title="collapse all folders"
-						onclick={() => explorer.tree.collapse_all()}
-					>
-						<Icon data={icon_chevron_up} />
-					</button>
+					{@const { tree } = explorer}
+					{#if tree.has_expanded}
+						<button
+							type="button"
+							class="plain sized_sm"
+							aria-label="collapse all folders"
+							title="collapse all folders"
+							onclick={() => tree.collapse_all()}
+						>
+							<Icon data={icon_chevron_up} />
+						</button>
+					{:else}
+						<button
+							type="button"
+							class="plain sized_sm"
+							aria-label="expand all folders"
+							title="expand all folders"
+							disabled={!tree.rows.length}
+							onclick={() => tree.expand_all()}
+						>
+							<Icon data={icon_chevron_down} />
+						</button>
+					{/if}
 				{:else if diskfiles.explorer_listed.length > 1}
 					<button
 						type="button"

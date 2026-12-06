@@ -113,7 +113,7 @@
 {#if tab && diskfile && editor_state}
 	<Dialog onclose={cancel}>
 		<DialogContent>
-			<h2 class="mt_0">save changes to {diskfile.path_relative ?? diskfile.path}?</h2>
+			<h2 class="mt_0">save changes to {diskfile.path_label}?</h2>
 			<p>
 				{#if editor_state.dormant}
 					It has unsaved edits, and its project isn't open, so it can't be saved now. Keeping the

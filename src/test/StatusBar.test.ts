@@ -225,7 +225,7 @@ describe('the status bar', () => {
 		const b = app.projects.add(project_info('/w/b/', 'b', 'plain_dir'));
 		app.projects.activate(a.id);
 		flushSync();
-		const switcher = target.querySelector<HTMLButtonElement>('button[title^="/w/a/"]')!;
+		const switcher = target.querySelector<HTMLButtonElement>('button[title^="/w/a — "]')!;
 		assert.include(to_visible_text(switcher), 'a');
 		switcher.click();
 		flushSync();
@@ -240,7 +240,7 @@ describe('the status bar', () => {
 		flushSync();
 		assert.strictEqual(app.projects.active_id, b.id);
 		assert.strictEqual(target.querySelectorAll('li button').length, 0, 'a pick closes it');
-		assert.ok(target.querySelector('button[title^="/w/b/"]'));
+		assert.ok(target.querySelector('button[title^="/w/b — "]'));
 	});
 
 	test("polls the active checkout's git status through the real api, and no plain dir's", async () => {

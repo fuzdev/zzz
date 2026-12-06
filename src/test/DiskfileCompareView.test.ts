@@ -260,10 +260,64 @@ describe('the compare view', () => {
 
 		click(find_buttons(alert, 'compare')[0]);
 		click(find_buttons(target, 'close')[0]);
+		assert.strictEqual(document.activeElement, textarea, 'the close refocuses the editor');
 		click(find_buttons(alert, 'compare')[0]);
 		click(find_buttons(alert, 'keep the disk version')[0]);
 
-		assert.deepEqual(hidden_at_focus, [false, false]);
+		assert.strictEqual(document.activeElement, textarea, 'the settling refocuses the editor');
+		// the close's once; the settling's twice — its stop of the compare, then the notice's
+		// resolve, each handing the shown editor the focus, never while it's hidden
+		assert.deepEqual(hidden_at_focus, [false, false, false]);
+	});
+
+	test('stopping from nowhere, as a closing palette leaves it, refocuses the editor', async () => {
+		const a = await disk.load(PATH_TXT, 'v1');
+		const target = render(DiskfileEditorView, { diskfile: a });
+		await flush_reads();
+		flushSync();
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
+		flushSync();
+		(document.activeElement as HTMLElement | null)?.blur();
+		assert.strictEqual(document.activeElement, document.body);
+
+		app.intents.file_compare_set({ tab: TAB_TXT, base: null });
+		flushSync();
+
+		assert.strictEqual(document.activeElement, textarea_of(target));
+	});
+
+	test('stopping leaves a focus outside the view where it is', async () => {
+		const a = await disk.load(PATH_TXT, 'v1');
+		const target = render(DiskfileEditorView, { diskfile: a });
+		await flush_reads();
+		flushSync();
+		app.intents.file_compare_set({ tab: TAB_TXT, base: 'disk' });
+		flushSync();
+		const outside = document.createElement('button');
+		document.body.append(outside);
+		cleanups.push(() => outside.remove());
+		outside.focus();
+
+		app.intents.file_compare_set({ tab: TAB_TXT, base: null });
+		flushSync();
+
+		assert.strictEqual(document.activeElement, outside);
+		assert.isFalse(is_hidden(textarea_of(target)));
+	});
+
+	test("the markdown preview alone takes the focus back from the diff's close", async () => {
+		const b = await disk.load(PATH_MD, '# a\n');
+		const target = render(DiskfileMarkdownView, { diskfile: b });
+		await flush_reads();
+		flushSync();
+		app.intents.markdown_mode_set({ tab: to_file_tab_address(PATH_MD), mode: 'preview' });
+		app.intents.file_compare_set({ tab: to_file_tab_address(PATH_MD), base: 'disk' });
+		flushSync();
+
+		click(find_buttons(target, 'close')[0]);
+
+		assert.strictEqual(document.activeElement, target.querySelector('.markdown-preview'));
+		assert.isNull(target.querySelector('textarea'), 'the preview alone shows');
 	});
 
 	test('a CRLF file is compared as LF, with a note, so one edit shows one line', async () => {

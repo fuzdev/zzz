@@ -66,7 +66,7 @@ describe('the auxbar', () => {
 		const buttons = project_buttons();
 		assert.deepEqual(
 			buttons.map((button) => to_visible_text(button)),
-			['a /w/a/', 'b /w/b/']
+			['a /w/a', 'b /w/b']
 		);
 		assert.deepEqual(
 			buttons.map((button) => button.classList.contains('selected')),
@@ -94,7 +94,7 @@ describe('the auxbar', () => {
 		const a = app.projects.add(plain_info('/w/a/', 'a'));
 		a.watch_status = 'degraded';
 		flushSync();
-		assert.strictEqual(to_visible_text(project_buttons()[0]!), 'a /w/a/ polled');
+		assert.strictEqual(to_visible_text(project_buttons()[0]!), 'a /w/a polled');
 	});
 
 	test('its hide button hides it through the intent', () => {

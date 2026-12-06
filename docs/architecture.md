@@ -454,8 +454,9 @@ commands the app's state can fill the input of (`create_palette_commands`):
 the selected tab's close, pin, reveal, rename, and markdown modes, reopen
 when there's a closed tab — none of these off the workbench, where the
 tabs are hidden — the explorer's other mode, the panels,
-"collapse all folders" (a tree command that isn't an intent — expanded
-folders are view state), the other open projects (`project_activate`), and
+"collapse all folders", or "expand all folders" once nothing is expanded
+(tree commands that aren't intents — expanded folders are view state), the
+other open projects (`project_activate`), and
 the views but the one shown where it lives — the sidebar's, the selected
 tab's, not the URL's (`view_show`, `is_view_shown`). A command that would do nothing
 is left out. Typing filters by the label — a match at its start first, then
@@ -1615,7 +1616,11 @@ notice, or the palette — and its base is kept by the tab
 reopened closed tab its compare again, and settling a conflict ends it when
 it leaves the compare nothing to show (a compare from a history entry
 stays). The editor
-stays mounted beneath it, hidden, so its undo survives. The diff is computed
+stays mounted beneath it, hidden, so its undo survives. However a compare
+stops — the diff's close, a compare toggle, the palette, a settled conflict —
+the view's shown pane takes the focus back, as a mode switch's does, when the
+focus was in the view or nowhere (`return_focus_on_compare_stop`); a focus
+elsewhere stays. The diff is computed
 in the browser; above `DISKFILE_COMPARE_FOLD_MAX_LENGTH` a diff leaves its
 unchanged regions out rather than folding them, which would still render
 every line, and isn't highlighted. A base with CRLF or CR line endings is
@@ -2320,11 +2325,14 @@ folder tree (`DiskfileTree`, the default) or as a flat, sortable list
 (`DiskfileList`),
 switched by the folder toggle in its header (the `explorer_mode_set` intent,
 `Workspace.explorer_mode`); the sort controls belong to the list, and
-"collapse all" to the tree. Both show the window's project alone
-(`Diskfiles.explorer_roots`). The tree has one top row per root — the
-app directory, each scoped directory, the active project's root — labeled
-with the root's path, and under it folders before files, each sorted by name
-(case-insensitive, numbers by value), with names relative to their folder. A
+"collapse all" to the tree — "expand all" while nothing is expanded, which
+reopens what the last collapse closed (`DiskfileTreeState.collapse_all` keeps
+it in the workspace), else every root a level. Both show the window's
+project alone (`Diskfiles.explorer_roots`). The tree has one top row per
+root — the app directory, each scoped directory, the active project's root
+— labeled with the root's path (`~`-relative under the home), and under it
+folders before files, each sorted by name (case-insensitive, numbers by
+value), with names relative to their folder. A
 chain of folders that each hold only the next shows as one row, `a/b/c`,
 expanded or collapsed as one, and expanded only while every folder in it is,
 so a row that joins a folder below it (`x` and `a/b` become `x/a/b` when

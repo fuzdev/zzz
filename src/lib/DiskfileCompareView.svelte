@@ -1,12 +1,51 @@
+<script module lang="ts">
+	import { untrack } from 'svelte';
+
+	import type { EditorTab } from './editor_tab.svelte.ts';
+	import type { Frontend } from './frontend.svelte.ts';
+
+	/**
+	 * Hands the focus back when the tab stops comparing — by the diff's close,
+	 * the palette, a settled conflict — to whichever of the view's panes shows
+	 * then (its `focus_key`), as a mode switch does. Only from the view or
+	 * from nowhere: the diff about to unmount, the editor hidden under it, or
+	 * `<body>`, where a closing palette leaves it when its opener is gone —
+	 * a focus elsewhere stays. Call it in a file view's init.
+	 *
+	 * @param app - the frontend, whose `ui.pending_element_to_focus_key` a pane's `focus_key` takes
+	 * @param tab - the view's tab, read as it changes
+	 * @param get_root - the view's element, read when the compare stops
+	 */
+	export const return_focus_on_compare_stop = (
+		app: Frontend,
+		tab: () => EditorTab,
+		get_root: () => HTMLElement | undefined
+	): void => {
+		let was_comparing = untrack(() => tab().comparing);
+		// before the DOM updates, while the diff still holds the focus it's about to drop
+		$effect.pre(() => {
+			const t = tab();
+			const comparing = t.comparing;
+			if (comparing === was_comparing) return;
+			was_comparing = comparing;
+			if (comparing) return;
+			untrack(() => {
+				if (t.group !== app.editor.active_group || t.group.selected_tab !== t) return;
+				const focused = document.activeElement;
+				if (focused && focused !== document.body && !get_root()?.contains(focused)) return;
+				app.ui.pending_element_to_focus_key = t.id;
+			});
+		});
+	};
+</script>
+
 <script lang="ts">
 	import CodeDiff from '@fuzdev/fuz_code/CodeDiff.svelte';
-	import { flushSync } from 'svelte';
 	import { icon_close } from '@fuzdev/fuz_ui/icons.ts';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
-	import type { EditorTab } from './editor_tab.svelte.ts';
 	import type { HistoryEntry } from './diskfile_history.svelte.ts';
 	import { lang_for_path } from './path_lang.ts';
 	import { DISKFILE_COMPARE_FOLD_MAX_LENGTH } from './diskfile_compare.ts';
@@ -16,7 +55,6 @@
 	let {
 		editor_state,
 		tab,
-		onclose,
 		focus_key,
 		pending_element_to_focus_key = $bindable(),
 		attrs
@@ -25,8 +63,6 @@
 		editor_state: DiskfileEditorState;
 		/** The tab comparing it (`EditorTab.compare_base`). */
 		tab: EditorTab;
-		/** Called after the user stops comparing here, e.g. to refocus the editor. */
-		onclose?: (() => void) | undefined;
 		/** Focuses the base picker when `pending_element_to_focus_key` equals it, then clears that. */
 		focus_key?: string | number | null | undefined;
 		pending_element_to_focus_key?: string | number | null | undefined;
@@ -136,10 +172,8 @@
 			class="plain sized_sm"
 			title="stop comparing, back to the editor"
 			onclick={() => {
+				// the view's shown pane takes the focus (`return_focus_on_compare_stop`)
 				app.intents.file_compare_set({ tab: tab.address, group: tab.group.id, base: null });
-				// the editor shows again before `onclose` focuses it
-				flushSync();
-				onclose?.();
 			}}
 		>
 			<Icon data={icon_close} /> <span class="ml_xs">close</span>

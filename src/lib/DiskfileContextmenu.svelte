@@ -168,7 +168,7 @@
 						run={async () => {
 							// TODO @many better confirmation
 							// eslint-disable-next-line no-alert
-							if (confirm(`Are you sure you want to delete ${diskfiles.to_relative_path(path)}?`)) {
+							if (confirm(`Are you sure you want to delete ${diskfiles.to_path_label(path)}?`)) {
 								await delete_diskfile(diskfiles, path);
 							}
 						}}

@@ -5,6 +5,7 @@
 	import { icon_directory, icon_file } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_home_path } from './diskfile_helpers.ts';
 	import type { DiskfileTreeNamingRow } from './diskfile_tree_state.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -44,7 +45,8 @@
 		index: number;
 	} = $props();
 
-	const { diskfiles } = frontend_context.get();
+	const app = frontend_context.get();
+	const { diskfiles } = app;
 	const { tree } = diskfiles.explorer;
 
 	const error_id = $props.id();
@@ -144,7 +146,7 @@
 
 	const label = $derived(
 		row.kind === 'create'
-			? `new ${row.create_kind} name in ${row.path}`
+			? `new ${row.create_kind} name in ${to_home_path(row.path, app.home_dir)}/`
 			: `new name for ${row.label}`
 	);
 </script>

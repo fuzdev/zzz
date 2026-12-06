@@ -31,7 +31,7 @@
 
 	const app = frontend_context.get();
 
-	const label = $derived(app.diskfiles.to_relative_path(path));
+	const label = $derived(app.diskfiles.to_path_label(path));
 	const status = $derived(to_diskfile_status(app.diskfiles, path));
 
 	// TODO add a visible status when open in a tab

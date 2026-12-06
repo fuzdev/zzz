@@ -117,7 +117,15 @@
 					class:shown={terminal === active}
 					inert={terminal !== active}
 				>
-					<TerminalPanelView bind:this={views[terminal.id]} {terminal} />
+					<TerminalPanelView
+						bind:this={
+							() => views[terminal.id],
+							(view) => {
+								views[terminal.id] = view;
+							}
+						}
+						{terminal}
+					/>
 				</div>
 			{/each}
 			{#if !terminals.listed.length}

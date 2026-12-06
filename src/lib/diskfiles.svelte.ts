@@ -37,6 +37,7 @@ import {
 	to_diskfile_unloaded_message,
 	to_innermost_unindexed_part,
 	to_file_directories,
+	to_home_path,
 	to_innermost_root,
 	to_relative_path,
 	type DiskfileAbsence,
@@ -1979,6 +1980,19 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			this.index.tree_index.get_children(dir).files,
 			source_path
 		) as Array<DiskfilePath>;
+	}
+
+	/**
+	 * A path as the UI prints it: relative inside the zzz dir, else
+	 * `~`-relative under the daemon's home (`to_home_path`), else absolute.
+	 */
+	to_path_label(path: string): string {
+		const { zzz_dir } = this.app;
+		if (zzz_dir) {
+			const relative = to_relative_path(path, zzz_dir);
+			if (relative !== path) return relative;
+		}
+		return to_home_path(path, this.app.home_dir);
 	}
 
 	// TODO make this a derived property?

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
-	import type { MarkdownLink } from './markdown_links.ts';
+	import { frontend_context } from './frontend.svelte.ts';
+	import { to_markdown_link_title, type MarkdownLink } from './markdown_links.ts';
 
 	/**
 	 * A markdown document's broken links — relative paths the file index says
@@ -22,6 +23,8 @@
 		attrs?: SvelteHTMLElements['section'] | undefined;
 	} = $props();
 
+	const app = frontend_context.get_maybe();
+
 	const broken = $derived(
 		links.flatMap((link, index) => (link.status === 'broken' ? [{ link, index }] : []))
 	);
@@ -37,7 +40,7 @@
 				<button
 					type="button"
 					class="broken-link plain listitem sized_sm"
-					title={link.target.kind === 'path' ? `not found: ${link.target.path}` : undefined}
+					title={to_markdown_link_title(link, null, app?.home_dir ?? null) ?? undefined}
 					onclick={() => onselect(index, link)}
 				>
 					<span class="ellipsis">{link.text || link.reference}</span>

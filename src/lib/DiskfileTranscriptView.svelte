@@ -193,7 +193,7 @@
 				<div class="px_md mb_lg flex flex-direction:column gap_xs width:100%">
 					<small class="word-break:break-all width:100%">
 						<Icon data={icon_file} />
-						{app.diskfiles.to_relative_path(diskfile.path)}
+						{diskfile.path_label}
 					</small>
 					<small>
 						<div>read-only — a transcript is tool output</div>

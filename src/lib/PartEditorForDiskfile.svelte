@@ -54,7 +54,7 @@
 <div class="mb_xs">
 	{#if diskfile}
 		<small class="mb_xs block overflow:hidden white-space:break-spaces">
-			{diskfile.path_relative}
+			{diskfile.path_label}
 		</small>
 	{/if}
 	<button
@@ -115,7 +115,7 @@
 				}
 				token_count={editor_state.current_token_count}
 				placeholder={editor_state.content_loaded
-					? format_placeholder(diskfile.path_relative)
+					? format_placeholder(diskfile.path_label)
 					: editor_state.content_loading
 						? ''
 						: '[content not loaded]'}

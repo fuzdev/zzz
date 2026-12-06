@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_home_path } from './diskfile_helpers.ts';
 	import type { DiskfileDirectoryPath } from './diskfile_types.ts';
 	import type { Project } from './project.svelte.ts';
 	import { format_repo_status, RepoStatusPoll } from './repo_status_poll.svelte.ts';
@@ -44,7 +45,9 @@
 <p class="font_size_sm text_50 mb_0">
 	{project.entries.length}
 	{project.entries.length === 1 ? 'entry' : 'entries'} in
-	<span class="font_family_mono">{project.registry_path}</span>
+	<span class="font_family_mono">
+		{project.registry_path && to_home_path(project.registry_path, app.home_dir)}
+	</span>
 	— {project.focused.length || 'none'} focused
 	<button
 		type="button"

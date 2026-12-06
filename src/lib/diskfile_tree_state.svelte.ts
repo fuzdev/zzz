@@ -11,6 +11,7 @@ import {
 	parse_diskfile_rename_name,
 	parse_new_diskfile_name,
 	to_file_directories,
+	to_home_path,
 	to_innermost_root,
 	to_relative_path,
 	to_unindexed_reason
@@ -403,6 +404,8 @@ export interface DiskfileTreeSource {
 	 * shows as a lazy row with no children.
 	 */
 	get_repo: (dir: string) => DiskfileTreeRepo | null;
+	/** What a root's row prints — the root's path when absent. */
+	to_root_label?: (root: string) => string;
 }
 
 /** The `key` of the row for `path` under `root` — NUL can't appear in a path. */
@@ -448,7 +451,7 @@ export const to_diskfile_tree_rows = (
 			key,
 			root,
 			path: root,
-			label: root,
+			label: source.to_root_label?.(root) ?? root,
 			depth: 0,
 			setsize: unique_roots.length,
 			posinset: i + 1,
@@ -537,6 +540,14 @@ const push_children = (
 
 export interface DiskfileTreeStateOptions {
 	app: Frontend;
+}
+
+/** The explorer tree's expansion, as `DiskfileTreeState.collapse_all` keeps it for `expand_all`. */
+export interface DiskfileTreeExpansion {
+	/** The expanded folders — `DiskfileTreeState.expanded`'s paths. */
+	readonly expanded: ReadonlyArray<string>;
+	/** The collapsed roots — `DiskfileTreeState.collapsed_roots`'s paths. */
+	readonly collapsed_roots: ReadonlyArray<string>;
 }
 
 /** What `DiskfileTreeState` adds to a folder's children in the index — see `#extra`. */
@@ -674,7 +685,9 @@ export class DiskfileTreeState {
 						focused: project.focused.includes(dir as DiskfileDirectoryPath)
 					}
 				: null;
-		}
+		},
+		// a folder's path, as the explorer prints one, ends in `/` — `to_home_path` drops it
+		to_root_label: (root) => to_home_path(root, this.app.home_dir) + '/'
 	};
 
 	/**
@@ -801,14 +814,56 @@ export class DiskfileTreeState {
 	}
 
 	/**
-	 * Collapses every folder and root. A hidden active row then acts from its
-	 * root (see `active_index`).
+	 * Whether any root or folder row is expanded — the explorer offers to
+	 * collapse all while one is, else to expand all. A root's row precedes
+	 * everything under it, so the scan stops at the first expanded root: it
+	 * reads at most the roots.
+	 */
+	readonly has_expanded: boolean = $derived(
+		this.rows.some((row) => (row.kind === 'root' || row.kind === 'dir') && row.expanded)
+	);
+
+	/**
+	 * Collapses every folder and root, keeping what it closed for
+	 * `expand_all`. A hidden active row then acts from its root (see
+	 * `active_index`).
+	 *
+	 * @mutates this.app.workspace.tree_collapsed_all - what it closed
 	 */
 	collapse_all(): void {
+		this.app.workspace.tree_collapsed_all = {
+			expanded: Array.from(this.expanded),
+			collapsed_roots: Array.from(this.collapsed_roots)
+		};
 		this.expanded.clear();
 		for (const row of this.rows) {
 			if (row.kind === 'root') this.collapsed_roots.add(row.path);
 		}
+	}
+
+	/**
+	 * Expands what the last `collapse_all` closed — the folders, and the roots
+	 * that were open — else, with nothing kept or nothing it kept showing,
+	 * every root a level. It never walks below what was open: expanding
+	 * every folder of a large root is `expand_all_below`'s, which asks first.
+	 *
+	 * @mutates this.app.workspace.tree_collapsed_all - cleared
+	 */
+	expand_all(): void {
+		const { workspace } = this.app;
+		const kept = workspace.tree_collapsed_all;
+		workspace.tree_collapsed_all = null;
+		if (!kept) {
+			this.collapsed_roots.clear();
+			return;
+		}
+		for (const folder of kept.expanded) this.expanded.add(folder);
+		const collapsed = new Set(kept.collapsed_roots);
+		for (const root of Array.from(this.collapsed_roots)) {
+			if (!collapsed.has(root)) this.collapsed_roots.delete(root);
+		}
+		// what was kept shows nothing expanded — every root closed, its folders under them
+		if (!this.has_expanded) this.collapsed_roots.clear();
 	}
 
 	/** How many files are below the folder at `path` — see `DiskfileTreeIndex.count_files_below`. */
