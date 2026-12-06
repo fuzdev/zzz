@@ -11,7 +11,6 @@
 	const open_file = (path: DiskfilePath): void => {
 		if (!app.diskfiles.has_path(path)) return;
 		app.intents.tab_open({ tab: to_file_tab_address(path), permanent: true });
-		app.intents.view_show({ view: 'files' });
 	};
 </script>
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DashboardSettings from '#lib/DashboardSettings.svelte';
-</script>
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
-<DashboardSettings />
+	open_route_tab(() => ({ kind: 'view', view: 'settings' }));
+</script>

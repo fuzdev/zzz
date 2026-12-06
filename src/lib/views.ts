@@ -27,12 +27,17 @@ import {
 
 import { logo_zzz } from './logos.ts';
 import { icon_microphone } from './media_icons.ts';
-import type { ViewName, ViewTabAddress } from './action_specs.ts';
+import {
+	EditorViewName,
+	SidebarViewName,
+	type ViewName,
+	type ViewTabAddress
+} from './action_specs.ts';
 
 /**
  * Where a view lives in the frame by default: the sidebar, which the nav's
- * rail switches between, or the editor area — until the editor area is in
- * every page, the main area, as the view's page.
+ * rail switches between, or the editor area, as a tab — about and tabs
+ * excepted, routes outside the workbench (`is_workbench_route`).
  */
 export type ViewHome = 'sidebar' | 'editor';
 
@@ -162,3 +167,31 @@ export const to_view_tab_id_error = ({ view, id }: ViewTabAddress): string | nul
 			return id ? null : `the ${view} view's id is a name, not empty`;
 	}
 };
+
+/** Whether `view` shows as a tab of the editor area — a view tab's (`EditorViewName`). */
+export const is_editor_view = (view: ViewName): view is EditorViewName =>
+	parse(EditorViewName, view).ok;
+
+/** Whether `view` lives in the sidebar (`SidebarViewName`). */
+export const is_sidebar_view = (view: ViewName): view is SidebarViewName =>
+	parse(SidebarViewName, view).ok;
+
+/**
+ * The routes outside the workbench, by SvelteKit route id: their pages render
+ * whole in the main area, where every other route shows the editor area.
+ */
+const ROUTES_OUTSIDE_WORKBENCH: ReadonlySet<string> = new Set(['/about', '/tabs']);
+
+/**
+ * Whether the route `route_id` names shows the editor area — all but about
+ * and tabs, and no route (`null`, a page not found, whose error renders whole).
+ */
+export const is_workbench_route = (route_id: string | null): boolean =>
+	route_id !== null && !ROUTES_OUTSIDE_WORKBENCH.has(route_id);
+
+/**
+ * The view a route outside the workbench shows (`is_workbench_route`) —
+ * about's, tabs' — `null` for any other route.
+ */
+export const to_route_outside_view = (route_id: string | null): ViewName | null =>
+	route_id === '/about' ? 'about' : route_id === '/tabs' ? 'tabs' : null;

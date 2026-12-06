@@ -1,5 +1,1 @@
-<script lang="ts">
-	import DashboardChats from '#lib/DashboardChats.svelte';
-</script>
-
-<DashboardChats />
+<!-- the chat list shows in the sidebar (the layout asks for it) -->

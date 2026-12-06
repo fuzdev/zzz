@@ -283,9 +283,10 @@ describe('CommandPalette', () => {
 		key(input, 'Enter');
 		assert.isFalse(app.ui.show_palette);
 		assert.strictEqual(app.diskfiles.selected_path, MD);
-		assert.deepEqual(
-			navigation.goto.mock.calls.map((call) => call[0]),
-			['/files']
+		assert.strictEqual(
+			navigation.goto.mock.calls.length,
+			0,
+			'the tab shows wherever the window is'
 		);
 
 		open();

@@ -15,13 +15,6 @@
 	onMount(() => {
 		app.intents.sidebar_toggle({ view: 'chats', show: true });
 	});
-
-	// TODO refactor? probably belongs at the layout or page level bc it owns focus, but maybe improve?
-	$effect(() => {
-		if (app.chats.selected) {
-			app.ui.pending_element_to_focus_key = app.chats.selected.id;
-		}
-	});
 </script>
 
 {@render children()}

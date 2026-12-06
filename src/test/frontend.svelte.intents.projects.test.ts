@@ -78,7 +78,7 @@ const opened = (root: DiskfileDirectoryPath, name: string): Reply => ({
 });
 
 describe('path_open', () => {
-	test('a file the open indexed opens in a tab, its project active, the files page shown', async () => {
+	test('a file the open indexed opens in a tab, its project active, nothing navigating', async () => {
 		const pending = app.intents.path_open({ path: FILE });
 		await tick();
 		replies[0]!(opened(ROOT, 'w'));
@@ -87,10 +87,7 @@ describe('path_open', () => {
 		assert.deepEqual(result.value, { root: ROOT, file: true });
 		assert.strictEqual(app.projects.active?.root, ROOT);
 		assert.strictEqual(app.diskfiles.selected_path, FILE);
-		assert.deepEqual(
-			navigation.goto.mock.calls.map((call) => call[0]),
-			['/files']
-		);
+		assert.strictEqual(navigation.goto.mock.calls.length, 0);
 		const entry = app.recent_intents.entries.at(-1);
 		assert.ok(entry);
 		assert.strictEqual(entry.outcome, 'applied');
@@ -106,59 +103,15 @@ describe('path_open', () => {
 		assert.strictEqual(navigation.goto.mock.calls.length, 0);
 	});
 
-	test('a page left while the open was in flight stays left, no tab opened', async () => {
+	test('a page left while the open was in flight still gets the tab — the area is on every page', async () => {
 		const pending = app.intents.path_open({ path: FILE });
 		await tick();
 		state.page.url = new URL('http://localhost/chats');
 		replies[0]!(opened(ROOT, 'w'));
 		const result = await pending;
 		assert.ok(result.ok);
-		assert.deepEqual(result.value, { root: ROOT, file: false });
-		assert.isNull(app.diskfiles.selected_path);
-		assert.strictEqual(navigation.goto.mock.calls.length, 0);
-		assert.strictEqual(app.projects.active?.root, ROOT, 'still activated');
-	});
-
-	test('a navigation under way when the open lands settles first, then decides', async () => {
-		const pending = app.intents.path_open({ path: FILE });
-		await tick();
-		// a click elsewhere, still loading when the open lands
-		let settle!: () => void;
-		state.navigating.complete = new Promise<void>((resolve) => (settle = resolve));
-		replies[0]!(opened(ROOT, 'w'));
-		await tick();
-		assert.isNull(app.diskfiles.selected_path, 'waits for it');
-		state.page.url = new URL('http://localhost/chats');
-		settle();
-		const result = await pending;
-		assert.ok(result.ok);
-		assert.deepEqual(result.value, { root: ROOT, file: false });
-		assert.strictEqual(navigation.goto.mock.calls.length, 0);
-	});
-
-	test('a navigation overtaking another is waited out too', async () => {
-		const pending = app.intents.path_open({ path: FILE });
-		await tick();
-		// the strip, aborted by a click elsewhere that is still loading when the strip rejects
-		let abort!: () => void;
-		let settle!: () => void;
-		const click = new Promise<void>((resolve) => (settle = resolve));
-		state.navigating.complete = new Promise<void>(
-			(_resolve, reject) => (abort = () => reject(new Error('aborted')))
-		);
-		replies[0]!(opened(ROOT, 'w'));
-		await tick();
-		state.navigating.complete = click;
-		abort();
-		await tick();
-		assert.isNull(app.diskfiles.selected_path, 'still waiting on the click');
-		state.page.url = new URL('http://localhost/chats');
-		state.navigating.complete = null;
-		settle();
-		const result = await pending;
-		assert.ok(result.ok);
-		assert.deepEqual(result.value, { root: ROOT, file: false });
-		assert.strictEqual(navigation.goto.mock.calls.length, 0);
+		assert.deepEqual(result.value, { root: ROOT, file: true });
+		assert.strictEqual(app.diskfiles.selected_path, FILE);
 	});
 
 	test("a refusal is the call's error, recorded as failed with the daemon's message", async () => {
@@ -188,15 +141,35 @@ describe('project_activate and view_show', () => {
 		assert.strictEqual(app.projects.active?.root, other);
 	});
 
-	test('`view_show` goes to the page, a chat by its id, and not to the page shown', () => {
+	test('`view_show` shows a view where it lives, going to its URL where it has one', () => {
+		const selected = () => app.editor.active_group.selected_tab?.address;
 		app.intents.view_show({ view: 'files' });
+		assert.isTrue(app.workspace.panes.sidebar.show);
+		assert.strictEqual(app.workspace.sidebar_view, 'files');
 		app.intents.view_show({ view: 'home' });
+		assert.isUndefined(selected(), 'home is the empty editor area — no tab');
 		const id = app.chats.add().id;
 		app.intents.view_show({ view: 'chats', id });
+		assert.strictEqual(app.workspace.sidebar_view, 'chats');
+		assert.deepEqual(selected(), { kind: 'chat', id });
+		assert.strictEqual(
+			app.ui.pending_element_to_focus_key,
+			id,
+			"the chat's input asked for the focus"
+		);
 		app.intents.view_show({ view: 'projects' });
+		assert.deepEqual(selected(), { kind: 'view', view: 'projects' });
+		app.intents.view_show({ view: 'home' });
+		assert.deepEqual(selected(), { kind: 'view', view: 'home' }, 'beside other tabs, a home tab');
+		const prompt_id = app.prompts.add().id;
+		app.intents.view_show({ view: 'prompts', id: prompt_id });
+		assert.deepEqual(selected(), { kind: 'view', view: 'prompts', id: prompt_id });
+		app.intents.view_show({ view: 'jobs', id: prompt_id });
+		assert.deepEqual(selected(), { kind: 'view', view: 'jobs' }, 'an id the view takes none of');
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => call[0]),
-			['/files', '/', `/chats/${id}`]
+			// the sidebar's bare views have no location; the page shown isn't gone to
+			['/', `/chats/${id}`, '/', `/prompts/${prompt_id}`, '/jobs']
 		);
 	});
 });

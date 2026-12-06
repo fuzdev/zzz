@@ -1,10 +1,5 @@
 <script lang="ts">
-	import DashboardProviders from '#lib/DashboardProviders.svelte';
-	import PageFooter from '#lib/PageFooter.svelte';
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
-	// TODO @many consider namespacing under `/llms/`
+	open_route_tab(() => ({ kind: 'view', view: 'providers' }));
 </script>
-
-<DashboardProviders />
-
-<PageFooter />

@@ -268,13 +268,15 @@ meaning changes; and `history` —
 
 `Dashboard` lays the app out as a grid: the **nav** on the left, an icon
 rail (`DashboardNav`); the **sidebar** beside it (`Sidebar`); the main area
-the routes render in with the **panel** under it (`TerminalPanel`, below);
+— the editor area (`EditorGroupView`) on every route but about and `/tabs`
+(`is_workbench_route`), which render whole there — with the **panel** under
+it (`TerminalPanel`, below);
 and the **auxbar** on the right (`Auxbar`, the open projects to switch the
 active one), over the **status bar** (`StatusBar`).
 
 The app's views are one registry (`VIEWS` in `views.ts`, a `ViewName`
-each): its label, icon, default home — the sidebar or, as its page, the
-main area — and whether it's an experimental page behind futuremode. The
+each): its label, icon, default home — the sidebar or a tab of the editor
+area — and whether it's an experimental page behind futuremode. The
 rail shows the logo (home, and futuremode's switch), the sidebar's views
 (`SidebarViewName`: the file explorer and the chats), futuremode's pages
 in futuremode, then the main menu's button and settings; the main menu
@@ -282,9 +284,22 @@ in futuremode, then the main menu's button and settings; the main menu
 experimental. A click on a sidebar view's icon shows it in the sidebar
 and focuses it, or hides the sidebar when it shows that view already
 (`sidebar_toggle {view}`, VS Code's activity bar). The workspace keeps the
-sidebar's view (`Workspace.sidebar_view`); the files and chats pages ask
-for theirs as they mount. Until the editor area is in every page, a file
-the explorer opens while another page shows goes to the files page.
+sidebar's view (`Workspace.sidebar_view`); the `/files` and `/chats`
+routes ask for theirs as they mount.
+
+A workbench route renders nothing of its own: it opens or selects its tab
+in the active group (`open_route_tab`, a preview, once the session has
+loaded) — `/chats/<id>` a chat's, `/models/<name>` a view's — so a link or
+a load lands in the editor area. `/` opens none: an empty editor area
+shows home, and the logo opens a home tab only beside other tabs. A
+selection in the area doesn't move the URL yet; links to a view
+(`create_view_link_onclick`: the main menu, the chat and prompt lists, the
+logo) show it by `view_show`, which opens its tab even when the URL already
+names it. `view_show` reveals a view where it lives — the explorer or the
+chat list in the sidebar, any other in a tab, a chat or prompt by its id —
+and goes to its URL. The chat and prompt lists highlight the focused tab's
+(`Chats.selected_id`, `Prompts.selected_id`), none while anything else is
+focused.
 
 The status bar holds, left to right, the sidebar's toggle; the project
 switcher (the active project, its popover the auxbar's list,
@@ -366,8 +381,8 @@ first project of a load, the next after a close) and a link dropping the
 param rewrite the current entry: a change nobody asked for only names where
 the window already is. Entries are SvelteKit's shallow ones, written with
 `pushState` / `replaceState` — not `goto`'s `shallow`, which would take the
-navigation token and abort a full navigation loading at the time
-(`path_open`'s move to `/files`) — so the page doesn't load again.
+navigation token and abort a full navigation loading at the time (a link
+clicked as an open's switch lands) — so the page doesn't load again.
 
 The global chords are data (`KEYMAP` in `keymap.ts`): each binding is a
 chord, the intent it calls, the label the UI shows, and where it applies
@@ -420,8 +435,8 @@ still open, to the indexed files by path — under the explorer's roots
 (`Diskfiles.explorer_roots`: the app directory, the scoped directories, the
 window's project), the home directory as `~`; a match
 at a name's start first), at most `PALETTE_FILES_MAX` of them with a count
-of the rest; one opens in a preview tab (`tab_open`) and shows the files
-page (`view_show`), and Backspace in an empty filter goes back to the
+of the rest; one opens in a preview tab (`tab_open`), and Backspace in an
+empty filter goes back to the
 commands. `Picker`'s filter input names its active item the same way
 (`SortableList`'s `listbox`), and the file picker's rows stay out of the Tab
 order, the filter input keeping the focus.
@@ -1090,7 +1105,7 @@ so tests stand in for the microphone and the network.
 
 ### Playing audio
 
-The files page routes a file to its view by content kind (see [File
+A file's tab routes a file to its view by content kind (see [File
 Editing](#file-editing)); audio gets `DiskfileAudioView`.
 
 The audio view (with its transcript beside it — see
@@ -1196,7 +1211,7 @@ button with a level meter (`Recorder.level`, read from a Web Audio analyser
 on the live stream), and the recordings with their transcripts' first lines.
 It records to `recordings/` in the app directory, so it works with no
 project open. Recordings, transcripts, and jobs are all ordinary files and
-cells — the files page and the jobs page show the same things raw.
+cells — a file's tab and the jobs page show the same things raw.
 
 ## IndexedCollection
 
@@ -1535,7 +1550,7 @@ stale, each time only if it still records that same process.
 
 ## File Editing
 
-The files page picks a file's view in one place, `DiskfileView`, by its
+A file's tab picks a file's view in one place, `DiskfileView`, by its
 content kind (`to_diskfile_content_kind` — the extension, since the file index
 carries no type): audio gets the player (`DiskfileAudioView`, see
 [Playing audio](#playing-audio)), a transcript sidecar `DiskfileTranscriptView`,
@@ -1727,9 +1742,13 @@ per-file editing state, the drafts store, and the metadata index:
   its Uuid or a model or provider by its name (`VIEWS`' `id`), which
   `tab_open` checks (`to_view_tab_id_error`); a chat, prompt, model, or
   provider that isn't there opens a tab saying so. A chat or view holds
-  nothing and asks nothing before closing; a deleted chat's tabs close
-  (`EditorArea.remove_address`), and a parked tab whose chat or thing is
-  gone reads struck through.
+  nothing and asks nothing before closing; a deleted chat's or prompt's
+  tabs close (`EditorArea.remove_address`), and a parked tab whose chat or
+  thing is gone reads struck through. Each prompt has its own tab
+  (`{view: 'prompts', id}`, the prompt list beside it); a chat or prompt
+  made on purpose (a "new" button, a duplicate) opens pinned
+  (`Chats.show`, `Prompts.show`). A file tab without the backend's
+  filesystem says so in its body, and the other kinds still show.
   What a kind holds, asks before closing, and shows — its body, its strip
   label and markers, its context menu — is the kind registry's
   (`EDITOR_TAB_KINDS` in `editor_tab_kinds.ts`, the components in
@@ -1791,7 +1810,7 @@ per-file editing state, the drafts store, and the metadata index:
   disk history goes with it — or the diskfile is removed. How a tab shows
   the file — its markdown mode, compare, caret, and scroll — is the tab's
   (`EditorTab`), not the state's.
-  The `/files` editor, file-part editors, and tabs are views over it, so a
+  A file tab's editor, file-part editors, and other tabs are views over it, so a
   tab switch or remount shows the same draft, selection, and save state; a
   file part sends its draft (see "What gets saved and sent")
 
@@ -1821,7 +1840,7 @@ the write is in flight — more typing, another history entry picked, or an
 external edit landing after the save's own broadcast — the saved content is
 recorded in history but the editor keeps its content and selection, and an
 external edit stays the last-seen disk state. Ctrl+S saves the focused
-editor; the main `/files` view also takes it from anywhere on the page, the
+editor; the active group's file tab also takes it from anywhere on the page, the
 markdown view included when its preview is shown alone and no editor is
 mounted.
 
@@ -2810,7 +2829,7 @@ Population, per capability:
   (hidden from the file index). A transcript's text is whatever was said near
   the microphone — it's shown as text, and nothing sends it to a chat, a
   prompt, or a terminal on its own
-- **Audio files** — the files page shows a file with an audio extension
+- **Audio files** — a file's tab shows a file with an audio extension
   (`diskfile_content_kind.ts`: `.webm`, `.ogg`, `.mp3`, `.wav`, `.flac`,
   `.m4a`, …) in a player instead of the text editor (`DiskfileView` picks;
   `DiskfileAudioView` plays it from the byte route, with finalize, download,

@@ -444,9 +444,9 @@ it, else its git checkout, else the directory, with a path in none of the
 registry's repos opening as its checkout or directory — says where it
 rooted and why, and focuses the repo
 holding the path (./projects.md § Projects). A file the
-open indexed then opens in a tab on `/files`; a directory, or a file the
-index skips (an ignored one), leaves the projects page showing where it
-landed. The daemon
+open indexed then opens in a tab; a directory, or a file the index skips
+(an ignored one), shows the projects page saying where it landed. The
+daemon
 holds the opened directory and the project's root to its root rules
 (§ Environment Variables → `ZZZ_ROOTS_OUTSIDE_HOME`): `zzz ~`, a file directly in `~`,
 `/`, an ancestor of `$HOME`, or anything under `/proc`, `/sys`, or `/dev`

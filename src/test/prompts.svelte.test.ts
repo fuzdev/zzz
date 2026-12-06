@@ -5,7 +5,6 @@ import { test, describe, beforeEach, assert } from 'vitest';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Part } from '#lib/part.svelte.ts';
-import type { Prompt } from '#lib/prompt.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -16,34 +15,30 @@ beforeEach(() => {
 	app = monkeypatch_zzz_for_tests(new Frontend());
 });
 
-/** Selects `prompt` then leaves the prompts route, as navigating elsewhere does. */
-const select_then_leave = (prompt: Prompt): void => {
-	app.prompts.selected_id = prompt.id;
-	app.prompts.selected_id = null;
-};
-
-describe('removing the last selected prompt off its route', () => {
-	test('`remove` forgets it, so nav links stop pointing at it', () => {
+describe('the selected prompt', () => {
+	test('is the focused tab’s, and none while another is focused', () => {
 		const prompt = app.prompts.add();
-		select_then_leave(prompt);
-		assert.strictEqual(app.prompts.selected_id_last_non_null, prompt.id);
-
-		app.prompts.remove(prompt);
-
-		assert.strictEqual(app.prompts.selected_id_last_non_null, null);
-		assert.ok(!app.prompts.items.has(prompt.id));
+		assert.strictEqual(app.prompts.selected_id, null, 'adding a prompt opens no tab');
+		app.prompts.show(prompt.id);
+		assert.strictEqual(app.prompts.selected, prompt);
+		app.intents.tab_open({ tab: { kind: 'view', view: 'prompts' }, permanent: true });
+		assert.strictEqual(app.prompts.selected_id, null, 'the prompts tab is no prompt’s');
 	});
 
-	test('`remove_many` forgets it and keeps it when another prompt is removed', () => {
+	test('`remove` and `remove_many` close the removed prompts’ tabs, and only theirs', () => {
 		const prompt = app.prompts.add();
 		const other = app.prompts.add();
-		select_then_leave(prompt);
+		app.prompts.show(prompt.id, true);
+		app.prompts.show(other.id, true);
 
 		app.prompts.remove_many([other.id]);
-		assert.strictEqual(app.prompts.selected_id_last_non_null, prompt.id);
+		assert.strictEqual(app.prompts.selected_id, prompt.id);
+		assert.strictEqual(app.editor.active_group.ordered_tabs.length, 1);
 
-		app.prompts.remove_many([prompt.id]);
-		assert.strictEqual(app.prompts.selected_id_last_non_null, null);
+		app.prompts.remove(prompt);
+		assert.strictEqual(app.prompts.selected_id, null);
+		assert.strictEqual(app.editor.active_group.ordered_tabs.length, 0);
+		assert.ok(!app.prompts.items.has(prompt.id));
 	});
 });
 

@@ -158,6 +158,35 @@ describe('the ?project= param', () => {
 		assert.strictEqual(fake_history().hrefs.length, hrefs.length, 'the close rewrote in place');
 	});
 
+	test('a route’s tab waits for the load’s param to settle — a project opened for it, a refusal, none', async () => {
+		app.projects.add(info(A));
+		let finish!: () => void;
+		vi.spyOn(app.projects, 'open').mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					finish = () => {
+						const project = app.projects.add(info(C), { activate: false });
+						resolve({
+							ok: true,
+							value: { project, focus: null, opened: true, rev: 1, refused: [] }
+						});
+					};
+				})
+		);
+		await mount_at('http://localhost/files?project=~/c');
+		assert.isFalse(app.projects.url_project_settled, 'the open in flight');
+		finish();
+		await settle();
+		assert.strictEqual(app.projects.active?.root, C);
+		assert.isTrue(app.projects.url_project_settled);
+	});
+
+	test('with no param, or one naming the active project, the load settles at once', async () => {
+		app.projects.add(info(A));
+		await mount_at('http://localhost/files');
+		assert.isTrue(app.projects.url_project_settled);
+	});
+
 	test('a load without it writes the active project’s in place', async () => {
 		app.projects.add(info(A));
 		await mount_at('http://localhost/files');
@@ -352,6 +381,7 @@ describe('the ?project= param', () => {
 		);
 		assert.isNull(app.projects.url_notice?.reopen);
 		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
+		assert.isTrue(app.projects.url_project_settled, 'settled by the refusal');
 	});
 
 	test('a param that doesn’t parse is refused without an open', async () => {

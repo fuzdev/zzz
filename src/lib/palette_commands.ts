@@ -9,7 +9,7 @@
  * @module
  */
 
-import { all_intent_specs } from './action_specs.ts';
+import { all_intent_specs, type ViewName } from './action_specs.ts';
 import type { LocalCallActionMethod } from './action_metatypes.ts';
 import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
 import { prompt_rename_diskfile, to_home_path } from './diskfile_helpers.ts';
@@ -18,7 +18,12 @@ import type { Frontend } from './frontend.svelte.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
 import { MARKDOWN_VIEW_MODES, MARKDOWN_VIEW_MODE_LABELS } from './markdown_view_mode.ts';
 import type { RecentIntent } from './recent_intents.svelte.ts';
-import { LISTED_VIEW_NAMES, to_view_url } from './views.ts';
+import {
+	LISTED_VIEW_NAMES,
+	is_sidebar_view,
+	is_workbench_route,
+	to_route_outside_view
+} from './views.ts';
 import { to_keymap_labels } from './keymap.ts';
 import { to_file_tab_address } from './tab_address.ts';
 
@@ -88,16 +93,16 @@ type IntentInput<TMethod extends LocalCallActionMethod> = Parameters<
 /**
  * Creates the commands the palette offers now, in roster order: tabs, the
  * explorer, the markdown view, the dashboard's panels, the other open
- * projects, and the pages but the one at `pathname`. A command that would
- * do nothing — no tab to close, nothing to go back to, the mode already
- * shown — is left out.
+ * projects, and the views but the one shown on the route `route_id` names
+ * (`is_view_shown`). A command that would do nothing — no tab to close,
+ * nothing to go back to, the mode already shown — is left out.
  *
  * Reads the app's state, so it re-runs inside a `$derived`; the commands'
  * `run`s call `app.intents` and must only run from an event handler.
  */
 export const create_palette_commands = (
 	app: Frontend,
-	pathname: string | null = null
+	route_id: string | null = '/'
 ): Array<PaletteCommand> => {
 	const commands: Array<PaletteCommand> = [];
 
@@ -265,13 +270,33 @@ export const create_palette_commands = (
 		add_intent('project_activate', { root: project.root }, `switch to the project ${name}`);
 	}
 
-	// the pages, but the one shown
+	// the views, but the one shown
 	for (const view of LISTED_VIEW_NAMES) {
-		if (to_view_url(view) === pathname) continue;
+		if (is_view_shown(app, view, route_id)) continue;
 		add_intent('view_show', { view }, view === 'home' ? 'go home' : `go to ${view}`);
 	}
 
 	return commands;
+};
+
+/**
+ * Whether `view` shows already where `view_show` would show it, on the route
+ * `route_id` names — the sidebar showing it; on a workbench route, the
+ * active group's selected tab its own (a chat's or prompt's by id is
+ * another), home an empty editor area; off one, the route's own view
+ * (`to_route_outside_view`), the editor area not shown — so going there
+ * would do nothing. Not the URL's path: it lags the focused tab.
+ */
+export const is_view_shown = (app: Frontend, view: ViewName, route_id: string | null): boolean => {
+	if (is_sidebar_view(view)) {
+		const { panes, sidebar_view } = app.workspace;
+		return panes.sidebar.show && sidebar_view === view;
+	}
+	if (!is_workbench_route(route_id)) return view === to_route_outside_view(route_id);
+	const group = app.editor.active_group;
+	if (view === 'home') return group.ordered_tabs.length === 0;
+	const address = group.selected_tab?.address;
+	return address?.kind === 'view' && address.view === view && address.id === undefined;
 };
 
 /** An indexed file as the palette's file mode matches it, made once per index change. */
@@ -333,16 +358,14 @@ const to_file_match_rank = (entry: PaletteFileEntry, q: string): number => {
  * a match at a name's start, then at a folder's or word's, then inside one,
  * ties by label — at most `PALETTE_FILES_MAX` of them. One pass over
  * `entries` (`to_palette_file_entries`), sorted already, so a keystroke
- * sorts nothing. Each opens its file in a preview tab (`tab_open`) and shows
- * the files page (`view_show`) unless it's shown.
+ * sorts nothing. Each opens its file in a preview tab (`tab_open`).
  *
  * @returns the commands, and how many files matched in all
  */
 export const create_palette_file_commands = (
 	app: Frontend,
 	entries: ReadonlyArray<PaletteFileEntry>,
-	query: string,
-	pathname: string | null = null
+	query: string
 ): { commands: Array<PaletteCommand>; total: number } => {
 	const q = query.trim().toLowerCase();
 	// by rank, each in label order, none longer than the cap the whole is cut to
@@ -355,7 +378,6 @@ export const create_palette_file_commands = (
 		const bucket = buckets[rank]!;
 		if (bucket.length < PALETTE_FILES_MAX) bucket.push(entry);
 	}
-	const files_url = to_view_url('files');
 	const commands = buckets
 		.flat()
 		.slice(0, PALETTE_FILES_MAX)
@@ -365,7 +387,6 @@ export const create_palette_file_commands = (
 			recent_key: null,
 			run: () => {
 				app.intents.tab_open({ tab: to_file_tab_address(path) });
-				if (pathname !== files_url) app.intents.view_show({ view: 'files' });
 			}
 		}));
 	return { commands, total };

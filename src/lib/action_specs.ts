@@ -409,7 +409,7 @@ export type PathOpenInput = Infer<typeof PathOpenInput>;
 /**
  * Output for `path_open`: the root of the project the open landed in —
  * `null` when it was closed here meanwhile — and whether a file opened in a
- * tab, shown on the files page.
+ * tab.
  */
 export const PathOpenOutput = object({ root: nullable(DiskfileDirectoryPath), file: boolean });
 export type PathOpenOutput = Infer<typeof PathOpenOutput>;
@@ -430,7 +430,7 @@ export type ProjectActivateInput = Infer<typeof ProjectActivateInput>;
 export const ProjectActivateOutput = object({ found: boolean });
 export type ProjectActivateOutput = Infer<typeof ProjectActivateOutput>;
 
-/** The app's pages `view_show` goes to, by route — `home` is `/`. */
+/** The app's views `view_show` shows, each with its route — `home` is `/`. */
 export const ViewName = one_of([
 	'home',
 	'about',
@@ -467,7 +467,7 @@ export type SidebarToggleInput = Infer<typeof SidebarToggleInput>;
 export const SidebarToggleOutput = object({ show: boolean, view: SidebarViewName });
 export type SidebarToggleOutput = Infer<typeof SidebarToggleOutput>;
 
-/** Input for `view_show`: the page, and for `chats` or `prompts` the one to show (else ignored). */
+/** Input for `view_show`: the view, and for `chats` or `prompts` the one to show (else ignored). */
 export const ViewShowInput = object({ view: ViewName, id: optional(Uuid) });
 export type ViewShowInput = Infer<typeof ViewShowInput>;
 
@@ -1666,10 +1666,10 @@ export const path_open_action_spec = {
 	input: PathOpenInput,
 	output: PathOpenOutput,
 	async: true,
-	version: 1,
+	version: 2,
 	history: 'none',
 	description:
-		'Open the project holding a path and make it the active one, then a file the open indexed in a tab on the files page.'
+		'Open the project holding a path and make it the active one, then a file the open indexed in a tab of the active editor group.'
 } satisfies IntentActionSpec;
 
 export const file_rename_action_spec = {
@@ -1713,10 +1713,10 @@ export const view_show_action_spec = {
 	input: ViewShowInput,
 	output: fuz_void,
 	async: false,
-	version: 4,
+	version: 5,
 	history: 'navigation',
 	description:
-		"Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown."
+		"Show one of the app's views where it lives: the explorer or the chat list in the sidebar, a page in a tab of the active editor group — a chat or prompt by its id, home only beside other tabs (an empty editor area shows it) — and go to its URL, which the sidebar's views have none of without a chat."
 } satisfies IntentActionSpec;
 
 export const tab_close_resolve_action_spec = {

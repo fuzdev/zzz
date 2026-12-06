@@ -9,7 +9,6 @@
 	import ModelLink from './ModelLink.svelte';
 	import { icon_add, icon_model, icon_provider } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
-	import { to_nav_link_href } from './nav.ts';
 	import { logo_zzz } from './logos.ts';
 	import PageFooter from './PageFooter.svelte';
 
@@ -35,16 +34,13 @@
 	<section class="flex flex-wrap:wrap align-items:start gap_lg">
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<h3 class="mt_0 mb_lg flex align-items:center justify-content:space-between">
-				<a class="font-weight:500 text_80" href={to_nav_link_href(app, 'chats', resolve('/chats'))}>
-					chats
-				</a>
+				<a class="font-weight:500 text_80" href={resolve('/chats')}>chats</a>
 				<button
 					type="button"
 					class="plain icon-button font_size_md"
 					title="create new chat"
 					onclick={() => {
-						const chat = app.chats.add();
-						void app.chats.navigate_to(chat.id);
+						app.chats.add(undefined, true);
 					}}
 				>
 					<Icon data={icon_add} />
@@ -58,8 +54,7 @@
 						type="button"
 						class="palette_d"
 						onclick={() => {
-							const chat = app.chats.add();
-							void app.chats.navigate_to(chat.id);
+							app.chats.add(undefined, true);
 						}}
 					>
 						create your first chat
@@ -69,19 +64,13 @@
 		</div>
 		<div class="panel p_md flex:1 width_atleast_sm" style:max-width="480px">
 			<h3 class="mt_0 mb_lg flex align-items:center justify-content:space-between">
-				<a
-					class="font-weight:500 text_80"
-					href={to_nav_link_href(app, 'prompts', resolve('/prompts'))}
-				>
-					prompts
-				</a>
+				<a class="font-weight:500 text_80" href={resolve('/prompts')}>prompts</a>
 				<button
 					type="button"
 					class="plain icon-button font_size_md"
 					title="create new prompt"
 					onclick={() => {
-						const prompt = app.prompts.add();
-						void app.prompts.navigate_to(prompt.id);
+						app.prompts.show(app.prompts.add().id, true);
 					}}
 				>
 					<Icon data={icon_add} />
@@ -94,8 +83,7 @@
 					<button
 						type="button"
 						onclick={() => {
-							const prompt = app.prompts.add();
-							void app.prompts.navigate_to(prompt.id);
+							app.prompts.show(app.prompts.add().id, true);
 						}}
 					>
 						create your first prompt

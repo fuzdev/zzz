@@ -36,9 +36,7 @@
 		<DiskfileCloseDialog />
 		<!-- TODO user-defined pages should be able to control the full page at runtime -->
 		<Dashboard>
-			<div class="height:100% overflow:auto">
-				{@render children(app)}
-			</div>
+			{@render children(app)}
 		</Dashboard>
 	</ContextmenuRoot>
 </ThemeRoot>

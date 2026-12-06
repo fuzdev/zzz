@@ -107,7 +107,7 @@
 
 	{#if !thread_count}
 		<div class="column-fluid p_md">
-			<ChatInitializer {chat} oninit={(chat_id) => chats.navigate_to(chat_id)} />
+			<ChatInitializer {chat} oninit={(chat_id) => chats.show(chat_id, true)} />
 		</div>
 	{:else if chat.view_mode === 'simple'}
 		<ChatViewSimple {chat} thread={chat.current_thread} />

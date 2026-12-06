@@ -291,18 +291,39 @@ describe('create_palette_commands', () => {
 });
 
 describe('the page and project commands', () => {
-	test('every page but the one shown, each going there', () => {
-		const all = labels(create_palette_commands(app, '/files'));
-		assert.includeMembers(all, ['go home', 'go to chats', 'go to projects', 'go to settings']);
-		assert.notInclude(all, 'go to files', 'the page shown');
-		const command = create_palette_commands(app, '/files').find((c) => c.label === 'go to chats');
+	test('every view but the one shown, each going there', () => {
+		app.intents.view_show({ view: 'files' });
+		const all = labels(create_palette_commands(app));
+		assert.includeMembers(all, ['go to chats', 'go to projects', 'go to settings']);
+		assert.notInclude(all, 'go to files', 'the sidebar shows it');
+		assert.notInclude(all, 'go home', 'an empty editor area is home');
+		const command = create_palette_commands(app).find((c) => c.label === 'go to settings');
 		assert.ok(command);
 		command.run();
-		assert.deepEqual(app.recent_intents.entries.at(-1)?.input, { view: 'chats' });
+		assert.deepEqual(app.recent_intents.entries.at(-1)?.input, { view: 'settings' });
+		assert.deepEqual(app.editor.active_group.selected_tab?.address, {
+			kind: 'view',
+			view: 'settings'
+		});
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => call[0]),
-			['/chats']
+			['/settings']
 		);
+		const after = labels(create_palette_commands(app));
+		assert.notInclude(after, 'go to settings', 'its tab selected');
+		assert.include(after, 'go home', 'beside a tab, a home tab');
+		app.intents.sidebar_toggle({ show: false });
+		assert.include(labels(create_palette_commands(app)), 'go to files', 'the sidebar hidden');
+	});
+
+	test('off the workbench, the route’s own view is the one shown — no editor area', () => {
+		const on_about = labels(create_palette_commands(app, '/about'));
+		assert.notInclude(on_about, 'go to about');
+		assert.include(on_about, 'go home', 'the empty area isn’t shown');
+		app.intents.view_show({ view: 'settings' });
+		assert.include(labels(create_palette_commands(app, '/tabs')), 'go to settings');
+		assert.include(labels(create_palette_commands(app, null)), 'go to about', 'a page not found');
+		assert.include(labels(create_palette_commands(app)), 'go to about');
 	});
 });
 
@@ -383,30 +404,19 @@ describe('the file mode', () => {
 		assert.strictEqual(total, PALETTE_FILES_MAX + 1);
 	});
 
-	test('a file opens in a preview tab and shows the files page, unless shown', () => {
+	test('a file opens in a preview tab, wherever the window is', () => {
 		const [first] = create_palette_file_commands(
 			app,
 			to_palette_file_entries(app),
-			'b.txt',
-			'/chats'
+			'b.txt'
 		).commands;
 		assert.ok(first);
 		first.run();
 		assert.strictEqual(app.editor.active_group.preview_tab?.path, TXT);
 		assert.deepEqual(
 			app.recent_intents.entries.map((e) => [e.method, e.input]),
-			[
-				['tab_open', { tab: { kind: 'file', path: TXT } }],
-				['view_show', { view: 'files' }]
-			]
+			[['tab_open', { tab: { kind: 'file', path: TXT } }]]
 		);
-		create_palette_file_commands(
-			app,
-			to_palette_file_entries(app),
-			'x.md',
-			'/files'
-		).commands[0]!.run();
-		assert.strictEqual(app.recent_intents.entries.at(-1)?.method, 'tab_open');
 	});
 });
 

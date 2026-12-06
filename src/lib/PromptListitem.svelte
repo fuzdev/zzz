@@ -6,6 +6,7 @@
 	import Icon from './Icon.svelte';
 	import PromptContextmenu from './PromptContextmenu.svelte';
 	import type { Prompt } from './prompt.svelte.ts';
+	import { create_view_link_onclick } from './nav.ts';
 
 	const {
 		prompt,
@@ -20,6 +21,7 @@
 	<NavLink
 		href={resolve('/prompts/[prompt_id]', { prompt_id: prompt.id })}
 		{selected}
+		onclick={create_view_link_onclick(prompt.app, 'prompts', prompt.id)}
 		class="justify-content:space-between"
 		style="min-height: 0;"
 	>

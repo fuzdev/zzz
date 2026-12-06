@@ -16,12 +16,21 @@ import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
  * with the focus in it gives it back to where it came from.
  */
 
-const { page } = vi.hoisted(() => ({ page: { url: new URL('http://localhost/settings') } }));
+const { page } = vi.hoisted(() => ({
+	page: {
+		url: new URL('http://localhost/settings'),
+		route: { id: '/settings' as string | null }
+	}
+}));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(() => Promise.resolve()),
 	onNavigate: vi.fn()
 }));
 vi.mock('$app/state', () => ({ page, navigating: { complete: null } }));
+// the editor area's empty state, home, ends in the footer, which needs the site's context
+vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
+// the settings tab's body needs the theme's context
+vi.mock('#lib/DashboardSettings.svelte', () => ({ default: () => undefined }));
 
 let app: Frontend;
 let target: HTMLElement;
@@ -43,6 +52,7 @@ beforeEach(() => {
 		error_message: null,
 		updated: 1
 	};
+	page.route.id = '/settings';
 	target = document.createElement('div');
 	document.body.append(target);
 	outside = document.createElement('button');
@@ -71,6 +81,32 @@ const rail_button = (label: string): HTMLButtonElement => {
 };
 
 const sidebar = (): HTMLElement | null => target.querySelector('aside[aria-label="sidebar"]');
+
+describe('the main area', () => {
+	test('is the editor area on a workbench route, the route rendering beside it', () => {
+		const main = target.querySelector('.dashboard-main')!;
+		assert.include(main.textContent, 'nice web things for the tired', 'home, the empty area');
+		assert.ok(main.querySelector('.main-content'));
+		app.intents.tab_open({ tab: { kind: 'view', view: 'jobs' }, permanent: true });
+		flushSync();
+		assert.notInclude(main.textContent, 'nice web things for the tired');
+	});
+
+	test('is the route alone outside the workbench — about, tabs, a page not found', () => {
+		for (const id of ['/about', '/tabs', null]) {
+			void unmount(mounted);
+			page.route.id = id;
+			mounted = mount(FrontendContextHarness, {
+				target,
+				props: { app, component: Dashboard, props: { children } }
+			});
+			flushSync();
+			const main = target.querySelector('.dashboard-main')!;
+			assert.ok(main.querySelector('.main-content'), String(id));
+			assert.notInclude(main.textContent, 'nice web things for the tired', String(id));
+		}
+	});
+});
 
 describe('the rail', () => {
 	test("shows the sidebar's views, a click on the shown one hiding it", () => {
@@ -113,6 +149,19 @@ describe('the rail', () => {
 		chats.click();
 		flushSync();
 		assert.strictEqual(document.activeElement, chats);
+	});
+
+	test('its settings link shows the settings tab, though the URL names it already', () => {
+		const link = target.querySelector<HTMLAnchorElement>(
+			'nav[aria-label="nav"] a[aria-label="settings"]'
+		);
+		assert.ok(link);
+		link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		flushSync();
+		assert.deepEqual(app.editor.active_group.selected_tab?.address, {
+			kind: 'view',
+			view: 'settings'
+		});
 	});
 
 	test('its main menu button opens the main menu', () => {

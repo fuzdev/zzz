@@ -70,7 +70,6 @@
 
 	const open = (path: DiskfilePath): void => {
 		app.intents.tab_open({ tab: to_file_tab_address(path), permanent: true });
-		app.intents.view_show({ view: 'files' });
 	};
 
 	let error_message: string | null = $state.raw(null);

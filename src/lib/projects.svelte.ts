@@ -7,8 +7,6 @@ import {
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
 import { SvelteSet } from 'svelte/reactivity';
-import { navigating, page } from '$app/state';
-import { resolve } from '$app/paths';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import type { Result } from '@fuzdev/fuz_util/result.ts';
 import type { JsonrpcErrorObject } from '@fuzdev/fuz_app/http/jsonrpc.ts';
@@ -29,7 +27,6 @@ import type { DiskfileDirectoryPath, DiskfilePath } from './diskfile_types.ts';
 import { decode_snapshot_files, type FileIndexIgnoreRule } from './diskfile_helpers.ts';
 import type { ProjectFocusRefusal } from './action_specs.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
-import { goto_unless_current } from './nav.ts';
 
 export const ProjectsJson = cell_json_schema(
 	{
@@ -75,6 +72,13 @@ export interface ProjectUrlNotice {
 	 * param's spelling of it; `null` for a refusal.
 	 */
 	readonly reopen: { readonly path: DiskfilePath; readonly label: string } | null;
+}
+
+/** What the projects page says of the last open — see `Projects.open_notice`. */
+export interface ProjectOpenNotice {
+	readonly message: string;
+	/** Whether the open failed, `message` saying why. */
+	readonly error: boolean;
 }
 
 /** What `Projects.reconcile` found of the held projects against a session snapshot. */
@@ -745,13 +749,9 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	/**
 	 * Opens what `path` names — the project holding it, made the active one
 	 * (the project the daemon returns, whose root may be far above `path`) —
-	 * then a file the open indexed in a tab, showing the files page. A
-	 * directory, or a file the index skips (an ignored one), opens no tab and
-	 * stays on the page. A page left while the open was in flight stays left:
-	 * no tab opens and nothing navigates — judged once any navigation still
-	 * under way when the open lands has settled (the projects page's strip of
-	 * its `?open=` param, or a click elsewhere during it), so the strip is
-	 * never overtaken. The `path_open` intent's implementation.
+	 * then a file the open indexed in a tab of the active group. A directory,
+	 * or a file the index skips (an ignored one), opens no tab. The
+	 * `path_open` intent's implementation.
 	 *
 	 * @returns the root the open landed in (`null` when the project was closed
 	 * here meanwhile) and whether a file opened, or the RPC error
@@ -764,7 +764,6 @@ export class Projects extends Cell<typeof ProjectsJson> {
 			{ error: JsonrpcErrorObject }
 		>
 	> {
-		const from = page.url.pathname;
 		// always opened, even under an open root: the path may focus another repo
 		const result = await this.open(path);
 		if (!result.ok) return result;
@@ -772,21 +771,8 @@ export class Projects extends Cell<typeof ProjectsJson> {
 		// `null` when it's closed already — a close this client applied after the open landed
 		if (project) this.activate(project.id, { navigation: true });
 		const root = project?.root ?? null;
-		// every navigation under way, one after another, each waited on once: an aborted one (the
-		// strip, overtaken by a click) rejects before the one overtaking it commits. `goto` sets
-		// `navigating` a few microtasks in, so one issued in the reply's own tick isn't seen — no
-		// caller does that
-		let waited: Promise<void> | null = null;
-		while (navigating.complete && navigating.complete !== waited) {
-			waited = navigating.complete;
-			await waited.catch(() => undefined);
-		}
-		if (page.url.pathname !== from) return { ok: true, value: { root, file: false } };
-		if (!this.app.diskfiles.open_path(path, { open_not_preview: true })) {
-			return { ok: true, value: { root, file: false } };
-		}
-		void goto_unless_current(resolve('/files'));
-		return { ok: true, value: { root, file: true } };
+		const file = this.app.diskfiles.open_path(path, { open_not_preview: true });
+		return { ok: true, value: { root, file } };
 	}
 
 	/**
@@ -838,4 +824,19 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * next one opens. `ProjectUrlSync` sets it.
 	 */
 	url_notice: ProjectUrlNotice | null = $state.raw(null);
+
+	/**
+	 * Whether the URL's project at load (`?project=`) has been applied — made
+	 * active, or opened first and then, or refused — so a route's tab opens
+	 * in its workspace (`open_route_tab`). Each `ProjectUrlSync` mount
+	 * unsettles it until the load's param is applied; with no sync mounted
+	 * (the docs pages, tests) it stays settled.
+	 */
+	url_project_settled: boolean = $state.raw(true);
+
+	/**
+	 * Where the last open from the projects page or its `?open=` param
+	 * landed and why, or why it failed — the projects page says it.
+	 */
+	open_notice: ProjectOpenNotice | null = $state.raw(null);
 }

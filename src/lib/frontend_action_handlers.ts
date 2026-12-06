@@ -3,13 +3,14 @@ import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
 import type { EditorGroup } from './editor_group.svelte.ts';
+import type { EditorTabAddress } from './action_specs.ts';
 import type { FrontendActionHandlers } from './frontend_action_types.ts';
 import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
 import { goto_unless_current } from './nav.ts';
-import { to_view_tab_id_error, to_view_url } from './views.ts';
+import { is_editor_view, is_sidebar_view, to_view_tab_id_error, to_view_url } from './views.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 // TODO stubbing out a lot of these
@@ -22,6 +23,35 @@ const to_input_group = (frontend: Frontend, id: Uuid | undefined): EditorGroup =
 	const group = frontend.editor.to_group(id);
 	if (!group) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.not_found, 'no such editor group');
 	return group;
+};
+
+/**
+ * Opens `tab` in `group` — selecting it where it's open, a preview unless
+ * `permanent` — or refuses a view tab whose `id` doesn't fit its view. What
+ * `tab_open` and `view_show` both do.
+ */
+const open_tab = (
+	frontend: Frontend,
+	tab: EditorTabAddress,
+	group: EditorGroup,
+	options: { permanent?: boolean; fragment?: string } = {}
+): void => {
+	if (tab.kind === 'file') {
+		frontend.diskfiles.open_in_tab(tab.path, {
+			permanent: options.permanent,
+			fragment: options.fragment,
+			group
+		});
+		return;
+	}
+	if (tab.kind === 'view') {
+		const error = to_view_tab_id_error(tab);
+		if (error !== null) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.invalid_params, error);
+	}
+	// another tab chosen, so a file waiting to arrive doesn't take the selection after
+	frontend.diskfiles.drop_pending_selection();
+	if (options.permanent) group.open(tab);
+	else group.preview(tab);
 };
 
 export const create_frontend_action_handlers = (frontend: Frontend): FrontendActionHandlers => ({
@@ -326,24 +356,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	tab_open: {
 		execute: ({ data: { input } }) => {
-			const { tab } = input;
-			const group = to_input_group(frontend, input.group);
-			if (tab.kind === 'file') {
-				frontend.diskfiles.open_in_tab(tab.path, {
-					permanent: input.permanent,
-					fragment: input.fragment,
-					group
-				});
-				return;
-			}
-			if (tab.kind === 'view') {
-				const error = to_view_tab_id_error(tab);
-				if (error !== null) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.invalid_params, error);
-			}
-			// another tab chosen, so a file waiting to arrive doesn't take the selection after
-			frontend.diskfiles.drop_pending_selection();
-			if (input.permanent) group.open(tab);
-			else group.preview(tab);
+			open_tab(frontend, input.tab, to_input_group(frontend, input.group), input);
 		}
 	},
 
@@ -473,7 +486,29 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	view_show: {
 		execute: ({ data: { input } }) => {
-			void goto_unless_current(to_view_url(input.view, input.id));
+			const { view, id } = input;
+			const group = frontend.editor.active_group;
+			if (is_sidebar_view(view)) {
+				frontend.workspace.toggle_sidebar(true, view);
+				// the chat list's home is the sidebar; a chat's, a tab — its input asked for the focus
+				if (view !== 'chats' || id === undefined) return;
+				open_tab(frontend, { kind: 'chat', id }, group);
+				frontend.ui.pending_element_to_focus_key = id;
+			} else if (view === 'home') {
+				// with no tab the area shows home already, and opens none on its own
+				if (group.ordered_tabs.length) open_tab(frontend, { kind: 'view', view }, group);
+			} else if (is_editor_view(view)) {
+				// only a prompt's tab takes the id: models and providers name theirs, not by Uuid
+				open_tab(
+					frontend,
+					view === 'prompts' && id !== undefined
+						? { kind: 'view', view, id }
+						: { kind: 'view', view },
+					group
+				);
+			}
+			// the URL follows where it has a location, until it names the focused tab
+			void goto_unless_current(to_view_url(view, id));
 		}
 	},
 

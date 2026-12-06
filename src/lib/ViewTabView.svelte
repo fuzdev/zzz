@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Alert from '@fuzdev/fuz_ui/Alert.svelte';
+	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 	import type { ViewTabAddress } from './action_specs.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
@@ -51,8 +52,7 @@
 	{:else if view === 'projects'}
 		<DashboardProjects />
 	{:else if view === 'prompts'}
-		<!-- TODO the prompt by `id` as its own page (7b2: one tab per prompt) -->
-		<DashboardPrompts />
+		<DashboardPrompts prompt_id={id as Uuid | undefined} />
 	{:else if view === 'providers'}
 		{#if id === undefined}
 			<DashboardProviders />

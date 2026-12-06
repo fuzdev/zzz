@@ -1,14 +1,11 @@
 import {
 	array,
 	boolean,
-	nullable,
-	string,
 	with_default,
 	with_default_fn,
 	type Infer,
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
-import { page } from '$app/state';
 import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { get_datetime_now } from './datetime.ts';
@@ -19,8 +16,6 @@ import { IndexedCollection } from './indexed_collection.svelte.ts';
 import { create_single_index, create_derived_index } from './indexed_collection_helpers.svelte.ts';
 import { to_reordered_list } from './list_helpers.ts';
 import { get_unique_name } from './helpers.ts';
-import { goto_unless_current } from './nav.ts';
-import { to_chats_url } from './views.ts';
 import { chat_template_defaults } from './config_defaults.ts';
 import type { ChatTemplate } from './chat_template.ts';
 import { cell_json_schema } from './cell_types.ts';
@@ -28,8 +23,6 @@ import { cell_json_schema } from './cell_types.ts';
 export const ChatsJson = cell_json_schema(
 	{
 		items: with_default_fn(array(ChatJson), () => []),
-		selected_id: with_default(nullable(string), null),
-		selected_id_last_non_null: with_default(nullable(string), null),
 		show_sort_controls: with_default(boolean, false),
 		/**
 		 * Whether auto-naming may send a chat's first exchange to the naming
@@ -61,23 +54,18 @@ export class Chats extends Cell<typeof ChatsJson> {
 		]
 	});
 
-	// TODO would be nice to story a history of selected ids so
-	// e.g. when deleting a chat we can navigate back to where we were
-	#selected_id: Uuid | null = $state.raw()!;
-	selected_id_last_non_null: Uuid | null = $state.raw()!;
-	get selected_id(): Uuid | null {
-		return this.#selected_id;
-	}
-	set selected_id(value: Uuid | null) {
-		this.#selected_id = value;
-		if (value !== null) this.selected_id_last_non_null = value;
-	}
+	/**
+	 * The focused tab's chat — the active editor group's selected tab, when
+	 * it's a chat's — so the lists highlight it, and nothing while a file or
+	 * a page is focused.
+	 */
+	readonly selected_id: Uuid | null = $derived.by(() => {
+		const address = this.app.editor.active_group.selected_tab?.address;
+		return address?.kind === 'chat' ? address.id : null;
+	});
 
 	readonly selected: Chat | undefined = $derived(
-		this.#selected_id ? this.items.by_id.get(this.#selected_id) : undefined
-	);
-	readonly selected_id_error: boolean = $derived(
-		this.#selected_id !== null && this.selected === undefined
+		this.selected_id ? this.items.by_id.get(this.selected_id) : undefined
 	);
 
 	/** Controls visibility of sort controls in the chats list. */
@@ -108,25 +96,23 @@ export class Chats extends Cell<typeof ChatsJson> {
 	/**
 	 * Adds a chat. Without a `name` it gets a unique default one that
 	 * auto-naming may replace; a given `name` is kept unless `json.autoname`
-	 * says otherwise.
+	 * says otherwise. `show` opens its tab, pinned — a chat made on purpose.
 	 */
-	add(json?: ChatJsonInput, select?: boolean): Chat {
+	add(json?: ChatJsonInput, show?: boolean): Chat {
 		const j = !json?.name
 			? { ...json, name: this.generate_unique_name('new chat') }
 			: { autoname: false, ...json };
 		const chat = new Chat({ app: this.app, json: j });
-		return this.add_chat(chat, select);
+		return this.add_chat(chat, show);
 	}
 
 	generate_unique_name(base_name: string = 'new chat'): string {
 		return get_unique_name(base_name, this.items_by_name);
 	}
 
-	add_chat(chat: Chat, select?: boolean): Chat {
+	add_chat(chat: Chat, show?: boolean): Chat {
 		this.items.add(chat);
-		if (select) {
-			void this.select(chat.id);
-		}
+		if (show) this.show(chat.id, true);
 		return chat;
 	}
 
@@ -159,23 +145,10 @@ export class Chats extends Cell<typeof ChatsJson> {
 		return new_chat;
 	}
 
-	add_many(chats_json: Array<ChatJsonInput>, select?: boolean | number): Array<Chat> {
+	/** Adds chats, opening no tab — a chat shows when something opens it. */
+	add_many(chats_json: Array<ChatJsonInput>): Array<Chat> {
 		const chats = chats_json.map((json) => new Chat({ app: this.app, json }));
 		this.items.add_many(chats);
-
-		// Select the first or the specified chat if none is currently selected
-		if (
-			select === true ||
-			typeof select === 'number' ||
-			(this.#selected_id === null && chats.length > 0)
-		) {
-			const index = typeof select === 'number' ? select : 0;
-			const chat = chats[index];
-			if (chat) {
-				void this.select(chat.id);
-			}
-		}
-
 		return chats;
 	}
 
@@ -203,35 +176,16 @@ export class Chats extends Cell<typeof ChatsJson> {
 		for (const id of ids) this.app.editor.remove_address({ kind: 'chat', id });
 		this.app.threads.remove_unreferenced(thread_ids);
 
-		// nav links fall back to the last selected chat, which may be gone now
-		if (this.selected_id_last_non_null !== null && ids.includes(this.selected_id_last_non_null)) {
-			this.selected_id_last_non_null = null;
-		}
-
-		// If the selected chat was removed, select a new one
-		if (removed_count && this.#selected_id !== null && ids.includes(this.#selected_id)) {
-			void this.select_next();
-		}
-
 		return removed_count;
 	}
 
-	// TODO @many extract a selection helper class?
-	select(chat_id: Uuid | null): Promise<void> {
-		return this.navigate_to(chat_id);
-	}
-
-	select_next(): Promise<void> {
-		const { by_id } = this.items;
-		const next = by_id.values().next();
-		return this.navigate_to(next.value?.id ?? null);
-	}
-
-	async navigate_to(chat_id: Uuid | null, force = false): Promise<void> {
-		const url = to_chats_url(chat_id);
+	/**
+	 * Shows a chat in a tab of the active group (`tab_open`), a preview unless
+	 * `permanent`, and asks its input for the focus.
+	 */
+	show(chat_id: Uuid, permanent = false): void {
+		this.app.intents.tab_open({ tab: { kind: 'chat', id: chat_id }, permanent });
 		this.app.ui.pending_element_to_focus_key = chat_id;
-		if (!force && page.url.pathname === url) return;
-		return goto_unless_current(url);
 	}
 
 	reorder_chats(from_index: number, to_index: number): void {

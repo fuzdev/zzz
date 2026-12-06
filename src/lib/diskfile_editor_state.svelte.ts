@@ -94,8 +94,8 @@ export interface DiskfileSaveOptions {
 }
 
 /**
- * The editing state of one file, shared by every view of it — the `/files`
- * editor, file-part editors, tabs — and kept while none is mounted, like a
+ * The editing state of one file, shared by every view of it — a file tab's
+ * editor, file-part editors — and kept while none is mounted, like a
  * VS Code text model. Get it with `Diskfiles.get_editor_state`, which creates
  * it on first use and keeps it until nothing holds the file and it has
  * nothing to keep (`can_drop`), or the diskfile is removed; views never own

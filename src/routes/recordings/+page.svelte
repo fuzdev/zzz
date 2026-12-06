@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DashboardRecordings from '#lib/DashboardRecordings.svelte';
-</script>
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
-<DashboardRecordings />
+	open_route_tab(() => ({ kind: 'view', view: 'recordings' }));
+</script>

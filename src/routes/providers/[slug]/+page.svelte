@@ -1,7 +1,7 @@
 <script lang="ts">
-	import DashboardProvider from '#lib/DashboardProvider.svelte';
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
 	const { params } = $props();
-</script>
 
-<DashboardProvider name={params.slug} />
+	open_route_tab(() => ({ kind: 'view', view: 'providers', id: params.slug }));
+</script>

@@ -168,13 +168,14 @@ panel — and switching swaps them, a history entry the URL's
 `?project=<root>` names (./architecture.md § The workspace).
 The auxbar (`Auxbar.svelte`) and the projects page list the open projects to switch
 it (the `project_activate` intent, by root). Opening happens on
-`/projects`, the projects page, from its open form or the `?open=<path>`
-query param — this is how the CLI's `zzz <path>` lands the browser there.
-Both call the `path_open` intent (`Projects.open_path`): `project_open`,
-activate the project it returns, and then open a file the open indexed in
-a tab on `/files`; a directory, or a file the index skips, leaves the page
-showing where it landed, and a page left while the open was in flight
-stays left. Both take an
+`/projects`, from the projects page's open form or the route's
+`?open=<path>` query param (`ProjectOpenParam`) — this is how the CLI's
+`zzz <path>` lands the browser there. Both call the `path_open` intent
+(`Projects.open_path`): `project_open`, activate the project it returns,
+and then open a file the open indexed in a tab of the active group; a
+directory, or a file the index skips, opens no tab, and the projects page
+says where it landed (`Projects.open_notice` — the param shows the
+projects tab for it). Both take an
 absolute path or one starting `~` or `~/`, expanded to the daemon's home
 (`session_load`'s `home_dir`; the param waits for the session) — `~user`
 is refused. The query param is handled once and then stripped from the

@@ -30,7 +30,6 @@
 	import { Library } from '@fuzdev/fuz_ui/library.svelte.ts';
 	import { BROWSER } from 'esm-env';
 	import { page } from '$app/state';
-	import { onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { AuthState, auth_state_context } from '@fuzdev/fuz_app/ui/auth_state.svelte.ts';
 	import LoginForm from '@fuzdev/fuz_app/ui/LoginForm.svelte';
@@ -39,7 +38,6 @@
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 
-	import { parse_url_param_uuid } from '#lib/nav.ts';
 	import { App } from '#lib/app.svelte.ts';
 	import FrontendRoot from '#lib/FrontendRoot.svelte';
 	import ProjectUrlSync from '#lib/ProjectUrlSync.svelte';
@@ -64,7 +62,7 @@
 	import { confirm_unload_with_unsaved_changes } from '#lib/diskfile_helpers.ts';
 	import { confirm_unload_while_recording } from '#lib/recording_helpers.ts';
 
-	const { children, params } = $props();
+	const { children } = $props();
 
 	// the package's own fields alone (the about and capabilities pages read them) — no
 	// modules, so the client bundle carries none of svelte-docinfo's analysis
@@ -179,26 +177,6 @@
 		const current_app = app;
 		const connect_time = current_app.socket.last_connect_time;
 		untrack(() => current_app.handle_socket_connect(connect_time));
-	});
-
-	// TODO refactor, maybe per route?
-	// Handle URL parameter synchronization
-	$effect.pre(() => {
-		if (!app) return;
-		// TODO I think we want a different state value for this, so that we can render links to the "selected_id_recent" or something
-		app.chats.selected_id = parse_url_param_uuid(params.chat_id);
-		app.prompts.selected_id = parse_url_param_uuid(params.prompt_id);
-	});
-
-	// TODO refactor this, doesn't belong here - see the comment at `to_nav_link_href`
-	onNavigate(() => {
-		if (!app) return;
-		const { pathname } = page.url;
-		if (pathname === resolve('/chats')) {
-			app.chats.selected_id_last_non_null = null;
-		} else if (pathname === resolve('/prompts')) {
-			app.prompts.selected_id_last_non_null = null;
-		}
 	});
 </script>
 

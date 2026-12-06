@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import DashboardNav, { Futureclicks } from './DashboardNav.svelte';
@@ -12,12 +13,16 @@
 	import { PaneSizing } from './pane_sizing.svelte.ts';
 	import Sidebar from './Sidebar.svelte';
 	import type { SidebarViewName } from './action_specs.ts';
+	import EditorGroupView from './EditorGroupView.svelte';
+	import { is_workbench_route } from './views.ts';
 
 	/*
 
 	The frame: a grid of the nav (the icon rail), the sidebar, the main area, and
 	the auxbar, each side pane beside a splitter, with the panel and its splitter
-	under the main area, over the status bar. The routes render in the main area.
+	under the main area, over the status bar. The main area is the editor area on every route but
+	the few outside the workbench (`is_workbench_route`), which render whole there; a workbench
+	route renders nothing of its own — it opens its tab (`open_route_tab`).
 
 	The hidden panel stays mounted, laid over the main area's bottom at its
 	size, invisible and inert, so its terminals keep parsing at the size they
@@ -32,6 +37,8 @@
 	} = $props();
 
 	const app = frontend_context.get();
+
+	const workbench = $derived(is_workbench_route(page.route.id));
 
 	const { panes } = $derived(app.workspace);
 	const sidebar = new PaneSizing(() => panes.sidebar.size);
@@ -81,7 +88,14 @@
 		</div>
 	{/if}
 	<div class="dashboard-main">
-		{@render children()}
+		{#if workbench}
+			<EditorGroupView group={app.editor.active_group} />
+			{@render children()}
+		{:else}
+			<div class="height:100% overflow:auto">
+				{@render children()}
+			</div>
+		{/if}
 	</div>
 	{#if panes.panel.show}
 		<div class="dashboard-panel-splitter">

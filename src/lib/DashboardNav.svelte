@@ -51,6 +51,7 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import { SidebarViewName } from './action_specs.ts';
 	import { EXPERIMENTAL_VIEW_NAMES, VIEWS, to_view_url } from './views.ts';
+	import { create_view_link_onclick } from './nav.ts';
 
 	/*
 
@@ -72,6 +73,9 @@
 	const app = frontend_context.get();
 
 	const { panes, sidebar_view } = $derived(app.workspace);
+
+	// home: a home tab beside other tabs, the empty area's content (`view_show`)
+	const show_home = create_view_link_onclick(app, 'home');
 </script>
 
 <nav class="rail" aria-label="nav">
@@ -79,10 +83,11 @@
 		href={resolve('/')}
 		title={app.futuremode ? 'futuremode' : 'home'}
 		class="rail-item click-effect-scale"
-		onclick={() => {
+		onclick={(e) => {
 			if (futureclicks.clicked(page.url.pathname === resolve('/'))) {
 				app.futuremode = !app.futuremode;
 			}
+			show_home(e);
 		}}
 	>
 		<Svg
@@ -111,7 +116,13 @@
 	{#if app.futuremode}
 		{#each EXPERIMENTAL_VIEW_NAMES as view (view)}
 			{@const { label, icon } = VIEWS[view]}
-			<NavLink href={to_view_url(view)} title={label} aria-label={label} class="rail-item">
+			<NavLink
+				href={to_view_url(view)}
+				title={label}
+				aria-label={label}
+				class="rail-item"
+				onclick={create_view_link_onclick(app, view)}
+			>
 				<Icon data={icon} />
 			</NavLink>
 		{/each}
@@ -133,6 +144,7 @@
 		title={VIEWS.settings.label}
 		aria-label={VIEWS.settings.label}
 		class="rail-item"
+		onclick={create_view_link_onclick(app, 'settings')}
 	>
 		<Icon data={VIEWS.settings.icon} />
 	</NavLink>

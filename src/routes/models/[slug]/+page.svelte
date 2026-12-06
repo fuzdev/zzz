@@ -1,7 +1,7 @@
 <script lang="ts">
-	import DashboardModel from '#lib/DashboardModel.svelte';
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
 	const { params } = $props();
-</script>
 
-<DashboardModel name={params.slug} />
+	open_route_tab(() => ({ kind: 'view', view: 'models', id: params.slug }));
+</script>

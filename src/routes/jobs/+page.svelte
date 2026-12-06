@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DashboardJobs from '#lib/DashboardJobs.svelte';
-</script>
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
-<DashboardJobs />
+	open_route_tab(() => ({ kind: 'view', view: 'jobs' }));
+</script>

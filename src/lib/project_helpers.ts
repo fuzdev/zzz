@@ -3,6 +3,7 @@ import type { Result } from '@fuzdev/fuz_util/result.ts';
 
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
 import type { ProjectFallbackJson, ProjectInfoJson, ProjectKind } from './project_types.ts';
+import type { Frontend } from './frontend.svelte.ts';
 
 /**
  * `data.reason` of the `invalid_params` error `project_close` returns for a
@@ -128,4 +129,30 @@ export const parse_project_path = (
 		};
 	}
 	return { ok: true, path: parsed.value };
+};
+
+/**
+ * Opens what `path` names (the `path_open` intent), saying where it landed
+ * and why, or why it failed, in `Projects.open_notice` — what the projects
+ * page's form and its `?open=` param both do.
+ *
+ * @mutates app.projects.open_notice - where the open landed, or why it failed
+ * @returns whether a file opened in a tab, `null` when the open failed
+ */
+export const open_project_path = async (
+	app: Frontend,
+	path: DiskfilePath
+): Promise<boolean | null> => {
+	app.projects.open_notice = null;
+	const result = await app.intents.path_open({ path });
+	if (!result.ok) {
+		app.projects.open_notice = { message: result.error.message, error: true };
+		return null;
+	}
+	const { root, file } = result.value;
+	// `null` when it's closed already — a close this client applied after the open landed
+	const project = root ? app.projects.get_by_root(root) : undefined;
+	if (project)
+		app.projects.open_notice = { message: format_project_opened(path, project), error: false };
+	return file;
 };

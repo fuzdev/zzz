@@ -104,9 +104,8 @@
 
 			<ContextmenuEntry
 				icon={icon_chat}
-				run={async () => {
-					const new_chat = app.chats.duplicate(chat);
-					await app.chats.navigate_to(new_chat.id);
+				run={() => {
+					app.chats.show(app.chats.duplicate(chat).id, true);
 				}}
 			>
 				<span>duplicate chat</span>

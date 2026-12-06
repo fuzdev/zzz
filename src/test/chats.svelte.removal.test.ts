@@ -39,9 +39,7 @@ const create_chat = (name: string, count = 2): Chat => {
 
 const part_ids_of = (threads: Array<Thread>): Array<Uuid> => threads.flatMap((t) => t.part_ids);
 
-/** Removes a chat without navigating, which needs a browser page. */
 const remove_chat = (chat: Chat): void => {
-	app.chats.selected_id = null;
 	app.chats.remove(chat.id);
 };
 
@@ -180,30 +178,23 @@ describe('removing threads from a chat', () => {
 	});
 });
 
-describe('removing the last selected chat off its route', () => {
-	/** Selects `chat` then leaves the chats route, as navigating elsewhere does. */
-	const select_then_leave = (chat: Chat): void => {
-		app.chats.selected_id = chat.id;
-		app.chats.selected_id = null;
-	};
-
-	test('forgets it, so nav links stop pointing at it', () => {
+describe('the selected chat', () => {
+	test('is the focused tab’s, and none while a page is focused', () => {
 		const chat = create_chat('a');
-		select_then_leave(chat);
-		assert.strictEqual(app.chats.selected_id_last_non_null, chat.id);
-
-		app.chats.remove(chat.id);
-
-		assert.strictEqual(app.chats.selected_id_last_non_null, null);
+		assert.strictEqual(app.chats.selected_id, null, 'adding a chat opens no tab');
+		app.chats.show(chat.id, true);
+		assert.strictEqual(app.chats.selected, chat);
+		app.intents.tab_open({ tab: { kind: 'view', view: 'jobs' }, permanent: true });
+		assert.strictEqual(app.chats.selected_id, null);
+		app.intents.tab_select({ tab: { kind: 'chat', id: chat.id } });
+		assert.strictEqual(app.chats.selected_id, chat.id);
 	});
 
-	test('keeps it when another chat is removed', () => {
+	test('removing it closes its tab, so nothing is selected', () => {
 		const chat = create_chat('a');
-		const other = create_chat('b');
-		select_then_leave(chat);
-
-		app.chats.remove_many([other.id]);
-
-		assert.strictEqual(app.chats.selected_id_last_non_null, chat.id);
+		app.chats.show(chat.id, true);
+		app.chats.remove(chat.id);
+		assert.strictEqual(app.chats.selected_id, null);
+		assert.strictEqual(app.editor.active_group.ordered_tabs.length, 0);
 	});
 });

@@ -62,7 +62,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `palette_toggle` (toggle the command palette) — Toggle or set the visibility of the command palette. Version: 1. History: none
 - `pane_resize` (resize a pane) — Set the size of one of the frame's panes — a side pane's width, the panel's height — clamped to its bounds; a splitter's drag ends in one call. Version: 2. History: layout
 - `panel_toggle` (toggle the panel) — Toggle or set the visibility of the panel, the frame's bottom pane, where the terminals are. Version: 1. History: layout
-- `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab on the files page. Version: 1. History: none
+- `path_open` (open a path) — Open the project holding a path and make it the active one, then a file the open indexed in a tab of the active editor group. Version: 2. History: none
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
 - `sidebar_toggle` (toggle the sidebar) — Toggle or set the visibility of the sidebar, the frame's left pane, or show a view in it — a view it shows already hides it. Version: 1. History: layout
 - `tab_back` (go back) — Go back to the tab the selection last left: select it, or preview it if its tab closed. Version: 3. History: navigation
@@ -80,7 +80,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `terminal_restart` (restart a terminal) — Close a panel terminal's process if it's running, then start its command again in a fresh process. Version: 1. History: none
 - `terminal_select` (show a terminal) — Make a panel terminal the active one, showing the panel, and focus it — one the panel lists, the window's project's or no project's. Version: 1. History: layout
 - `terminal_toggle` (toggle the terminal) — Show the panel with its active terminal focused (a new one if there is none), or hide the panel — omitted, it hides when a panel terminal has focus, as VS Code toggles its terminal. Version: 1. History: layout
-- `view_show` (show a page) — Go to one of the app's pages — a chat or prompt by its id — unless it's the one shown. Version: 4. History: navigation
+- `view_show` (show a page) — Show one of the app's views where it lives: the explorer or the chat list in the sidebar, a page in a tab of the active editor group — a chat or prompt by its id, home only beside other tabs (an empty editor area shows it) — and go to its URL, which the sidebar's views have none of without a chat. Version: 5. History: navigation
 
 ## Cell classes (35)
 

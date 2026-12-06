@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DashboardPrompts from '#lib/DashboardPrompts.svelte';
-</script>
+	import { open_route_tab } from '#lib/route_tab.svelte.ts';
 
-<DashboardPrompts />
+	open_route_tab(() => ({ kind: 'view', view: 'prompts' }));
+</script>

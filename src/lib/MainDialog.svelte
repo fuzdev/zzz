@@ -6,10 +6,12 @@
 	import Icon from './Icon.svelte';
 	import NavLink from './NavLink.svelte';
 	import { MAIN_MENU_VIEW_NAMES, VIEWS, to_view_url } from './views.ts';
+	import { create_view_link_onclick } from './nav.ts';
 
 	/*
 
-	The main menu (the rail's button): the views the rail doesn't show, each a link to its page.
+	The main menu (the rail's button): the views the rail doesn't show, each a link to its page that
+	shows its tab — and closes the menu, which a link to the URL shown wouldn't navigate to do.
 
 	*/
 
@@ -33,8 +35,16 @@
 				<ul class="unstyled">
 					{#each MAIN_MENU_VIEW_NAMES as view (view)}
 						{@const { label, icon } = VIEWS[view]}
+						{@const show_view = create_view_link_onclick(app, view)}
 						<li>
-							<NavLink href={to_view_url(view)} class="row gap_sm p_sm font_size_lg">
+							<NavLink
+								href={to_view_url(view)}
+								class="row gap_sm p_sm font_size_lg"
+								onclick={(e) => {
+									show_view(e);
+									if (e.defaultPrevented) app.intents.main_menu_toggle({ show: false });
+								}}
+							>
 								{#snippet children()}
 									<Icon data={icon} />
 									{label}

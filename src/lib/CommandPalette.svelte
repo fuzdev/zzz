@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import Dialog from '@fuzdev/fuz_ui/Dialog.svelte';
 	import DialogContent from '@fuzdev/fuz_ui/DialogContent.svelte';
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
@@ -45,9 +45,7 @@
 	let mode = $state<PaletteMode>('commands');
 
 	const commands = $derived(
-		app.ui.show_palette && mode === 'commands'
-			? create_palette_commands(app, page.url.pathname)
-			: []
+		app.ui.show_palette && mode === 'commands' ? create_palette_commands(app, page.route.id) : []
 	);
 	const recency = $derived(to_palette_recency(app.recent_intents.entries));
 	// made once per index change, so a keystroke only filters
@@ -55,7 +53,7 @@
 		app.ui.show_palette && mode === 'files' ? to_palette_file_entries(app) : null
 	);
 	const files = $derived(
-		file_entries ? create_palette_file_commands(app, file_entries, query, page.url.pathname) : null
+		file_entries ? create_palette_file_commands(app, file_entries, query) : null
 	);
 	const matches = $derived(
 		files ? files.commands : filter_palette_commands(commands, query, recency)

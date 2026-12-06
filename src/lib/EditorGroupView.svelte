@@ -1,22 +1,18 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import { random_item } from '@fuzdev/fuz_util/random.ts';
 	import { tick } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import EditorTabListitem from './EditorTabListitem.svelte';
 	import { Reorderable } from './reorderable.svelte.ts';
-	import DiskfilePickerDialog from './DiskfilePickerDialog.svelte';
-	import { prompt_create_diskfile } from './diskfile_helpers.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import type { EditorGroup } from './editor_group.svelte.ts';
 	import { to_keyed_move } from './list_helpers.ts';
-	import { to_file_tab_address } from './tab_address.ts';
 	import { to_editor_tab_view } from './editor_tab_views.ts';
+	import DashboardHome from './DashboardHome.svelte';
 
 	/*
 
-	An editor group: its strip of tabs, the selected tab's actions and view, or an empty state.
+	An editor group: its strip of tabs, the selected tab's actions and view, or with no tab, home.
 
 	*/
 
@@ -27,13 +23,10 @@
 	} = $props();
 
 	const app = frontend_context.get();
-	const { diskfiles } = app;
 
 	const tabs_reorderable = new Reorderable({ item_class: null }); // remove the normal reorderable item styling
 
 	const selected_tab = $derived(group.selected_tab);
-
-	let show_diskfile_picker = $state.raw(false);
 
 	/**
 	 * Asks `tab`'s editor to take the focus once it mounts, dropping the ask
@@ -126,57 +119,10 @@
 		{#if selected_tab}
 			{@const { View } = to_editor_tab_view(selected_tab.address)}
 			<View tab={selected_tab} address={selected_tab.address} />
-		{:else if diskfiles.index.size > 0}
-			<div class="box height:100%">
-				<p>
-					<button
-						type="button"
-						class="inline"
-						onclick={() => {
-							show_diskfile_picker = true;
-						}}
-					>
-						select
-					</button>
-					a file from the list or
-					<button
-						type="button"
-						class="inline palette_f"
-						onclick={() => {
-							const record = random_item(app.diskfiles.on_disk);
-							app.intents.tab_open({ tab: to_file_tab_address(record.id) });
-						}}
-					>
-						go fish
-					</button> to view and edit its content
-				</p>
-			</div>
 		{:else}
-			<div class="box height:100%">
-				<p>
-					no files yet,
-					{#if diskfiles.new_files_dir}
-						<button
-							type="button"
-							class="inline palette_d"
-							onclick={() => prompt_create_diskfile(diskfiles, 'file')}
-						>
-							create a new file
-						</button>?
-					{:else}
-						<a href={resolve('/projects')}>open a project</a> to create one
-					{/if}
-				</p>
+			<div class="height:100% overflow:auto">
+				<DashboardHome />
 			</div>
 		{/if}
 	</div>
 </div>
-
-<DiskfilePickerDialog
-	bind:show={show_diskfile_picker}
-	onpick={(path) => {
-		if (!path) return false;
-		app.intents.tab_open({ tab: to_file_tab_address(path) });
-		return true;
-	}}
-/>

@@ -4,28 +4,22 @@ import { page } from '$app/state';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
+import type { ViewName } from './action_specs.ts';
 
-// TODO generalize this pattern, it's one part of a hacky fix
-// for the chats/prompts links to show the last selected id,
-// if any, when not on the route directly.
-// See also the `onNavigate` fix in the root layout for nulling out the value
-// when navigating directly to the base route.
-export const to_nav_link_href = (app: Frontend, label: string, href: string): string => {
-	if (
-		label === 'chats' &&
-		app.chats.selected_id_last_non_null &&
-		!(page.url.pathname === href || page.url.pathname.startsWith(href + '/'))
-	) {
-		return href + '/' + app.chats.selected_id_last_non_null;
-	} else if (
-		label === 'prompts' &&
-		app.prompts.selected_id_last_non_null &&
-		!(page.url.pathname === href || page.url.pathname.startsWith(href + '/'))
-	) {
-		return href + '/' + app.prompts.selected_id_last_non_null;
-	}
-	return href;
-};
+/**
+ * A link's click handler that shows `view` (`view_show`) — opening its tab,
+ * which a click on the URL already shown wouldn't, the URL lagging the
+ * focused tab — and leaves a modified or other-button click (a new browser
+ * tab) to the browser.
+ */
+export const create_view_link_onclick =
+	(app: Frontend, view: ViewName, id?: Uuid): ((e: MouseEvent) => void) =>
+	(e) => {
+		if (e.defaultPrevented || e.button !== 0) return;
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		app.intents.view_show(id === undefined ? { view } : { view, id });
+	};
 
 /**
  * Navigate to a path only if we're not already on that path.

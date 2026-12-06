@@ -76,7 +76,7 @@ describe('part remove controls', () => {
 		const prompt = app.prompts.add();
 		const part = prompt.add_part(Part.create(app, { type: 'text', content: 'x' }));
 		const other = app.prompts.add();
-		app.prompts.selected_id = other.id;
+		app.prompts.show(other.id);
 
 		const target = render(PartView, { part, owner: prompt });
 		remove_part(target);

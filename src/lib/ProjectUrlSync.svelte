@@ -26,13 +26,16 @@
 	Written with `pushState` / `replaceState` (shallow routing): the page doesn't load again, so
 	the param is read from `page.shallow.url` when a shallow entry is current, else `page.url`.
 	Not `goto`'s `shallow`, deprecated as these are in favor of it: a `goto` takes the navigation
-	token, so a write landing while a full navigation loads — `path_open`'s move to `/files`
-	right after the switch it makes — would abort it; and it runs the navigation hooks
+	token, so a write landing while a full navigation loads — a link clicked as an open's switch
+	lands — would abort it; and it runs the navigation hooks
 	(`onNavigate`), for what's only the URL following the state.
 
 	*/
 
 	const app = frontend_context.get();
+
+	// unsettled until the load's param is applied — a route's tab waits for it (`open_route_tab`)
+	app.projects.url_project_settled = false;
 
 	const url = $derived(page.shallow?.url ?? page.url);
 	const param = $derived(url.searchParams.get(PROJECT_URL_PARAM));
@@ -79,9 +82,19 @@
 			if (current === null) {
 				// a link dropped it — put it back, no entry of its own
 				if (wanted) write(wanted, false);
+				if (loaded) app.projects.url_project_settled = true;
 				return;
 			}
-			if (current !== wanted) void apply(current, loaded);
+			if (current === wanted) {
+				if (loaded) app.projects.url_project_settled = true;
+				return;
+			}
+			const applied = apply(current, loaded);
+			if (loaded) {
+				void applied.finally(() => {
+					app.projects.url_project_settled = true;
+				});
+			}
 			return;
 		}
 		// the window's project moved

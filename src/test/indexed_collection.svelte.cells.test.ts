@@ -108,7 +108,6 @@ describe('removal disposes', () => {
 		assert.ok(!app.cell_registry.all.has(a.id));
 		assert.ok(app.cell_registry.all.has(b.id));
 
-		app.prompts.selected_id = null; // removing the selected prompt navigates
 		app.prompts.remove(prompt);
 		assert.ok(!app.cell_registry.all.has(prompt.id));
 		assert.ok(!app.cell_registry.all.has(b.id));

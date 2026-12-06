@@ -27,8 +27,27 @@
 	import TutorialForDatabase from './TutorialForDatabase.svelte';
 	import TutorialForPrompts from './TutorialForPrompts.svelte';
 	import { DURATION_SM } from './helpers.ts';
+	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+
+	/*
+
+	The prompts view (`ViewTabView`): the prompt list, beside the prompt `prompt_id` names — a
+	prompt's own tab — or, in the prompts tab, a way to pick or make one.
+
+	*/
+
+	const {
+		prompt_id
+	}: {
+		/** The prompt this tab shows, if it's a prompt's. */
+		prompt_id?: Uuid | undefined;
+	} = $props();
 
 	const app = frontend_context.get();
+
+	const prompt = $derived(
+		prompt_id === undefined ? undefined : app.prompts.items.by_id.get(prompt_id)
+	);
 
 	// TODO hovering/selecting parts should show them hovered/selected in both the grid and list
 
@@ -40,28 +59,27 @@
 
 	// Create and add a Text part
 	const add_text_part = () => {
-		if (!app.prompts.selected) return;
+		if (!prompt) return;
 
 		const part = Part.create(app, {
 			type: 'text',
 			content: ''
 		});
 
-		app.prompts.selected.add_part(part);
+		prompt.add_part(part);
 	};
 
 	// Create and add a Diskfile part
 	const add_diskfile_part = () => {
-		if (!app.prompts.selected) return;
+		if (!prompt) return;
 
 		// Show the diskfile picker dialog
 		show_diskfile_picker = true;
 	};
 
-	// TODO refactor, maybe move the nav and init logic to `Prompts`?
-	const create_prompt = async () => {
-		const prompt = app.prompts.add();
-		await app.prompts.navigate_to(prompt.id);
+	// a prompt made on purpose opens pinned, as a new chat does
+	const create_prompt = (): void => {
+		app.prompts.show(app.prompts.add().id, true);
 	};
 </script>
 
@@ -94,48 +112,45 @@
 		<TutorialForPrompts />
 	</div>
 
-	{#if app.prompts.selected}
-		<PromptContextmenu prompt={app.prompts.selected}>
+	{#if prompt}
+		<PromptContextmenu {prompt}>
 			<div class="column-fixed pr_sm">
 				<section class="column-section">
 					<div class="font_size_lg flex align-items:center">
 						<Icon data={icon_prompt} />
-						<EditableText bind:value={app.prompts.selected.name} />
+						<EditableText bind:value={prompt.name} />
 					</div>
 					<div class="column">
-						<small>created {app.prompts.selected.created_formatted_short_date}</small>
+						<small>created {prompt.created_formatted_short_date}</small>
 						<small>
-							{app.prompts.selected.parts.length}
-							part{#if app.prompts.selected.parts.length !== 1}s{/if}
+							{prompt.parts.length}
+							part{#if prompt.parts.length !== 1}s{/if}
 						</small>
 					</div>
 					<div class="row gap_xs py_xs">
 						<!-- disabled while a file part loads, so a copy never holds its placeholder -->
-						<CopyToClipboard
-							text={app.prompts.selected.content_loading ? null : app.prompts.selected.content}
-							class="plain"
-						/>
+						<CopyToClipboard text={prompt.content_loading ? null : prompt.content} class="plain" />
 						<div class="flex:1">
-							<PromptStats prompt={app.prompts.selected} />
+							<PromptStats {prompt} />
 						</div>
 						<ConfirmButton
-							onconfirm={() => app.prompts.selected && app.prompts.remove(app.prompts.selected)}
-							title="delete prompt {'"' + app.prompts.selected.name + '"'}"
+							onconfirm={() => prompt && app.prompts.remove(prompt)}
+							title="delete prompt {'"' + prompt.name + '"'}"
 							class="plain icon-button"
 						>
 							<Icon data={icon_delete} />
 							{#snippet popover_button_content()}<Icon data={icon_delete} />{/snippet}
 						</ConfirmButton>
 					</div>
-					<ContentPreview content={app.prompts.selected.content} />
+					<ContentPreview content={prompt.content} />
 				</section>
 				<section class="column-section">
 					<header class="font_size_lg mb_lg"><Icon data={icon_part} /> parts</header>
 					<PartList
-						parts={app.prompts.selected.parts}
-						prompt={app.prompts.selected}
+						parts={prompt.parts}
+						{prompt}
 						onreorder={(from_index, to_index) => {
-							app.prompts.selected?.reorder_parts(from_index, to_index);
+							prompt?.reorder_parts(from_index, to_index);
 						}}
 					/>
 				</section>
@@ -161,8 +176,8 @@
 								</div>
 							</button>
 							<ConfirmButton
-								onconfirm={() => app.prompts.selected?.remove_all_parts()}
-								disabled={!app.prompts.selected.parts.length}
+								onconfirm={() => prompt?.remove_all_parts()}
+								disabled={!prompt.parts.length}
 								class="plain font_size_sm"
 							>
 								<div class="row white-space:nowrap">
@@ -175,11 +190,11 @@
 						class="unstyled grid gap_md"
 						style:grid-template-columns="repeat(auto-fill, minmax(300px, 1fr))"
 					>
-						{#each app.prompts.selected.parts as part (part.id)}
+						{#each prompt.parts as part (part.id)}
 							<li in:fade={{ duration: DURATION_SM }}>
 								<!-- the extra wrapper makes the grid items not stretch vertically -->
 								<div class="shade_00 border_radius_xs p_sm">
-									<PartView {part} owner={app.prompts.selected} />
+									<PartView {part} owner={prompt} />
 								</div>
 							</li>
 						{/each}
@@ -187,6 +202,11 @@
 				</div>
 			</div>
 		</PromptContextmenu>
+	{:else if prompt_id !== undefined}
+		<!-- a prompt's tab whose prompt is gone (prompts live in page memory, so a reload's) -->
+		<div class="box height:100% flex:1">
+			<p>this prompt was deleted</p>
+		</div>
 	{:else if app.prompts.items.size}
 		<div class="box height:100% flex:1" in:fade={{ duration: DURATION_SM }}>
 			<p>
@@ -196,9 +216,8 @@
 				<button
 					type="button"
 					class="inline palette_f"
-					onclick={async () => {
-						const prompt = random_item(app.prompts.ordered_items);
-						await app.prompts.navigate_to(prompt.id);
+					onclick={() => {
+						app.prompts.show(random_item(app.prompts.ordered_items).id);
 					}}
 				>
 					go fish
@@ -220,14 +239,14 @@
 <DiskfilePickerDialog
 	bind:show={show_diskfile_picker}
 	onpick={(path) => {
-		if (!app.prompts.selected || !path) return false;
+		if (!prompt || !path) return false;
 
 		const part = Part.create(app, {
 			type: 'diskfile',
 			path
 		});
 
-		app.prompts.selected.add_part(part);
+		prompt.add_part(part);
 		return true;
 	}}
 />
