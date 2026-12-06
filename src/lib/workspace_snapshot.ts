@@ -7,7 +7,8 @@
  * would bring each back dead) and terminals by their cell ids, which a
  * reload remakes — the panel's and each terminal tab's are kept by the
  * daemon `terminal_id` instead and bound again on resume if that terminal
- * still runs (a terminal with none yet, starting or failed, loses its tab).
+ * still runs (one restarted here is kept by its last id, even if the
+ * restart failed; one that never had an id loses its tab).
  * A file tab whose file is gone by then resumes struck through, as a parked
  * one does, and a terminal tab whose terminal ended resumes saying so.
  *
@@ -92,9 +93,11 @@ export const to_workspace_snapshot = (app: Frontend, workspace: Workspace): Work
 				// no terminal here: the tab names one gone already, kept to say so
 				if (!terminal) {
 					items.push(tab);
-				} else if (terminal.terminal_id) {
-					items.push({ ...tab, address: { kind: 'terminal', id: terminal.terminal_id } });
+					continue;
 				}
+				// a restart's new process has no id yet: its last one, so the tab isn't left out
+				const terminal_id = terminal.terminal_id ?? app.terminals.find_past_terminal_id(terminal);
+				if (terminal_id) items.push({ ...tab, address: { kind: 'terminal', id: terminal_id } });
 				continue;
 			}
 			items.push(tab);

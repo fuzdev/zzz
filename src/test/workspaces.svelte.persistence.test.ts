@@ -266,6 +266,21 @@ describe('the snapshot', () => {
 		reloaded.dispose();
 	});
 
+	test('a terminal tab restarting keeps its last daemon id', () => {
+		// the new process's spawn never answers: the terminal stays restarting
+		(app.api as unknown as Record<string, unknown>).terminal_create = () => new Promise(() => {});
+		const terminal_id = create_uuid();
+		const terminal = app.terminals.add({ command: 'sh', status: 'exited', terminal_id });
+		app.intents.tab_open({ tab: { kind: 'terminal', id: terminal.id } });
+		void app.terminals.restart(terminal);
+		assert.isNull(terminal.terminal_id, 'restarting');
+		const [group] = to_workspace_snapshot(app, app.workspace).workspace.groups;
+		assert.deepEqual(
+			group?.items.map((tab) => tab.address),
+			[{ kind: 'terminal', id: terminal_id }]
+		);
+	});
+
 	test('one saved at another version, or that doesn’t parse, is dropped', () => {
 		const saved = saved_of(app.workspace);
 		assert.ok(from_saved_workspace(app, saved));

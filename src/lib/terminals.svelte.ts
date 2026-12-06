@@ -177,6 +177,17 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	}
 
 	/**
+	 * The `terminal_id` a terminal restarting here had last (`#past`) — what
+	 * a snapshot taken while its new process starts keeps for it, so its tab
+	 * isn't left out (it reads as ended after a reload).
+	 */
+	find_past_terminal_id(terminal: Terminal): Uuid | undefined {
+		let found: Uuid | undefined;
+		for (const [terminal_id, past] of this.#past) if (past === terminal) found = terminal_id;
+		return found;
+	}
+
+	/**
 	 * Adds a terminal cell without spawning a process. See `create` to spawn one.
 	 */
 	add(json?: TerminalJsonInput): Terminal {

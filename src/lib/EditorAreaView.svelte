@@ -67,8 +67,8 @@
 			<div class="editor-area-splitter" style:left="{to_edge(index + 1) * 100}%">
 				<Splitter
 					size={Math.round(to_width(index))}
-					{min}
-					max={Math.max(min, pair - min)}
+					min={Math.round(min)}
+					max={Math.round(Math.max(min, pair - min))}
 					initial={pair / 2}
 					direction={1}
 					label="resize the editor group"
@@ -114,5 +114,9 @@
 		top: 0;
 		bottom: 0;
 		z-index: 1;
+	}
+	/* narrower than a pane's, so it leaves the right group's first tab and text their clicks */
+	.editor-area-splitter :global(.splitter) {
+		width: var(--space_xs3);
 	}
 </style>

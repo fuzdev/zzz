@@ -415,8 +415,9 @@ meanwhile, counts as a change), else keeping it and saving it over.
 The snapshot leaves out chat tabs (chats are page memory, so they'd come
 back dead) and keeps the panel's terminal and each terminal tab by its
 daemon `terminal_id`, bound again only if that terminal still runs (a
-terminal tab whose terminal ended resumes saying so, one with no
-`terminal_id` yet is left out); a file gone since resumes struck through,
+terminal tab whose terminal ended resumes saying so, one restarted here
+is kept by its last id even if the restart failed, one that never had a
+`terminal_id` is left out); a file gone since resumes struck through,
 as a parked tab does. Saves are debounced
 (`WORKSPACE_SAVE_DEBOUNCE`, 1 s after the last change, a component —
 `WorkspaceSync` — watching each workspace in an effect of its own),
