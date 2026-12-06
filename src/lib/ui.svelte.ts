@@ -28,6 +28,14 @@ export class Ui extends Cell<typeof UiJson> {
 	/** Consumed by components like `ContentEditor` for focusing elements. */
 	pending_element_to_focus_key: string | number | null = $state.raw(null);
 
+	/**
+	 * Whether the sidebar takes the focus once it shows the view a gesture
+	 * asked for — a rail click, a link, a palette go-to — whose own element
+	 * may unmount with the view it leaves; `Sidebar` takes it and clears it.
+	 * Showing the sidebar by chord or intent alone leaves the focus where it is.
+	 */
+	pending_sidebar_focus: boolean = $state.raw(false);
+
 	constructor(options: UiOptions) {
 		super(UiJson, options);
 		this.init();

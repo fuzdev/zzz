@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import Dashboard from '#lib/Dashboard.svelte';
 import { RAIL_PAGE_VIEW_NAMES, VIEWS } from '#lib/views.ts';
+import { create_sidebar_link_onclick } from '#lib/nav.ts';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -13,8 +14,9 @@ import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 
 /**
  * The frame: the nav's rail showing and hiding the sidebar's views, and the
- * panes' one focus model — a rail click focuses its view, and a pane hiding
- * with the focus in it gives it back to where it came from.
+ * panes' one focus model — a rail click or a link to a sidebar view
+ * focuses the sidebar, and a pane hiding with the focus in it gives it back
+ * to where it came from.
  */
 
 const { page } = vi.hoisted(() => ({
@@ -159,20 +161,53 @@ describe('the rail', () => {
 		);
 	});
 
-	test('a click that shows a view focuses the sidebar', async () => {
+	test('a click that shows a view focuses the sidebar', () => {
 		app.intents.sidebar_toggle({ show: false });
 		flushSync();
 		const chats = rail_button('chats');
 		chats.focus();
 		chats.click();
 		flushSync();
-		await tick();
 		assert.strictEqual(document.activeElement, sidebar());
 
 		// hiding it from the rail gives the focus back to the rail's button
 		chats.click();
 		flushSync();
 		assert.strictEqual(document.activeElement, chats);
+	});
+
+	test('a link that shows a view focuses the sidebar, though the link unmounts', () => {
+		// the explorer's "open a project", with none open: the projects view replaces it
+		app.zzz_dir = '/w/';
+		flushSync();
+		const link = Array.from(sidebar()!.querySelectorAll('a')).find(
+			(a) => a.textContent.trim() === 'open a project'
+		);
+		assert.ok(link);
+		link.focus();
+		link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		flushSync();
+		assert.strictEqual(app.workspace.sidebar_view, 'projects');
+		assert.isFalse(link.isConnected, 'the link left with its view');
+		assert.strictEqual(document.activeElement, sidebar());
+		assert.isFalse(app.ui.pending_sidebar_focus, 'taken');
+	});
+
+	test('a link outside that shows a hidden sidebar focuses it as it mounts', () => {
+		app.intents.sidebar_toggle({ show: false });
+		flushSync();
+		outside.focus();
+		create_sidebar_link_onclick(
+			app,
+			'chats'
+		)(new MouseEvent('click', { cancelable: true, button: 0 }));
+		flushSync();
+		assert.strictEqual(document.activeElement, sidebar());
+
+		// hiding it gives the focus back to where the link was clicked from
+		app.intents.sidebar_toggle({ show: false });
+		flushSync();
+		assert.strictEqual(document.activeElement, outside);
 	});
 
 	test('its settings link shows the settings tab, though the URL names it already', () => {

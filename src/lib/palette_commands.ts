@@ -115,7 +115,8 @@ export const create_palette_commands = (
 	const add_intent = <TMethod extends LocalCallActionMethod>(
 		method: TMethod,
 		input: IntentInput<TMethod>,
-		label: string = intent_labels.get(method) ?? method
+		label: string = intent_labels.get(method) ?? method,
+		after?: () => void
 	): void => {
 		const recent_key = to_palette_recent_key(method, input);
 		const chords = to_keymap_labels(method);
@@ -126,6 +127,7 @@ export const create_palette_commands = (
 			chord: chords.length ? chords.join(' or ') : undefined,
 			run: () => {
 				(app.intents[method] as (input: IntentInput<TMethod>) => unknown)(input);
+				after?.();
 			}
 		});
 	};
@@ -284,8 +286,12 @@ export const create_palette_commands = (
 	for (const view of LISTED_VIEW_NAMES) {
 		if (is_view_shown(app, view, route_id)) continue;
 		const label = view === 'home' ? 'go home' : `go to ${view}`;
-		if (is_sidebar_view(view)) add_intent('sidebar_toggle', { view, show: true }, label);
-		else add_intent('view_show', { view }, label);
+		if (is_sidebar_view(view)) {
+			// a go-to, so the view takes the focus, as VS Code's "show the explorer" does
+			add_intent('sidebar_toggle', { view, show: true }, label, () => {
+				app.ui.pending_sidebar_focus = true;
+			});
+		} else add_intent('view_show', { view }, label);
 	}
 
 	return commands;

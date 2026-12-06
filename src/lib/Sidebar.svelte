@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import DiskfileExplorer from './DiskfileExplorer.svelte';
@@ -20,10 +20,16 @@
 
 	let root: HTMLElement | undefined = $state.raw();
 
-	/** Focuses the sidebar, for the rail's click that shows a view — its content is a Tab away. */
-	export const focus = (): void => {
-		root?.focus();
-	};
+	// a gesture that showed a view asked for the focus (`Ui.pending_sidebar_focus`): the sidebar
+	// takes it, its content a Tab away — after the DOM moved, so past a clicked link it removed
+	$effect(() => {
+		const el = root;
+		if (!el || !app.ui.pending_sidebar_focus) return;
+		untrack(() => {
+			app.ui.pending_sidebar_focus = false;
+			el.focus();
+		});
+	});
 
 	const pane_focus = create_pane_focus(() => app.workspace.panes.sidebar.show);
 

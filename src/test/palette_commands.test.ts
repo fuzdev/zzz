@@ -321,6 +321,17 @@ describe('the page and project commands', () => {
 		assert.include(labels(create_palette_commands(app, '/')), 'go to files', 'the sidebar hidden');
 	});
 
+	test('going to a sidebar view asks the sidebar for the focus, a toggle doesn’t', () => {
+		app.intents.sidebar_toggle({ view: 'files', show: true });
+		find('go to chats').run();
+		assert.strictEqual(app.workspace.sidebar_view, 'chats');
+		assert.isTrue(app.ui.pending_sidebar_focus);
+		app.ui.pending_sidebar_focus = false;
+		find('hide the sidebar').run();
+		find('show the sidebar').run();
+		assert.isFalse(app.ui.pending_sidebar_focus);
+	});
+
 	test('off the workbench, the route’s own view is the one shown — no editor area', () => {
 		const on_about = labels(create_palette_commands(app, '/about'));
 		assert.notInclude(on_about, 'go to about');

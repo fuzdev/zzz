@@ -23,9 +23,11 @@ export const create_view_link_onclick =
 
 /**
  * A link's click handler that shows the sidebar's `view` (`sidebar_toggle`)
- * rather than navigating to its bare URL — which shows it too, but leaves
- * a history entry the rewrite to the location makes a duplicate of the one
- * before — and leaves a modified or other-button click to the browser.
+ * and focuses the sidebar, as the rail's click does — the link may unmount
+ * with the view it leaves — rather than navigating to its bare URL, which
+ * shows it too, but leaves a history entry the rewrite to the location makes
+ * a duplicate of the one before. A modified or other-button click is the
+ * browser's.
  */
 export const create_sidebar_link_onclick =
 	(app: Frontend, view: SidebarViewName): ((e: MouseEvent) => void) =>
@@ -33,6 +35,7 @@ export const create_sidebar_link_onclick =
 		if (!is_plain_click(e)) return;
 		e.preventDefault();
 		app.intents.sidebar_toggle({ show: true, view });
+		app.ui.pending_sidebar_focus = true;
 	};
 
 /**

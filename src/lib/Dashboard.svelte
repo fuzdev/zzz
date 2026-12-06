@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 
@@ -45,15 +45,13 @@
 	const auxbar = new PaneSizing(() => panes.auxbar.size);
 	const panel = new PaneSizing(() => panes.panel.size);
 
-	let sidebar_view: Sidebar | undefined = $state.raw();
-
 	/**
 	 * The rail's click on a view: shows it in the sidebar and focuses it, or
 	 * hides the sidebar when it shows it already.
 	 */
 	const show_view = (view: SidebarViewName): void => {
 		const { show } = app.intents.sidebar_toggle({ view });
-		if (show) void tick().then(() => sidebar_view?.focus());
+		if (show) app.ui.pending_sidebar_focus = true;
 	};
 
 	// the logo's futuremode switch, kept while the nav hides
@@ -78,7 +76,7 @@
 	{/if}
 	{#if panes.sidebar.show}
 		<div class="dashboard-sidebar" bind:offsetWidth={sidebar.rendered}>
-			<Sidebar bind:this={sidebar_view} />
+			<Sidebar />
 		</div>
 		<div class="dashboard-sidebar-splitter">
 			<PaneSplitter

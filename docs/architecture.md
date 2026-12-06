@@ -287,7 +287,11 @@ futuremode's pages in futuremode, then at its foot the other pages
 links) and settings; the palette lists every view but the experimental. A
 click on a sidebar view's icon shows it in the sidebar and focuses it, or
 hides the sidebar when it shows that view already (`sidebar_toggle {view}`,
-VS Code's activity bar). The workspace keeps the sidebar's view
+VS Code's activity bar); a link to a sidebar view
+(`create_sidebar_link_onclick`) and the palette's go-to show and focus it
+too. Each asks through `Ui.pending_sidebar_focus`, which `Sidebar` takes
+once the DOM has moved, so a link its own view removes still hands the
+focus on. The workspace keeps the sidebar's view
 (`Workspace.sidebar_view`).
 
 The URL names the window's location — the active group's focused tab
@@ -358,7 +362,8 @@ initial size): a side pane's width, the panel's height. A drag previews
 its size in the component (`PaneSizing`) and ends in one `pane_resize`
 call, so the recent intents hold one entry per resize; the workspace
 clamps each size to `PANE_SIZES`. The three share one focus model
-(`create_pane_focus`): showing a pane leaves the focus where it is, and a
+(`create_pane_focus`): showing a pane leaves the focus where it is (but
+a gesture that shows a sidebar view, above), and a
 pane hiding with the focus in it gives the focus back to where it came
 from, else blurs it. None of it persists yet.
 

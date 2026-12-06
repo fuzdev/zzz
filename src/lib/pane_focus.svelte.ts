@@ -1,9 +1,10 @@
 /**
  * The frame's one focus model for its panes — the sidebar, the auxbar, the
- * panel. Showing a pane leaves the focus where it is (a rail click focuses
- * its view itself); hiding a pane with the focus in it gives the focus back
- * to where it came from, else blurs it, so it never drops to the page
- * unseen — VS Code's.
+ * panel. Showing a pane leaves the focus where it is (a gesture that shows
+ * a sidebar view — a rail click, a link, a palette go-to — focuses the
+ * sidebar, `Ui.pending_sidebar_focus`); hiding a pane with the focus in
+ * it gives the focus back to where it came from, else blurs it, so it
+ * never drops to the page unseen — VS Code's.
  *
  * @module
  */

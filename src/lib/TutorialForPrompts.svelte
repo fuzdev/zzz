@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { blur, fly, slide } from 'svelte/transition';
-	import { resolve } from '$app/paths';
 
 	import { DURATION_LG } from './helpers.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import ExternalLink from './ExternalLink.svelte';
+	import { create_sidebar_link_onclick } from './nav.ts';
+	import { to_view_href } from './location.ts';
 
 	const app = frontend_context.get();
 </script>
@@ -16,8 +17,10 @@
 				<p>
 					The prompt builder UI is very rough. The plan is to experiment with many ideas for making
 					and managing prompts, both simpler and more complex than this first iteration. Zzz will
-					likewise explore variants of the <a href={resolve('/chats')}>chat</a> interface. Share
-					your ideas in the
+					likewise explore variants of the
+					<a href={to_view_href(app, 'chats')} onclick={create_sidebar_link_onclick(app, 'chats')}>
+						chat
+					</a> interface. Share your ideas in the
 					<ExternalLink href="https://github.com/fuzdev/zzz/discussions">discussions</ExternalLink>.
 				</p>
 				<button
