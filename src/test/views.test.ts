@@ -1,7 +1,7 @@
 import { describe, test, assert } from 'vitest';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import { SidebarViewName, ViewName } from '#lib/action_specs.ts';
+import { EditorViewName, SidebarViewName, ViewName } from '#lib/action_specs.ts';
 import {
 	EXPERIMENTAL_VIEW_NAMES,
 	LISTED_VIEW_NAMES,
@@ -16,6 +16,13 @@ import {
 describe('VIEWS', () => {
 	test('names every view once', () => {
 		assert.deepEqual([...VIEW_NAMES].sort(), [...ViewName.def].sort());
+	});
+
+	test('the editor views are the editor-home ones but about and tabs, outside the workbench', () => {
+		const expected = VIEW_NAMES.filter(
+			(view) => VIEWS[view].home === 'editor' && view !== 'about' && view !== 'tabs'
+		);
+		assert.deepEqual([...EditorViewName.def].sort(), [...expected].sort());
 	});
 
 	test("lists every view but the experimental ones, in the palette's order", () => {

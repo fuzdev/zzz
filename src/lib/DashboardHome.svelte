@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import ProviderLink from './ProviderLink.svelte';
@@ -9,9 +10,26 @@
 	import { icon_add, icon_model, icon_provider } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from './Icon.svelte';
 	import { to_nav_link_href } from './nav.ts';
+	import { logo_zzz } from './logos.ts';
+	import PageFooter from './PageFooter.svelte';
 
 	const app = frontend_context.get();
 </script>
+
+<section class="row gap_xl5 mb_xl5">
+	<div>
+		<Svg data={logo_zzz} size="var(--icon_size_xl2)" class="mt_xl5" />
+	</div>
+	<div>
+		<div class="row mt_xl5 mb_lg">
+			<blockquote>nice web things for the tired 💤</blockquote>
+		</div>
+		<p>Zzz is a software garage for power users and devs.</p>
+		<p>
+			It's an early work in progress, see the <a href={resolve('/about')}>about page</a>.
+		</p>
+	</div>
+</section>
 
 <div class="p_lg">
 	<section class="flex flex-wrap:wrap align-items:start gap_lg">
@@ -133,3 +151,5 @@
 		</div>
 	</section>
 </div>
+
+<PageFooter />

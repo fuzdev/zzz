@@ -483,14 +483,41 @@ export type ChatTabAddress = Infer<typeof ChatTabAddress>;
 export const TerminalTabAddress = object({ kind: literal('terminal'), id: Uuid });
 export type TerminalTabAddress = Infer<typeof TerminalTabAddress>;
 
-/** A view's tab — a page of the app, a chat or prompt by its `id`. */
-export const ViewTabAddress = object({ kind: literal('view'), view: ViewName, id: optional(Uuid) });
+/**
+ * The views that open as editor tabs — every view but the sidebar's (files
+ * and chats, whose tabs are their own kinds) and the pages outside the
+ * workbench (about, tabs).
+ */
+export const EditorViewName = one_of([
+	'home',
+	'actions',
+	'capabilities',
+	'jobs',
+	'models',
+	'projects',
+	'prompts',
+	'providers',
+	'recordings',
+	'settings'
+] satisfies Array<ViewName>);
+export type EditorViewName = Infer<typeof EditorViewName>;
+
+/**
+ * A view's tab — a page of the app, and for a view that shows one thing, its
+ * `id`: a prompt's Uuid, a model's or provider's name (which views take
+ * which is `VIEWS`' `id`, checked when a tab opens).
+ */
+export const ViewTabAddress = object({
+	kind: literal('view'),
+	view: EditorViewName,
+	id: optional(string)
+});
 export type ViewTabAddress = Infer<typeof ViewTabAddress>;
 
 /**
  * What an editor tab shows, tagged by `kind` — every kind the editor area
- * is designed for. A group has one tab per address. Only file tabs render
- * yet: tabs and the tab intents take `EditorTabAddress`.
+ * is designed for. A group has one tab per address. Terminal tabs don't
+ * render yet: tabs and the tab intents take `EditorTabAddress`.
  */
 export const TabAddress = variant('kind', [
 	FileTabAddress,
@@ -500,9 +527,9 @@ export const TabAddress = variant('kind', [
 ]);
 export type TabAddress = Infer<typeof TabAddress>;
 
-// TODO widen to every `TabAddress` kind as each renders (chat, terminal, and view tabs)
-/** The addresses an editor tab takes now — files only, a subset of `TabAddress`. */
-export const EditorTabAddress = variant('kind', [FileTabAddress]);
+// TODO widen to terminal tabs when they render (splits)
+/** The addresses an editor tab takes now — files, chats, and views, a subset of `TabAddress`. */
+export const EditorTabAddress = variant('kind', [FileTabAddress, ChatTabAddress, ViewTabAddress]);
 export type EditorTabAddress = Infer<typeof EditorTabAddress>;
 
 /**
@@ -1431,17 +1458,17 @@ export const diff_split_toggle_action_spec = {
 export const tab_open_action_spec = {
 	method: 'tab_open',
 	kind: 'local_call',
-	label: 'open a file in a tab',
+	label: 'open a tab',
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
 	input: TabOpenInput,
 	output: fuz_void,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
 	description:
-		'Open a file in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. A file already in a tab there selects that tab.'
+		'Open a file, chat, or view in a tab of a group (the active one by default) and select it: a preview tab, which the next preview replaces, unless `permanent`. An address already in a tab there selects that tab; a view with an `id` of the wrong form refuses, while a missing chat, prompt, model, or provider opens a tab saying so.'
 } satisfies IntentActionSpec;
 
 export const tab_select_action_spec = {
@@ -1454,7 +1481,7 @@ export const tab_select_action_spec = {
 	input: TabInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'navigation',
 	description: 'Select a tab.'
 } satisfies IntentActionSpec;
@@ -1469,7 +1496,7 @@ export const tab_pin_action_spec = {
 	input: TabInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
 	description: 'Make a preview tab permanent, and select it.'
 } satisfies IntentActionSpec;
@@ -1484,7 +1511,7 @@ export const tab_close_action_spec = {
 	input: TabCloseInput,
 	output: TabCloseOutput,
 	async: false,
-	version: 3,
+	version: 4,
 	history: 'layout',
 	description:
 		"Close a tab, the selected one when omitted — or, for a file with a draft, ask first: save, don't save, or cancel."
@@ -1500,7 +1527,7 @@ export const tab_move_action_spec = {
 	input: TabMoveInput,
 	output: TabMoveOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
 	description: 'Move a tab in front of another of its group, or to the end.'
 } satisfies IntentActionSpec;
@@ -1515,7 +1542,7 @@ export const tab_reopen_closed_action_spec = {
 	input: TabGroupInput,
 	output: TabAddressOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
 	description: 'Reopen the most recently closed tab of a group whose address is not open there.'
 } satisfies IntentActionSpec;
@@ -1530,10 +1557,10 @@ export const tab_back_action_spec = {
 	input: TabGroupInput,
 	output: TabAddressOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'navigation',
 	description:
-		'Go back to the tab the selection last left: select it, or preview its file if it closed.'
+		'Go back to the tab the selection last left: select it, or preview it if its tab closed.'
 } satisfies IntentActionSpec;
 
 export const tab_forward_action_spec = {
@@ -1546,7 +1573,7 @@ export const tab_forward_action_spec = {
 	input: TabGroupInput,
 	output: TabAddressOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'navigation',
 	description: 'Go forward again after going back.'
 } satisfies IntentActionSpec;
@@ -1607,7 +1634,7 @@ export const markdown_mode_set_action_spec = {
 	input: MarkdownModeSetInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
 	description:
 		"Choose how a markdown file's tab shows it: its source beside a preview, the preview alone, or the source alone. Kept by the tab, so another tab of the file keeps its own."
@@ -1623,7 +1650,7 @@ export const file_compare_set_action_spec = {
 	input: FileCompareSetInput,
 	output: TabFoundOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
 	description:
 		"Show a file's changes in its tab: a diff from its version on disk, or from an entry of its history, to the content being edited — or stop showing it."
@@ -1702,7 +1729,7 @@ export const tab_close_resolve_action_spec = {
 	input: TabCloseResolveInput,
 	output: TabCloseResolveOutput,
 	async: true,
-	version: 2,
+	version: 3,
 	history: 'none',
 	description:
 		"Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab."

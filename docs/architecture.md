@@ -334,7 +334,7 @@ groups' closed-tab stacks and back / forward history and its explorer
 tree's expanded folders and active row aren't kept. A rename follows a
 parked tab (`Workspaces.move_parked_path`); a file deleted while its
 project is closed comes back as a tab with no file, closable from its
-menu. The
+menu, as a chat deleted meanwhile comes back struck through. The
 tutorial flags, the main menu, and the palette stay `Ui`'s, the app's.
 Workspaces live in page memory.
 
@@ -1719,8 +1719,17 @@ per-file editing state, the drafts store, and the metadata index:
 - `Workspace` → `EditorGroup` → `EditorTab` (`EditorArea.active_group`
   is the shown workspace's active group) — VS-Code-style tabs,
   each addressed by a tagged address (`TabAddress`: `{kind: 'file',
-  path}`; chat, terminal, and view tabs are named but don't render yet,
-  so tabs and the `tab_*` intents take `EditorTabAddress`, files only).
+  path}`, `{kind: 'chat', id}`, `{kind: 'view', view, id?}`; terminal
+  tabs are named but don't render yet, so tabs and the `tab_*` intents
+  take `EditorTabAddress`, the other three). A view tab is one of the
+  editor's views (`EditorViewName` — not the sidebar's files and chats,
+  nor about and tabs, outside the workbench), its `id` naming a prompt by
+  its Uuid or a model or provider by its name (`VIEWS`' `id`), which
+  `tab_open` checks (`to_view_tab_id_error`); a chat, prompt, model, or
+  provider that isn't there opens a tab saying so. A chat or view holds
+  nothing and asks nothing before closing; a deleted chat's tabs close
+  (`EditorArea.remove_address`), and a parked tab whose chat or thing is
+  gone reads struck through.
   What a kind holds, asks before closing, and shows — its body, its strip
   label and markers, its context menu — is the kind registry's
   (`EDITOR_TAB_KINDS` in `editor_tab_kinds.ts`, the components in
@@ -1728,7 +1737,8 @@ per-file editing state, the drafts store, and the metadata index:
   kind (`DISKFILE_VIEWERS`). The tab intents address a group by its id
   (`group`, the active one when omitted; an unknown id refuses
   `not_found`). Single-click opens a reusable _preview_ tab, editing or an
-  explicit open promotes it to permanent; tab order, recent-tab history,
+  explicit open promotes it to permanent, as a send promotes a chat's
+  (`EditorArea.handle_modified`); tab order, recent-tab history,
   and reopen-closed-tab state live on the group. An address has at most
   one tab in a group: reopening a closed tab skips (and drops) entries
   whose address is open again and reopens the next, as a permanent tab,
@@ -1742,8 +1752,9 @@ per-file editing state, the drafts store, and the metadata index:
   to take (`can_go_back` / `can_go_forward`): the last tab selected stays
   the history's current one when it closes, so a history holding only it
   offers none, and the next tab selected steps away from it. The
-  selected file is the selected tab's (`Diskfiles.selected_path` derives
-  from it). A file appearing on disk — seeded by a snapshot or created by
+  selected file is the selected tab's, none when that tab is a chat's or a
+  view's (`Diskfiles.selected_path` derives from it). A file appearing on
+  disk — seeded by a snapshot or created by
   another tool — never moves the selection or opens a tab; only a file
   created from zzz (`Diskfiles.create_file`) is selected and opened in a
   permanent tab — at once if its `filer_change` already arrived, else when

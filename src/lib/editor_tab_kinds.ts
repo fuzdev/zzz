@@ -13,6 +13,7 @@ import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import { DISKFILE_DORMANT_LABEL, DISKFILE_UNCOVERED_LABEL } from './diskfile_helpers.ts';
+import { VIEWS } from './views.ts';
 
 /** What a kind's `resolve_close` reports: done, or why a save failed. */
 export type EditorTabCloseAnswer = { ok: true } | { ok: false; message: string; conflict: boolean };
@@ -32,7 +33,10 @@ export interface EditorTabPresentation {
 	readonly title: string | undefined;
 	/** What the markers show, for the accessible name — `''` for nothing. */
 	readonly status: string;
-	/** Whether the label is struck through (a file deleted on disk). */
+	/**
+	 * Whether the label is struck through — what the tab shows is gone (a
+	 * file deleted on disk, a deleted chat, a view's missing thing).
+	 */
 	readonly struck: boolean;
 	readonly markers: ReadonlyArray<EditorTabMarker>;
 }
@@ -70,6 +74,17 @@ export interface EditorTabKind<TAddress extends EditorTabAddress> {
 export type EditorTabKinds = {
 	readonly [K in EditorTabAddress['kind']]: EditorTabKind<Extract<EditorTabAddress, { kind: K }>>;
 };
+
+const noop = (): void => {};
+
+/** How a tab whose thing is gone reads: struck through, with `title` saying why. */
+const present_missing = (label: string, title: string): EditorTabPresentation => ({
+	label,
+	title,
+	status: 'not found',
+	struck: true,
+	markers: []
+});
 
 export const EDITOR_TAB_KINDS: EditorTabKinds = {
 	file: {
@@ -143,6 +158,46 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 				struck: deleted_on_disk,
 				markers
 			};
+		}
+	},
+	// a chat is the app's, not the tab's: nothing to hold or ask, and a deleted one's tab says so
+	chat: {
+		hold: noop,
+		release: noop,
+		detached: noop,
+		close_question: () => null,
+		resolve_close: () => null,
+		present: (app, { id }) => {
+			const chat = app.chats.items.by_id.get(id);
+			if (!chat) return present_missing('[deleted chat]', 'this chat was deleted');
+			return { label: chat.name, title: undefined, status: '', struck: false, markers: [] };
+		}
+	},
+	// a view shows the app's state, so it holds nothing; one by `id` names its thing
+	view: {
+		hold: noop,
+		release: noop,
+		detached: noop,
+		close_question: () => null,
+		resolve_close: () => null,
+		present: (app, address) => {
+			const { label } = VIEWS[address.view];
+			const { id } = address;
+			if (id === undefined) {
+				return { label, title: undefined, status: '', struck: false, markers: [] };
+			}
+			const name =
+				address.view === 'prompts'
+					? app.prompts.items.by_id.get(id as Uuid)?.name
+					: address.view === 'models'
+						? app.models.find_by_name(id)?.name
+						: address.view === 'providers'
+							? app.providers.find_by_name(id)?.name
+							: undefined;
+			if (name === undefined) {
+				return present_missing(`[no ${label} ${id}]`, `${label}: nothing named ${id}`);
+			}
+			return { label: name, title: `${label}: ${name}`, status: '', struck: false, markers: [] };
 		}
 	}
 };

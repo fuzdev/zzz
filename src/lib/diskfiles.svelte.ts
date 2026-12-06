@@ -1080,7 +1080,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	#forget(diskfile: Diskfile): void {
 		// remove first, so closing its tabs re-entering `handle_diskfile_detached` is a no-op
 		this.#write(() => this.#remove_cell(diskfile, false));
-		this.app.editor.remove_diskfile(diskfile.path);
+		this.app.editor.remove_address(to_file_tab_address(diskfile.path));
 	}
 
 	/**

@@ -567,7 +567,7 @@ describe('EditorGroup', () => {
 			tabs.open(to_file_tab_address(TEST_PATH_1));
 			assert.strictEqual(tabs.items.size, 2);
 
-			tabs.remove_diskfile(TEST_PATH_1);
+			tabs.remove_address(to_file_tab_address(TEST_PATH_1));
 
 			assert.strictEqual(tabs.items.size, 1);
 			assert.deepEqual(tabs.tab_order, [tab2.id]);
@@ -583,7 +583,7 @@ describe('EditorGroup', () => {
 			const preview = tabs.preview(to_file_tab_address(TEST_PATH_2));
 			assert.strictEqual(tabs.preview_tab_id, preview.id);
 
-			tabs.remove_diskfile(TEST_PATH_2);
+			tabs.remove_address(to_file_tab_address(TEST_PATH_2));
 
 			assert.isNull(tabs.preview_tab_id);
 			assert.strictEqual(tabs.selected_path, TEST_PATH_1);
@@ -591,7 +591,7 @@ describe('EditorGroup', () => {
 
 		test('is a no-op for a diskfile without tabs', () => {
 			const tab1 = tabs.open(to_file_tab_address(TEST_PATH_1));
-			tabs.remove_diskfile(TEST_PATH_3);
+			tabs.remove_address(to_file_tab_address(TEST_PATH_3));
 			assert.strictEqual(tabs.items.size, 1);
 			assert.strictEqual(tabs.selected_tab_id, tab1.id);
 		});
@@ -1119,7 +1119,7 @@ describe('EditorGroup', () => {
 			tabs.open(to_file_tab_address(TEST_PATH_1));
 			tabs.open(to_file_tab_address(TEST_PATH_2));
 			tabs.open(to_file_tab_address(TEST_PATH_3));
-			tabs.remove_diskfile(TEST_PATH_2);
+			tabs.remove_address(to_file_tab_address(TEST_PATH_2));
 			assert.deepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));
 			assert.isNull(tabs.go_back());
 			assert.deepEqual(tabs.back.map(to_tab_address_path), []);
@@ -1132,7 +1132,7 @@ describe('EditorGroup', () => {
 			assert.strictEqual(tabs.back.map(to_tab_address_path).length, EDITOR_GROUP_HISTORY_MAX);
 			tabs.open(to_file_tab_address(TEST_PATH_1));
 			tabs.open(to_file_tab_address(TEST_PATH_2));
-			tabs.remove_diskfile(TEST_PATH_1);
+			tabs.remove_address(to_file_tab_address(TEST_PATH_1));
 			assert.notInclude(tabs.back.map(to_tab_address_path), TEST_PATH_1);
 			// going back skips nothing it shouldn't, and never lands on the removed file
 			assert.notDeepEqual(tabs.go_back(), to_file_tab_address(TEST_PATH_1));

@@ -264,7 +264,11 @@ export class Chat extends Cell<typeof ChatJson> {
 		const sending = thread.send_message(content);
 		// `send_message` sets `pending` synchronously once it creates the turns, and every
 		// skip path returns before that — so bump at send time, not when the reply finishes
-		if (thread.pending) this.updated = get_datetime_now(); // TODO @many probably rely on the db to bump `updated`
+		if (thread.pending) {
+			this.updated = get_datetime_now(); // TODO @many probably rely on the db to bump `updated`
+			// a chat sent in is kept, like an edited file: its preview tab becomes permanent
+			this.app.editor.handle_modified({ kind: 'chat', id: this.id });
+		}
 
 		const assistant_turn = await sending;
 		if (!assistant_turn) return null; // skipped, e.g. unavailable model or provider

@@ -9,7 +9,8 @@
 
 import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
 import { resolve } from '$app/paths';
-import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { parse } from '@fuzdev/fuz_schema/schema.ts';
 import {
 	icon_capability,
 	icon_chat,
@@ -26,7 +27,7 @@ import {
 
 import { logo_zzz } from './logos.ts';
 import { icon_microphone } from './media_icons.ts';
-import type { ViewName } from './action_specs.ts';
+import type { ViewName, ViewTabAddress } from './action_specs.ts';
 
 /**
  * Where a view lives in the frame by default: the sidebar, which the nav's
@@ -35,12 +36,20 @@ import type { ViewName } from './action_specs.ts';
  */
 export type ViewHome = 'sidebar' | 'editor';
 
+/**
+ * What a view's `id` names, if it takes one: a `Uuid` (a chat, a prompt) or a
+ * name (a model, a provider). A view that takes one also shows without it.
+ */
+export type ViewIdKind = 'uuid' | 'name' | null;
+
 /** What the frame knows about one view. */
 export interface ViewInfo {
 	/** How the rail and the main menu name it. */
 	readonly label: string;
 	readonly icon: SvgData;
 	readonly home: ViewHome;
+	/** What a view tab's `id` names (`to_view_tab_id_error`) — `view_show` takes a Uuid, for a chat or a prompt only. */
+	readonly id: ViewIdKind;
 	/**
 	 * An experimental page behind futuremode — the rail shows it in
 	 * futuremode, the palette and the main menu never.
@@ -50,25 +59,50 @@ export interface ViewInfo {
 
 /** Every view, in the palette's order. */
 export const VIEWS: Readonly<Record<ViewName, ViewInfo>> = {
-	home: { label: 'home', icon: logo_zzz, home: 'editor', experimental: false },
-	chats: { label: 'chats', icon: icon_chat, home: 'sidebar', experimental: false },
-	prompts: { label: 'prompts', icon: icon_prompt, home: 'editor', experimental: false },
-	files: { label: 'explorer', icon: icon_file, home: 'sidebar', experimental: false },
-	projects: { label: 'projects', icon: icon_project, home: 'editor', experimental: false },
-	recordings: { label: 'recordings', icon: icon_microphone, home: 'editor', experimental: false },
-	jobs: { label: 'jobs', icon: icon_list, home: 'editor', experimental: false },
-	models: { label: 'models', icon: icon_model, home: 'editor', experimental: false },
-	providers: { label: 'providers', icon: icon_provider, home: 'editor', experimental: false },
+	home: { label: 'home', icon: logo_zzz, home: 'editor', id: null, experimental: false },
+	chats: { label: 'chats', icon: icon_chat, home: 'sidebar', id: 'uuid', experimental: false },
+	prompts: { label: 'prompts', icon: icon_prompt, home: 'editor', id: 'uuid', experimental: false },
+	files: { label: 'explorer', icon: icon_file, home: 'sidebar', id: null, experimental: false },
+	projects: {
+		label: 'projects',
+		icon: icon_project,
+		home: 'editor',
+		id: null,
+		experimental: false
+	},
+	recordings: {
+		label: 'recordings',
+		icon: icon_microphone,
+		home: 'editor',
+		id: null,
+		experimental: false
+	},
+	jobs: { label: 'jobs', icon: icon_list, home: 'editor', id: null, experimental: false },
+	models: { label: 'models', icon: icon_model, home: 'editor', id: 'name', experimental: false },
+	providers: {
+		label: 'providers',
+		icon: icon_provider,
+		home: 'editor',
+		id: 'name',
+		experimental: false
+	},
 	capabilities: {
 		label: 'capabilities',
 		icon: icon_capability,
 		home: 'editor',
+		id: null,
 		experimental: false
 	},
-	actions: { label: 'actions', icon: icon_log, home: 'editor', experimental: false },
-	settings: { label: 'settings', icon: icon_settings, home: 'editor', experimental: false },
-	about: { label: 'about', icon: logo_zzz, home: 'editor', experimental: false },
-	tabs: { label: 'tabs', icon: icon_tab, home: 'editor', experimental: true }
+	actions: { label: 'actions', icon: icon_log, home: 'editor', id: null, experimental: false },
+	settings: {
+		label: 'settings',
+		icon: icon_settings,
+		home: 'editor',
+		id: null,
+		experimental: false
+	},
+	about: { label: 'about', icon: logo_zzz, home: 'editor', id: null, experimental: false },
+	tabs: { label: 'tabs', icon: icon_tab, home: 'editor', id: null, experimental: true }
 };
 
 /** Every view's name, in `VIEWS`' order. */
@@ -110,5 +144,21 @@ export const to_view_url = (view: ViewName, id?: Uuid): string => {
 			return to_prompts_url(id ?? null);
 		default:
 			return resolve(`/${view}`);
+	}
+};
+
+/**
+ * Why a view tab's `id` doesn't fit its view (`ViewInfo.id`), `null` when it
+ * does or there's none — `tab_open` refuses the tab.
+ */
+export const to_view_tab_id_error = ({ view, id }: ViewTabAddress): string | null => {
+	if (id === undefined) return null;
+	switch (VIEWS[view].id) {
+		case null:
+			return `the ${view} view takes no id`;
+		case 'uuid':
+			return parse(Uuid, id).ok ? null : `the ${view} view's id is a uuid`;
+		case 'name':
+			return id ? null : `the ${view} view's id is a name, not empty`;
 	}
 };

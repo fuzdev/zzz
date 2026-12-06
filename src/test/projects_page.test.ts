@@ -8,7 +8,7 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
-import ProjectsPage from '#routes/projects/+page.svelte';
+import ProjectsPage from '#lib/DashboardProjects.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -21,7 +21,7 @@ vi.mock('$app/state', () => ({
 	navigating: { complete: null as Promise<void> | null }
 }));
 // the footer reads the site context, which isn't the page's concern here
-vi.mock('#routes/PageFooter.svelte', () => ({ default: () => undefined }));
+vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 
 const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
 const APP = parse_or_throw(DiskfileDirectoryPath, '/dev/app/');

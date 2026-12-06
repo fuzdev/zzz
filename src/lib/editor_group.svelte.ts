@@ -699,13 +699,12 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Removes every trace of a file that's forgotten: closes its tab
-	 * (selection moves as with `close_tab`) and drops its address from the
-	 * reopen and back-navigation history, so neither can resurrect a tab
-	 * pointing at it.
+	 * Removes every trace of what `address` shows once it's gone — a
+	 * forgotten file, a deleted chat: closes its tab (selection moves as with
+	 * `close_tab`) and drops the address from the reopen and back-navigation
+	 * history, so neither can resurrect a tab pointing at it.
 	 */
-	remove_diskfile(path: DiskfilePath): void {
-		const address = to_file_tab_address(path);
+	remove_address(address: EditorTabAddress): void {
 		const tab = this.get(address);
 		if (tab) this.close_tab(tab.id);
 

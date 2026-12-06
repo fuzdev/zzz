@@ -1319,7 +1319,7 @@ describe('back/forward navigation', () => {
 	});
 });
 
-describe('EditorArea.handle_file_modified', () => {
+describe('EditorArea.handle_modified', () => {
 	test("promotes the modified file's preview tab and leaves others alone", () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
 		const a = seed_diskfile(app, PATH_A);
@@ -1331,10 +1331,10 @@ describe('EditorArea.handle_file_modified', () => {
 		const b_tab = editor.active_group.preview_tab;
 		assert.strictEqual(b_tab?.path, b.path);
 
-		editor.handle_file_modified(a.path);
+		editor.handle_modified(to_file_tab_address(a.path));
 		assert.strictEqual(editor.active_group.preview_tab, b_tab, 'another file leaves the preview');
 
-		editor.handle_file_modified(b.path);
+		editor.handle_modified(to_file_tab_address(b.path));
 		assert.isNull(editor.active_group.preview_tab_id);
 		assert.strictEqual(
 			editor.active_group.by_path.get(b.path),
@@ -1380,6 +1380,22 @@ describe('create_file selects the new file', () => {
 		const { active_group: tabs } = app.editor;
 		assert.strictEqual(tabs.selected_path, b.path);
 		assert.notStrictEqual(tabs.preview_tab_id, tabs.selected_tab_id, 'a permanent tab');
+	});
+
+	test('selecting a chat tab before it arrives keeps the chat selected', async () => {
+		allow_logged_error(
+			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
+			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
+		);
+		const a = setup();
+		const chat = app.chats.add();
+		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
+		app.intents.tab_select({ tab: { kind: 'file', path: a.path } });
+
+		await app.diskfiles.create_file('b.txt');
+		app.intents.tab_select({ tab: { kind: 'chat', id: chat.id } });
+		filer_change('add', PATH_B);
+		assert.strictEqual(app.editor.active_group.selected_tab?.address.kind, 'chat');
 	});
 
 	test("a project switch before it arrives still opens it in the creating project's strip", async () => {

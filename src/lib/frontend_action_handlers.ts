@@ -9,7 +9,7 @@ import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
 import { goto_unless_current } from './nav.ts';
-import { to_view_url } from './views.ts';
+import { to_view_tab_id_error, to_view_url } from './views.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
 // TODO stubbing out a lot of these
@@ -326,11 +326,24 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	tab_open: {
 		execute: ({ data: { input } }) => {
-			frontend.diskfiles.open_in_tab(input.tab.path, {
-				permanent: input.permanent,
-				fragment: input.fragment,
-				group: to_input_group(frontend, input.group)
-			});
+			const { tab } = input;
+			const group = to_input_group(frontend, input.group);
+			if (tab.kind === 'file') {
+				frontend.diskfiles.open_in_tab(tab.path, {
+					permanent: input.permanent,
+					fragment: input.fragment,
+					group
+				});
+				return;
+			}
+			if (tab.kind === 'view') {
+				const error = to_view_tab_id_error(tab);
+				if (error !== null) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.invalid_params, error);
+			}
+			// another tab chosen, so a file waiting to arrive doesn't take the selection after
+			frontend.diskfiles.drop_pending_selection();
+			if (input.permanent) group.open(tab);
+			else group.preview(tab);
 		}
 	},
 
@@ -339,8 +352,13 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 			const tab = to_input_group(frontend, input.group).get(input.tab);
 			if (!tab) return { found: false };
 			// a tab selects as it is, a preview staying a preview
-			if (tab.path === null) tab.group.select_tab(tab.id);
-			else frontend.diskfiles.select(tab.path, false, tab.group);
+			if (tab.path === null) {
+				tab.group.select_tab(tab.id);
+				// another tab chosen, so a file waiting to arrive doesn't take the selection after
+				frontend.diskfiles.drop_pending_selection();
+			} else {
+				frontend.diskfiles.select(tab.path, false, tab.group);
+			}
 			return { found: true };
 		}
 	},

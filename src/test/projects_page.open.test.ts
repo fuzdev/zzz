@@ -10,7 +10,7 @@ import { page } from '$app/state';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
-import ProjectsPage from '#routes/projects/+page.svelte';
+import ProjectsPage from '#lib/DashboardProjects.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
@@ -20,7 +20,7 @@ vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/projects') },
 	navigating: { complete: null as Promise<void> | null }
 }));
-vi.mock('#routes/PageFooter.svelte', () => ({ default: () => undefined }));
+vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 
 const HOME = parse_or_throw(DiskfileDirectoryPath, '/home/me/');
 

@@ -12,6 +12,10 @@ import type { EditorTab } from './editor_tab.svelte.ts';
 import DiskfileTabView from './DiskfileTabView.svelte';
 import DiskfileTabContextmenu from './DiskfileTabContextmenu.svelte';
 import DiskfileTabActions from './DiskfileTabActions.svelte';
+import ChatTabView from './ChatTabView.svelte';
+import ChatTabContextmenu from './ChatTabContextmenu.svelte';
+import ViewTabView from './ViewTabView.svelte';
+import ViewTabContextmenu from './ViewTabContextmenu.svelte';
 
 /** One kind of tab's components, for an address of that kind. */
 export interface EditorTabView<TAddress extends EditorTabAddress> {
@@ -36,7 +40,9 @@ export const EDITOR_TAB_VIEWS: EditorTabViews = {
 		View: DiskfileTabView,
 		Contextmenu: DiskfileTabContextmenu,
 		Actions: DiskfileTabActions
-	}
+	},
+	chat: { View: ChatTabView, Contextmenu: ChatTabContextmenu },
+	view: { View: ViewTabView, Contextmenu: ViewTabContextmenu }
 };
 
 /** The components of `address`'s kind. */

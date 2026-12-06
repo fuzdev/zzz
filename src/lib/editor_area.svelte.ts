@@ -196,20 +196,24 @@ export class EditorArea {
 	}
 
 	/**
-	 * Forgets a diskfile that no longer exists, in every open group — see
-	 * `EditorGroup.remove_diskfile`. A parked workspace keeps its tab: a
-	 * closed project's files leave scope this way too.
+	 * Forgets what `address` shows once it's gone — a diskfile that no
+	 * longer exists, a deleted chat — in every open group: see
+	 * `EditorGroup.remove_address`. A parked workspace keeps its tab: a
+	 * closed project's files leave scope this way too, and a parked tab
+	 * whose thing is gone says so when it shows.
 	 */
-	remove_diskfile(path: DiskfilePath): void {
-		for (const group of this.groups) group.remove_diskfile(path);
+	remove_address(address: EditorTabAddress): void {
+		for (const group of this.groups) group.remove_address(address);
 	}
 
 	/**
-	 * Makes a modified file's preview tab permanent, in every group.
+	 * Makes the preview tab of what was just modified — a file edited, a
+	 * chat sent in — permanent, in every group, as VS Code keeps an edited
+	 * file's tab.
 	 */
-	handle_file_modified(path: DiskfilePath): void {
+	handle_modified(address: EditorTabAddress): void {
 		for (const group of this.groups) {
-			const tab = group.by_path.get(path);
+			const tab = group.get(address);
 			if (tab && tab.id === group.preview_tab_id) group.promote_preview_to_permanent();
 		}
 	}

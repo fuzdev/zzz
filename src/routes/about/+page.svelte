@@ -9,7 +9,7 @@
 	import { logo_zzz } from '#lib/logos.ts';
 	import { library_context } from '#lib/library.ts';
 	import ExternalLink from '#lib/ExternalLink.svelte';
-	import PageFooter from '#routes/PageFooter.svelte';
+	import PageFooter from '#lib/PageFooter.svelte';
 	import { frontend_context } from '#lib/frontend.svelte.ts';
 	import { backend_reachable_context } from '#lib/auth_gate.ts';
 

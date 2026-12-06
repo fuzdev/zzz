@@ -99,6 +99,26 @@ describe('the files page', () => {
 	});
 });
 
+describe('chat and view tabs in the group', () => {
+	test('each renders its label in the strip and its body when selected', () => {
+		const chat = app.chats.add({ name: 'greetings' });
+		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'view', view: 'models', id: 'nope' }, permanent: true });
+		const target = render();
+		const strip = to_visible_text(target.querySelector('menu')!);
+		assert.include(strip, 'greetings');
+		assert.include(strip, '[no models nope]');
+		// the selected view tab's body: the model page, saying there's none by that name
+		assert.include(to_visible_text(target), 'no model found with name "nope"');
+		app.intents.tab_select({ tab: { kind: 'chat', id: chat.id } });
+		flushSync();
+		assert.notInclude(to_visible_text(target), 'no model found');
+		// the chat's body: its view, with its threads' controls
+		assert.include(to_visible_text(target), 'create new chat with model');
+		assert.isNull(details_button(target), "a chat has no file's details");
+	});
+});
+
 describe('DashboardDiskfiles header', () => {
 	test('the details toggle shows only with a file view', async () => {
 		await write_file('/w/a.txt', 'hello');

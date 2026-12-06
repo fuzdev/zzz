@@ -200,6 +200,7 @@ export class Chats extends Cell<typeof ChatsJson> {
 		}
 
 		const removed_count = this.items.remove_many(ids);
+		for (const id of ids) this.app.editor.remove_address({ kind: 'chat', id });
 		this.app.threads.remove_unreferenced(thread_ids);
 
 		// nav links fall back to the last selected chat, which may be gone now

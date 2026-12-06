@@ -20,7 +20,7 @@ test('`to_tab_key` is distinct across kinds', () => {
 		to_tab_key({ kind: 'file', path: A }),
 		to_tab_key({ kind: 'chat', id }),
 		to_tab_key({ kind: 'terminal', id }),
-		to_tab_key({ kind: 'view', view: 'files' })
+		to_tab_key({ kind: 'view', view: 'settings' })
 	] as Array<string>;
 	assert.strictEqual(new Set(keys).size, keys.length);
 });

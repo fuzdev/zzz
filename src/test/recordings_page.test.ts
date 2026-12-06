@@ -7,7 +7,7 @@ import { flushSync, mount, unmount } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Transcript } from '#lib/transcript_types.ts';
-import RecordingsPage from '#routes/recordings/+page.svelte';
+import RecordingsPage from '#lib/DashboardRecordings.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
@@ -15,7 +15,7 @@ import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_h
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 // the footer reads the site context, which isn't the page's concern here
-vi.mock('#routes/PageFooter.svelte', () => ({ default: () => undefined }));
+vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 
 const RECORDINGS = '/w/recordings/';
 

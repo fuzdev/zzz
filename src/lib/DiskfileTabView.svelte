@@ -3,6 +3,7 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import DiskfileView from './DiskfileView.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
+	import { to_file_tab_address } from './tab_address.ts';
 
 	/*
 
@@ -21,7 +22,11 @@
 </script>
 
 {#if diskfile}
-	<DiskfileView {diskfile} {tab} onmodified={(path) => app.editor.handle_file_modified(path)} />
+	<DiskfileView
+		{diskfile}
+		{tab}
+		onmodified={(path) => app.editor.handle_modified(to_file_tab_address(path))}
+	/>
 {:else}
 	<!-- TODO think this through - maybe the tabs should be more flexible than 1:1 with a diskfile? maybe `DiskfileView` should have UI to create a file if there is none? -->
 	<div class="box height:100%">
