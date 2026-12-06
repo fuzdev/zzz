@@ -17,8 +17,7 @@ const state = vi.hoisted(() => ({
 	page: {
 		url: new URL('http://localhost/projects'),
 		route: { id: '/projects' }
-	},
-	navigating: { complete: null as Promise<void> | null }
+	}
 }));
 vi.mock('$app/state', () => state);
 
@@ -49,7 +48,6 @@ beforeEach(async () => {
 	navigation.goto.mockClear();
 	state.page.url = new URL('http://localhost/projects');
 	state.page.route = { id: '/projects' };
-	state.navigating.complete = null;
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, '/w/');
 	// saves go through the fake disk

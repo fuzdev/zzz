@@ -24,8 +24,7 @@ import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 // `path_open` waits out navigations and reads the page's path
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/files') },
-	navigating: { complete: null }
+	page: { url: new URL('http://localhost/files') }
 }));
 
 const project_info = (root: string, name: string, kind: ProjectKind): ProjectInfoJson => ({

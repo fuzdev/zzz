@@ -26,7 +26,7 @@ vi.mock('$app/navigation', () => ({
 	goto: vi.fn(() => Promise.resolve()),
 	onNavigate: vi.fn()
 }));
-vi.mock('$app/state', () => ({ page, navigating: { complete: null } }));
+vi.mock('$app/state', () => ({ page }));
 // the editor area's empty state, home, ends in the footer, which needs the site's context
 vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
 // the settings tab's body needs the theme's context

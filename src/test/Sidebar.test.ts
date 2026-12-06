@@ -22,7 +22,7 @@ const { goto, page } = vi.hoisted(() => ({
 	page: { url: new URL('http://localhost/chats') }
 }));
 vi.mock('$app/navigation', () => ({ goto }));
-vi.mock('$app/state', () => ({ page, navigating: { complete: null } }));
+vi.mock('$app/state', () => ({ page }));
 
 let app: Frontend;
 const cleanups: Array<() => void> = [];
