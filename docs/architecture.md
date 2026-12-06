@@ -1589,7 +1589,10 @@ stale, each time only if it still records that same process.
 A file's tab picks a file's view in one place, `DiskfileView`, by its
 content kind (`to_diskfile_content_kind` — the extension, since the file index
 carries no type): audio gets the player (`DiskfileAudioView`, see
-[Playing audio](#playing-audio)), a transcript sidecar `DiskfileTranscriptView`,
+[Playing audio](#playing-audio)), a raster image `DiskfileImageView` (the
+image from the byte route, fit to the view or at its own size, its text never
+read — the extensions the route serves as images, never SVG), a transcript
+sidecar `DiskfileTranscriptView`,
 markdown (`.md`, `.markdown`) `DiskfileMarkdownView`, and everything else the
 text editor (`DiskfileEditorView`). The markdown view is the text editor's
 twin over the same editing state: its source in `SourceEditor` (fuz_code's

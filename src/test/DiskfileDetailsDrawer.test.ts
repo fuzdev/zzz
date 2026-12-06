@@ -8,6 +8,7 @@ import { createRawSnippet, flushSync, mount, unmount, type Component } from 'sve
 import DiskfileDetailsDrawer from '#lib/DiskfileDetailsDrawer.svelte';
 import DiskfileAudioView from '#lib/DiskfileAudioView.svelte';
 import DiskfileEditorView from '#lib/DiskfileEditorView.svelte';
+import DiskfileImageView from '#lib/DiskfileImageView.svelte';
 import DiskfileMarkdownView from '#lib/DiskfileMarkdownView.svelte';
 import DiskfileTranscriptView from '#lib/DiskfileTranscriptView.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -335,6 +336,13 @@ describe('every file view keeps its details in the drawer', () => {
 			path: '/w/a.webm',
 			contents: null,
 			details: 'finalize'
+		},
+		{
+			name: 'DiskfileImageView',
+			component: DiskfileImageView,
+			path: '/w/a.png',
+			contents: null,
+			details: 'created'
 		},
 		{
 			name: 'DiskfileTranscriptView',

@@ -5,13 +5,14 @@
 	import type { DiskfilePath } from './diskfile_types.ts';
 	import DiskfileAudioView from './DiskfileAudioView.svelte';
 	import DiskfileEditorView from './DiskfileEditorView.svelte';
+	import DiskfileImageView from './DiskfileImageView.svelte';
 	import DiskfileMarkdownView from './DiskfileMarkdownView.svelte';
 	import DiskfileTranscriptView from './DiskfileTranscriptView.svelte';
 	import type { DiskfileContentKind } from './diskfile_content_kind.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 
 	/**
-	 * The props a file viewer is given — one that never modifies its file (audio) ignores
+	 * The props a file viewer is given — one that never modifies its file (audio, an image) ignores
 	 * `onmodified`, and one with no view state to keep ignores `tab`.
 	 */
 	export interface DiskfileViewerProps {
@@ -26,6 +27,7 @@
 		Record<DiskfileContentKind, Component<DiskfileViewerProps>>
 	> = {
 		audio: DiskfileAudioView,
+		image: DiskfileImageView,
 		transcript: DiskfileTranscriptView,
 		markdown: DiskfileMarkdownView,
 		other: DiskfileEditorView

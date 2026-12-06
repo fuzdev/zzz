@@ -9,11 +9,11 @@ import { TRANSCRIPT_SIDECAR_SUFFIX } from './transcript_types.ts';
 import { to_path_extension } from './path_lang.ts';
 
 /**
- * `audio` gets the player, `transcript` (a transcription's sidecar) the
- * segment view, `markdown` the source beside its preview, and `other` the
- * text editor.
+ * `audio` gets the player, `image` the image, `transcript` (a
+ * transcription's sidecar) the segment view, `markdown` the source beside its
+ * preview, and `other` the text editor.
  */
-export type DiskfileContentKind = 'audio' | 'transcript' | 'markdown' | 'other';
+export type DiskfileContentKind = 'audio' | 'image' | 'transcript' | 'markdown' | 'other';
 
 /**
  * Extensions viewed as audio. Each is one the backend serves with a media
@@ -35,6 +35,24 @@ export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
 	'aac'
 ]);
 
+/**
+ * Extensions viewed as images: the raster types the backend serves with a
+ * media type (twin of `media_content_type` in `zzz_server`'s
+ * `file_bytes.rs`), so an `<img>` can show it from the byte route. Never SVG,
+ * which the route won't serve as an image: on zzz's origin it could run
+ * script.
+ */
+export const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+	'png',
+	'jpg',
+	'jpeg',
+	'gif',
+	'webp',
+	'avif',
+	'bmp',
+	'ico'
+]);
+
 /** Extensions viewed as markdown. */
 export const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set(['md', 'markdown']);
 
@@ -49,6 +67,7 @@ export const to_diskfile_content_kind = (path: string): DiskfileContentKind => {
 	const extension = to_path_extension(name);
 	if (extension === null) return 'other';
 	if (AUDIO_EXTENSIONS.has(extension)) return 'audio';
+	if (IMAGE_EXTENSIONS.has(extension)) return 'image';
 	if (MARKDOWN_EXTENSIONS.has(extension)) return 'markdown';
 	return 'other';
 };
