@@ -202,18 +202,30 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * `navigation` intent starts (`IntentActionSpec.history`), cleared a turn
 	 * after it settles, so its location change is pushed, async ones'
 	 * included, and anything else (a close, a deletion) rewrites the entry in
-	 * place. `LocationSync` takes it (`take_location_push`). An async intent's
-	 * mark lasts its whole round trip (`path_open`'s, the daemon's reply), so a
-	 * change nobody asked for in that window — a deletion closing a tab — is
-	 * pushed too: accepted, the window being a reply's length. Not reactive.
+	 * place; set too by a project switch another intent asks to keep in
+	 * history (`mark_location_push`), until taken. `LocationSync` takes it
+	 * (`take_location_push`). An async intent's mark lasts its whole round
+	 * trip (`path_open`'s, the daemon's reply), so a change nobody asked for
+	 * in that window — a deletion closing a tab — is pushed too: accepted,
+	 * the window being a reply's length. Not reactive.
 	 */
 	#location_push = false;
 
-	/** Whether a `navigation` intent asked for the next URL write to push — consumed. */
+	/** Whether the next URL write is to push — a `navigation` intent's mark or `mark_location_push` — consumed. */
 	take_location_push(): boolean {
 		const push = this.#location_push;
 		this.#location_push = false;
 		return push;
+	}
+
+	/**
+	 * Asks for the next URL write to push, outside a `navigation` intent's
+	 * own mark — a project switch a `layout` intent makes (a terminal shown in
+	 * another project, `Terminals.show` through `Projects.activate`). Kept
+	 * until `LocationSync` takes it.
+	 */
+	mark_location_push(): void {
+		this.#location_push = true;
 	}
 	readonly peer: ActionDispatcher;
 

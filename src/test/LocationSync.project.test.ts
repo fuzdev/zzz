@@ -151,6 +151,32 @@ describe('the ?project= param', () => {
 		assert.strictEqual(fake_history().hrefs.length, hrefs.length, 'the close rewrote in place');
 	});
 
+	test('a gesture while the load’s project opens leaves no mark for the load’s own switch', async () => {
+		app.projects.add(info(A));
+		app.projects.add(info(B));
+		let finish!: () => void;
+		vi.spyOn(app.projects, 'open').mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					finish = () => {
+						const project = app.projects.add(info(C), { activate: false });
+						resolve({
+							ok: true,
+							value: { project, focus: null, opened: true, rev: 1, refused: [] }
+						});
+					};
+				})
+		);
+		await mount_at('http://localhost/?project=~/c');
+		// nothing is written while the load's param is unsettled, so the click's mark isn't taken
+		app.intents.project_activate({ root: B });
+		await settle();
+		finish();
+		await settle();
+		assert.strictEqual(app.projects.active?.root, C);
+		assert.deepEqual(history(), { params: ['~/c'], index: 0 }, 'in place');
+	});
+
 	test('the load’s param settles once applied — a project opened for it', async () => {
 		app.projects.add(info(A));
 		let finish!: () => void;

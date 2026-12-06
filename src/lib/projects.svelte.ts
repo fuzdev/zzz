@@ -780,7 +780,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * intent's implementation.
 	 *
 	 * @param options.navigation - a switch the browser's history keeps
-	 *   (`take_navigation`)
+	 *   (`Frontend.mark_location_push`)
 	 * @returns whether a project with that root is open here
 	 */
 	activate_root(root: DiskfileDirectoryPath, options?: { navigation?: boolean }): boolean {
@@ -794,27 +794,15 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * Makes the open project `id` the active one.
 	 *
 	 * @param options.navigation - a switch the browser's history keeps: the
-	 *   URL's `?project=` is pushed as a new entry (`take_navigation`), not
-	 *   replaced in place, as a switch with no gesture behind it — the first
-	 *   project of a load, the next after a close — is
+	 *   URL's `?project=` is pushed as a new entry
+	 *   (`Frontend.mark_location_push`), not replaced in place, as a switch
+	 *   with no gesture behind it — the first project of a load, the next
+	 *   after a close — is
 	 */
 	activate(id: Uuid, options?: { navigation?: boolean }): void {
 		if (!this.items.by_id.has(id) || id === this.active_id) return;
 		this.active_id = id;
-		if (options?.navigation) this.#navigation_pending = true;
-	}
-
-	// not reactive — read once by the URL's writer
-	#navigation_pending = false;
-
-	/**
-	 * Whether a switch since the last call was a navigation (`activate`'s
-	 * `navigation`), clearing it — `LocationSync` pushes the URL for one.
-	 */
-	take_navigation(): boolean {
-		const pending = this.#navigation_pending;
-		this.#navigation_pending = false;
-		return pending;
+		if (options?.navigation) this.app.mark_location_push();
 	}
 
 	/**

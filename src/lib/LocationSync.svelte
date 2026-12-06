@@ -20,11 +20,10 @@
 	**State first, the URL follows.** A change of the window's project or focused tab is written as
 	a real navigation (`goto` without `reset`: the routes are empty declarations, so it swaps
 	nothing and keeps the focus and scroll) — a new history entry when a `navigation` intent made
-	it (`Frontend.take_location_push`) or a project switch asked for one
-	(`Projects.take_navigation`), in place otherwise. One write at a time: none while a navigation
-	is under way (a `goto` started then would abort it, and a replace landing before an earlier
-	push would eat the entry before it), the latest state written once it ends. Off the workbench
-	(about, tabs) only the param is written.
+	it or a project switch asked for one (`Frontend.take_location_push`), in place otherwise. One
+	write at a time: none while a navigation is under way (a `goto` started then would abort it,
+	and a replace landing before an earlier push would eat the entry before it), the latest state
+	written once it ends. Off the workbench (about, tabs) only the param is written.
 
 	**The URL moving** — a load, back or forward, a pasted link, a link clicked — is applied to the
 	window: its project first, then its location — the tab selected where it's open in the active
@@ -56,8 +55,8 @@
 
 	/**
 	 * Whether a write held while a navigation was under way was asked to push
-	 * — taken from the marks as they're set, which clear a turn after their
-	 * intent — so any navigation in the batch makes the one write a push.
+	 * — taken from the mark as it's set, which a `navigation` intent's clears a
+	 * turn after it — so any navigation in the batch makes the one write a push.
 	 */
 	let held_push = false;
 
@@ -93,7 +92,7 @@
 		// nothing applied or written until it ends — any push asked meanwhile kept, but none
 		// while a load's `?open=` is opening, whose writes replace its entry
 		if (busy) {
-			const push = take_push();
+			const push = app.take_location_push();
 			held_push = (push && !opening) || held_push;
 			return;
 		}
@@ -102,7 +101,6 @@
 			const loaded = seen_href === null;
 			seen_href = url.href;
 			// a gesture's switch the URL overtook is the URL's now — never a later switch's
-			app.projects.take_navigation();
 			app.take_location_push();
 			held_push = false;
 			apply_url(url, route_id, params, loaded);
@@ -113,13 +111,6 @@
 			if (request) apply_request(request);
 		}
 		write(url, route_id);
-	};
-
-	/** Whether the window's last change asked for a new entry — the marks, consumed. */
-	const take_push = (): boolean => {
-		const location = app.take_location_push();
-		const project = app.projects.take_navigation();
-		return location || project;
 	};
 
 	/**
@@ -138,7 +129,7 @@
 		// the location and the project alone: any other param, and a hash, rewritten away
 		const next = to_project_url(new URL(pathname, url), wanted);
 		// taken even when the URL names it already: a mark left would push a later write
-		const push = take_push() || held_push;
+		const push = app.take_location_push() || held_push;
 		held_push = false;
 		if (next.href === url.href) return;
 		seen_href = next.href;
