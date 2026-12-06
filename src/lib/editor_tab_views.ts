@@ -11,6 +11,7 @@ import type { EditorTabAddress } from './action_specs.ts';
 import type { EditorTab } from './editor_tab.svelte.ts';
 import DiskfileTabView from './DiskfileTabView.svelte';
 import DiskfileTabContextmenu from './DiskfileTabContextmenu.svelte';
+import DiskfileTabActions from './DiskfileTabActions.svelte';
 
 /** One kind of tab's components, for an address of that kind. */
 export interface EditorTabView<TAddress extends EditorTabAddress> {
@@ -21,6 +22,8 @@ export interface EditorTabView<TAddress extends EditorTabAddress> {
 	readonly View: Component<{ tab: EditorTab; address: TAddress }>;
 	/** Wraps the tab's strip item in the kind's context menu. */
 	readonly Contextmenu: Component<{ tab: EditorTab; address: TAddress; children: Snippet }>;
+	/** The kind's actions at the end of the group's strip, while the tab is selected, if any. */
+	readonly Actions?: Component<{ tab: EditorTab; address: TAddress }> | undefined;
 }
 
 /** Every tab kind's components, by `kind`. */
@@ -29,7 +32,11 @@ export type EditorTabViews = {
 };
 
 export const EDITOR_TAB_VIEWS: EditorTabViews = {
-	file: { View: DiskfileTabView, Contextmenu: DiskfileTabContextmenu }
+	file: {
+		View: DiskfileTabView,
+		Contextmenu: DiskfileTabContextmenu,
+		Actions: DiskfileTabActions
+	}
 };
 
 /** The components of `address`'s kind. */
