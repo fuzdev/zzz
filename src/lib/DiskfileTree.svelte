@@ -57,7 +57,7 @@
 
 	const app = frontend_context.get();
 	const { diskfiles } = app;
-	const { tree } = diskfiles.editor;
+	const { tree } = diskfiles.explorer;
 	const get_contextmenu = contextmenu_context.get_maybe();
 
 	const id_prefix = $props.id();

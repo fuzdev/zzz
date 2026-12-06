@@ -3,7 +3,9 @@
  * it calls, and where it applies — run by one handler in the capture phase
  * on `window` (`Dashboard`), so it wins over whatever has focus. Ctrl+K and
  * Ctrl+Space toggle the command palette, backtick the nav, Ctrl+B the
- * sidebar, `~` the auxbar, Ctrl+J the panel, and Ctrl+backtick the terminal.
+ * sidebar, `~` the auxbar, Ctrl+J the panel, and Ctrl+backtick the terminal;
+ * Ctrl+Q closes the selected tab and Ctrl+Shift+Q reopens the last closed
+ * one, outside a text field.
  *
  * A key meant for what has focus is left alone: a terminal view that takes
  * keys (`is_fuz_terminal_key_target`) keeps every key but one — a backtick,
@@ -11,8 +13,11 @@
  * Ctrl+J (a newline) — since
  * any may be the program's. The one is Ctrl+backtick, which a terminal
  * yields (`always`, `is_terminal_yield_key`), so the focus can leave it. A
- * text field keeps the printable keys, but not the chords with Ctrl: they
- * act from anywhere but a terminal (a binding's `when`).
+ * text field keeps the printable keys and the tab chords (Ctrl+Q,
+ * Ctrl+Shift+Q), but not the other chords with Ctrl: they act from
+ * anywhere but a terminal (a binding's `when`). The terminal's chord and
+ * the tab chords wait out a modal dialog, whose inert page would refuse the
+ * terminal's focus and which the tab chords would act behind.
  *
  * @module
  */
@@ -45,14 +50,20 @@ export interface KeyChord {
 	readonly shift?: boolean;
 }
 
-/** The intents a chord calls — each with no input, so a chord toggles. */
+/**
+ * The intents a chord calls — each with no input: a toggle, or an intent
+ * whose input defaults to what's selected (`tab_close` closes the active
+ * group's selected tab).
+ */
 export type KeymapMethod =
 	| 'palette_toggle'
 	| 'nav_toggle'
 	| 'sidebar_toggle'
 	| 'auxbar_toggle'
 	| 'panel_toggle'
-	| 'terminal_toggle';
+	| 'terminal_toggle'
+	| 'tab_close'
+	| 'tab_reopen_closed';
 
 /**
  * Where a binding applies: `always` everywhere, a terminal view taking keys
@@ -108,6 +119,13 @@ export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 		label: 'Ctrl+backtick `',
 		method: 'terminal_toggle',
 		when: 'always'
+	},
+	{ chord: { key: 'q', ctrl: true }, label: 'Ctrl+Q', method: 'tab_close', when: 'not_in_text' },
+	{
+		chord: { key: 'q', ctrl: true, shift: true },
+		label: 'Ctrl+Shift+Q',
+		method: 'tab_reopen_closed',
+		when: 'not_in_text'
 	}
 ];
 
@@ -201,6 +219,13 @@ export const is_keymap_excluded = (when: KeymapWhen, target: EventTarget | null)
 	when !== 'always' &&
 	(is_fuz_terminal_key_target(target) || (when === 'not_in_text' && is_editable(target)));
 
+/** The bindings past the palette's (its own branch) that do nothing while a modal dialog is open. */
+const MODAL_WAITING_METHODS: ReadonlySet<KeymapMethod> = new Set([
+	'terminal_toggle',
+	'tab_close',
+	'tab_reopen_closed'
+]);
+
 /** What the keymap reads (the app's `Ui`) and calls (its intents). */
 export interface KeymapApp {
 	readonly ui: { readonly show_palette: boolean };
@@ -231,10 +256,11 @@ export const handle_keymap_keydown = (event: KeyboardEvent, app: KeymapApp): boo
 		return true;
 	}
 	swallow(event);
-	// a held chord toggles once; the terminal's, which spawns and moves the focus, waits out a
-	// modal dialog, whose inert page would refuse the focus
+	// a held chord toggles once
 	if (event.repeat) return true;
-	if (binding.method === 'terminal_toggle' && has_open_modal_dialog()) return true;
+	// the terminal's, which spawns and moves the focus, waits out a modal dialog, whose inert page
+	// would refuse the focus; the tab chords too, which would act behind it
+	if (MODAL_WAITING_METHODS.has(binding.method) && has_open_modal_dialog()) return true;
 	app.intents[binding.method]();
 	return true;
 };

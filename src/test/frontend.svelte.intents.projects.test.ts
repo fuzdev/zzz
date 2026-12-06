@@ -220,8 +220,8 @@ describe('tab_close_resolve', () => {
 		});
 		assert.ok(kept.ok);
 		assert.deepEqual(kept.value, { result: 'kept_open' });
-		assert.ok(app.diskfiles.editor.active_group.by_path.has(FILE));
-		assert.isNull(app.diskfiles.editor.pending_close_request);
+		assert.ok(app.editor.active_group.by_path.has(FILE));
+		assert.isNull(app.editor.pending_close_request);
 
 		ask();
 		const pending = app.intents.tab_close_resolve({
@@ -229,7 +229,7 @@ describe('tab_close_resolve', () => {
 			choice: 'discard'
 		});
 		// closed before the call's first await, so a caller can act on the new selection at once
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(FILE));
+		assert.isFalse(app.editor.active_group.by_path.has(FILE));
 		const closed = await pending;
 		assert.ok(closed.ok);
 		assert.deepEqual(closed.value, { result: 'closed' });
@@ -244,7 +244,7 @@ describe('tab_close_resolve', () => {
 		});
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { result: 'closed' });
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(FILE));
+		assert.isFalse(app.editor.active_group.by_path.has(FILE));
 		assert.isTrue(app.diskfiles.drafts.has(FILE));
 	});
 
@@ -258,7 +258,7 @@ describe('tab_close_resolve', () => {
 		assert.ok(!result.ok);
 		assert.strictEqual(result.error.code, JSONRPC_ERROR_CODES.conflict);
 		assert.deepEqual(result.error.data, { reason: 'disk_changed' });
-		assert.ok(app.diskfiles.editor.active_group.by_path.has(FILE));
+		assert.ok(app.editor.active_group.by_path.has(FILE));
 	});
 
 	test('`save` writes the draft and closes', async () => {
@@ -280,6 +280,6 @@ describe('tab_close_resolve', () => {
 		});
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { result: 'not_asked' });
-		assert.ok(app.diskfiles.editor.active_group.by_path.has(FILE));
+		assert.ok(app.editor.active_group.by_path.has(FILE));
 	});
 });

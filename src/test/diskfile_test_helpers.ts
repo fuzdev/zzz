@@ -334,7 +334,7 @@ export const seed_diskfile = (app: Frontend, path: string): Diskfile | undefined
 export const open_file_tab = (app: Frontend, path: string): EditorTab =>
 	untrack(() => {
 		const address = to_file_tab_address(path as DiskfilePath);
-		const group = app.diskfiles.editor.active_group;
+		const group = app.editor.active_group;
 		return group.get(address) ?? group.open(address);
 	});
 
@@ -358,7 +358,7 @@ export const with_file_tab = (
 	Object.defineProperty(result, 'tab', {
 		get: () => {
 			const { path } = props.diskfile as Diskfile;
-			const tab = app.diskfiles.editor.active_group.get(to_file_tab_address(path));
+			const tab = app.editor.active_group.get(to_file_tab_address(path));
 			if (!tab) throw Error(`no tab of ${path} in the active group — open one first`);
 			return tab;
 		},

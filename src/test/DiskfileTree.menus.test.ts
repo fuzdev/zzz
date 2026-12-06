@@ -180,7 +180,7 @@ describe('expand all below on a large folder', () => {
 		const confirm = vi.fn(() => false);
 		vi.stubGlobal('confirm', confirm);
 		const target = render_tree();
-		vi.spyOn(app.diskfiles.editor.tree, 'count_files_below').mockReturnValue(
+		vi.spyOn(app.diskfiles.explorer.tree, 'count_files_below').mockReturnValue(
 			EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT
 		);
 		await expand_all(target);
@@ -195,7 +195,7 @@ describe('expand all below on a large folder', () => {
 		vi.stubGlobal('confirm', confirm);
 		const target = render_tree();
 		const count = vi
-			.spyOn(app.diskfiles.editor.tree, 'count_files_below')
+			.spyOn(app.diskfiles.explorer.tree, 'count_files_below')
 			.mockReturnValue(EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT + 1);
 
 		await expand_all(target);
@@ -237,7 +237,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		await choose_menuitem('reveal in tree');
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
 		assert.deepEqual(row_texts(target), ['/w/', 'a/b', 'x.md', 'c.md']);
-		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/b/x.md');
+		assert.strictEqual(app.diskfiles.explorer.tree.active_row?.path, '/w/a/b/x.md');
 		assert.strictEqual(active_text(target), 'x.md');
 		assert.deepEqual(
 			app.recent_intents.entries.map((entry) => [entry.method, entry.input]),
@@ -249,7 +249,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		const x = write('/w/a/b/x.md');
 		write('/w/c.md');
 		app.diskfiles.select(x.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(x.path);
+		const tab = app.editor.active_group.by_path.get(x.path);
 		assert.ok(tab);
 		const target = render(EditorTabListitemHarness, { tab });
 		const tab_button = target.querySelector<HTMLElement>('.editor-tab-button');
@@ -261,14 +261,14 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		await open_submenu('file');
 		await choose_menuitem('reveal in tree');
 		assert.strictEqual(app.workspace.explorer_mode, 'tree');
-		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/b/x.md');
-		assert.isTrue(app.diskfiles.editor.tree.expanded.has('/w/a/'), 'its folders opened');
+		assert.strictEqual(app.diskfiles.explorer.tree.active_row?.path, '/w/a/b/x.md');
+		assert.isTrue(app.diskfiles.explorer.tree.expanded.has('/w/a/'), 'its folders opened');
 	});
 
 	test('a tab whose file has no cell still offers its menu, so it can be closed', async () => {
 		const gone = parse_or_throw(DiskfilePath, '/w/gone.md');
 		app.diskfiles.select(gone, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(gone);
+		const tab = app.editor.active_group.by_path.get(gone);
 		assert.ok(tab);
 		assert.isUndefined(tab.diskfile);
 		const target = render(EditorTabListitemHarness, { tab });
@@ -280,7 +280,7 @@ describe('the file contextmenu, toward the tree and the terminals', () => {
 		flushSync();
 		await open_submenu('file');
 		await choose_menuitem('close tab');
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(gone));
+		assert.isFalse(app.editor.active_group.by_path.has(gone));
 	});
 
 	test('a file deleted on disk offers no terminal in its folder', async () => {

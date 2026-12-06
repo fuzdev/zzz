@@ -462,7 +462,7 @@ export interface FrontendActionsApi {
 	tab_open: (input: ActionCallInputs['tab_open']) => ActionOutputs['tab_open'];
 	tab_select: (input: ActionCallInputs['tab_select']) => ActionOutputs['tab_select'];
 	tab_pin: (input: ActionCallInputs['tab_pin']) => ActionOutputs['tab_pin'];
-	tab_close: (input: ActionCallInputs['tab_close']) => ActionOutputs['tab_close'];
+	tab_close: (input?: ActionCallInputs['tab_close']) => ActionOutputs['tab_close'];
 	tab_move: (input: ActionCallInputs['tab_move']) => ActionOutputs['tab_move'];
 	tab_reopen_closed: (
 		input?: ActionCallInputs['tab_reopen_closed']

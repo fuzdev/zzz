@@ -808,7 +808,7 @@ describe('PartEditorForDiskfile deleted on disk', () => {
 	test('shows a draft-kept deleted file, and discarding lets it go', async () => {
 		await write_externally(PATH_B, 'b'); // takes the auto-selected tab, so a has none
 		const a = await disk.load(PATH_A, 'v1');
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(a.path));
+		assert.isFalse(app.editor.active_group.by_path.has(a.path));
 		const part = new DiskfilePart({ app, json: { path: PATH_A } });
 		const view = render(PartEditorForDiskfile, { diskfile_part: part });
 		type_into(view.textarea(), 'part draft');
@@ -915,7 +915,7 @@ describe('EditorTabListitem', () => {
 		app.zzz_dir = '/w/'; // so the path shows relative, as `a.txt`
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		app.diskfiles.get_editor_state(a).current_content = 'draft';
 		app.diskfiles.remove_by_path(PATH_A); // kept for its draft, deleted on disk
@@ -935,7 +935,7 @@ describe('a tab deleted on disk without a draft', () => {
 	test('the editor says so and keeps the content editable, and the tab is marked', async () => {
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		const view = render(DiskfileEditorView, { diskfile: a });
 		const tab_view = render(EditorTabListitem, {
@@ -976,7 +976,7 @@ describe('a tab out of the index, still in scope', () => {
 		});
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		const view = render(DiskfileEditorView, { diskfile: a });
 		const tab_view = render(EditorTabListitem, {
@@ -1013,7 +1013,7 @@ describe('a draft whose project closed', () => {
 		app.projects.add({ root: SOURCE_DIR });
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		const editor_state = app.diskfiles.get_editor_state(a);
 		editor_state.current_content = 'mine';
@@ -1125,13 +1125,13 @@ describe('DiskfileCloseDialog', () => {
 	const setup_pending = async () => {
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		const editor_state = app.diskfiles.get_editor_state(a);
 		editor_state.current_content = 'draft';
 		const view = render(DiskfileCloseDialog, {});
 		assert.isNull(view.target.querySelector('dialog'));
-		assert.isFalse(app.diskfiles.editor.request_close_tab(tab));
+		assert.isFalse(app.editor.request_close_tab(tab));
 		flushSync();
 		assert.ok(view.target.querySelector('dialog'), 'asks');
 		return { a, tab, editor_state, view };
@@ -1160,7 +1160,7 @@ describe('DiskfileCloseDialog', () => {
 		flushSync();
 
 		assert.strictEqual(a.content, 'draft');
-		assert.isFalse(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.isFalse(app.editor.active_group.items.by_id.has(tab.id));
 		assert.isNull(view.target.querySelector('dialog'));
 	});
 
@@ -1174,7 +1174,7 @@ describe('DiskfileCloseDialog', () => {
 			app.recent_intents.entries.at(-1)?.input,
 			{
 				tab: { kind: 'file', path: a.path },
-				group: app.diskfiles.editor.active_group.id,
+				group: app.editor.active_group.id,
 				choice: 'discard'
 			},
 			'through the intent'
@@ -1187,7 +1187,7 @@ describe('DiskfileCloseDialog', () => {
 				(entry) => entry.content === 'draft' && entry.is_discarded_edit
 			)
 		);
-		assert.isFalse(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.isFalse(app.editor.active_group.items.by_id.has(tab.id));
 	});
 
 	test('a dormant draft offers to keep it, closing the tab with the draft kept', async () => {
@@ -1211,11 +1211,11 @@ describe('DiskfileCloseDialog', () => {
 		await Promise.resolve();
 		assert.deepEqual(app.recent_intents.entries.at(-1)?.input, {
 			tab: { kind: 'file', path: a.path },
-			group: app.diskfiles.editor.active_group.id,
+			group: app.editor.active_group.id,
 			choice: 'keep'
 		});
 
-		assert.isFalse(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.isFalse(app.editor.active_group.items.by_id.has(tab.id));
 		assert.strictEqual(app.diskfiles.drafts.get(a.path)?.text, 'draft');
 		assert.isTrue(a.uncovered, 'kept for the draft');
 		assert.strictEqual(disk.updates.length, 0);
@@ -1224,7 +1224,7 @@ describe('DiskfileCloseDialog', () => {
 	test('save writes the draft, not an older entry the editor shows', async () => {
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		const editor_state = app.diskfiles.get_editor_state(a);
 		await write_externally(PATH_A, 'v2');
@@ -1233,7 +1233,7 @@ describe('DiskfileCloseDialog', () => {
 		assert.ok(v1);
 		editor_state.set_content_from_history(v1.id);
 		const view = render(DiskfileCloseDialog, {});
-		app.diskfiles.editor.request_close_tab(tab);
+		app.editor.request_close_tab(tab);
 		flushSync();
 
 		click_button(view.target, 'save');
@@ -1241,7 +1241,7 @@ describe('DiskfileCloseDialog', () => {
 		flushSync();
 
 		assert.strictEqual(a.content, 'DRAFT');
-		assert.isFalse(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.isFalse(app.editor.active_group.items.by_id.has(tab.id));
 	});
 
 	test('cancel while the save is in flight keeps the tab', async () => {
@@ -1256,7 +1256,7 @@ describe('DiskfileCloseDialog', () => {
 		await wait();
 		flushSync();
 
-		assert.ok(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.ok(app.editor.active_group.items.by_id.has(tab.id));
 	});
 
 	test('a failure shows for its own close only', async () => {
@@ -1273,15 +1273,15 @@ describe('DiskfileCloseDialog', () => {
 		const b = await disk.load(PATH_B, 'b');
 		app.diskfiles.select(b.path, true);
 		app.diskfiles.get_editor_state(b).current_content = 'b draft';
-		const b_tab = app.diskfiles.editor.active_group.by_path.get(b.path);
+		const b_tab = app.editor.active_group.by_path.get(b.path);
 		assert.ok(b_tab);
-		app.diskfiles.editor.request_close_tab(b_tab);
+		app.editor.request_close_tab(b_tab);
 		flushSync();
 
 		assert.ok(view.target.querySelector('dialog'));
 		assert.notInclude(view.target.textContent, 'disk full');
 		// the first file's close was cancelled, its draft kept
-		assert.ok(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.ok(app.editor.active_group.items.by_id.has(tab.id));
 		assert.strictEqual(a.content, 'v1');
 		assert.isTrue(editor_state.has_unsaved_edits);
 	});
@@ -1291,18 +1291,18 @@ describe('DiskfileCloseDialog', () => {
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(b.path, true);
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		app.diskfiles.get_editor_state(a).current_content = 'draft';
 		const b_view = render(DiskfileEditorView, { diskfile: b });
 		const dialog = render(DiskfileCloseDialog, {});
-		app.diskfiles.editor.request_close_tab(tab);
+		app.editor.request_close_tab(tab);
 		flushSync();
 
 		click_button(dialog.target, "don't save");
 		flushSync();
 
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, b.path);
+		assert.strictEqual(app.editor.active_group.selected_path, b.path);
 		assert.strictEqual(document.activeElement, b_view.textarea());
 	});
 
@@ -1334,7 +1334,7 @@ describe('DiskfileCloseDialog', () => {
 		const { tab, editor_state, view } = await setup_pending();
 		click_button(view.target, 'cancel');
 
-		assert.ok(app.diskfiles.editor.active_group.items.by_id.has(tab.id));
+		assert.ok(app.editor.active_group.items.by_id.has(tab.id));
 		assert.isTrue(editor_state.has_unsaved_edits);
 		assert.isNull(view.target.querySelector('dialog'));
 	});

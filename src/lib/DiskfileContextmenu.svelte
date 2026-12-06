@@ -76,7 +76,7 @@
 	{#if path}
 		<!-- held while the menu's open, so its content entries have the file's cell to read -->
 		<DiskfileHold {path}>
-			{@const group = diskfiles.editor.active_group}
+			{@const group = app.editor.active_group}
 			{@const tab = group.by_path.get(path)}
 			{@const selected = group.selected_path === path}
 			<ContextmenuSubmenu icon={icon_file}>
@@ -181,7 +181,7 @@
 							icon={icon_edit}
 							run={async () => {
 								if (tree_row) {
-									diskfiles.editor.tree.start_rename(tree_row);
+									diskfiles.explorer.tree.start_rename(tree_row);
 								} else {
 									await prompt_rename_diskfile(app.intents, path);
 								}

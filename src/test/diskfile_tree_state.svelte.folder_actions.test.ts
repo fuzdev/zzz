@@ -44,7 +44,7 @@ const stub_diskfile_create = (): void => {
 
 const dir_row = (path: string, root: string = '/w/'): DiskfileTreeDirRow => {
 	const key = to_diskfile_tree_row_key(root, path);
-	const row = app.diskfiles.editor.tree.rows.find((r) => r.key === key);
+	const row = app.diskfiles.explorer.tree.rows.find((r) => r.key === key);
 	assert.ok(row && (row.kind === 'root' || row.kind === 'dir'), `a folder row for ${path}`);
 	return row;
 };
@@ -56,7 +56,7 @@ describe('expand all below and collapse below', () => {
 		write('/w/a/d/y.md');
 		write('/w/e/z.md');
 		write('/w/a/node_modules/pkg/i.js', '/w/a/node_modules/pkg/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.collapse_all();
 		tree.set_expanded(dir_row('/w/'), true);
 
@@ -77,7 +77,7 @@ describe('expand all below and collapse below', () => {
 
 	test('expand all below a root expands the root too', () => {
 		write('/w/a/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.collapse_all();
 		tree.expand_all_below(dir_row('/w/'));
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  - a', '    x.md']);
@@ -87,7 +87,7 @@ describe('expand all below and collapse below', () => {
 		write('/w/a/b/x.md');
 		write('/w/a/c/y.md');
 		write('/w/e/z.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.expand_all_below(dir_row('/w/'));
 		tree.collapse_below(dir_row('/w/a/'));
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + a', '  - e', '    z.md']);
@@ -107,7 +107,7 @@ describe('expand all below and collapse below', () => {
 describe('the inline create', () => {
 	test('starts as the first child of its folder, expanded, and made active; cancel ends it', () => {
 		write('/w/a/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'file');
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  - a', '    [new file]', '    x.md']);
 		assert.strictEqual(tree.active_key, to_diskfile_tree_create_key('/w/', '/w/a/'));
@@ -121,7 +121,7 @@ describe('the inline create', () => {
 
 	test('in a compact row it creates in the innermost folder', () => {
 		write('/w/a/b/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/b/'), 'folder');
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  - a/b', '    [new folder]', '    x.md']);
 		assert.strictEqual(tree.naming?.kind === 'create' && tree.naming.dir, '/w/a/b/');
@@ -129,7 +129,7 @@ describe('the inline create', () => {
 
 	test('the keyboard does nothing on the input row', () => {
 		write('/w/a/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'file');
 		const before = outline(tree.rows);
 		tree.open_active(true);
@@ -143,7 +143,7 @@ describe('the inline create', () => {
 		const create_file_at = vi
 			.spyOn(app.diskfiles, 'create_file_at')
 			.mockImplementation(() => Promise.resolve());
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 
 		tree.start_create(dir_row('/w/a/'), 'file');
 		tree.naming!.name = ' new.md ';
@@ -164,7 +164,7 @@ describe('the inline create', () => {
 		const create_file_at = vi
 			.spyOn(app.diskfiles, 'create_file_at')
 			.mockImplementation(() => Promise.resolve());
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'file');
 		assert.isFalse(await tree.commit_naming());
 		assert.isNull(tree.naming);
@@ -176,7 +176,7 @@ describe('the inline create', () => {
 		const create_file_at = vi
 			.spyOn(app.diskfiles, 'create_file_at')
 			.mockImplementation(() => Promise.resolve());
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'file');
 		const creating = tree.naming;
 		assert.ok(creating);
@@ -196,7 +196,7 @@ describe('the inline create', () => {
 		vi.spyOn(app.diskfiles, 'create_file_at').mockImplementation(() =>
 			Promise.reject(new Error('already exists'))
 		);
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'file');
 		tree.naming!.name = 'x.md';
 		assert.isFalse(await tree.commit_naming());
@@ -210,7 +210,7 @@ describe('the inline create', () => {
 		const create_directory_at = vi
 			.spyOn(app.diskfiles, 'create_directory_at')
 			.mockImplementation(() => Promise.resolve());
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.collapse_all();
 
 		tree.start_create(dir_row('/w/'), 'folder');
@@ -236,7 +236,7 @@ describe('the inline create', () => {
 		);
 		write('/w/a/x.md');
 		stub_diskfile_create();
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.collapse_all();
 
 		await app.diskfiles.create_file_at(parse_or_throw(DiskfilePath, '/w/a/b/new.md'));
@@ -257,7 +257,7 @@ describe('the inline create', () => {
 					resolve_create = resolve;
 				})
 		);
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'folder');
 		tree.naming!.name = 'n';
 		const committing = tree.commit_naming();
@@ -280,7 +280,7 @@ describe('the inline create', () => {
 		write('/w/a/x.md');
 		write('/w/b/y.md');
 		stub_diskfile_create();
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		await app.diskfiles.create_file_at(parse_or_throw(DiskfilePath, '/w/a/new.md'));
 		tree.start_create(dir_row('/w/b/'), 'file');
 		const created = write('/w/a/new.md');
@@ -292,7 +292,7 @@ describe('the inline create', () => {
 		write('/w/a/x.md');
 		vi.spyOn(app.diskfiles, 'create_file_at').mockImplementation(() => Promise.resolve());
 		vi.spyOn(app.diskfiles, 'create_directory_at').mockImplementation(() => Promise.resolve());
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const cases: Array<[kind: 'file' | 'folder', name: string, notice: string | null]> = [
 			[
 				'folder',
@@ -342,7 +342,7 @@ describe('count_files_below', () => {
 		write('/w/a/b/y.md');
 		write('/w/a/z.md');
 		write('/w/q.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.strictEqual(tree.count_files_below('/w/'), 4);
 		assert.strictEqual(tree.count_files_below('/w/a/'), 3);
 		assert.strictEqual(tree.count_files_below('/w/a/b/'), 2);
@@ -356,7 +356,7 @@ describe('the keyboard and the input row', () => {
 	test('down and up pass over it, and right moves into the folder’s first file', () => {
 		write('/w/a/x.md');
 		write('/w/b.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.start_create(dir_row('/w/a/'), 'file');
 		assert.deepEqual(outline(tree.rows), [
 			'- /w/',
@@ -377,7 +377,7 @@ describe('the keyboard and the input row', () => {
 
 	test('right on a folder holding only the input stays on the folder', () => {
 		write('/w/b.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.created_dirs.add('/w/a/');
 		tree.start_create(dir_row('/w/a/'), 'file');
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  - a', '    [new file]', '  b.md']);
@@ -387,7 +387,7 @@ describe('the keyboard and the input row', () => {
 	});
 
 	test('as the last row, End and Down stop before it', () => {
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.created_dirs.add('/w/z/');
 		tree.start_create(dir_row('/w/z/'), 'file');
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  - z', '    [new file]']);

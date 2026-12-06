@@ -322,7 +322,7 @@ tree's expanded folders and active row, the panel's shown terminal, and
 the editor area's groups (`EditorGroup`, one until splits) with their tabs
 — so switching project (`project_activate`) swaps all of it, tabs
 included. A hidden project's tabs still hold their files, and the tab
-intents reach a hidden group by its id; `DiskfilesEditor.groups` is every
+intents reach a hidden group by its id; `app.editor.groups` (`EditorArea`) is every
 open workspace's, which a file's holds (`has_file_tab`), a rename, and a
 delete follow. A newly opened project's workspace starts as a copy of the
 shown one's layout. A closed project's is **parked**: kept as JSON
@@ -374,6 +374,9 @@ chord, the intent it calls, the label the UI shows, and where it applies
 (`when`). One handler (`handle_keymap_keydown`) runs them in the capture
 phase on `window`: Ctrl+K and Ctrl+Space toggle the palette, Ctrl+B the
 sidebar, and Ctrl+J the panel from anywhere but a terminal taking keys;
+Ctrl+Q closes the active group's selected tab (`tab_close` with no tab)
+and Ctrl+Shift+Q reopens the last closed one (`tab_reopen_closed`)
+anywhere but a text field or a terminal taking keys;
 backtick and `~` toggle the
 nav and the auxbar anywhere but a text field or a terminal taking keys, and
 only without Ctrl, Alt, or Meta (AltGr typing the symbol aside); and
@@ -381,7 +384,11 @@ Ctrl+backtick toggles the terminal (`terminal_toggle`) from anywhere, a
 terminal included — the one chord a terminal yields, which `TerminalView`
 passes to its emulator as the host's `pass_key` (`is_terminal_yield_key`). A symbol's
 Shift is part of its character and a letter's is matched exactly; no chord
-acts on a key an input method holds. The palette shows each command's
+acts on a key an input method holds. Under a modal dialog the palette's,
+the terminal's, and the tab chords are swallowed and do nothing — the
+palette won't stack on it, the inert page would refuse the terminal's
+focus, and a tab chord would act behind it — while the pane toggles
+still act. The palette shows each command's
 chords from the same table, as the panes' buttons do in their titles.
 
 ### The command palette
@@ -581,7 +588,9 @@ is not a Cell — it's a plain `.svelte.ts` wrapper around fuz_app's
 - `Diskfiles` (`diskfiles.svelte.ts`) — The file pipeline's root: the
   cells of files in use, the metadata index, the drafts, and the selected
   path
-- `DiskfilesEditor` (`diskfiles_editor.svelte.ts`) — Multi-file editor state
+- `DiskfileExplorerState` (`diskfile_explorer_state.svelte.ts`) — The file
+  explorer's tree and the list's sort controls (the tabs are `EditorArea`'s,
+  `app.editor`, not a cell)
 - `Job` (`job.svelte.ts`) — A backend job: long-running work on a file (a
   transcription), its status and progress
 - `Jobs` (`jobs.svelte.ts`) — The account's jobs, mirroring the backend's
@@ -924,7 +933,7 @@ where it came from. Focus is the DOM's, so a cell asks for it
   so a terminal whose process ended leaves keys — Tab included — to the
   browser. It never takes focus on its own: a click or Tab focuses it. A
   view taking keys marks its root (`data-fuz-terminal-keys`), and the
-  workbench's keymap (`keymap.ts`) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the chords with Ctrl excepted there) — all but Ctrl+backtick, which the view yields (`pass_key`). The app's other global key handlers (the files page's Ctrl+Q tab chords, the tabs page's, the markdown view's mode chords) run beside the panel's terminals, which every page hosts, so each leaves a key a terminal took (`defaultPrevented`) or whose target is one (`is_fuz_terminal_key_target`) alone; a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
+  workbench's keymap (`keymap.ts`) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the chords with Ctrl but the tab chords excepted there) — all but Ctrl+backtick, which the view yields (`pass_key`). The app's other global key handlers run beside the panel's terminals, which every page hosts: the markdown view's mode chords leave a key a terminal took (`defaultPrevented`) or whose target is one (`is_fuz_terminal_key_target`) alone, and the page-scoped save shortcut (`save_shortcut.ts`) one a terminal took; a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
 - **Status** — `starting` → `running` → `exited` (natural exit via the
   `terminal_exited` broadcast, with its code) or `closed` (the user's
   `terminal_close`, with the code from its response, or `null` if the process
@@ -1707,7 +1716,7 @@ per-file editing state, the drafts store, and the metadata index:
 - `Diskfile` — one file: `{path, source_dir, content}`; the Cell `id` is
   client-side identity, `path` is the disk identity used for backend
   correlation
-- `Workspace` → `EditorGroup` → `EditorTab` (`DiskfilesEditor.active_group`
+- `Workspace` → `EditorGroup` → `EditorTab` (`EditorArea.active_group`
   is the shown workspace's active group) — VS-Code-style tabs,
   each addressed by a tagged address (`TabAddress`: `{kind: 'file',
   path}`; chat, terminal, and view tabs are named but don't render yet,
@@ -1929,7 +1938,7 @@ explorer (the accessible name says "unsaved changes", or "changed on disk").
 Like VS Code: closing the last tab of a file with a draft
 (the close button, Ctrl+Q, or the contextmenu) asks **save**, **don't
 save**, or **cancel** (the `tab_close` intent answers `asking`;
-`DiskfilesEditor.request_close_tab`, `DiskfileCloseDialog`). "Don't save"
+`EditorArea.request_close_tab`, `DiskfileCloseDialog`). "Don't save"
 discards the draft into the history (`discard_draft`) — for a file deleted
 on disk, the file is forgotten with it. The question lapses if the draft
 goes away meanwhile (saved or discarded elsewhere), and a cancel during the
@@ -2263,7 +2272,7 @@ under a focused git root what git ignores or a repo of its own (`nested`)),
 where it shows only as its own root. Under a focused git root a tracked
 `dist/` shows. A file deleted on disk or uncovered but kept for its draft or
 tab stays in its folder, marked like in the list. The expanded folders live
-on `DiskfilesEditor.tree` (`DiskfileTreeState`), so they survive a switch to
+on `DiskfileExplorerState.tree` (`DiskfileTreeState`), so they survive a switch to
 the list and back. The tree is one flat, windowed list of its visible rows,
 and deriving them walks only the expanded folders, so a large index costs
 what is open, not what is indexed. Keyboard: Up and Down move, Right expands
@@ -2286,7 +2295,7 @@ showing it, `to_diskfile_copy_paths`), and its name; opens a terminal in its
 folder, unless the file is deleted on disk (`terminal_open` with that `cwd`,
 shown in the panel and named by its folder, since it runs no command); and, on
 list rows and tabs, reveals it in the tree (the `file_reveal` intent, which
-shows the explorer in the sidebar, over `DiskfilesEditor.reveal_in_tree`:
+shows the explorer in the sidebar, over `DiskfileExplorerState.reveal_in_tree`:
 switches the explorer to the tree, expands its folders, makes its row active, and scrolls to it). A folder
 or root row's menu (`DiskfileDirectoryContextmenu`)
 creates a new file or folder inside it, opens a terminal there, expands every

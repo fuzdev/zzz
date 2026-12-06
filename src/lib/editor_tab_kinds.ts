@@ -10,9 +10,12 @@
 
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import type { EditorTabAddress } from './action_specs.ts';
+import type { EditorTabAddress, TabCloseChoice } from './action_specs.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import { DISKFILE_DORMANT_LABEL, DISKFILE_UNCOVERED_LABEL } from './diskfile_helpers.ts';
+
+/** What a kind's `resolve_close` reports: done, or why a save failed. */
+export type EditorTabCloseAnswer = { ok: true } | { ok: false; message: string; conflict: boolean };
 
 /** A marker shown after a tab's label — `(deleted)`, `●`. */
 export interface EditorTabMarker {
@@ -47,6 +50,18 @@ export interface EditorTabKind<TAddress extends EditorTabAddress> {
 	 * the close waits on the user; `null` closes at once.
 	 */
 	readonly close_question: (app: Frontend, address: TAddress) => Uuid | null;
+	/**
+	 * Answers `close_question` — saves or discards what it asked about — so
+	 * the editor area can close the tab (`EditorArea.resolve_close`): at
+	 * once when it can (a discard), so the tab closes in the same call, a
+	 * promise when it waits (a save); `null` when there's nothing to answer
+	 * for.
+	 */
+	readonly resolve_close: (
+		app: Frontend,
+		address: TAddress,
+		choice: Exclude<TabCloseChoice, 'keep' | 'cancel'>
+	) => EditorTabCloseAnswer | Promise<EditorTabCloseAnswer> | null;
 	/** How the tab reads in the strip. Reactive: called in a `$derived`. */
 	readonly present: (app: Frontend, address: TAddress) => EditorTabPresentation;
 }
@@ -67,9 +82,30 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 		},
 		// a file open in another group — another project's workspace under a nested root — isn't
 		detached: (app, { path }) => {
-			if (!app.diskfiles.editor.has_file_tab(path)) app.diskfiles.handle_diskfile_detached(path);
+			if (!app.editor.has_file_tab(path)) app.diskfiles.handle_diskfile_detached(path);
 		},
 		close_question: (app, { path }) => app.diskfiles.drafts.get(path)?.id ?? null,
+		// a draft outlives its editing state, so make one to discard or save it
+		resolve_close: (app, { path }, choice) => {
+			const editor_state = app.diskfiles.get_editor_state_at(path);
+			if (!editor_state) return null;
+			if (choice === 'discard') {
+				editor_state.discard_draft();
+				return { ok: true };
+			}
+			// the draft, even if the editor shows an older entry
+			return editor_state.save_draft().then((saved): EditorTabCloseAnswer =>
+				saved
+					? { ok: true }
+					: {
+							ok: false,
+							conflict: editor_state.has_conflict,
+							message: editor_state.has_conflict
+								? 'changed on disk since you edited it — overwrite or keep the disk version in the editor first'
+								: (editor_state.save_error ?? 'not saved')
+						}
+			);
+		},
 		present: (app, { path }) => {
 			const diskfile = app.diskfiles.peek(path);
 			const editor_state = diskfile ? app.diskfiles.get_editor_state(diskfile) : null;

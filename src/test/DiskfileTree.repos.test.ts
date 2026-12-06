@@ -113,7 +113,7 @@ const move_to_row = (target: HTMLElement, text: string): void => {
 
 /** The rows under the `/dev/` root, past the app directory's empty root row. */
 const dev_outline = (): Array<string> => {
-	const rows = outline(app.diskfiles.editor.tree.rows);
+	const rows = outline(app.diskfiles.explorer.tree.rows);
 	return rows.slice(rows.indexOf('- /dev/'));
 };
 
@@ -163,7 +163,7 @@ describe('a registry root', () => {
 
 	test('revealing a folder inside a collapsed repo expands the repo, its own row', () => {
 		render_tree();
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(dev_outline().slice(1, 2), ['  + app'], 'collapsed, holding only `src`');
 		assert.isTrue(tree.reveal('/dev/app/src/'));
 		assert.deepEqual(dev_outline().slice(1, 3), ['  - app', '    + src']);
@@ -215,12 +215,12 @@ describe('focusing a lazy row', () => {
 		await tick();
 		assert.include(target.querySelector('[role="status"]')!.textContent, 'couldn’t focus site');
 		assert.deepEqual(dev_outline().slice(2, 3), ['  ~ site']);
-		assert.isFalse(app.diskfiles.editor.tree.expanded.has(SITE));
+		assert.isFalse(app.diskfiles.explorer.tree.expanded.has(SITE));
 	});
 
 	test('"expand all below" leaves it lazy', () => {
 		render_tree();
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const root = tree.rows.find((row) => row.path === DEV)!;
 		assert(root.kind === 'root');
 		tree.expand_all_below(root);

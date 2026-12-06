@@ -106,7 +106,7 @@ describe('DiskfileContextmenu view submenu', () => {
 			[
 				[
 					'markdown_mode_set',
-					{ tab: tab.address, group: app.diskfiles.editor.active_group.id, mode: 'preview' }
+					{ tab: tab.address, group: app.editor.active_group.id, mode: 'preview' }
 				]
 			]
 		);

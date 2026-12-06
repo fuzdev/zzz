@@ -158,7 +158,7 @@ describe('create_palette_commands', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: TXT }, permanent: true });
 		assert.notInclude(labels(create_palette_commands(app)), 'stop comparing the file');
 		find('compare the file with the disk').run();
-		const tab = app.diskfiles.editor.active_group.get(to_file_tab_address(TXT));
+		const tab = app.editor.active_group.get(to_file_tab_address(TXT));
 		assert.strictEqual(tab?.compare_base, 'disk');
 		const all = labels(create_palette_commands(app));
 		assert.notInclude(all, 'compare the file with the disk');
@@ -197,22 +197,22 @@ describe('create_palette_commands', () => {
 
 	test('a history holding only the selected file offers no back', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
-		app.diskfiles.editor.active_group.back = [to_file_tab_address(MD)];
+		app.editor.active_group.back = [to_file_tab_address(MD)];
 		assert.notInclude(labels(create_palette_commands(app)), 'go back');
 	});
 
 	test('with no tab selected, a history holding only the last file offers no back', () => {
 		app.intents.tab_open({ tab: { kind: 'file', path: MD }, permanent: true });
 		app.intents.tab_close({ tab: { kind: 'file', path: MD } });
-		assert.isNull(app.diskfiles.editor.active_group.selected_path);
+		assert.isNull(app.editor.active_group.selected_path);
 		// the last file stays the history's current one, which a step skips
-		app.diskfiles.editor.active_group.back = [to_file_tab_address(MD)];
-		assert.isFalse(app.diskfiles.editor.active_group.can_go_back);
+		app.editor.active_group.back = [to_file_tab_address(MD)];
+		assert.isFalse(app.editor.active_group.can_go_back);
 		assert.notInclude(labels(create_palette_commands(app)), 'go back');
-		app.diskfiles.editor.active_group.forward = [to_file_tab_address(MD)];
+		app.editor.active_group.forward = [to_file_tab_address(MD)];
 		assert.notInclude(labels(create_palette_commands(app)), 'go forward');
-		app.diskfiles.editor.active_group.back = [to_file_tab_address(TXT), to_file_tab_address(MD)];
-		assert.isTrue(app.diskfiles.editor.active_group.can_go_back);
+		app.editor.active_group.back = [to_file_tab_address(TXT), to_file_tab_address(MD)];
+		assert.isTrue(app.editor.active_group.can_go_back);
 		assert.include(labels(create_palette_commands(app)), 'go back');
 	});
 
@@ -243,7 +243,7 @@ describe('create_palette_commands', () => {
 			]
 		);
 		assert.strictEqual(
-			app.diskfiles.editor.active_group.get(to_file_tab_address(MD))?.markdown_mode,
+			app.editor.active_group.get(to_file_tab_address(MD))?.markdown_mode,
 			'source'
 		);
 		// the opposite commands now
@@ -277,7 +277,7 @@ describe('create_palette_commands', () => {
 		assert.isNull(command.recent_key);
 		const before = app.recent_intents.entries.length;
 		command.run();
-		assert.strictEqual(app.diskfiles.editor.tree.expanded.size, 0);
+		assert.strictEqual(app.diskfiles.explorer.tree.expanded.size, 0);
 		assert.strictEqual(app.recent_intents.entries.length, before, 'nothing recorded');
 		assert.notInclude(labels(create_palette_commands(app)), 'collapse all folders');
 	});
@@ -392,7 +392,7 @@ describe('the file mode', () => {
 		).commands;
 		assert.ok(first);
 		first.run();
-		assert.strictEqual(app.diskfiles.editor.active_group.preview_tab?.path, TXT);
+		assert.strictEqual(app.editor.active_group.preview_tab?.path, TXT);
 		assert.deepEqual(
 			app.recent_intents.entries.map((e) => [e.method, e.input]),
 			[

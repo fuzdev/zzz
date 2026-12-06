@@ -139,7 +139,7 @@ describe('the explorer', () => {
 			['/a/x.md', '/z/z.md']
 		);
 		assert.deepEqual(
-			app.diskfiles.editor.tree.rows.filter((row) => row.kind === 'root').map((row) => row.path),
+			app.diskfiles.explorer.tree.rows.filter((row) => row.kind === 'root').map((row) => row.path),
 			['/z/', A]
 		);
 		app.intents.project_activate({ root: B });
@@ -174,7 +174,7 @@ describe('the explorer', () => {
 		app.projects.add(plain_info(B));
 		write_diskfile(app, '/a/d/x.md', A);
 		write_diskfile(app, '/b/e/y.md', B);
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.isTrue(tree.reveal('/a/d/x.md'));
 		assert.isTrue(tree.expanded.has('/a/d/'));
 		const active_a = tree.active_key;

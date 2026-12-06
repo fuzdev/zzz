@@ -347,7 +347,7 @@ describe('delete with a tab keeps the file', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.diskfiles.select(a.path, true);
 		app.diskfiles.select(b.path, true);
 		const tab = tabs.by_path.get(b.path);
@@ -380,7 +380,7 @@ describe('delete with a tab keeps the file', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.diskfiles.select(a.path, true);
 		app.diskfiles.select(b.path, true);
 		const tab = tabs.by_path.get(b.path);
@@ -390,7 +390,7 @@ describe('delete with a tab keeps the file', () => {
 		filer_change('delete', PATH_B);
 		assert.ok(all.has(b.id) && all.has(tab.id) && all.has(history.id));
 
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 
 		assert.isUndefined(seed_diskfile(app, PATH_B));
 		assert.isUndefined(app.diskfiles.find_editor_state(b.path));
@@ -414,7 +414,7 @@ describe('delete with a tab keeps the file', () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
 		const a = seed_diskfile(app, PATH_A);
 		assert.ok(a);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.diskfiles.select(a.path);
 		assert.strictEqual(tabs.preview_tab?.path, a.path);
 
@@ -435,7 +435,7 @@ describe('delete with a tab keeps the file', () => {
 		assert.ok(a);
 		app.diskfiles.select(a.path, true);
 		const editor_state = app.diskfiles.get_editor_state(a);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		filer_change('delete', PATH_A);
 
 		filer_change('add', PATH_A, 'a back');
@@ -445,7 +445,7 @@ describe('delete with a tab keeps the file', () => {
 		assert.strictEqual(count_by_path(PATH_A), 1);
 		assert.isFalse(a.deleted_on_disk);
 		assert.strictEqual(a.content, 'a back');
-		assert.strictEqual(app.diskfiles.editor.active_group.by_path.get(a.path), tab);
+		assert.strictEqual(app.editor.active_group.by_path.get(a.path), tab);
 		assert.strictEqual(app.diskfiles.find_editor_state(a.path), editor_state);
 		assert.strictEqual(editor_state.current_content, 'a back');
 		assert.notInclude(app.diskfiles.listed_unindexed, a);
@@ -455,7 +455,7 @@ describe('delete with a tab keeps the file', () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A)]);
 		const a = seed_diskfile(app, PATH_A);
 		assert.ok(a);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.diskfiles.select(a.path, true);
 
 		// a rename reaches zzz as a delete of the old path plus an add of the new
@@ -508,7 +508,7 @@ describe('delete without a tab or draft forgets the file', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.diskfiles.select(a.path, true);
 		const { history } = app.diskfiles.get_editor_state(b);
 		const { all } = app.cell_registry;
@@ -527,7 +527,7 @@ describe('delete without a tab or draft forgets the file', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 
 		app.diskfiles.select(a.path, true);
 		const b_tab = tabs.open(to_file_tab_address(b.path));
@@ -597,7 +597,7 @@ describe('delete with unsaved edits keeps the tab', () => {
 		const editor_state = app.diskfiles.get_editor_state(b);
 		editor_state.current_content = 'b edited';
 		assert.ok(editor_state.has_unsaved_edits);
-		return { a, b, editor_state, tabs: app.diskfiles.editor.active_group };
+		return { a, b, editor_state, tabs: app.editor.active_group };
 	};
 
 	test('the diskfile, tab, selection, and history stay, flagged deleted', async () => {
@@ -657,7 +657,7 @@ describe('delete with unsaved edits keeps the tab', () => {
 
 		editor_state.discard_draft();
 		assert.strictEqual(seed_diskfile(app, PATH_B), b, 'kept while its tab is open');
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 
 		assert.isUndefined(seed_diskfile(app, PATH_B));
 		assert.isUndefined(app.diskfiles.find_editor_state(b.path));
@@ -672,7 +672,7 @@ describe('delete with unsaved edits keeps the tab', () => {
 		const tab = tabs.by_path.get(b.path);
 		assert.ok(tab);
 
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 
 		assert.strictEqual(seed_diskfile(app, PATH_B), b);
 		assert.include(
@@ -726,7 +726,7 @@ describe('delete with unsaved edits keeps the tab', () => {
 		assert.ok(b);
 		const part = app.cell_registry.instantiate('DiskfilePart', { type: 'diskfile', path: PATH_B });
 		app.diskfiles.get_editor_state(b).current_content = 'part draft';
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(b.path));
+		assert.isFalse(app.editor.active_group.by_path.has(b.path));
 
 		app.diskfiles.reconcile([create_disknode(PATH_A, 'a')], ['/ws/']);
 
@@ -776,7 +776,7 @@ describe('delete with unsaved edits keeps the tab', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		const preview = tabs.preview(to_file_tab_address(b.path));
 		app.diskfiles.get_editor_state(b).current_content = 'b edited';
 
@@ -900,14 +900,14 @@ describe('release_uncovered', () => {
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
 		app.diskfiles.select(a.path, true);
-		assert.ok(app.diskfiles.editor.active_group.by_path.get(a.path));
+		assert.ok(app.editor.active_group.by_path.get(a.path));
 		app.diskfiles.get_editor_state(b).current_content = 'b edited';
 
 		app.projects.remove_by_root(WS);
 		await Promise.resolve(); // a let-go settles in a microtask
 
 		assert.isUndefined(seed_diskfile(app, PATH_A), 'its parked tab holds nothing');
-		assert.isFalse(app.diskfiles.editor.has_file_tab(PATH_A));
+		assert.isFalse(app.editor.has_file_tab(PATH_A));
 		assert.strictEqual(seed_diskfile(app, PATH_B), b, 'its draft keeps it');
 		assert.isTrue(b.uncovered);
 		assert.isFalse(b.deleted_on_disk);
@@ -921,8 +921,8 @@ describe('release_uncovered', () => {
 
 		// reopened, the project's workspace comes back with its tab
 		app.projects.add({ root: WS });
-		assert.isTrue(app.diskfiles.editor.active_group.by_path.has(PATH_A));
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, PATH_A);
+		assert.isTrue(app.editor.active_group.by_path.has(PATH_A));
+		assert.strictEqual(app.editor.active_group.selected_path, PATH_A);
 	});
 
 	test('a root turned registry keeps its loose files and what another root covers', async () => {
@@ -1183,14 +1183,14 @@ describe('selection on add', () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
 
 		assert.isNull(app.diskfiles.selected_path);
-		assert.strictEqual(app.diskfiles.editor.active_group.items.size, 0);
+		assert.strictEqual(app.editor.active_group.items.size, 0);
 	});
 
 	test('a file another tool creates is not selected, with nothing selected', () => {
 		filer_change('add', PATH_A);
 
 		assert.isNull(app.diskfiles.selected_path);
-		assert.strictEqual(app.diskfiles.editor.active_group.items.size, 0);
+		assert.strictEqual(app.editor.active_group.items.size, 0);
 	});
 
 	test('a file another tool creates leaves the selection and tabs alone', () => {
@@ -1198,7 +1198,7 @@ describe('selection on add', () => {
 		const a = seed_diskfile(app, PATH_A);
 		assert.ok(a);
 		app.diskfiles.select(a.path);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		const tab = tabs.selected_tab;
 		assert.ok(tab);
 
@@ -1213,7 +1213,7 @@ describe('selection on add', () => {
 describe('the selection', () => {
 	test("is the selected tab's path — one selection, nothing kept beside it", () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		assert.isNull(app.diskfiles.selected_path);
 		app.diskfiles.select(PATH_A, true);
 		app.diskfiles.select(PATH_B, true);
@@ -1256,7 +1256,7 @@ describe('reopening a closed tab', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 		app.diskfiles.select(a.path, true);
 		app.diskfiles.select(b.path, true);
 		const b_tab = editor.active_group.by_path.get(b.path);
@@ -1277,7 +1277,7 @@ describe('back/forward navigation', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 		app.diskfiles.select(a.path, true);
 		app.diskfiles.select(b.path, true);
 
@@ -1295,7 +1295,7 @@ describe('back/forward navigation', () => {
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 		app.diskfiles.select(a.path, true);
 		const a_tab = editor.active_group.selected_tab;
 		assert.ok(a_tab);
@@ -1313,19 +1313,19 @@ describe('back/forward navigation', () => {
 		assert.ok(a);
 		app.diskfiles.select(a.path, true);
 
-		assert.isNull(app.diskfiles.editor.navigate(app.diskfiles.editor.active_group, 'back'));
-		assert.isNull(app.diskfiles.editor.navigate(app.diskfiles.editor.active_group, 'forward'));
+		assert.isNull(app.editor.navigate(app.editor.active_group, 'back'));
+		assert.isNull(app.editor.navigate(app.editor.active_group, 'forward'));
 		assert.strictEqual(app.diskfiles.selected_path, a.path);
 	});
 });
 
-describe('DiskfilesEditor.handle_file_modified', () => {
+describe('EditorArea.handle_file_modified', () => {
 	test("promotes the modified file's preview tab and leaves others alone", () => {
 		app.diskfiles.add_initial([create_disknode(PATH_A), create_disknode(PATH_B)]);
 		const a = seed_diskfile(app, PATH_A);
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(a && b);
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 		app.diskfiles.select(a.path, true);
 		app.diskfiles.select(b.path);
 		const b_tab = editor.active_group.preview_tab;
@@ -1377,7 +1377,7 @@ describe('create_file selects the new file', () => {
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(b);
 		assert.strictEqual(app.diskfiles.selected_path, b.path);
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		assert.strictEqual(tabs.selected_path, b.path);
 		assert.notStrictEqual(tabs.preview_tab_id, tabs.selected_tab_id, 'a permanent tab');
 	});
@@ -1390,11 +1390,11 @@ describe('create_file selects the new file', () => {
 		const a = setup();
 		const OTHER = parse_or_throw(DiskfileDirectoryPath, '/other/');
 		app.projects.add({ root: OTHER });
-		const ws_group = app.diskfiles.editor.active_group;
+		const ws_group = app.editor.active_group;
 
 		await app.diskfiles.create_file('b.txt');
 		app.intents.project_activate({ root: OTHER });
-		const other_group = app.diskfiles.editor.active_group;
+		const other_group = app.editor.active_group;
 		assert.notStrictEqual(other_group, ws_group);
 
 		filer_change('add', PATH_B);
@@ -1421,7 +1421,7 @@ describe('create_file selects the new file', () => {
 		app.projects.add({ root: SOURCE_DIR });
 		app.projects.add({ root: CHILD });
 		app.intents.project_activate({ root: CHILD });
-		const child_group = app.diskfiles.editor.active_group;
+		const child_group = app.editor.active_group;
 
 		await app.diskfiles.create_file_at(NEW);
 		await Promise.resolve();
@@ -1438,7 +1438,7 @@ describe('create_file selects the new file', () => {
 		const b = seed_diskfile(app, PATH_B);
 		assert.ok(b);
 		assert.strictEqual(app.diskfiles.selected_path, b.path);
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, b.path);
+		assert.strictEqual(app.editor.active_group.selected_path, b.path);
 	});
 
 	test('only once — a later re-add of the path by another tool does not select it', async () => {
@@ -1483,14 +1483,14 @@ describe('create_file selects the new file', () => {
 
 	test('a tab change through the editor drops the pending selection', async () => {
 		const scenarios: Array<[string, (a_tab: EditorTab, c_tab: EditorTab) => void]> = [
-			['open', (a_tab) => app.diskfiles.editor.open_tab(a_tab)],
-			['navigate', (a_tab) => app.diskfiles.editor.navigate(a_tab.group, 'back')],
-			['close the selected tab', (_, c_tab) => app.diskfiles.editor.close_tab(c_tab)],
+			['open', (a_tab) => app.editor.open_tab(a_tab)],
+			['navigate', (a_tab) => app.editor.navigate(a_tab.group, 'back')],
+			['close the selected tab', (_, c_tab) => app.editor.close_tab(c_tab)],
 			[
 				'reopen',
 				(_, c_tab) => {
 					c_tab.group.close_tab(c_tab.id);
-					app.diskfiles.editor.reopen_last_closed_tab(c_tab.group);
+					app.editor.reopen_last_closed_tab(c_tab.group);
 				}
 			]
 		];
@@ -1498,12 +1498,12 @@ describe('create_file selects the new file', () => {
 			app.dispose();
 			app = monkeypatch_zzz_for_tests(new Frontend());
 			setup();
-			const a_tab = app.diskfiles.editor.active_group.selected_tab;
+			const a_tab = app.editor.active_group.selected_tab;
 			app.diskfiles.add_initial([create_disknode(PATH_C)]);
 			const c = seed_diskfile(app, PATH_C);
 			assert.ok(a_tab && c);
 			app.diskfiles.select(c.path, true);
-			const c_tab = app.diskfiles.editor.active_group.selected_tab;
+			const c_tab = app.editor.active_group.selected_tab;
 			assert.ok(c_tab);
 			await app.diskfiles.create_file('b.txt');
 

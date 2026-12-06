@@ -8,15 +8,15 @@
 	import type { EditorGroup } from './editor_group.svelte.ts';
 
 	// Asks about the draft when the last tab of a file with one closes, like
-	// VS Code: save, don't save, or cancel (`DiskfilesEditor.request_close_tab`).
+	// VS Code: save, don't save, or cancel (`EditorArea.request_close_tab`).
 	// It goes away on its own when the draft does (saved or discarded elsewhere).
 
 	const app = frontend_context.get();
 	const { diskfiles } = app;
-	const { editor } = diskfiles;
+	const { editor } = app;
 
 	const request = $derived(editor.pending_close_request);
-	const tab = $derived(editor.pending_close_tab);
+	const tab = $derived(request?.tab);
 	const diskfile = $derived(tab?.diskfile);
 	const editor_state = $derived(diskfile ? diskfiles.find_editor_state(diskfile.path) : undefined);
 

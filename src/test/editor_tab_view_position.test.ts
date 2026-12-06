@@ -47,7 +47,7 @@ afterEach(() => {
 const render_selected = (): HTMLElement => {
 	const target = document.createElement('div');
 	document.body.append(target);
-	const group = (): EditorTab => app.diskfiles.editor.active_group.selected_tab!;
+	const group = (): EditorTab => app.editor.active_group.selected_tab!;
 	const mounted = mount(FrontendContextHarness, {
 		target,
 		props: {
@@ -89,7 +89,7 @@ const select = (
 };
 
 const tab_at = (address: typeof TAB_A): EditorTab => {
-	const tab = app.diskfiles.editor.active_group.get(address);
+	const tab = app.editor.active_group.get(address);
 	assert.ok(tab);
 	return tab;
 };

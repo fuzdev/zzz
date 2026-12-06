@@ -200,7 +200,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	/**
 	 * A close of one of the group's tabs waiting on the user's choice — save,
 	 * don't save, or cancel — because its kind asks first, a file's draft
-	 * (`DiskfilesEditor.request_close_tab`). Lapses on its own once that tab
+	 * (`EditorArea.request_close_tab`). Lapses on its own once that tab
 	 * closes or the question is gone (the draft saved, discarded, …), so a
 	 * later draft never revives it; a lapsed request is dropped by the next
 	 * close or request.

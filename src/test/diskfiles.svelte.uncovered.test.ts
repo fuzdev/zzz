@@ -190,7 +190,7 @@ test('closing the last tab of an uncovered file forgets it', async () => {
 	app.projects.remove_by_root(WS);
 	assert.isTrue(a.uncovered);
 
-	app.diskfiles.editor.active_group.close_all_tabs();
+	app.editor.active_group.close_all_tabs();
 
 	assert.isUndefined(seed_diskfile(app, at('/ws/a.txt')));
 });
@@ -240,7 +240,7 @@ test('a tab-only file with no editing state, deleted then re-added, is read agai
 	app.projects.add({ root: WS });
 	const a = await disk.load('/ws/a.txt', 'old');
 	// a tab with no editing state (no view rendered)
-	app.diskfiles.editor.active_group.open(to_file_tab_address(a.path));
+	app.editor.active_group.open(to_file_tab_address(a.path));
 	assert.isUndefined(app.diskfiles.find_editor_state(a.path));
 	disk.files.delete('/ws/a.txt');
 	app.diskfiles.remove_by_path('/ws/a.txt');

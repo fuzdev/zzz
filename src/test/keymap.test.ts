@@ -23,6 +23,9 @@ interface TestApp extends KeymapApp {
 	show_panel: boolean;
 	/** How many times the terminal was toggled. */
 	terminal_toggles: number;
+	/** How many times the selected tab was closed, and the last closed reopened. */
+	closes: number;
+	reopens: number;
 }
 
 const create_ui = (): TestApp => {
@@ -33,6 +36,8 @@ const create_ui = (): TestApp => {
 		show_palette: false,
 		show_panel: false,
 		terminal_toggles: 0,
+		closes: 0,
+		reopens: 0,
 		get ui() {
 			return ui;
 		},
@@ -48,6 +53,14 @@ const create_ui = (): TestApp => {
 			terminal_toggle: () => {
 				ui.terminal_toggles++;
 				return { show: true };
+			},
+			tab_close: () => {
+				ui.closes++;
+				return { result: 'closed' };
+			},
+			tab_reopen_closed: () => {
+				ui.reopens++;
+				return { tab: null };
 			}
 		}
 	};
@@ -160,6 +173,30 @@ describe('handle_keymap_keydown', () => {
 		const { event, ran } = press(terminal, 'b', ui, { ctrlKey: true });
 		assert.isFalse(ran || event.defaultPrevented, 'back a character, for the program');
 		assert.isFalse(ui.show_sidebar);
+	});
+
+	test('Ctrl+Q closes the tab and Ctrl+Shift+Q reopens one, but not in a text field or a terminal', () => {
+		const ui = create_ui();
+		const button = add(document.createElement('button'));
+		assert.ok(press(button, 'q', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.strictEqual(ui.closes, 1);
+		assert.ok(press(button, 'Q', ui, { ctrlKey: true, shiftKey: true }).event.defaultPrevented);
+		assert.strictEqual(ui.reopens, 1);
+		assert.strictEqual(ui.closes, 1, 'Shift makes it the reopen');
+		const input = add(document.createElement('input'));
+		const terminal = add(document.createElement('div'));
+		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
+		for (const [target, owner] of [
+			[input, "the text field's"],
+			[terminal, "the program's"]
+		] as const) {
+			assert.isFalse(press(target, 'q', ui, { ctrlKey: true }).ran, owner);
+			const reopen = press(target, 'Q', ui, { ctrlKey: true, shiftKey: true }).ran;
+			assert.isFalse(reopen, `${owner}, shifted`);
+		}
+		assert.isFalse(press(button, 'q', ui).ran, 'a bare q is no chord');
+		assert.isFalse(press(button, 'q', ui, { ctrlKey: true, altKey: true }).ran, 'nor Ctrl+Alt+Q');
+		assert.deepEqual([ui.closes, ui.reopens], [1, 1]);
 	});
 
 	test('Ctrl+backtick toggles the terminal from anywhere, a terminal taking keys included', () => {
@@ -320,7 +357,7 @@ describe('handle_keymap_keydown', () => {
 		assert.isTrue(ui.show_palette);
 	});
 
-	test('a modal dialog keeps the palette from opening over it, the chord still swallowed', () => {
+	test('a modal dialog keeps the palette, terminal, and tab chords from acting behind it, swallowed', () => {
 		const ui = create_ui();
 		const button = add(document.createElement('button'));
 		const dialog = add(document.createElement('dialog'));
@@ -335,6 +372,9 @@ describe('handle_keymap_keydown', () => {
 		assert.isFalse(ui.show_palette);
 		assert.ok(press(button, '`', ui, { ctrlKey: true }).event.defaultPrevented);
 		assert.strictEqual(ui.terminal_toggles, 0, 'nor does the terminal toggle under it');
+		assert.ok(press(button, 'q', ui, { ctrlKey: true }).event.defaultPrevented);
+		assert.ok(press(button, 'Q', ui, { ctrlKey: true, shiftKey: true }).event.defaultPrevented);
+		assert.deepEqual([ui.closes, ui.reopens], [0, 0], 'nor do the tab chords act behind it');
 		assert.isTrue(press(button, 'j', ui, { ctrlKey: true }).ran, 'a pane still toggles');
 		assert.isTrue(ui.show_panel);
 	});

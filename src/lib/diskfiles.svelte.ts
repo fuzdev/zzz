@@ -45,7 +45,7 @@ import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
 import type { MarkdownLinkIndex } from './markdown_links.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
-import { DiskfilesEditor } from './diskfiles_editor.svelte.ts';
+import { DiskfileExplorerState } from './diskfile_explorer_state.svelte.ts';
 import type { EditorGroup } from './editor_group.svelte.ts';
 import { to_file_tab_address } from './tab_address.ts';
 import { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
@@ -148,7 +148,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * selection — the selection follows the path, not a particular cell.
 	 */
 	readonly selected_path: DiskfilePath | null = $derived.by(
-		() => this.editor.active_group.selected_path
+		() => this.app.editor.active_group.selected_path
 	);
 
 	readonly selected_file: Diskfile | null = $derived(
@@ -209,13 +209,13 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		return false;
 	});
 
-	/** The editor for managing diskfiles editing state. */
-	readonly editor: DiskfilesEditor;
+	/** The file explorer's state — its tree and the list's sort controls. */
+	readonly explorer: DiskfileExplorerState;
 
 	constructor(options: DiskfilesOptions) {
 		super(DiskfilesJson, options);
 
-		this.editor = new DiskfilesEditor({ app: this.app });
+		this.explorer = new DiskfileExplorerState({ app: this.app });
 
 		this.decoders = {
 			diskfiles: create_collection_decoder(
@@ -370,16 +370,16 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * group's workspace closed meanwhile (parked): its cells are disposed.
 	 */
 	#select_created(path: DiskfilePath, group: EditorGroup): void {
-		if (!this.editor.groups.includes(group)) return;
+		if (!this.app.editor.groups.includes(group)) return;
 		this.select(path, true, group);
-		if (group === this.editor.active_group) this.editor.tree.reveal_created(path);
+		if (group === this.app.editor.active_group) this.explorer.tree.reveal_created(path);
 	}
 
 	/**
 	 * The file `create_file` created whose `filer_change` hasn't arrived yet,
 	 * selected and revealed in the tree when it does. Not reactive. Dropped
 	 * when it's selected, when the user selects anything else (`select`, or a
-	 * tab change through `DiskfilesEditor` — `drop_pending_selection`), when its
+	 * tab change through `EditorArea` — `drop_pending_selection`), when its
 	 * project is removed (`handle_project_removed`), or by the next
 	 * `create_file` — so a file the filer never reports (say under
 	 * `node_modules/`) can't take the selection
@@ -736,8 +736,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/** Shown files read first: the selected tab's, then any open tab's, then the rest. */
 	#read_priority(diskfile: Diskfile): number {
 		return untrack(() => {
-			if (this.editor.active_group.selected_path === diskfile.path) return 0;
-			if (this.editor.has_file_tab(diskfile.path)) return 1;
+			if (this.app.editor.active_group.selected_path === diskfile.path) return 0;
+			if (this.app.editor.has_file_tab(diskfile.path)) return 1;
 			return 2;
 		});
 	}
@@ -817,7 +817,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			diskfile.deleted_on_disk ||
 			diskfile.uncovered ||
 			this.#holders.has(path) ||
-			untrack(() => this.editor.has_file_tab(path))
+			untrack(() => this.app.editor.has_file_tab(path))
 		) {
 			return;
 		}
@@ -1038,7 +1038,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * (`release_uncovered`), until both are gone (`release_if_unneeded`).
 	 */
 	#is_held(diskfile: Diskfile): boolean {
-		return this.drafts.has(diskfile.path) || this.editor.has_file_tab(diskfile.path);
+		return this.drafts.has(diskfile.path) || this.app.editor.has_file_tab(diskfile.path);
 	}
 
 	/**
@@ -1080,7 +1080,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	#forget(diskfile: Diskfile): void {
 		// remove first, so closing its tabs re-entering `handle_diskfile_detached` is a no-op
 		this.#write(() => this.#remove_cell(diskfile, false));
-		this.editor.remove_diskfile(diskfile.path);
+		this.app.editor.remove_diskfile(diskfile.path);
 	}
 
 	/**
@@ -1260,7 +1260,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		for (const [, target] of moving) {
 			if (
 				this.drafts.has(target) ||
-				untrack(() => this.editor.has_file_tab(target)) ||
+				untrack(() => this.app.editor.has_file_tab(target)) ||
 				untrack(() => this.#cells.get(target))?.deleted_on_disk
 			) {
 				const target_name = target.slice(target.lastIndexOf('/') + 1);
@@ -1378,7 +1378,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		const pending = this.#select_on_arrival;
 		if (pending?.path === from) this.#select_on_arrival = { path: to, group: pending.group };
 		this.drafts.move(from, to);
-		this.editor.move_path(from, to);
+		this.app.editor.move_path(from, to);
+		this.explorer.move_path(from, to);
 		this.app.parts.move_path(from, to);
 		this.app.prompts.move_path(from, to);
 		// a read of the old path in flight, or one that failed there, reads again here — last,
@@ -1731,7 +1732,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 */
 	async create_file_at(path: DiskfilePath, content: string = ''): Promise<void> {
 		this.#select_on_arrival = null;
-		const group = this.editor.active_group;
+		const group = this.app.editor.active_group;
 		if (this.is_unfocused_path(normalize_path(path))) throw unindexed_location_error(path);
 
 		const result = await this.app.api.diskfile_create({ path, content });
@@ -1756,7 +1757,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/**
 	 * Drops a pending `create_file` selection after a user-driven tab change —
 	 * selecting, opening, closing the selected tab, reopening, or navigating
-	 * back / forward (the `DiskfilesEditor` methods) — since the user has
+	 * back / forward (the `EditorArea` methods) — since the user has
 	 * moved on.
 	 */
 	drop_pending_selection(): void {
@@ -1931,7 +1932,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	select(
 		path: DiskfilePath,
 		open_not_preview: boolean = false,
-		group: EditorGroup = this.editor.active_group
+		group: EditorGroup = this.app.editor.active_group
 	): void {
 		this.#select_on_arrival = null;
 		const address = to_file_tab_address(path);

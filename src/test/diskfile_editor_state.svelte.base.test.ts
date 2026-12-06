@@ -874,9 +874,9 @@ describe('saving failures and concurrent edits', () => {
 		await editor_state.save_changes();
 		assert.strictEqual(editor_state.save_error, 'disk full');
 
-		const tab = app.diskfiles.editor.active_group.by_path.get(test_diskfile.path);
+		const tab = app.editor.active_group.by_path.get(test_diskfile.path);
 		assert.ok(tab);
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 
 		assert.isNull(editor_state.save_error);
 		// the draft is kept for the next time it's opened

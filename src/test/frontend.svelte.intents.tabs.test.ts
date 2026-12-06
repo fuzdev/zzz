@@ -34,12 +34,11 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const tab_paths = (): Array<string> =>
-	app.diskfiles.editor.active_group.ordered_tabs.map((t) => t.path!);
+const tab_paths = (): Array<string> => app.editor.active_group.ordered_tabs.map((t) => t.path!);
 
 describe('the tab intents', () => {
 	test('`tab_open` previews by default, and opens for good when `permanent`', () => {
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.intents.tab_open({ tab: { kind: 'file', path: A } });
 		assert.strictEqual(tabs.selected_path, A);
 		assert.strictEqual(tabs.preview_tab?.path, A);
@@ -58,7 +57,7 @@ describe('the tab intents', () => {
 	});
 
 	test('`tab_select` and `tab_pin` find the tab by path', () => {
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
 		app.intents.tab_open({ tab: { kind: 'file', path: B } });
 		assert.deepEqual(app.intents.tab_select({ tab: { kind: 'file', path: A } }), { found: true });
@@ -76,7 +75,7 @@ describe('the tab intents', () => {
 	});
 
 	test('`tab_close` closes, asks first for a draft, or finds no tab', () => {
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
 		app.intents.tab_open({ tab: { kind: 'file', path: B }, permanent: true });
 		assert.deepEqual(app.intents.tab_close({ tab: { kind: 'file', path: A } }), {
@@ -89,11 +88,21 @@ describe('the tab intents', () => {
 		assert.deepEqual(app.intents.tab_close({ tab: { kind: 'file', path: B } }), {
 			result: 'asking'
 		});
-		assert.strictEqual(editor.pending_close_tab?.path, B);
+		assert.strictEqual(editor.pending_close_request?.tab?.path, B);
 		assert.deepEqual(tab_paths(), [B]);
 		assert.deepEqual(app.intents.tab_close({ tab: { kind: 'file', path: NONE } }), {
 			result: 'no_tab'
 		});
+	});
+
+	test('`tab_close` with no tab closes the selected one — the chord', () => {
+		assert.deepEqual(app.intents.tab_close(), { result: 'no_tab' }, 'none selected');
+		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
+		app.intents.tab_open({ tab: { kind: 'file', path: B }, permanent: true });
+		assert.deepEqual(app.intents.tab_close(), { result: 'closed' });
+		assert.deepEqual(tab_paths(), [A], 'B was the selected one');
+		assert.deepEqual(app.intents.tab_close({}), { result: 'closed' });
+		assert.deepEqual(tab_paths(), []);
 	});
 
 	test('`tab_move` moves by path; `tab_reopen_closed` brings back the last closed', () => {
@@ -167,7 +176,7 @@ describe('the tab intents', () => {
 	});
 
 	test("an intent for the active group's id works", () => {
-		const { active_group } = app.diskfiles.editor;
+		const { active_group } = app.editor;
 		const tab = { kind: 'file', path: A } as const;
 		app.intents.tab_open({ tab, group: active_group.id, permanent: true });
 		assert.deepEqual(tab_paths(), [A]);
@@ -179,7 +188,7 @@ describe('the tab intents', () => {
 	});
 
 	test('`tab_back` returns the address it went back to', () => {
-		const { active_group } = app.diskfiles.editor;
+		const { active_group } = app.editor;
 		app.intents.tab_open({ tab: { kind: 'file', path: A }, permanent: true });
 		app.intents.tab_open({ tab: { kind: 'file', path: B }, permanent: true });
 		const result = app.intents.tab_back({ group: active_group.id });

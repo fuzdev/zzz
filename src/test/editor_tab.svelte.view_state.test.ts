@@ -143,7 +143,7 @@ describe('comparing in a tab', () => {
 		app.intents.tab_close({ tab: TAB });
 		const { tab: address } = app.intents.tab_reopen_closed();
 		assert.deepEqual(address, TAB);
-		const reopened = app.diskfiles.editor.active_group.get(TAB);
+		const reopened = app.editor.active_group.get(TAB);
 		assert.ok(reopened);
 		assert.strictEqual(reopened.compare_base, 'disk');
 		assert.isTrue(reopened.comparing);
@@ -205,7 +205,7 @@ describe('the preview tab', () => {
 	test('reused for another file, forgets the last file’s view state', () => {
 		app.diskfiles.add({ path: OTHER, source_dir: SOURCE_DIR, content: 'b' });
 		app.diskfiles.add({ path: MD, source_dir: SOURCE_DIR, content: '# a' });
-		const group = app.diskfiles.editor.active_group;
+		const group = app.editor.active_group;
 		const preview = group.preview(to_file_tab_address(OTHER));
 		app.intents.file_compare_set({ tab: to_file_tab_address(OTHER), base: 'disk' });
 		app.intents.markdown_mode_set({ tab: to_file_tab_address(OTHER), mode: 'source' });
@@ -229,7 +229,7 @@ describe('the preview tab', () => {
 
 	test('a renamed file’s tab keeps its view state', async () => {
 		app.intents.file_compare_set({ tab: TAB, base: 'disk' });
-		app.diskfiles.editor.active_group.move_path(PATH, OTHER);
+		app.editor.active_group.move_path(PATH, OTHER);
 		assert.strictEqual(tab.compare_base, 'disk');
 	});
 });

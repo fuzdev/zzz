@@ -45,7 +45,7 @@
 	} = $props();
 
 	const app = frontend_context.get();
-	const { tree } = app.diskfiles.editor;
+	const { tree } = app.diskfiles.explorer;
 
 	const pending = $derived(app.projects.pending_repos.has(row.path as DiskfileDirectoryPath));
 	// a registry's focused repo — an unfocused one has its own row kind

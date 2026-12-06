@@ -60,7 +60,7 @@ const write = (path: string): Diskfile =>
 
 const dir_row = (path: string, root: string): DiskfileTreeDirRow => {
 	const key = to_diskfile_tree_row_key(root, path);
-	const row = app.diskfiles.editor.tree.rows.find((r) => r.key === key);
+	const row = app.diskfiles.explorer.tree.rows.find((r) => r.key === key);
 	assert.ok(row && (row.kind === 'root' || row.kind === 'dir'), `a folder row for ${path}`);
 	return row;
 };
@@ -136,7 +136,7 @@ describe('the tree', () => {
 		write('/g/out/b.js');
 		write('/p/dist/a.js');
 		write('/p/out/b.js');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		// the tree shows the active project's root alone
 		tree.expand_all_below(dir_row(GIT, GIT));
 		assert.deepEqual(outline(tree.rows), ['- /z/', '- /g/', '  - dist', '    a.js']);
@@ -155,7 +155,7 @@ describe('creating', () => {
 		write('/p/a.md');
 		vi.spyOn(app.diskfiles, 'create_file_at').mockImplementation(() => Promise.resolve());
 		vi.spyOn(app.diskfiles, 'create_directory_at').mockImplementation(() => Promise.resolve());
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const cases: Array<
 			[root: string, kind: 'file' | 'folder', name: string, notice: string | null]
 		> = [

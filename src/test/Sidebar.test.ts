@@ -116,7 +116,7 @@ describe('the sidebar', () => {
 		assert.deepEqual(methods(), ['tab_open', 'view_show']);
 
 		tree_el(target).focus();
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.active_key = tree.rows[row_texts(target).indexOf('a.md')]!.key;
 		flushSync();
 		press(target, 'Enter');

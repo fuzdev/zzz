@@ -582,6 +582,16 @@ export const TabGroupInput = optional(object({ group: optional(Uuid) }));
 export type TabGroupInput = Infer<typeof TabGroupInput>;
 
 /**
+ * Input for `tab_close`: the tab, and its group by id, the active one when
+ * omitted. Optional — omit the tab to close the group's selected one (the
+ * close chord).
+ */
+export const TabCloseInput = optional(
+	object({ tab: optional(EditorTabAddress), group: optional(Uuid) })
+);
+export type TabCloseInput = Infer<typeof TabCloseInput>;
+
+/**
  * Output for `tab_reopen_closed`, `tab_back`, and `tab_forward`: the address
  * of the tab it selected, `null` when there was nothing to do.
  */
@@ -1471,12 +1481,13 @@ export const tab_close_action_spec = {
 	initiator: 'frontend',
 	auth: null,
 	side_effects: true,
-	input: TabInput,
+	input: TabCloseInput,
 	output: TabCloseOutput,
 	async: false,
-	version: 2,
+	version: 3,
 	history: 'layout',
-	description: "Close a tab — or, for a file with a draft, ask first: save, don't save, or cancel."
+	description:
+		"Close a tab, the selected one when omitted — or, for a file with a draft, ask first: save, don't save, or cancel."
 } satisfies IntentActionSpec;
 
 export const tab_move_action_spec = {

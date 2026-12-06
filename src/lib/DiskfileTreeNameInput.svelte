@@ -45,7 +45,7 @@
 	} = $props();
 
 	const { diskfiles } = frontend_context.get();
-	const { tree } = diskfiles.editor;
+	const { tree } = diskfiles.explorer;
 
 	const error_id = $props.id();
 

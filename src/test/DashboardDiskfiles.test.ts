@@ -15,7 +15,6 @@ import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk, seed_diskfile } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
-import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
 
 /**
  * The files page's header: the tabs, then the details toggle for the file
@@ -155,9 +154,9 @@ describe('DashboardDiskfiles header', () => {
 		assert.ok(details_button(target));
 
 		// no tab selected
-		app.diskfiles.editor.active_group.selected_tab_id = null;
+		app.editor.active_group.selected_tab_id = null;
 		flushSync();
-		assert.strictEqual(app.diskfiles.editor.active_group.ordered_tabs.length, 1);
+		assert.strictEqual(app.editor.active_group.ordered_tabs.length, 1);
 		assert.isNull(details_button(target), 'no file view, no toggle');
 
 		// a selected tab whose file is gone — one opened for a path nothing is known at
@@ -258,7 +257,7 @@ describe('selecting a tab', () => {
 		tab.focus();
 		tab.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
 		flushSync();
-		assert.isFalse(app.diskfiles.editor.active_group.selected_tab?.is_preview, 'pinned');
+		assert.isFalse(app.editor.active_group.selected_tab?.is_preview, 'pinned');
 		assert.strictEqual(document.activeElement, target.querySelector('textarea'));
 	});
 
@@ -298,42 +297,5 @@ describe('selecting a tab', () => {
 		await tick();
 		assert.ok(target.querySelector('textarea'), 'the text file shows');
 		assert.strictEqual(document.activeElement, outside, 'the focus stays put');
-	});
-});
-
-describe("the files page's tab chords", () => {
-	const press = (target: EventTarget, init: KeyboardEventInit): KeyboardEvent => {
-		const event = new KeyboardEvent('keydown', {
-			key: 'q',
-			ctrlKey: true,
-			bubbles: true,
-			cancelable: true,
-			...init
-		});
-		target.dispatchEvent(event);
-		flushSync();
-		return event;
-	};
-
-	test("Ctrl+Q closes the selected tab, but not from a terminal's keys", async () => {
-		const a = await write_file('/w/a.txt', 'hello');
-		app.diskfiles.select(a.path, true);
-		const target = render();
-		const terminal = target.appendChild(document.createElement('div'));
-		terminal.setAttribute(FUZ_TERMINAL_KEYS_ATTRIBUTE, '');
-		assert.isFalse(press(terminal, {}).defaultPrevented, "a terminal's key is the terminal's");
-		// one a terminal took (`preventDefault`) from anywhere, an exited view's root among them
-		const taken = new KeyboardEvent('keydown', {
-			key: 'q',
-			ctrlKey: true,
-			bubbles: true,
-			cancelable: true
-		});
-		target.addEventListener('keydown', (e) => e.preventDefault(), { once: true });
-		target.dispatchEvent(taken);
-		flushSync();
-		assert.ok(app.diskfiles.editor.active_group.selected_tab, 'still open');
-		assert.ok(press(document.body, {}).defaultPrevented);
-		assert.isUndefined(app.diskfiles.editor.active_group.selected_tab ?? undefined, 'closed');
 	});
 });

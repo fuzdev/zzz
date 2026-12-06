@@ -6,7 +6,7 @@ import { Chats } from './chats.svelte.ts';
 import { Diskfile } from './diskfile.svelte.ts';
 import { DiskfileHistory } from './diskfile_history.svelte.ts';
 import { Diskfiles } from './diskfiles.svelte.ts';
-import { DiskfilesEditor } from './diskfiles_editor.svelte.ts';
+import { DiskfileExplorerState } from './diskfile_explorer_state.svelte.ts';
 import { EditorGroup } from './editor_group.svelte.ts';
 import { EditorTab } from './editor_tab.svelte.ts';
 import { Model } from './model.svelte.ts';
@@ -48,7 +48,7 @@ export const cell_classes = {
 	DiskfilePart,
 	DiskfileHistory,
 	Diskfiles,
-	DiskfilesEditor,
+	DiskfileExplorerState,
 	EditorGroup,
 	EditorTab,
 	Job,

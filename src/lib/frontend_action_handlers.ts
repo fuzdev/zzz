@@ -19,7 +19,7 @@ import { is_focus_in_terminal_panel } from './terminal_panel.ts';
  * omitted — a group that isn't there refuses the intent (`not_found`).
  */
 const to_input_group = (frontend: Frontend, id: Uuid | undefined): EditorGroup => {
-	const group = frontend.diskfiles.editor.to_group(id);
+	const group = frontend.editor.to_group(id);
 	if (!group) throw new ThrownJsonrpcError(JSONRPC_ERROR_CODES.not_found, 'no such editor group');
 	return group;
 };
@@ -349,16 +349,17 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		execute: ({ data: { input } }) => {
 			const tab = to_input_group(frontend, input.group).get(input.tab);
 			if (!tab) return { found: false };
-			frontend.diskfiles.editor.open_tab(tab);
+			frontend.editor.open_tab(tab);
 			return { found: true };
 		}
 	},
 
 	tab_close: {
 		execute: ({ data: { input } }) => {
-			const tab = to_input_group(frontend, input.group).get(input.tab);
+			const group = to_input_group(frontend, input?.group);
+			const tab = input?.tab ? group.get(input.tab) : group.selected_tab;
 			if (!tab) return { result: 'no_tab' };
-			const closed = frontend.diskfiles.editor.request_close_tab(tab);
+			const closed = frontend.editor.request_close_tab(tab);
 			return { result: closed ? 'closed' : 'asking' };
 		}
 	},
@@ -372,21 +373,21 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	tab_reopen_closed: {
 		execute: ({ data: { input } }) => {
 			const group = to_input_group(frontend, input?.group);
-			return { tab: frontend.diskfiles.editor.reopen_last_closed_tab(group) };
+			return { tab: frontend.editor.reopen_last_closed_tab(group) };
 		}
 	},
 
 	tab_back: {
 		execute: ({ data: { input } }) => {
 			const group = to_input_group(frontend, input?.group);
-			return { tab: frontend.diskfiles.editor.navigate(group, 'back') };
+			return { tab: frontend.editor.navigate(group, 'back') };
 		}
 	},
 
 	tab_forward: {
 		execute: ({ data: { input } }) => {
 			const group = to_input_group(frontend, input?.group);
-			return { tab: frontend.diskfiles.editor.navigate(group, 'forward') };
+			return { tab: frontend.editor.navigate(group, 'forward') };
 		}
 	},
 
@@ -398,7 +399,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	file_reveal: {
 		execute: ({ data: { input } }) => {
-			const revealed = frontend.diskfiles.editor.reveal_in_tree(input.path);
+			const revealed = frontend.diskfiles.explorer.reveal_in_tree(input.path);
 			// the explorer is the sidebar's view — shown even for a path it can't hold, which leaves its mode as is
 			frontend.workspace.toggle_sidebar(true, 'files');
 			return { revealed };
@@ -461,7 +462,7 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 	tab_close_resolve: {
 		execute: async ({ data: { input } }) => {
 			const group = to_input_group(frontend, input.group);
-			const outcome = await frontend.diskfiles.editor.resolve_close(group, input.tab, input.choice);
+			const outcome = await frontend.editor.resolve_close(group, input.tab, input.choice);
 			if (!outcome.ok) {
 				throw outcome.conflict
 					? new ThrownJsonrpcError(JSONRPC_ERROR_CODES.conflict, outcome.message, {

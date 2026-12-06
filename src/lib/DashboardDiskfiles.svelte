@@ -7,8 +7,8 @@
 	import ErrorMessage from './ErrorMessage.svelte';
 
 	const app = frontend_context.get();
-	const { diskfiles, capabilities } = app;
-	const { editor } = diskfiles;
+	const { capabilities } = app;
+	const { editor } = app;
 
 	onMount(() => {
 		void capabilities.init_backend_check();

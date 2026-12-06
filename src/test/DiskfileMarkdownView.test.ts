@@ -152,7 +152,7 @@ const set_mode = (diskfile: Diskfile, mode: MarkdownViewMode): void => {
 /** `markdown_mode_set`'s input as the view sends it: its tab, in its group. */
 const mode_input = (diskfile: Diskfile, mode: MarkdownViewMode) => ({
 	tab: to_file_tab_address(diskfile.path),
-	group: app.diskfiles.editor.active_group.id,
+	group: app.editor.active_group.id,
 	mode
 });
 
@@ -1117,7 +1117,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 				return app.diskfiles.selected_file ?? a;
 			},
 			get tab() {
-				return app.diskfiles.editor.active_group.selected_tab ?? open_file_tab(app, a.path);
+				return app.editor.active_group.selected_tab ?? open_file_tab(app, a.path);
 			}
 		});
 

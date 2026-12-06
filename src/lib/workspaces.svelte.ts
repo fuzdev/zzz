@@ -46,7 +46,7 @@ export class Workspaces {
 
 	/**
 	 * Follows a renamed file in the parked workspaces' tabs, so a reopen
-	 * shows it at its new path — `DiskfilesEditor.move_path` covers the open ones.
+	 * shows it at its new path — `EditorArea.move_path` covers the open ones.
 	 */
 	move_parked_path(from: DiskfilePath, to: DiskfilePath): void {
 		const is_at = (tab: EditorTabJson, path: DiskfilePath): boolean =>

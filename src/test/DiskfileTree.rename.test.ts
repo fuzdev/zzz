@@ -101,7 +101,7 @@ const type = (input: HTMLInputElement, value: string): void => {
 /** Makes the row showing `text` active, from the tree's keyboard, and presses F2 there. */
 const press_f2_on = (target: HTMLElement, text: string): HTMLInputElement => {
 	tree_el(target).focus();
-	const tree = app.diskfiles.editor.tree;
+	const tree = app.diskfiles.explorer.tree;
 	const index = row_texts(target).indexOf(text);
 	assert.notStrictEqual(index, -1, `a "${text}" row`);
 	tree.active_key = tree.rows[index]!.key;
@@ -134,7 +134,7 @@ describe('the inline rename', () => {
 		write('/w/a/notes.md');
 		write('/w/a/z.md');
 		const target = render_tree();
-		app.diskfiles.editor.tree.reveal('/w/a/notes.md');
+		app.diskfiles.explorer.tree.reveal('/w/a/notes.md');
 		flushSync();
 		const input = press_f2_on(target, 'notes.md');
 		assert.deepEqual(row_texts(target), ['/w/', 'a', '', 'z.md'], 'in place, not added');
@@ -325,7 +325,7 @@ describe('the inline rename', () => {
 		flushSync();
 		const target = render_tree();
 		assert.isTrue(gone.deleted_on_disk);
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		for (const text of ['a', 'y.md']) {
 			tree_el(target).focus();
 			tree.active_key = tree.rows[row_texts(target).indexOf(text)]!.key;
@@ -347,7 +347,7 @@ describe('the inline rename', () => {
 		type(input, 'b.md');
 		press(target, 'Enter', input);
 		await tick();
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, '/w/b.md' as DiskfilePath);
+		assert.strictEqual(app.editor.active_group.selected_path, '/w/b.md' as DiskfilePath);
 		assert.strictEqual(file.path, '/w/b.md');
 	});
 
@@ -413,7 +413,7 @@ describe('the inline rename', () => {
 		write('/w/a/x.md');
 		write('/w/b.md');
 		const target = render_tree();
-		app.diskfiles.editor.tree.reveal('/w/a/x.md');
+		app.diskfiles.explorer.tree.reveal('/w/a/x.md');
 		flushSync();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'x.md');
@@ -422,7 +422,7 @@ describe('the inline rename', () => {
 		flushSync();
 		// in flight, the tree focused: the rename's row is a child the keyboard can't act on
 		tree_el(target).focus();
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		tree.active_key = tree.rows[row_texts(target).indexOf('a')]!.key;
 		flushSync();
 		press(target, 'ArrowRight');
@@ -434,7 +434,7 @@ describe('the inline rename', () => {
 	test('a failed rename whose input is gone says why in the note', async () => {
 		write('/w/a/x.md');
 		const target = render_tree();
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		tree.reveal('/w/a/x.md');
 		flushSync();
 		reply = create_deferred();
@@ -601,7 +601,7 @@ describe('the inline rename', () => {
 		assert.strictEqual(document.activeElement, second);
 		assert.include(row_texts(target), 'c.md');
 		assert.strictEqual(
-			app.diskfiles.editor.tree.active_row?.kind,
+			app.diskfiles.explorer.tree.active_row?.kind,
 			'rename',
 			'the keyboard stays on the newer input'
 		);
@@ -610,7 +610,7 @@ describe('the inline rename', () => {
 	test('F2 during a create ends the create for the rename', () => {
 		write('/w/a/x.md');
 		const target = render_tree();
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		const dir_row = tree.rows.find((row) => row.kind === 'dir');
 		assert.ok(dir_row?.kind === 'dir');
 		tree.start_create(dir_row, 'file');

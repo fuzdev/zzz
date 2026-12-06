@@ -21,11 +21,7 @@
 </script>
 
 {#if diskfile}
-	<DiskfileView
-		{diskfile}
-		{tab}
-		onmodified={(path) => diskfiles.editor.handle_file_modified(path)}
-	/>
+	<DiskfileView {diskfile} {tab} onmodified={(path) => app.editor.handle_file_modified(path)} />
 {:else}
 	<!-- TODO think this through - maybe the tabs should be more flexible than 1:1 with a diskfile? maybe `DiskfileView` should have UI to create a file if there is none? -->
 	<div class="box height:100%">

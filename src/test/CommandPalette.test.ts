@@ -166,7 +166,7 @@ describe('CommandPalette', () => {
 		flushSync();
 		assert.isFalse(app.ui.show_palette);
 		assert.strictEqual(
-			app.diskfiles.editor.active_group.get({ kind: 'file', path: MD })?.markdown_mode,
+			app.editor.active_group.get({ kind: 'file', path: MD })?.markdown_mode,
 			'source'
 		);
 	});

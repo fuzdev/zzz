@@ -12,7 +12,7 @@
 
 	const app = frontend_context.get();
 	// the history lives on the group, so it survives this component remounting per file
-	const group = $derived(app.diskfiles.editor.active_group);
+	const group = $derived(app.editor.active_group);
 </script>
 
 <div class="flex gap_xs align-items:center">

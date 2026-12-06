@@ -1,7 +1,6 @@
 <script lang="ts">
 	// @slop Claude Opus 4
 
-	import { swallow, is_editable } from '@fuzdev/fuz_util/dom.ts';
 	import type { Snippet } from 'svelte';
 
 	import {
@@ -17,7 +16,6 @@
 	import BrowserTabContent from './BrowserTabContent.svelte';
 	import BrowserTabListitem from './BrowserTabListitem.svelte';
 	import { Reorderable } from '#lib/reorderable.svelte.ts';
-	import { is_fuz_terminal_key_target } from '#lib/fuz_terminal/fuz_terminal_key_target.ts';
 
 	const {
 		browser,
@@ -29,41 +27,6 @@
 
 	const tabs_reorderable = new Reorderable({ item_class: null }); // remove the normal reorderable item styling
 </script>
-
-<svelte:window
-	onkeydown={(e) => {
-		// a key a terminal took, or one whose target is a terminal taking keys, is the terminal's
-		if (e.defaultPrevented || is_editable(e.target) || is_fuz_terminal_key_target(e.target)) {
-			return;
-		}
-
-		// We can't override the actual browser keyboard shortcuts here, so we use `q` instead of `t`.
-		// Keyboard shortcuts also don't work when an iframe is focused.
-		// Both of these issues will be fixed in Zzz's eventual browser that'll run as a native app.
-
-		// ctrl+q: New tab
-		if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'q') {
-			swallow(e);
-			browser.add_new_tab();
-		}
-
-		// ctrl+shift+q: Reopen last closed tab
-		if (e.ctrlKey && e.shiftKey && e.key === 'Q') {
-			swallow(e);
-			browser.reopen_last_closed_tab();
-		}
-
-		// ctrl+alt+q: Close current tab
-		if (e.ctrlKey && e.altKey && !e.shiftKey && e.key === 'q') {
-			swallow(e);
-			const index = browser.tabs.ordered_tabs.findIndex((t) => t.selected);
-			if (index !== -1) {
-				browser.close_tab(index);
-			}
-		}
-		// TODO add other global keyboard shortcuts
-	}}
-/>
 
 <div class="browser-container">
 	<!-- browser chrome/header -->

@@ -131,7 +131,7 @@ describe('the inline create', () => {
 		assert.deepEqual(create_file_at.mock.calls, []);
 		assert.deepEqual(row_texts(target), ['/w/', 'a', 'x.md']);
 		assert.strictEqual(document.activeElement, tree_el(target));
-		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/');
+		assert.strictEqual(app.diskfiles.explorer.tree.active_row?.path, '/w/a/');
 	});
 
 	test('a name’s problem shows politely as it’s typed, a refused commit’s at once', async () => {
@@ -189,7 +189,7 @@ describe('the inline create', () => {
 		write('/w/b.md');
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		const active = tree.active_key;
 		const rows = row_texts(target);
 		for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', ' ']) {
@@ -256,7 +256,7 @@ describe('the inline create', () => {
 		assert.deepEqual(row_texts(target), ['/w/', 'a', 'p/q', 'x.md']);
 		const row = find_row(target, 'p/q');
 		assert.strictEqual(row.getAttribute('aria-expanded'), 'true');
-		assert.strictEqual(app.diskfiles.editor.tree.active_row?.path, '/w/a/p/q/');
+		assert.strictEqual(app.diskfiles.explorer.tree.active_row?.path, '/w/a/p/q/');
 	});
 
 	test('in the tree, the header’s create buttons name the file inline in the project', async () => {
@@ -381,7 +381,7 @@ describe('the inline create', () => {
 		click(find_row(target, 'y.md'));
 		click(find_row(target, 'y.md'), 2);
 		assert.include(note(), 'skips "dist"');
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.get(y.path)?.is_preview);
+		assert.isFalse(app.editor.active_group.by_path.get(y.path)?.is_preview);
 
 		status().querySelector<HTMLButtonElement>('button')!.click();
 		flushSync();
@@ -411,7 +411,7 @@ describe('the inline create', () => {
 		press(target, 'Enter', input);
 		flushSync();
 		// its folder collapsed in flight: the input is dropped
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		const folder = tree.rows.find((row) => row.kind === 'dir');
 		assert.ok(folder?.kind === 'dir');
 		tree.set_expanded(folder, false);
@@ -432,7 +432,7 @@ describe('the inline create', () => {
 		type(input, 'later.md');
 		mode_button(target).click();
 		flushSync();
-		assert.isNull(app.diskfiles.editor.tree.naming);
+		assert.isNull(app.diskfiles.explorer.tree.naming);
 		mode_button(target).click();
 		flushSync();
 		assert.isNull(target.querySelector('[role="tree"] input'), 'not back with the tree');
@@ -464,7 +464,7 @@ describe('the inline create', () => {
 		scroll_to(1000);
 		header_button.focus();
 		scroll_to(0);
-		assert.isNull(app.diskfiles.editor.tree.naming, 'focus moved on: it ends');
+		assert.isNull(app.diskfiles.explorer.tree.naming, 'focus moved on: it ends');
 		assert.isNull(target.querySelector('[role="tree"] input'));
 		assert.strictEqual(document.activeElement, header_button);
 	});
@@ -475,12 +475,12 @@ describe('the inline create', () => {
 		const input = await start(target, 'a', 'new file…');
 		type(input, 'later.md');
 		// collapsing its folder from the code, with focus still in the input
-		app.diskfiles.editor.tree.collapse_all();
+		app.diskfiles.explorer.tree.collapse_all();
 		flushSync();
-		assert.isNull(app.diskfiles.editor.tree.naming);
-		const root_row = app.diskfiles.editor.tree.rows[0];
+		assert.isNull(app.diskfiles.explorer.tree.naming);
+		const root_row = app.diskfiles.explorer.tree.rows[0];
 		assert.ok(root_row?.kind === 'root');
-		app.diskfiles.editor.tree.expand_all_below(root_row);
+		app.diskfiles.explorer.tree.expand_all_below(root_row);
 		flushSync();
 		assert.isNull(target.querySelector('[role="tree"] input'), 'it doesn’t reappear');
 	});
@@ -503,7 +503,7 @@ describe('the inline create', () => {
 		assert.strictEqual(second.getAttribute('aria-label'), 'new folder name in /ws/');
 		assert.strictEqual(document.activeElement, second, 'focused, not left on the button');
 		assert.strictEqual(second.value, '');
-		assert.isFalse(app.diskfiles.editor.tree.naming!.focus_pending);
+		assert.isFalse(app.diskfiles.explorer.tree.naming!.focus_pending);
 	});
 
 	test('dismissing the note puts focus on the tree, not the page', async () => {
@@ -527,7 +527,7 @@ describe('the inline create', () => {
 		for (let i = 0; i < 40; i++) write(`/w/f${i}.md`);
 		const layout = stub_layout(200); // scrolled past the first 10 rows
 		const target = render_tree();
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		// the note pushes the rows 2 down, so 8 rows are past the top, not 10
 		layout.offset = 2 * 20;
 		tree.notice = 'a note';

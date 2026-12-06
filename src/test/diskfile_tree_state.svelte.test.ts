@@ -289,14 +289,14 @@ describe('DiskfileTreeState', () => {
 		app.scoped_dirs = ['/s/'];
 		write('/w/a/x.md');
 		write('/s/notes.md', '/s/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + a', '- /s/', '  notes.md']);
 	});
 
 	test('a root nested in another also shows as a folder under it, whichever root reported its files', () => {
 		app.scoped_dirs = ['/w/src/'];
 		write('/w/src/a.ts', '/w/src/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + src', '- /w/src/', '  a.ts']);
 
 		// the outer root's filer reports it last, then the inner one's again
@@ -309,7 +309,7 @@ describe('DiskfileTreeState', () => {
 	test('a root nested deeper shows under the outer root through its files, compacted', () => {
 		app.scoped_dirs = ['/w/a/src/'];
 		write('/w/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(
 			outline(tree.rows),
 			['- /w/', '  x.md', '- /w/a/src/'],
@@ -330,7 +330,7 @@ describe('DiskfileTreeState', () => {
 		app.scoped_dirs = ['/h/p/', '/h/q/', '/h/q/lib/node_modules/pkg/'];
 		write('/h/q/lib/node_modules/pkg/index.js', '/h/q/lib/node_modules/pkg/');
 		write('/h/q/lib/main.ts', '/h/q/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.expanded.add('/h/q/lib/');
 		assert.deepEqual(outline(tree.rows), [
 			'- /h/p/.zzz/',
@@ -350,7 +350,7 @@ describe('DiskfileTreeState', () => {
 		app.scoped_dirs = ['/h/p/'];
 		write('/h/p/data/recordings/a.webm', '/h/p/data/');
 		write('/h/p/x.md', '/h/p/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /h/p/data/', '  + recordings', '- /h/p/', '  x.md']);
 		assert.isTrue(tree.reveal('/h/p/data/recordings/a.webm'));
 		assert.strictEqual(tree.active_row?.root, '/h/p/data/');
@@ -360,7 +360,7 @@ describe('DiskfileTreeState', () => {
 		app.scoped_dirs = ['/w/.zzz-tmp-x/'];
 		write('/w/.zzz-tmp-x/a.md', '/w/.zzz-tmp-x/');
 		write('/w/b.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  b.md', '- /w/.zzz-tmp-x/', '  a.md']);
 	});
 
@@ -368,7 +368,7 @@ describe('DiskfileTreeState', () => {
 		app.scoped_dirs = ['/h/q/', '/h/q/lib/node_modules/pkg/'];
 		write('/h/q/lib/node_modules/pkg/index.js', '/h/q/lib/node_modules/pkg/');
 		write('/h/q/lib/main.ts', '/h/q/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.isFalse(tree.reveal('/h/q/lib/node_modules/'));
 		assert.strictEqual(tree.expanded.size, 0);
 		assert.isNull(tree.active_key);
@@ -377,7 +377,7 @@ describe('DiskfileTreeState', () => {
 	test('a compact chain stops at a folder the index never enters', () => {
 		app.scoped_dirs = ['/h/r/', '/h/r/a/b/node_modules/pkg/'];
 		write('/h/r/a/b/node_modules/pkg/index.js', '/h/r/a/b/node_modules/pkg/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		// TODO `a/b` holds nothing the outer root's filer reports, so it shouldn't show at all
 		assert.deepEqual(outline(tree.rows).slice(0, 3), ['- /w/', '- /h/r/', '  + a/b']);
 	});
@@ -385,7 +385,7 @@ describe('DiskfileTreeState', () => {
 	test('a nested root closing leaves its files in the outer root', () => {
 		app.scoped_dirs = ['/w/src/'];
 		write('/w/src/a.ts', '/w/src/');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		app.scoped_dirs = [];
 		assert.ok(seed_diskfile(app, parse_or_throw(DiskfilePath, '/w/src/a.ts')));
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + src']);
@@ -397,13 +397,13 @@ describe('DiskfileTreeState', () => {
 		app.diskfiles.get_editor_state(kept).current_content = 'draft';
 		delete_on_disk('/w/src/a.ts');
 		assert.isTrue(kept.deleted_on_disk);
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + src', '- /w/src/', '  a.ts']);
 	});
 
 	test('reveal targets the innermost root holding the path, whichever root reported it', () => {
 		app.scoped_dirs = ['/w/src/'];
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		for (const source_dir of ['/w/src/', '/w/', '/w/src/']) {
 			write('/w/src/a.ts', source_dir);
 			tree.active_key = null;
@@ -414,7 +414,7 @@ describe('DiskfileTreeState', () => {
 
 	test('the rows follow files coming and going', () => {
 		write('/w/a.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  a.md']);
 		write('/w/b/c.md');
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + b', '  a.md']);
@@ -427,7 +427,7 @@ describe('DiskfileTreeState', () => {
 		app.diskfiles.get_editor_state(kept).current_content = 'draft';
 		delete_on_disk('/w/gone/x.md');
 		assert.isTrue(kept.deleted_on_disk);
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + gone']);
 		tree.expanded.add('/w/gone/');
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  - gone', '    x.md']);
@@ -464,7 +464,7 @@ describe('DiskfileTreeState', () => {
 		write('/w/a/b/c.md');
 		write('/w/a/b/d.md');
 		write('/w/a/e.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.collapse_all();
 		const request = tree.scroll_request;
 
@@ -483,14 +483,14 @@ describe('DiskfileTreeState', () => {
 
 	test('reveal of a folder inside a compact row reveals that row', () => {
 		write('/w/a/b/c/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.isTrue(tree.reveal('/w/a/b/'));
 		assert.strictEqual(tree.active_row?.label, 'a/b/c');
 	});
 
 	test('reveal of a path not in the tree changes nothing', () => {
 		write('/w/a/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.isFalse(tree.reveal('/w/a/missing.md'));
 		assert.isFalse(tree.reveal('/elsewhere/x.md'));
 		assert.strictEqual(tree.expanded.size, 0);
@@ -499,7 +499,7 @@ describe('DiskfileTreeState', () => {
 
 	test('collapse all collapses every folder and root, moving a hidden active row to its root', () => {
 		write('/w/a/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.reveal('/w/a/x.md');
 		tree.collapse_all();
 		assert.deepEqual(outline(tree.rows), ['+ /w/']);
@@ -508,7 +508,7 @@ describe('DiskfileTreeState', () => {
 
 	test('an expanded compact row stays open when its chain splits', () => {
 		write('/w/a/b/c/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const compact = tree.rows.find((row) => row.label === 'a/b/c');
 		assert.ok(compact && compact.kind === 'dir');
 		tree.set_expanded(compact, true);
@@ -523,7 +523,7 @@ describe('DiskfileTreeState', () => {
 	test('a folder that merges with a collapsed row below it shows collapsed', () => {
 		write('/w/x/a/b/f.md');
 		write('/w/x/g.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const x = tree.rows.find((row) => row.label === 'x');
 		assert.ok(x && x.kind === 'dir');
 		tree.set_expanded(x, true);
@@ -547,7 +547,7 @@ describe('DiskfileTreeState', () => {
 	test('a stale deeper entry doesn’t reopen a row the user collapsed', () => {
 		write('/w/a/b/x.md');
 		write('/w/a/y.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const find = (label: string) => {
 			const row = tree.rows.find((r) => r.label === label);
 			assert.ok(row && row.kind === 'dir', label);
@@ -564,7 +564,7 @@ describe('DiskfileTreeState', () => {
 
 	test('a compact row collapsed after a split stays collapsed when it rejoins', () => {
 		write('/w/a/b/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const compact = tree.rows.find((row) => row.label === 'a/b');
 		assert.ok(compact && compact.kind === 'dir');
 		tree.set_expanded(compact, true);
@@ -579,7 +579,7 @@ describe('DiskfileTreeState', () => {
 
 	test('reveal of a folder inside a compact row leaves that row as it was', () => {
 		write('/w/a/b/c/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		assert.isTrue(tree.reveal('/w/a/b/'));
 		assert.deepEqual(outline(tree.rows), ['- /w/', '  + a/b/c']);
 		assert.strictEqual(tree.active_row?.label, 'a/b/c');
@@ -587,7 +587,7 @@ describe('DiskfileTreeState', () => {
 
 	test('collapsing a compact row collapses its whole chain', () => {
 		write('/w/a/b/c/x.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const compact = tree.rows.find((row) => row.label === 'a/b/c');
 		assert.ok(compact && compact.kind === 'dir');
 		tree.set_expanded(compact, true);
@@ -600,7 +600,7 @@ describe('DiskfileTreeState', () => {
 		write('/w/a/b/x.md');
 		write('/w/a/y.md');
 		write('/w/z.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		tree.reveal('/w/a/b/x.md');
 
 		// its folder collapsed by a click elsewhere
@@ -634,7 +634,7 @@ describe('DiskfileTreeState', () => {
 	test('the keyboard moves: down and up, right into a folder, left out of it', () => {
 		write('/w/a/x.md');
 		write('/w/b.md');
-		const { tree } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
 		const active = () => tree.active_row?.label;
 
 		tree.move(1);
@@ -661,8 +661,8 @@ describe('DiskfileTreeState', () => {
 	test('enter opens the active file for good, space previews it, and both toggle a folder', () => {
 		const file = write('/w/x.md');
 		write('/w/a/y.md');
-		const { tree } = app.diskfiles.editor;
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { tree } = app.diskfiles.explorer;
+		const { active_group: tabs } = app.editor;
 
 		tree.active_key = to_diskfile_tree_row_key('/w/', '/w/x.md');
 		tree.open_active(false);
@@ -682,7 +682,7 @@ describe('DiskfileTreeState', () => {
 describe('DiskfileTreeState.move_path', () => {
 	test("a renamed file's active row follows it, any other active row stays", () => {
 		const app = monkeypatch_zzz_for_tests(new Frontend());
-		const tree = app.diskfiles.editor.tree;
+		const tree = app.diskfiles.explorer.tree;
 		tree.active_key = to_diskfile_tree_row_key('/w/', '/w/a/x.txt');
 		tree.move_path('/w/a/x.txt', '/w/a/y.txt');
 		assert.strictEqual(tree.active_key, to_diskfile_tree_row_key('/w/', '/w/a/y.txt'));

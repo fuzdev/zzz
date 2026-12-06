@@ -28,7 +28,7 @@
 
 	const app = frontend_context.get();
 	const { diskfiles, recorder } = app;
-	const { editor } = diskfiles;
+	const { explorer } = diskfiles;
 
 	const { zzz_dir } = $derived(app);
 	const { new_files_dir } = $derived(diskfiles);
@@ -43,13 +43,13 @@
 	// (or a folder inside a compact row) asks with a prompt
 	const create = (kind: DiskfileCreateKind): void => {
 		if (tree_mode && new_files_dir) {
-			editor.tree.reveal(new_files_dir);
-			const row = editor.tree.rows.find(
+			explorer.tree.reveal(new_files_dir);
+			const row = explorer.tree.rows.find(
 				(row): row is DiskfileTreeDirRow =>
 					(row.kind === 'root' || row.kind === 'dir') && row.path === new_files_dir
 			);
 			if (row) {
-				editor.tree.start_create(row, kind);
+				explorer.tree.start_create(row, kind);
 				return;
 			}
 		}
@@ -124,7 +124,7 @@
 						class="plain sized_sm"
 						aria-label="collapse all folders"
 						title="collapse all folders"
-						onclick={() => editor.tree.collapse_all()}
+						onclick={() => explorer.tree.collapse_all()}
 					>
 						<Icon data={icon_chevron_up} />
 					</button>
@@ -132,9 +132,9 @@
 					<button
 						type="button"
 						class="plain sized_sm selectable deselectable"
-						class:selected={editor.show_sort_controls}
+						class:selected={explorer.show_sort_controls}
 						title="toggle sort controls"
-						onclick={() => editor.toggle_sort_controls()}
+						onclick={() => explorer.toggle_sort_controls()}
 					>
 						<Icon data={icon_sort} />
 					</button>
@@ -156,7 +156,7 @@
 			<DiskfileTree />
 		{:else}
 			<DiskfileList
-				show_sort_controls={editor.show_sort_controls}
+				show_sort_controls={explorer.show_sort_controls}
 				no_items={empty ? undefined : '[no files available]'}
 			/>
 		{/if}

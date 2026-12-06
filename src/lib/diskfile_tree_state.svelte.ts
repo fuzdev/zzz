@@ -20,7 +20,7 @@ import { to_file_tab_address } from './tab_address.ts';
 /**
  * The file tree as the explorer's tree mode shows it: the expanded folders,
  * the active row the keyboard moves, the inline create or rename in progress,
- * and the visible rows derived from them. Lives on `DiskfilesEditor`, so the expanded
+ * and the visible rows derived from them. Lives on `DiskfileExplorerState`, so the expanded
  * set outlives a switch to the list and back, and any remount of the tree.
  *
  * The rows come from `DiskfileIndex.tree_index`, kept in step as files come and go,

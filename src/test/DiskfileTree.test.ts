@@ -183,7 +183,7 @@ describe('the tree’s keyboard', () => {
 		const b = write('/w/b.md');
 		const x = seed_diskfile(app, parse_or_throw(DiskfilePath, '/w/a/x.md'))!;
 		const { target } = render_tree();
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 
 		tree_el(target).focus();
 		flushSync();
@@ -262,7 +262,7 @@ describe('the tree’s pointer', () => {
 	test('a click previews a file and a double click opens it', () => {
 		const a = write('/w/a.md');
 		const { target } = render_tree();
-		const { active_group: tabs } = app.diskfiles.editor;
+		const { active_group: tabs } = app.editor;
 		click(find_row(target, 'a.md'));
 		assert.strictEqual(app.diskfiles.selected_path, a.path);
 		assert.isTrue(tabs.by_path.get(a.path)?.is_preview);
@@ -300,7 +300,7 @@ describe('the tree’s window', () => {
 		const { target } = render_tree();
 		tree_el(target).focus();
 		flushSync();
-		assert.strictEqual(app.diskfiles.editor.tree.active_index, 10);
+		assert.strictEqual(app.diskfiles.explorer.tree.active_index, 10);
 		assert.strictEqual(active_text(target), 'f9.md', 'row 10: the root, then f0…');
 	});
 
@@ -309,7 +309,7 @@ describe('the tree’s window', () => {
 		const layout = stub_layout();
 		app.workspace.set_explorer_mode('list');
 		const { target } = render();
-		assert.isTrue(app.diskfiles.editor.tree.reveal('/w/f39.md'), 'in list mode');
+		assert.isTrue(app.diskfiles.explorer.tree.reveal('/w/f39.md'), 'in list mode');
 		assert.deepEqual(layout.scroll_calls, []);
 
 		mode_button(target).click();
@@ -355,7 +355,7 @@ describe('the tree’s window', () => {
 
 		// the active row out of the window names no descendant
 		press(target, 'End');
-		assert.strictEqual(app.diskfiles.editor.tree.active_row?.label, 'f39.md');
+		assert.strictEqual(app.diskfiles.explorer.tree.active_row?.label, 'f39.md');
 		assert.isNull(tree_el(target).getAttribute('aria-activedescendant'));
 	});
 });

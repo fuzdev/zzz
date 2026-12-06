@@ -78,8 +78,8 @@ const assert_followed = (draft_id: string, part: DiskfilePart): void => {
 	assert.strictEqual(diskfiles.drafts.get(B)?.id, draft_id, 'the same draft');
 	assert.strictEqual(diskfiles.drafts.get(B)?.text, 'edited');
 	assert.isFalse(diskfiles.drafts.has(A));
-	assert.strictEqual(diskfiles.editor.active_group.selected_path, B);
-	assert.isFalse(diskfiles.editor.active_group.by_path.has(A));
+	assert.strictEqual(diskfiles.app.editor.active_group.selected_path, B);
+	assert.isFalse(diskfiles.app.editor.active_group.by_path.has(A));
 	assert.strictEqual(diskfiles.find_editor_state(B)?.current_content, 'edited');
 	assert.strictEqual(part.path, B);
 	assert.ok(diskfiles.index.get(B), 'its record at the new path');
@@ -110,7 +110,7 @@ describe('Diskfiles.rename', () => {
 		const renaming = app.diskfiles.rename(A, 'b.txt');
 		reply.resolve(moved([A, B]));
 		await renaming;
-		assert.strictEqual(app.diskfiles.editor.active_group.get({ kind: 'file', path: B }), tab);
+		assert.strictEqual(app.editor.active_group.get({ kind: 'file', path: B }), tab);
 		assert.strictEqual(tab.compare_base, 'disk');
 	});
 
@@ -148,7 +148,7 @@ describe('Diskfiles.rename', () => {
 		assert.strictEqual(app.diskfiles.peek(A), diskfile);
 		assert.isTrue(diskfile.deleted_on_disk, 'the delete applied');
 		assert.strictEqual(app.diskfiles.drafts.get(A)?.id, draft_id);
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, A);
+		assert.strictEqual(app.editor.active_group.selected_path, A);
 	});
 
 	test("a sidecar's tab moves with its audio", async () => {
@@ -163,8 +163,8 @@ describe('Diskfiles.rename', () => {
 		const renaming = app.diskfiles.rename(audio, 'talk.webm');
 		reply.resolve(moved([audio, renamed_audio], [sidecar, renamed_sidecar]));
 		assert.isTrue((await renaming).ok);
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, renamed_sidecar);
-		assert.isFalse(app.diskfiles.editor.active_group.by_path.has(sidecar));
+		assert.strictEqual(app.editor.active_group.selected_path, renamed_sidecar);
+		assert.isFalse(app.editor.active_group.by_path.has(sidecar));
 	});
 
 	test('the file_rename intent renames, and lands in the recent intents', async () => {
@@ -173,7 +173,7 @@ describe('Diskfiles.rename', () => {
 		reply.resolve(moved([A, B]));
 		const result = await renaming;
 		assert.isTrue(result.ok);
-		assert.strictEqual(app.diskfiles.editor.active_group.selected_path, B);
+		assert.strictEqual(app.editor.active_group.selected_path, B);
 		const refused = await app.intents.file_rename({ path: B, name: 'b.txt' });
 		assert.isFalse(refused.ok);
 		assert.deepEqual(

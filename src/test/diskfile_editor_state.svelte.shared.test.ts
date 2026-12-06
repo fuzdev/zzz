@@ -98,9 +98,9 @@ describe('the draft', () => {
 		assert.ok(original);
 		editor_state.set_content_from_history(original.id);
 
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 		app.diskfiles.select(a.path, true);
 
 		assert.strictEqual(editor_state.current_content, 'draft');
@@ -114,9 +114,9 @@ describe('the draft', () => {
 		const older = editor_state.history.add_entry('older', { created: 1 });
 		editor_state.set_content_from_history(older.id);
 
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 
 		assert.strictEqual(editor_state.current_content, 'v1');
 		assert.isFalse(editor_state.can_save);
@@ -171,35 +171,35 @@ describe('closing a tab (request_close_tab)', () => {
 	const setup_tab = async () => {
 		const a = await disk.load(PATH_A, 'v1');
 		app.diskfiles.select(a.path, true);
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		return { a, tab, editor_state: app.diskfiles.get_editor_state(a) };
 	};
 
 	test('closes a clean file now', async () => {
 		const { tab } = await setup_tab();
-		assert.isTrue(app.diskfiles.editor.request_close_tab(tab));
-		assert.strictEqual(app.diskfiles.editor.active_group.items.size, 0);
-		assert.isUndefined(app.diskfiles.editor.pending_close_tab);
+		assert.isTrue(app.editor.request_close_tab(tab));
+		assert.strictEqual(app.editor.active_group.items.size, 0);
+		assert.isUndefined(app.editor.pending_close_request?.tab);
 	});
 
 	test('waits on the user for the last tab of a file with a draft', async () => {
 		const { tab, editor_state } = await setup_tab();
 		editor_state.current_content = 'draft';
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 
 		assert.isFalse(editor.request_close_tab(tab));
-		assert.strictEqual(editor.pending_close_tab, tab);
+		assert.strictEqual(editor.pending_close_request?.tab, tab);
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 
 		editor.active_group.cancel_close();
-		assert.isUndefined(editor.pending_close_tab);
+		assert.isUndefined(editor.pending_close_request?.tab);
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 
 		// closing it (after a choice) clears the pending close
 		editor.request_close_tab(tab);
 		editor.close_tab(tab);
-		assert.isUndefined(editor.pending_close_tab);
+		assert.isUndefined(editor.pending_close_request?.tab);
 		assert.strictEqual(editor_state.current_content, 'draft', 'the draft outlives the tab');
 	});
 
@@ -210,7 +210,7 @@ describe('closing a tab (request_close_tab)', () => {
 		app.diskfiles.select(a.path, true);
 		assert.strictEqual(app.diskfiles.selected_path, a.path);
 
-		app.diskfiles.editor.request_close_tab(tab);
+		app.editor.request_close_tab(tab);
 
 		assert.strictEqual(app.diskfiles.selected_path, b.path);
 	});
@@ -274,16 +274,16 @@ describe('saving a file deleted on disk', () => {
 		assert.isFalse(a.deleted_on_disk, 'cleared by the save itself');
 		assert.isFalse(a.uncovered, 'its project indexes it, so its add is on the way');
 
-		const tab = app.diskfiles.editor.active_group.by_path.get(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
-		app.diskfiles.editor.close_tab(tab);
+		app.editor.close_tab(tab);
 		assert.strictEqual(seed_diskfile(app, PATH_A), a);
 
 		await upsert(PATH_A, 'DRAFT');
 		// saved and clean, so its editing state and cell went with its last tab
 		assert.isUndefined(app.diskfiles.find_editor_state(a.path));
 		assert.ok(app.diskfiles.get_by_path(PATH_A), 'the add lands as a record');
-		assert.strictEqual(app.diskfiles.editor.active_group.items.size, 0, 'no stray tab');
+		assert.strictEqual(app.editor.active_group.items.size, 0, 'no stray tab');
 	});
 });
 
@@ -293,18 +293,18 @@ describe('a pending tab close', () => {
 		app.diskfiles.select(a.path, true);
 		const editor_state = app.diskfiles.get_editor_state(a);
 		editor_state.current_content = 'DRAFT';
-		const { editor } = app.diskfiles;
+		const { editor } = app;
 		const tab = editor.active_group.by_path.get(a.path);
 		assert.ok(tab);
 		editor.request_close_tab(tab);
-		assert.strictEqual(editor.pending_close_tab, tab);
+		assert.strictEqual(editor.pending_close_request?.tab, tab);
 
 		// e.g. discarded from a file part's editor
 		editor_state.discard_draft();
-		assert.isUndefined(editor.pending_close_tab);
+		assert.isUndefined(editor.pending_close_request?.tab);
 
 		editor_state.current_content = 'another draft';
-		assert.isUndefined(editor.pending_close_tab);
+		assert.isUndefined(editor.pending_close_request?.tab);
 		assert.ok(editor.active_group.items.by_id.has(tab.id));
 	});
 });

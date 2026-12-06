@@ -134,8 +134,8 @@ export const create_palette_commands = (
 			mode: 'files'
 		});
 	}
-	const { editor } = diskfiles;
-	const { active_group: group, tree } = editor;
+	const { active_group: group } = app.editor;
+	const { tree } = diskfiles.explorer;
 	const selected_tab = group.selected_tab;
 	const path: DiskfilePath | null = group.selected_path;
 

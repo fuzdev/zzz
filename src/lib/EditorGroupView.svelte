@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { swallow, is_editable } from '@fuzdev/fuz_util/dom.ts';
 	import { random_item } from '@fuzdev/fuz_util/random.ts';
 	import { tick } from 'svelte';
 
@@ -14,12 +13,10 @@
 	import { to_keyed_move } from './list_helpers.ts';
 	import { to_file_tab_address } from './tab_address.ts';
 	import { to_editor_tab_view } from './editor_tab_views.ts';
-	import { is_fuz_terminal_key_target } from './fuz_terminal/fuz_terminal_key_target.ts';
 
 	/*
 
 	An editor group: its strip of tabs, the selected tab's actions and view, or an empty state.
-	Its close and reopen chords act while it's the active group.
 
 	*/
 
@@ -31,7 +28,6 @@
 
 	const app = frontend_context.get();
 	const { diskfiles } = app;
-	const { editor } = diskfiles;
 
 	const tabs_reorderable = new Reorderable({ item_class: null }); // remove the normal reorderable item styling
 
@@ -97,31 +93,6 @@
 		}
 	};
 </script>
-
-<svelte:window
-	onkeydown={(e) => {
-		// a key a terminal took, or one whose target is a terminal taking keys, is the terminal's
-		if (e.defaultPrevented || is_editable(e.target) || is_fuz_terminal_key_target(e.target)) {
-			return;
-		}
-		if (group !== editor.active_group) return;
-
-		// ctrl+q: close tab
-		if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'q') {
-			swallow(e);
-			const selected_tab = group.selected_tab;
-			if (selected_tab) {
-				close_tab(selected_tab);
-			}
-		}
-
-		// ctrl+shift+Q: reopen last closed tab
-		if (e.ctrlKey && e.shiftKey && e.key === 'Q') {
-			swallow(e);
-			app.intents.tab_reopen_closed({ group: group.id });
-		}
-	}}
-/>
 
 <div class="flex:1 column overflow:hidden height:100%">
 	<!-- the header: the tabs, scrolling and shrinking first, then the selected tab's actions, which

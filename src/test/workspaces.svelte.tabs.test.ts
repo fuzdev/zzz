@@ -51,16 +51,16 @@ afterEach(() => {
 });
 
 const tab_paths = (): Array<string | null> =>
-	app.diskfiles.editor.active_group.ordered_tabs.map((tab) => tab.path);
+	app.editor.active_group.ordered_tabs.map((tab) => tab.path);
 
 test("a tab opens in the shown project's workspace, and a switch swaps the strip", () => {
 	app.intents.tab_open({ tab: { kind: 'file', path: A_X }, permanent: true });
 	const a_group = app.workspaces.get(A)!.active_group;
-	assert.strictEqual(app.diskfiles.editor.active_group, a_group);
+	assert.strictEqual(app.editor.active_group, a_group);
 	assert.deepEqual(tab_paths(), [A_X]);
 
 	app.intents.project_activate({ root: B });
-	assert.strictEqual(app.diskfiles.editor.active_group, app.workspaces.get(B)!.active_group);
+	assert.strictEqual(app.editor.active_group, app.workspaces.get(B)!.active_group);
 	assert.deepEqual(tab_paths(), []);
 	assert.isNull(app.diskfiles.selected_path);
 	app.intents.tab_open({ tab: { kind: 'file', path: B_Z }, permanent: true });
@@ -76,7 +76,7 @@ test("a hidden project's tab still holds its file, and is addressed by its group
 	const a_group = app.workspaces.get(A)!.active_group;
 	app.intents.project_activate({ root: B });
 
-	assert.isTrue(app.diskfiles.editor.has_file_tab(A_X));
+	assert.isTrue(app.editor.has_file_tab(A_X));
 	assert.isTrue(app.diskfiles.is_acquired(A_X), 'its tab holds it');
 
 	// the tab intents reach a hidden group by its id
@@ -84,7 +84,7 @@ test("a hidden project's tab still holds its file, and is addressed by its group
 		result: 'closed'
 	});
 	assert.deepEqual(a_group.ordered_tabs, []);
-	assert.isFalse(app.diskfiles.editor.has_file_tab(A_X));
+	assert.isFalse(app.editor.has_file_tab(A_X));
 	await Promise.resolve();
 	assert.isFalse(app.diskfiles.is_acquired(A_X));
 });
@@ -94,7 +94,7 @@ test("a rename follows a hidden project's tab", () => {
 	const a_group = app.workspaces.get(A)!.active_group;
 	app.intents.project_activate({ root: B });
 
-	app.diskfiles.editor.move_path(A_X, A_Y);
+	app.editor.move_path(A_X, A_Y);
 
 	assert.deepEqual(
 		a_group.ordered_tabs.map((tab) => tab.path),
@@ -110,14 +110,15 @@ test("a pending close is its group's: a switch hides the question, and back show
 	assert.deepEqual(app.intents.tab_close({ tab: { kind: 'file', path: A_X } }), {
 		result: 'asking'
 	});
-	const { editor } = app.diskfiles;
-	assert.strictEqual(editor.pending_close_tab?.path, A_X);
+	// a read each time, as TS narrows a property through the assertions
+	const pending = () => app.editor.pending_close_request;
+	assert.strictEqual(pending()?.tab.path, A_X);
 
 	app.intents.project_activate({ root: B });
-	assert.isNull(editor.pending_close_request, 'the shown group asks nothing');
+	assert.isNull(pending(), 'the shown group asks nothing');
 
 	app.intents.project_activate({ root: A });
-	assert.strictEqual(editor.pending_close_tab?.path, A_X);
+	assert.strictEqual(pending()?.tab.path, A_X);
 });
 
 test('a preview reused for another file while its close is pending lapses the question', () => {
@@ -125,7 +126,7 @@ test('a preview reused for another file while its close is pending lapses the qu
 	assert.ok(x);
 	app.intents.tab_open({ tab: { kind: 'file', path: A_X } });
 	app.diskfiles.get_editor_state(x).current_content = 'draft';
-	const { editor } = app.diskfiles;
+	const { editor } = app;
 	// a draft promotes the preview, so make the tab a preview again to reuse it
 	editor.active_group.preview_tab_id = editor.active_group.by_path.get(A_X)!.id;
 	app.intents.tab_close({ tab: { kind: 'file', path: A_X } });
@@ -146,7 +147,7 @@ test('closing a project parks its workspace, tabs and layout, and reopening rest
 
 	app.projects.remove_by_root(A);
 	assert.isUndefined(app.workspaces.get(A));
-	assert.isFalse(app.diskfiles.editor.has_file_tab(A_X));
+	assert.isFalse(app.editor.has_file_tab(A_X));
 	await Promise.resolve();
 	assert.isFalse(app.diskfiles.is_acquired(A_X), 'a parked tab holds nothing');
 
@@ -166,10 +167,10 @@ test("each project's tab of a file keeps its own compare, under a nested root", 
 	app.projects.add(plain_info(N));
 	write_diskfile(app, N_F, N);
 	app.intents.tab_open({ tab: { kind: 'file', path: N_F }, permanent: true });
-	const a_tab = app.diskfiles.editor.active_group.get({ kind: 'file', path: N_F })!;
+	const a_tab = app.editor.active_group.get({ kind: 'file', path: N_F })!;
 	app.intents.project_activate({ root: N });
 	app.intents.tab_open({ tab: { kind: 'file', path: N_F }, permanent: true });
-	const n_tab = app.diskfiles.editor.active_group.get({ kind: 'file', path: N_F })!;
+	const n_tab = app.editor.active_group.get({ kind: 'file', path: N_F })!;
 	app.intents.file_compare_set({ tab: { kind: 'file', path: N_F }, base: 'disk' });
 	assert.notStrictEqual(a_tab, n_tab);
 	assert.isNull(a_tab.compare_base, "the outer project's tab doesn't compare");
@@ -193,7 +194,7 @@ test("parking a project's tabs keeps their view state for its reopen, while a pa
 	app.intents.tab_open({ tab: address, permanent: true });
 	app.intents.file_compare_set({ tab: address, base: 'disk' });
 	app.intents.markdown_mode_set({ tab: address, mode: 'source' });
-	const tab = app.diskfiles.editor.active_group.get(address)!;
+	const tab = app.editor.active_group.get(address)!;
 	tab.preview_position = { scroll_top: 7, scroll_left: 0 };
 	app.intents.project_activate({ root: A });
 
@@ -202,7 +203,7 @@ test("parking a project's tabs keeps their view state for its reopen, while a pa
 	assert.strictEqual(seed_diskfile(app, Q_F), f, 'the parent root still covers it');
 	app.projects.add(plain_info(Q));
 	app.intents.project_activate({ root: Q });
-	const restored = app.diskfiles.editor.active_group.get(address)!;
+	const restored = app.editor.active_group.get(address)!;
 	assert.notStrictEqual(restored, tab, 'a new cell, from the parked JSON');
 	assert.strictEqual(restored.compare_base, 'disk');
 	assert.strictEqual(restored.markdown_mode, 'source');
@@ -212,7 +213,7 @@ test("parking a project's tabs keeps their view state for its reopen, while a pa
 test("parking the shown project's workspace takes its shown tab's positions first", () => {
 	app.intents.project_activate({ root: A });
 	app.intents.tab_open({ tab: { kind: 'file', path: A_X }, permanent: true });
-	const tab = app.diskfiles.editor.active_group.get({ kind: 'file', path: A_X })!;
+	const tab = app.editor.active_group.get({ kind: 'file', path: A_X })!;
 	const position = {
 		selection_start: 2,
 		selection_end: 3,
@@ -227,7 +228,7 @@ test("parking the shown project's workspace takes its shown tab's positions firs
 
 	app.projects.add(plain_info(A));
 	app.intents.project_activate({ root: A });
-	const restored = app.diskfiles.editor.active_group.get({ kind: 'file', path: A_X })!;
+	const restored = app.editor.active_group.get({ kind: 'file', path: A_X })!;
 	assert.deepEqual(restored.text_position, position);
 });
 
@@ -235,7 +236,7 @@ test("a rename follows a closed project's parked tab", () => {
 	app.intents.tab_open({ tab: { kind: 'file', path: A_X }, permanent: true });
 	app.projects.remove_by_root(A);
 
-	app.diskfiles.editor.move_path(A_X, A_Y);
+	app.editor.move_path(A_X, A_Y);
 
 	app.projects.add(plain_info(A));
 	app.intents.project_activate({ root: A });
@@ -248,7 +249,7 @@ test("a rename onto a parked tab's address keeps the tab already there", () => {
 	app.intents.tab_open({ tab: { kind: 'file', path: A_Y }, permanent: true });
 	app.projects.remove_by_root(A);
 
-	app.diskfiles.editor.move_path(A_X, A_Y);
+	app.editor.move_path(A_X, A_Y);
 
 	app.projects.add(plain_info(A));
 	app.intents.project_activate({ root: A });

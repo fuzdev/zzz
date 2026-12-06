@@ -49,6 +49,7 @@ import { cell_json_schema } from './cell_types.ts';
 import { Ui, UiJson } from './ui.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import { Workspaces } from './workspaces.svelte.ts';
+import { EditorArea } from './editor_area.svelte.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { Socket } from './socket.svelte.ts';
 import { RPC_MESSAGE_MAX_BYTES } from './rpc_message_limit.ts';
@@ -213,6 +214,8 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	readonly projects: Projects;
 	/** Each open project's workspace — see `workspace`. */
 	readonly workspaces: Workspaces;
+	/** The editor area — the groups and their tabs, of every kind. */
+	readonly editor: EditorArea;
 	readonly terminals: Terminals;
 	readonly terminal_presets: TerminalPresets;
 	readonly recorder: Recorder;
@@ -366,6 +369,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		this.capabilities = new Capabilities({ app: this });
 		this.projects = new Projects({ app: this });
 		this.workspaces = new Workspaces(this);
+		this.editor = new EditorArea(this);
 		this.terminals = new Terminals({ app: this });
 		this.terminal_presets = new TerminalPresets({ app: this });
 		this.api_url = options.api_url ?? null;

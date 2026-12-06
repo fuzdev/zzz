@@ -66,7 +66,7 @@ page, never sent over the wire. History: what a later undo makes of them.
 - `project_activate` (switch to the project) — Make an open project, by its root, the active one. Version: 1. History: navigation
 - `sidebar_toggle` (toggle the sidebar) — Toggle or set the visibility of the sidebar, the frame's left pane, or show a view in it — a view it shows already hides it. Version: 1. History: layout
 - `tab_back` (go back) — Go back to the tab the selection last left: select it, or preview its file if it closed. Version: 2. History: navigation
-- `tab_close` (close the tab) — Close a tab — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 2. History: layout
+- `tab_close` (close the tab) — Close a tab, the selected one when omitted — or, for a file with a draft, ask first: save, don't save, or cancel. Version: 3. History: layout
 - `tab_close_resolve` (answer the close dialog) — Answer the close dialog of a file's tab: save the draft and close, close without saving, close keeping the draft (a file whose project isn't open), or keep the tab. Version: 2. History: none
 - `tab_forward` (go forward) — Go forward again after going back. Version: 2. History: navigation
 - `tab_move` (move a tab) — Move a tab in front of another of its group, or to the end. Version: 2. History: layout
@@ -84,4 +84,4 @@ page, never sent over the wire. History: what a later undo makes of them.
 
 ## Cell classes (35)
 
-`Action`, `Actions`, `Capabilities`, `Chat`, `Chats`, `Diskfile`, `DiskfileHistory`, `DiskfilePart`, `Diskfiles`, `DiskfilesEditor`, `EditorGroup`, `EditorTab`, `Job`, `Jobs`, `Model`, `Models`, `Parts`, `Project`, `Projects`, `Prompt`, `Prompts`, `Provider`, `Providers`, `Recorder`, `Terminal`, `TerminalPreset`, `TerminalPresets`, `Terminals`, `TextPart`, `Thread`, `Threads`, `Time`, `Turn`, `Ui`, `Workspace`
+`Action`, `Actions`, `Capabilities`, `Chat`, `Chats`, `Diskfile`, `DiskfileExplorerState`, `DiskfileHistory`, `DiskfilePart`, `Diskfiles`, `EditorGroup`, `EditorTab`, `Job`, `Jobs`, `Model`, `Models`, `Parts`, `Project`, `Projects`, `Prompt`, `Prompts`, `Provider`, `Providers`, `Recorder`, `Terminal`, `TerminalPreset`, `TerminalPresets`, `Terminals`, `TextPart`, `Thread`, `Threads`, `Time`, `Turn`, `Ui`, `Workspace`

@@ -71,7 +71,7 @@ describe('identity by path across a replaced cell', () => {
 		const stale = await load('v1');
 		app.diskfiles.remove_by_path(PATH_A);
 		app.diskfiles.select(stale.path, true); // e.g. an open context menu over the gone row
-		const tab = app.diskfiles.editor.active_group.by_path.get(PATH_A);
+		const tab = app.editor.active_group.by_path.get(PATH_A);
 		assert.ok(tab);
 		assert.isUndefined(tab.diskfile);
 		assert.isNull(app.diskfiles.selected_file);
@@ -85,7 +85,7 @@ describe('identity by path across a replaced cell', () => {
 		// a tab no group lists, so nothing holds the file and the filer's delete forgets its cell
 		const tab = new EditorTab({
 			app,
-			group: app.diskfiles.editor.active_group,
+			group: app.editor.active_group,
 			json: { address: to_file_tab_address(PATH_A) }
 		});
 		const props = create_reactive_props<{ diskfile: Diskfile; tab: EditorTab }>({
