@@ -18,8 +18,8 @@
  * anywhere but a terminal (a binding's `when`). The terminal's chord and
  * the tab chords wait out a modal dialog, whose inert page would refuse the
  * terminal's focus and which the tab chords would act behind. Off the
- * workbench (about, tabs) the tab chords do nothing: the editor area is
- * hidden there, its tabs out of sight.
+ * workbench (about, tabs, a page not found) the tab chords do nothing: the
+ * editor area is hidden there, its tabs out of sight.
  *
  * @module
  */

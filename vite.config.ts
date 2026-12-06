@@ -24,6 +24,8 @@ const max_workers = Math.max(1, Math.ceil(availableParallelism() / 2));
 
 // fails a unit or wasm test on any error it logs without declaring it
 const LOGGED_ERROR_GATE = './src/test/logged_error_gate.ts';
+// a static `$app/state` for the unit tests, which have no started app (`app_state_setup.ts`)
+const APP_STATE_SETUP = './src/test/app_state_setup.ts';
 const GLOBAL_SETUP = './src/test/cross_backend/global_setup.ts';
 // The proxy variant is its own project: `ZZZ_TRUSTED_PROXIES` is parsed once
 // at boot, so its suite needs a backend spawned with the trust list set.
@@ -170,7 +172,7 @@ export default defineConfig(({ mode }) => ({
 					name: 'unit',
 					include: ['src/test/**/*.test.ts'],
 					exclude: ['src/test/**/*.cross.test.ts', ...GHOSTTY_VT_TESTS],
-					setupFiles: [LOGGED_ERROR_GATE],
+					setupFiles: [LOGGED_ERROR_GATE, APP_STATE_SETUP],
 					maxWorkers: max_workers,
 					sequence: { groupOrder: 1 }
 				}

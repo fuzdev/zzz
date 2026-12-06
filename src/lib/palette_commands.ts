@@ -143,7 +143,7 @@ export const create_palette_commands = (
 	}
 	const { active_group: group } = app.editor;
 	const { tree } = diskfiles.explorer;
-	// off the workbench (about, tabs) the editor area is hidden: no command acts on its tabs
+	// off the workbench (about, tabs, a page not found) the editor area is hidden: no command acts on its tabs
 	const workbench = is_workbench_route(route_id);
 	const selected_tab = workbench ? group.selected_tab : undefined;
 	const path: DiskfilePath | null = workbench ? group.selected_path : null;

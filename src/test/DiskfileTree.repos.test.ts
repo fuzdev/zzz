@@ -36,7 +36,7 @@ import { encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
 vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/files') }
+	page: { url: new URL('http://localhost/files'), route: { id: '/files' } }
 }));
 
 const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');

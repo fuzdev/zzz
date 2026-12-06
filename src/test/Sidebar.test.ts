@@ -19,7 +19,7 @@ import {
 
 const { goto, page } = vi.hoisted(() => ({
 	goto: vi.fn((_path: string) => Promise.resolve()),
-	page: { url: new URL('http://localhost/chats') }
+	page: { url: new URL('http://localhost/chats'), route: { id: '/chats' } }
 }));
 vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({ page }));

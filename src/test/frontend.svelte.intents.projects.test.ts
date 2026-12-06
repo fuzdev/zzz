@@ -16,7 +16,7 @@ vi.mock('$app/navigation', () => navigation);
 const state = vi.hoisted(() => ({
 	page: {
 		url: new URL('http://localhost/projects'),
-		route: { id: '/projects' }
+		route: { id: '/projects' as string | null }
 	}
 }));
 vi.mock('$app/state', () => state);
@@ -216,6 +216,18 @@ describe('project_activate and view_show', () => {
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => new URL(call[0], 'http://localhost/').href),
 			['http://localhost/settings', 'http://localhost/files/a.txt?project=/w']
+		);
+	});
+
+	test('on a page not found, `view_show` and `tab_open` go to the tab they opened', () => {
+		// no route: the error renders whole, the editor area hidden as on about
+		state.page.route = { id: null };
+		app.intents.view_show({ view: 'settings' });
+		const chat = app.chats.add();
+		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id } });
+		assert.deepEqual(
+			navigation.goto.mock.calls.map((call) => new URL(call[0], 'http://localhost/').href),
+			['http://localhost/settings', `http://localhost/chats/${chat.id}`]
 		);
 	});
 

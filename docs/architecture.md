@@ -329,11 +329,11 @@ carry the window's project (`to_tab_href`, `to_view_href`), so a modified
 click's new browser tab opens in it; the prose links' are bare paths.
 `view_show` shows a page in a tab — a prompt by its id, home only beside
 other tabs — or goes to a page outside the workbench (about, tabs); from
-about or tabs, `view_show`, `tab_open`, and `path_open` go to the tab they
-opened, which would otherwise open out of sight; the sidebar's views are
-`sidebar_toggle`'s, a chat's tab `tab_open`'s. The chat and prompt lists
-highlight the focused tab's (`Chats.selected_id`, `Prompts.selected_id`),
-none while anything else is focused.
+about, tabs, or a page not found, `view_show`, `tab_open`, and `path_open`
+go to the tab they opened, which would otherwise open out of sight; the
+sidebar's views are `sidebar_toggle`'s, a chat's tab `tab_open`'s. The chat
+and prompt lists highlight the focused tab's (`Chats.selected_id`,
+`Prompts.selected_id`), none while anything else is focused.
 
 The status bar holds, left to right, the sidebar's toggle; the project
 switcher (the active project, its popover the auxbar's list,
@@ -436,9 +436,9 @@ acts on a key an input method holds. Under a modal dialog the palette's,
 the terminal's, and the tab chords are swallowed and do nothing — the
 palette won't stack on it, the inert page would refuse the terminal's
 focus, and a tab chord would act behind it — while the pane toggles
-still act. Off the workbench (about, `/tabs`) the tab chords are swallowed
-and do nothing too: the editor area is hidden there, and a close or reopen
-would act on tabs out of sight. The palette shows each command's
+still act. Off the workbench (about, `/tabs`, a page not found) the tab
+chords are swallowed and do nothing too: the editor area is hidden there,
+and a close or reopen would act on tabs out of sight. The palette shows each command's
 chords from the same table, as the panes' buttons do in their titles.
 
 ### The command palette

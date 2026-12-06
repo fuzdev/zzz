@@ -11,7 +11,7 @@ import { Turn } from './turn.svelte.ts';
 import { to_completion_response_text } from './response_helpers.ts';
 import { ERROR_DISK_CHANGED } from './diskfile_helpers.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_NOT_FOCUSED } from './project_helpers.ts';
-import { is_editor_view, to_route_outside_view, to_view_tab_id_error } from './views.ts';
+import { is_editor_view, is_workbench_route, to_view_tab_id_error } from './views.ts';
 import { to_location_href, to_location_path, to_view_href } from './location.ts';
 import { is_focus_in_terminal_panel } from './terminal_panel.ts';
 
@@ -53,13 +53,13 @@ const open_tab = (
 };
 
 /**
- * On a page outside the workbench (about, tabs) the editor area isn't shown,
- * so a tab opened there would be out of sight: goes to the focused tab's
- * location, which `LocationSync` leaves for the page shown. Nothing on a
- * workbench route.
+ * On a page outside the workbench (about, tabs, a page not found) the
+ * editor area isn't shown, so a tab opened there would be out of sight: goes
+ * to the focused tab's location, which `LocationSync` leaves for the page
+ * shown. Nothing on a workbench route.
  */
 const show_editor_area = (frontend: Frontend): void => {
-	if (to_route_outside_view(page.route?.id ?? null) === null) return;
+	if (is_workbench_route(page.route.id)) return;
 	const address = frontend.editor.active_group.selected_tab?.address ?? null;
 	const root = frontend.projects.active?.root ?? null;
 	const path = to_location_path(address, root, frontend.home_dir);

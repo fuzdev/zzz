@@ -28,7 +28,8 @@
 	it or a project switch asked for one (`Frontend.take_location_push`), in place otherwise. One
 	write at a time: none while a navigation is under way (a `goto` started then would abort it,
 	and a replace landing before an earlier push would eat the entry before it), the latest state
-	written once it ends. Off the workbench (about, tabs) only the param is written.
+	written once it ends. Off the workbench (about, tabs, a page not found) only the param is
+	written.
 
 	**The URL moving** — a load, back or forward, a pasted link, a link clicked — is applied to the
 	window: its project first, then its location — the tab selected where it's open in the active

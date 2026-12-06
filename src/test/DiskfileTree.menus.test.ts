@@ -35,7 +35,7 @@ const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.res
 vi.mock('$app/navigation', () => navigation);
 // `page`, which no menu entry should reach
 vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/files') }
+	page: { url: new URL('http://localhost/files'), route: { id: '/files' } }
 }));
 
 let app: Frontend;

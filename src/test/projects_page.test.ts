@@ -17,7 +17,7 @@ import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/projects') }
+	page: { url: new URL('http://localhost/projects'), route: { id: '/projects' } }
 }));
 // the footer reads the site context, which isn't the page's concern here
 vi.mock('#lib/PageFooter.svelte', () => ({ default: () => undefined }));
