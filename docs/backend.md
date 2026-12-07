@@ -26,13 +26,15 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   (bind address when `--port`/`ZZZ_PORT` don't supply one; host stays
   loopback, only the port is overridable), and `drain_timeout`), `args` (the
   parsed command line),
-  and `extra_action_specs_factory` (lets the test binary inject
+  `extra_action_specs_factory` (lets the test binary inject
   `_testing_reset`, `_testing_drain_effects`, `_testing_db_invariants`,
-  `_testing_flood_notifications`, `_testing_action_manifest`,
+  `_testing_flood_notifications`,
   `_testing_credential_read`, `_testing_origin_check`, and
   `_testing_shorten_credential_expiry` without
-  putting `fuz_testing` in the production dep graph — the only way a
-  `_testing_*` action is mounted; `zzzd` mounts none, and
+  putting `fuz_testing` in the production dep graph), and
+  `final_action_specs_factory` (given the assembled spec list, so the test
+  binary's `_testing_action_manifest` reports every method mounted before
+  it) — the only ways a `_testing_*` action is mounted; `zzzd` mounts none, and
   `tests/zzzd_testing_actions.rs` pins that against the real binary). The core's emitter is also held on `App` (`audit_emitter`),
   where the test binary's specs factory reaches it. `src/main.rs` is the thin
   production entry — parses the command line, constructs `Argon2idHasher`,
@@ -53,8 +55,9 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   (`_testing_flood_notifications`, a burst of notifications onto the caller's
   own socket), and
   `fuz_testing::create_testing_action_manifest_action_spec`
-  (`_testing_action_manifest`, over zzz's own specs alone —
-  `build_zzz_owned_specs` — not the spine's bundle), and the readers and
+  (`_testing_action_manifest`, over the assembled spec list through
+  `final_action_specs_factory`: the spine's auth set and zzz's own), and the
+  readers and
   seam the spine's conformance suites drive —
   `create_testing_credential_read_action_spec`,
   `create_testing_origin_check_action_spec`, and
@@ -412,11 +415,12 @@ commands):
   capability it lacks, or a case no flag explains — is declared in the
   suite call (`expected_capability_skips`, `expected_skips`), and an
   undeclared skip fails the run.
-- **`action_manifest.cross.test.ts`** — zzz's own request specs against
-  their Rust twins: the methods registered, and each one's input shape, auth
-  axes, role and credential gates, `side_effects`, and rate-limit class
-  (`_testing_action_manifest` against `build_action_manifest` over
-  `all_action_specs`). A
+- **`action_manifest.cross.test.ts`** — the request specs `testing_zzzd`
+  registers against their TS twins: the methods registered, and each one's
+  input shape, auth axes, role and credential gates, `side_effects`, and
+  rate-limit class (`_testing_action_manifest` against
+  `build_action_manifest` over `all_action_specs` plus fuz_app's account,
+  admin, and role-grant offer spec lists, the auth set zzz mounts). A
   spec added, dropped, or changed on one side alone fails.
 - **`spec_schemas.cross.test.ts`** — wire-shape conformance: the responses
   and backend-initiated notifications of zzz's own session, provider-status,

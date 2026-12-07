@@ -576,7 +576,9 @@ boot with the path in the error if it can't. A value that isn't valid UTF-8
 fails boot too, rather than reading as unset.
 
 Its command line is `zzzd [--port <port>] [--static-dir <dir>]` (each value
-also as `--flag=value`); `-h` / `--help` prints that usage (exit 0), and an
+also as `--flag=value`), or `zzzd db-status`, which reports the database's
+migration state read-only (the spine's `run_db_status_cli`, reading only
+`DATABASE_URL`); `-h` / `--help` prints that usage (exit 0), and an
 unknown or malformed argument exits 2 with the usage on stderr rather than
 being ignored. A `--static-dir` may be any path, UTF-8 or not. A boot failure
 prints `error: <error chain>` and a hint to stderr and exits 2 for a

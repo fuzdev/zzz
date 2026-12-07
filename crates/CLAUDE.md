@@ -128,7 +128,10 @@ after `=` (`--port=4460`); a repeated flag's last value wins. The args are
 read as `OsString`s (`parse_args` in `lib.rs`): a `--static-dir` may be any
 path, and anything else that isn't UTF-8, an unknown flag, a stray
 positional, a missing or empty value, or an invalid port refuses to boot,
-listing the options (`OPTIONS`) — never ignored. Both binaries parse it first
+listing the options (`OPTIONS`) — never ignored. `db-status`, alone as the
+first argument (`parse_invocation`), reports the migration state read-only
+instead of serving (`fuz_db::status::run_db_status_cli` over
+`ZZZ_MIGRATION_NAMESPACES`). Both binaries parse it first
 (`parse_process_args(<binary name>)`, before any setup): `-h` / `--help`
 prints `Usage: <binary> <OPTIONS>` and exits 0, a bad argument prints the
 error and the usage to stderr and exits 2. A failed `run_app` prints its error

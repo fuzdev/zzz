@@ -15,8 +15,9 @@
 //! [`fuz_testing::create_testing_db_invariants_action_spec`], which answers
 //! the rows breaking an auth-schema invariant, checked after every test; and
 //! `_testing_action_manifest` from
-//! [`fuz_testing::create_testing_action_manifest_action_spec`], over zzz's own
-//! specs alone; and `_testing_flood_notifications` from
+//! [`fuz_testing::create_testing_action_manifest_action_spec`], over every
+//! spec mounted before it (through `run_app`'s `final_action_specs_factory`);
+//! and `_testing_flood_notifications` from
 //! [`fuz_testing::create_testing_flood_notifications_action_spec`], which
 //! queues notifications onto the caller's own socket; and the readers and
 //! seam the spine's conformance suites drive: `_testing_credential_read`
@@ -25,8 +26,8 @@
 //! ([`fuz_testing::create_testing_origin_check_action_spec`]) and
 //! `_testing_shorten_credential_expiry`
 //! ([`fuz_testing::create_testing_shorten_credential_expiry_action_spec`]),
-//! the credential-deadline close. Every `_testing_*`
-//! action is mounted here, through `run_app`'s `extra_action_specs_factory`,
+//! the credential-deadline close. Every other `_testing_*`
+//! action is mounted through `run_app`'s `extra_action_specs_factory`, all
 //! behind the daemon-token gate; `zzzd` mounts none.
 //! The drain is a real barrier because every spine audit emitter tracks its
 //! in-flight writes.
@@ -68,7 +69,10 @@ async fn main() -> ExitCode {
     // `--help` or a bad argument exits before the side effects below (app
     // dir, daemon token).
     let args = match zzz_server::parse_process_args("testing_zzzd") {
-        Ok(args) => args,
+        Ok(zzz_server::ZzzdInvocation::Serve(args)) => args,
+        Ok(zzz_server::ZzzdInvocation::DbStatus) => {
+            return fuz_db::status::run_db_status_cli(zzz_server::ZZZ_MIGRATION_NAMESPACES).await;
+        }
         Err(exit) => return exit,
     };
 
@@ -176,13 +180,16 @@ async fn main() -> ExitCode {
             fuz_testing::create_testing_origin_check_action_spec(),
             fuz_testing::create_testing_shorten_credential_expiry_action_spec(),
         ]);
-        // zzz's own surface, for the cross suite that holds each spec to its
-        // TS twin. The spine's standard bundle is fuz_app's to compare.
-        let zzz_specs = zzz_server::zzz_action_specs::build_zzz_owned_specs(&app);
-        specs.push(fuz_testing::create_testing_action_manifest_action_spec(
-            &zzz_specs,
-        ));
         Ok(specs)
+    });
+    // `_testing_action_manifest`, built over the assembled list so it reports
+    // every method mounted above it: the spine's auth set and zzz's own, which
+    // the manifest parity suite holds to their TS specs and the spine suites'
+    // rate census reads.
+    let final_specs_factory: fuz_actions::FinalActionSpecsFactory = Box::new(|mounted| {
+        vec![fuz_testing::create_testing_action_manifest_action_spec(
+            mounted,
+        )]
     });
 
     match zzz_server::run_app(zzz_server::RunAppOptions {
@@ -199,6 +206,7 @@ async fn main() -> ExitCode {
         },
         args,
         extra_action_specs_factory: Some(extra_specs_factory),
+        final_action_specs_factory: Some(final_specs_factory),
     })
     .await
     {

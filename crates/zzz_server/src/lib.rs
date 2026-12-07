@@ -216,6 +216,11 @@ pub struct RunAppOptions {
     /// without dragging `fuz_testing` into the production dep graph
     /// (the `cargo xtask check-release` audit blocks that).
     pub extra_action_specs_factory: Option<ExtraActionSpecsFactory>,
+    /// Factory given the assembled spec list (protocol, the spine's auth
+    /// set, zzz's own, the extras), its specs mounted last. Production:
+    /// `None`. Test binary: `Some(_)` to mount `_testing_action_manifest`,
+    /// which must enumerate every method mounted before it.
+    pub final_action_specs_factory: Option<fuz_actions::FinalActionSpecsFactory>,
 }
 
 impl std::fmt::Debug for RunAppOptions {
@@ -285,6 +290,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
             },
         args,
         extra_action_specs_factory,
+        final_action_specs_factory,
     } = options;
     let mut config = parse_config(default_addr, args)?;
     let shutdown = fuz_http::shutdown_token();
@@ -390,7 +396,8 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     //
     // Composition order (`build_mounted_specs`): protocol (heartbeat +
     // peer/ping), then the spine's auth families (account + admin
-    // self-service), then zzz-specific specs, then the test binary's extras.
+    // self-service), then zzz-specific specs, then the test binary's extras,
+    // then its final specs over the assembled list.
     let all_specs = zzz_action_specs::build_mounted_specs(
         &app_state,
         Arc::clone(&backend.audit_emitter),
@@ -402,7 +409,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
         &backend,
         || Arc::clone(&app_state),
         extra_action_specs_factory,
-        None,
+        final_action_specs_factory,
     )?;
     tracing::info!(
         spec_count = action_registry.len(),
@@ -1001,7 +1008,24 @@ pub const OPTIONS: &str = "[--port <port>] [--static-dir <dir>]";
 /// The usage text for the binary named `program` (`zzzd`, `testing_zzzd`).
 #[must_use]
 pub fn usage(program: &str) -> String {
-    format!("Usage: {program} {OPTIONS}\n")
+    format!(
+        "Usage: {program} {OPTIONS}\n\
+         \x20      {program} db-status\n\
+         \n\
+         `db-status` reports the database's migration state read-only (needs\n\
+         only DATABASE_URL).\n"
+    )
+}
+
+/// What one invocation of the daemon asks for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ZzzdInvocation {
+    /// Serve, with the flags given.
+    Serve(CliArgs),
+    /// `db-status`: report the migration trackers read-only
+    /// ([`fuz_db::status::run_db_status_cli`] over
+    /// [`ZZZ_MIGRATION_NAMESPACES`]), reading only `DATABASE_URL`.
+    DbStatus,
 }
 
 /// Why [`parse_args`] stopped short of a command line to run.
@@ -1024,8 +1048,8 @@ pub enum ArgsError {
 /// # Errors
 ///
 /// The [`std::process::ExitCode`] to return from `main`.
-pub fn parse_process_args(program: &str) -> Result<CliArgs, std::process::ExitCode> {
-    match parse_args(std::env::args_os().skip(1)) {
+pub fn parse_process_args(program: &str) -> Result<ZzzdInvocation, std::process::ExitCode> {
+    match parse_invocation(std::env::args_os().skip(1)) {
         Ok(args) => Ok(args),
         Err(ArgsError::HelpRequested) => {
             print!("{}", usage(program));
@@ -1047,7 +1071,30 @@ pub struct CliArgs {
     pub static_dir: Option<PathBuf>,
 }
 
-/// Parse `zzzd`'s arguments (without the program name). Each flag takes its
+/// Parse an invocation (without the program name): `db-status` alone, or the
+/// serve flags ([`parse_args`]).
+///
+/// # Errors
+///
+/// As [`parse_args`], and [`ArgsError::Invalid`] for any argument after
+/// `db-status`.
+pub fn parse_invocation(
+    args: impl IntoIterator<Item = OsString>,
+) -> Result<ZzzdInvocation, ArgsError> {
+    let mut args = args.into_iter().peekable();
+    if args.peek().is_some_and(|arg| arg == "db-status") {
+        args.next();
+        return args.next().map_or(Ok(ZzzdInvocation::DbStatus), |arg| {
+            Err(ArgsError::Invalid(format!(
+                "unexpected argument {:?} after db-status",
+                arg.to_string_lossy()
+            )))
+        });
+    }
+    parse_args(args).map(ZzzdInvocation::Serve)
+}
+
+/// Parse `zzzd`'s serve flags (without the program name). Each flag takes its
 /// value as the next argument or after `=` (`--port 4460`, `--port=4460`);
 /// a repeated flag's last value wins.
 ///
@@ -1369,6 +1416,40 @@ mod config_paths {
         ] {
             let message = config_error(parse_args(args(list)));
             assert!(message.contains(needle), "{list:?}: {message}");
+        }
+    }
+
+    #[test]
+    fn db_status_stands_alone() {
+        assert_eq!(
+            parse_invocation(args(&["db-status"])).unwrap(),
+            ZzzdInvocation::DbStatus
+        );
+        assert_eq!(
+            parse_invocation(args(&["--port", "5000"])).unwrap(),
+            ZzzdInvocation::Serve(CliArgs {
+                port: Some(5000),
+                static_dir: None,
+            })
+        );
+        for (list, needle) in [
+            (
+                &["db-status", "--port", "5000"][..],
+                "unexpected argument \"--port\" after db-status",
+            ),
+            (&["db-status", "x"][..], "unexpected argument \"x\""),
+            // only as the first argument
+            (
+                &["--port", "5000", "db-status"][..],
+                "unknown argument \"db-status\"",
+            ),
+        ] {
+            match parse_invocation(args(list)) {
+                Err(ArgsError::Invalid(message)) => {
+                    assert!(message.contains(needle), "{list:?}: {message}");
+                }
+                other => panic!("{list:?}: expected a config error, got {other:?}"),
+            }
         }
     }
 

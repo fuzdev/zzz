@@ -167,14 +167,22 @@ mod any_credential_surface {
         ))
     }
 
-    /// The registry's boot-time invariants hold over the protocol specs plus
-    /// every zzz-owned spec, so a spec the registry refuses fails here rather
-    /// than at server boot.
+    /// The registry's boot-time invariants hold over every spec `run_app`
+    /// mounts (`build_mounted_specs`: protocol, the spine's auth set, zzz's
+    /// own), so a spec the registry refuses, or a method two of them share,
+    /// fails here rather than at server boot.
     #[test]
-    fn the_owned_and_protocol_specs_compile_into_a_registry() {
+    fn the_mounted_specs_compile_into_a_registry() {
         let app = inert_app();
-        let mut specs = fuz_actions::PROTOCOL_ACTION_SPECS();
-        specs.extend(super::build_zzz_owned_specs(&app));
+        let specs = super::build_mounted_specs(
+            &app,
+            Arc::new(fuz_auth::AuditEmitter::new(
+                fuz_testing::unreachable_pool(),
+                Arc::default(),
+            )),
+            Arc::new(fuz_auth::NoopConnectionCloser),
+            None,
+        );
         let count = specs.len();
         let registry = fuz_actions::ActionRegistry::compile(specs)
             .unwrap_or_else(|e| panic!("the zzz spec set must compile: {e}"));

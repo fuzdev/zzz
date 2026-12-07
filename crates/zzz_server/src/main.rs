@@ -1,7 +1,8 @@
 //! `zzz_server` production binary (`zzzd`).
 //!
 //! Thin entry point — parses the command line (`--port`, `--static-dir`; the
-//! `zzz` CLI launches the daemon with both), wires [`fuz_auth::Argon2idHasher`]
+//! `zzz` CLI launches the daemon with both; or `db-status`, the migration
+//! state read-only through [`fuz_db::status::run_db_status_cli`]), wires [`fuz_auth::Argon2idHasher`]
 //! (production argon2 params, ~30-50 ms per hash), and hands off to
 //! [`zzz_server::run_app`], which owns the full server lifecycle.
 //!
@@ -24,7 +25,10 @@ use fuz_auth::PasswordHasher;
 #[tokio::main]
 async fn main() -> ExitCode {
     let args = match zzz_server::parse_process_args("zzzd") {
-        Ok(args) => args,
+        Ok(zzz_server::ZzzdInvocation::Serve(args)) => args,
+        Ok(zzz_server::ZzzdInvocation::DbStatus) => {
+            return fuz_db::status::run_db_status_cli(zzz_server::ZZZ_MIGRATION_NAMESPACES).await;
+        }
         Err(exit) => return exit,
     };
 
@@ -49,6 +53,7 @@ async fn main() -> ExitCode {
         ),
         args,
         extra_action_specs_factory: None,
+        final_action_specs_factory: None,
     })
     .await
     {

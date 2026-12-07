@@ -1,6 +1,7 @@
 //! `zzzd`'s command line and start-failure exit codes, against the real
 //! binary: `--help` exits `0` with usage on stdout; an unknown or malformed
-//! argument exits `2` with usage on stderr before anything runs; and a
+//! argument exits `2` with usage on stderr before anything runs; `db-status`
+//! without a `DATABASE_URL` exits `2`; and a
 //! configuration failure (here, no `DATABASE_URL`) exits `2` with the error
 //! chain on stderr. None of these touches a database, the app dir, or a port.
 
@@ -25,9 +26,11 @@ fn help_prints_usage_and_exits_zero() {
         let out = zzzd(&[flag]);
         assert_eq!(out.status.code(), Some(0), "{flag}");
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(
-            stdout, "Usage: zzzd [--port <port>] [--static-dir <dir>]\n",
-            "{flag}"
+        assert!(
+            stdout.starts_with(
+                "Usage: zzzd [--port <port>] [--static-dir <dir>]\n       zzzd db-status\n"
+            ),
+            "{flag}: {stdout}"
         );
     }
 }
@@ -42,6 +45,14 @@ fn a_bad_argument_exits_two_with_usage() {
         assert!(stderr.contains("Usage: zzzd "), "{args:?}: {stderr}");
         assert!(out.stdout.is_empty(), "{args:?}: nothing on stdout");
     }
+}
+
+#[test]
+fn db_status_without_a_database_url_exits_two() {
+    let out = zzzd(&["db-status"]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("DATABASE_URL"), "{stderr}");
 }
 
 #[test]
