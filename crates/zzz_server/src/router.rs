@@ -66,13 +66,10 @@
 
 use std::path::Path;
 
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::Router;
 use fuz_http::{
     BodyCap, DEFAULT_BODY_LIMIT_BYTES, GatedRouter, RouteGroup, StackOptions, compose_stack,
 };
-
-use serde::Serialize;
 
 use crate::file_bytes::FILE_BYTES_MAX_BODY_BYTES;
 use crate::static_files;
@@ -142,9 +139,9 @@ pub fn compose_router(
     .refuse_simple_requests();
     let health_and_audit_group = RouteGroup::new(
         "health_and_audit",
-        Router::new()
-            .route("/health", get(health_handler))
-            .merge(audit_stream),
+        // the spine's probe alone, not its `probe_router`: zzz's `/` is the
+        // built frontend
+        fuz_actions::server::health_router().merge(audit_stream),
         BodyCap::Bytes(DEFAULT_BODY_LIMIT_BYTES),
     )
     .refuse_simple_requests();
@@ -171,17 +168,6 @@ pub fn compose_router(
         fallback,
         options,
     )
-}
-
-/// `GET /health`'s body, the spine's one shape. zzz mounts the probe alone,
-/// not the spine's `probe_router`: its `/` is the built frontend.
-#[derive(Serialize)]
-struct HealthResponse {
-    status: &'static str,
-}
-
-async fn health_handler() -> Json<HealthResponse> {
-    Json(HealthResponse { status: "ok" })
 }
 
 #[cfg(test)]

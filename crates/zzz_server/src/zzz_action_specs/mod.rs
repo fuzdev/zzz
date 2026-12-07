@@ -233,17 +233,7 @@ mod any_credential_surface {
         }
         .open()
         .await;
-        let backend = fuz_testing::test_app_backend(
-            &spec,
-            fuz_testing::TestAppBackendOptions {
-                database_url: db.url(),
-                pool_max_size: std::num::NonZeroUsize::MIN,
-                ..fuz_testing::TestAppBackendOptions::inert(
-                    fuz_http::AllowedOrigins::parse("http://localhost")
-                        .expect("the test allowlist parses"),
-                )
-            },
-        );
+        let backend = fuz_testing::census_app_backend(&spec, &db);
         fuz_testing::assert_pool_census(
             &backend,
             |backend| {
@@ -454,17 +444,7 @@ mod any_credential_surface {
         }
         .open()
         .await;
-        let backend = fuz_testing::test_app_backend(
-            &spec,
-            fuz_testing::TestAppBackendOptions {
-                database_url: db.url(),
-                pool_max_size: std::num::NonZeroUsize::MIN,
-                ..fuz_testing::TestAppBackendOptions::inert(
-                    fuz_http::AllowedOrigins::parse("http://localhost")
-                        .expect("the test allowlist parses"),
-                )
-            },
-        );
+        let backend = fuz_testing::census_app_backend(&spec, &db);
         fuz_testing::assert_id_seeding(
             &backend,
             |backend| {

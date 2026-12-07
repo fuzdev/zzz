@@ -51,7 +51,7 @@ use std::sync::Arc;
 use fuz_actions::ActionRateLimits;
 use fuz_actions::server::{
     AppBackendSpec, BootedAppBackend, ServeOptions, SpineRunOptions, StartupError,
-    compile_action_registry, create_app_backend, serve_until_shutdown,
+    assemble_action_registry, create_app_backend, serve_until_shutdown,
 };
 
 /// Default loopback bind address (port 4460).
@@ -391,19 +391,19 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     // Composition order (`build_mounted_specs`): protocol (heartbeat +
     // peer/ping), then the spine's auth families (account + admin
     // self-service), then zzz-specific specs, then the test binary's extras.
-    let mut all_specs = zzz_action_specs::build_mounted_specs(
+    let all_specs = zzz_action_specs::build_mounted_specs(
         &app_state,
         Arc::clone(&backend.audit_emitter),
         backend.connection_closer(),
         backend.login_account_rate_limiter.clone(),
     );
-    if let Some(factory) = extra_action_specs_factory {
-        all_specs.extend(factory(
-            Arc::clone(&app_state),
-            backend.extra_action_specs_runtime(),
-        )?);
-    }
-    let action_registry = compile_action_registry(all_specs)?;
+    let action_registry = assemble_action_registry(
+        all_specs,
+        &backend,
+        || Arc::clone(&app_state),
+        extra_action_specs_factory,
+        None,
+    )?;
     tracing::info!(
         spec_count = action_registry.len(),
         "spine action registry compiled"
