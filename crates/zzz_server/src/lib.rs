@@ -319,7 +319,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
         allowed_origins: config.allowed_origins.clone(),
         allow_origin_wildcards: config.allow_origin_wildcards,
         trusted_proxies,
-        bootstrap_token_path: config.bootstrap_token_path.as_deref().map(PathBuf::from),
+        bootstrap_token_path: config.bootstrap_token_path.clone(),
         db_checkout_timeout: config.db_checkout_timeout,
         db_audit_checkout_timeout: config.db_audit_checkout_timeout,
     };
@@ -610,7 +610,7 @@ pub struct Config {
     pub static_dir: Option<PathBuf>,
     pub database_url: String,
     pub secret_cookie_keys: String,
-    pub bootstrap_token_path: Option<String>,
+    pub bootstrap_token_path: Option<PathBuf>,
     /// `FUZ_ALLOWED_ORIGINS`, parsed and validated entry by entry — never
     /// empty (see `origin_allowlist`). Read by both the origin check and
     /// the `Host` check.
@@ -1201,7 +1201,6 @@ fn parse_config(default_addr: SocketAddr, args: CliArgs) -> Result<Config, Start
     let database_url = env_required("DATABASE_URL")?;
     let secret_cookie_keys = env_required("SECRET_FUZ_COOKIE_KEYS")?;
 
-    let bootstrap_token_path = env_non_empty("FUZ_BOOTSTRAP_TOKEN_PATH")?;
     // checked here, before anything touches the DB: an unset or empty list,
     // or a malformed entry, refuses to boot; a wildcard entry needs the opt-in,
     // which the spine's boot checks
@@ -1240,36 +1239,32 @@ fn parse_config(default_addr: SocketAddr, args: CliArgs) -> Result<Config, Start
     let trusted_proxies = env_var_utf8("ZZZ_TRUSTED_PROXIES")?;
     // a bad override refuses to boot; a tool that's simply absent doesn't
     let tools = tool::Tools::from_env().map_err(StartupError::Config)?;
-    // the spine's pool checkout bounds, read by its own rules: a malformed or
-    // out-of-range value refuses to boot naming the var
-    let checkout_vars = [
-        (
+    // the vars the spine reads by its own rules, through its lookup (a
+    // non-UTF-8 value refuses rather than reading as unset): the bootstrap
+    // token path (`~` expanded, a blank value refused) and the pool checkout
+    // bounds (a malformed or out-of-range value refuses, naming the var)
+    let (bootstrap_token_path, db_checkout_timeout, db_audit_checkout_timeout) = {
+        let lookup = fuz_http::EnvLookup::process();
+        let get = |name: &str| lookup.get(name);
+        let bootstrap_token_path = fuz_http::parse_bootstrap_token_path(&get);
+        let db_checkout_timeout = fuz_http::parse_checkout_timeout(
+            &get,
             fuz_http::DB_CHECKOUT_TIMEOUT_VAR,
-            env_var_utf8(fuz_http::DB_CHECKOUT_TIMEOUT_VAR)?,
-        ),
-        (
+            fuz_db::DEFAULT_CHECKOUT_TIMEOUT,
+        );
+        let db_audit_checkout_timeout = fuz_http::parse_checkout_timeout(
+            &get,
             fuz_http::DB_AUDIT_CHECKOUT_TIMEOUT_VAR,
-            env_var_utf8(fuz_http::DB_AUDIT_CHECKOUT_TIMEOUT_VAR)?,
-        ),
-    ];
-    let get_checkout_var = |name: &str| {
-        checkout_vars
-            .iter()
-            .find(|(var, _)| *var == name)
-            .and_then(|(_, value)| value.clone())
+            fuz_db::DEFAULT_AUDIT_CHECKOUT_TIMEOUT,
+        );
+        let config_error = |e: fuz_http::ServerEnvError| StartupError::Config(e.to_string());
+        lookup.finish().map_err(config_error)?;
+        (
+            bootstrap_token_path.map_err(config_error)?,
+            db_checkout_timeout.map_err(config_error)?,
+            db_audit_checkout_timeout.map_err(config_error)?,
+        )
     };
-    let db_checkout_timeout = fuz_http::parse_checkout_timeout(
-        &get_checkout_var,
-        fuz_http::DB_CHECKOUT_TIMEOUT_VAR,
-        fuz_db::DEFAULT_CHECKOUT_TIMEOUT,
-    )
-    .map_err(|e| StartupError::Config(e.to_string()))?;
-    let db_audit_checkout_timeout = fuz_http::parse_checkout_timeout(
-        &get_checkout_var,
-        fuz_http::DB_AUDIT_CHECKOUT_TIMEOUT_VAR,
-        fuz_db::DEFAULT_AUDIT_CHECKOUT_TIMEOUT,
-    )
-    .map_err(|e| StartupError::Config(e.to_string()))?;
 
     Ok(Config {
         bind_addr: SocketAddr::new(
