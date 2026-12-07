@@ -2,8 +2,9 @@
 //!
 //! Thin entry point — parses the command line (`--port`, `--static-dir`; the
 //! `zzz` CLI launches the daemon with both; or `db-status`, the migration
-//! state read-only through [`fuz_db::status::run_db_status_cli`]), wires [`fuz_auth::Argon2idHasher`]
-//! (production argon2 params, ~30-50 ms per hash), and hands off to
+//! state read-only through [`fuz_db::status::run_db_status_cli`]), wires
+//! [`fuz_auth::Argon2idHasher`] (production argon2 params, ~30-50 ms per
+//! hash), and hands off to
 //! [`zzz_server::run_app`], which owns the full server lifecycle.
 //!
 //! `--help` prints usage and exits `0`; a bad argument exits `2` with usage on

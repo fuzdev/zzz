@@ -133,7 +133,8 @@ first argument (`parse_invocation`), reports the migration state read-only
 instead of serving (`fuz_db::status::run_db_status_cli` over
 `ZZZ_MIGRATION_NAMESPACES`). Both binaries parse it first
 (`parse_process_args(<binary name>)`, before any setup): `-h` / `--help`
-prints `Usage: <binary> <OPTIONS>` and exits 0, a bad argument prints the
+prints the usage (`usage`: `<binary> <OPTIONS>` and `<binary> db-status`,
+with a note on what `db-status` reads) and exits 0, a bad argument prints the
 error and the usage to stderr and exits 2. A failed `run_app` prints its error
 chain and a hint (`fuz_sys::cli::report_failure`) and exits 2 for a
 configuration error, 1 otherwise — returned from `main` rather than

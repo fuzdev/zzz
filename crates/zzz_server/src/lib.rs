@@ -672,32 +672,17 @@ impl std::fmt::Debug for Config {
 /// the working directory.
 pub const DEFAULT_ZZZ_DIR: &str = ".zzz/";
 
-/// An env var's value, `None` when unset.
-///
-/// # Errors
-///
-/// [`StartupError::Config`] naming the variable when its value isn't valid
-/// UTF-8 — never read as unset, which would silently drop a configured path
-/// (e.g. every `PUBLIC_ZZZ_SCOPED_DIRS` entry).
-fn env_var_utf8(name: &str) -> Result<Option<String>, StartupError> {
-    match std::env::var(name) {
-        Ok(value) => Ok(Some(value)),
-        Err(std::env::VarError::NotPresent) => Ok(None),
-        Err(std::env::VarError::NotUnicode(_)) => {
-            Err(StartupError::Config(format!("{name} is not valid UTF-8")))
-        }
-    }
-}
+/// A var lookup over the process env, through `fuz_http::EnvLookup`, which
+/// refuses a value that isn't UTF-8 rather than reading it as unset — that
+/// would silently drop a configured path (e.g. every `PUBLIC_ZZZ_SCOPED_DIRS`
+/// entry).
+type EnvGet<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// An env var's value, with unset, empty, and whitespace-only all reading as
 /// unset — so an exported-but-empty path var falls back to its default
 /// rather than resolving to the working directory or `/`.
-///
-/// # Errors
-///
-/// As [`env_var_utf8`].
-fn env_non_empty(name: &str) -> Result<Option<String>, StartupError> {
-    Ok(non_empty(env_var_utf8(name)?))
+fn env_non_empty(get: EnvGet<'_>, name: &str) -> Option<String> {
+    non_empty(get(name))
 }
 
 /// Parse a port from `--port` or `ZZZ_PORT` (named by `source`).
@@ -788,7 +773,12 @@ fn resolve_dir(path: &Path) -> Result<String, String> {
 /// Returns [`StartupError::Config`] when the directory can't be created or
 /// resolved, or is the working directory (see `check_app_dir_is_not_cwd`).
 pub fn ensure_zzz_dir_from_env() -> Result<String, StartupError> {
-    let raw = env_non_empty("PUBLIC_ZZZ_DIR")?.unwrap_or_else(|| DEFAULT_ZZZ_DIR.to_owned());
+    fuz_http::EnvLookup::read_process(|get| ensure_zzz_dir_from_vars(get))
+}
+
+/// [`ensure_zzz_dir_from_env`] over a var lookup.
+fn ensure_zzz_dir_from_vars(get: EnvGet<'_>) -> Result<String, StartupError> {
+    let raw = env_non_empty(get, "PUBLIC_ZZZ_DIR").unwrap_or_else(|| DEFAULT_ZZZ_DIR.to_owned());
     let zzz_dir = ensure_app_dir(Path::new(&raw))?;
     // an unreadable working directory can't equal the app dir, which resolved
     if let Ok(cwd) = std::env::current_dir() {
@@ -1166,12 +1156,21 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<CliArgs, A
 /// [`StartupError::Config`] naming the variable when it's unset or blank
 /// (empty or whitespace — the same "unset" every other var uses), or not
 /// valid UTF-8.
-fn env_required(name: &str) -> Result<String, StartupError> {
-    env_non_empty(name)?
+fn env_required(get: EnvGet<'_>, name: &str) -> Result<String, StartupError> {
+    env_non_empty(get, name)
         .ok_or_else(|| StartupError::Config(format!("{name} is unset or blank (it is required)")))
 }
 
 fn parse_config(default_addr: SocketAddr, args: CliArgs) -> Result<Config, StartupError> {
+    fuz_http::EnvLookup::read_process(|get| parse_config_from_vars(get, default_addr, args))
+}
+
+/// [`parse_config`] over a var lookup.
+fn parse_config_from_vars(
+    get: EnvGet<'_>,
+    default_addr: SocketAddr,
+    args: CliArgs,
+) -> Result<Config, StartupError> {
     let CliArgs {
         mut port,
         mut static_dir,
@@ -1179,12 +1178,12 @@ fn parse_config(default_addr: SocketAddr, args: CliArgs) -> Result<Config, Start
 
     // Fall back to env vars for port/static_dir
     if port.is_none()
-        && let Some(val) = env_non_empty("ZZZ_PORT")?
+        && let Some(val) = env_non_empty(get, "ZZZ_PORT")
     {
         port = Some(parse_port("ZZZ_PORT", &val).map_err(StartupError::Config)?);
     }
     if static_dir.is_none() {
-        static_dir = env_non_empty("ZZZ_STATIC_DIR")?.map(PathBuf::from);
+        static_dir = env_non_empty(get, "ZZZ_STATIC_DIR").map(PathBuf::from);
     }
     // An empty or missing static dir would serve the working directory (or
     // nothing) as the UI — refuse to boot instead.
@@ -1198,20 +1197,19 @@ fn parse_config(default_addr: SocketAddr, args: CliArgs) -> Result<Config, Start
     }
 
     // Required env vars
-    let database_url = env_required("DATABASE_URL")?;
-    let secret_cookie_keys = env_required("SECRET_FUZ_COOKIE_KEYS")?;
+    let database_url = env_required(get, "DATABASE_URL")?;
+    let secret_cookie_keys = env_required(get, "SECRET_FUZ_COOKIE_KEYS")?;
 
     // checked here, before anything touches the DB: an unset or empty list,
     // or a malformed entry, refuses to boot; a wildcard entry needs the opt-in,
     // which the spine's boot checks
-    let allowed_origins = origin_allowlist::allowed_origins_from_env(
-        env_var_utf8(fuz_http::ALLOWED_ORIGINS_VAR)?.as_deref(),
-    )?;
+    let allowed_origins =
+        origin_allowlist::allowed_origins_from_env(get(fuz_http::ALLOWED_ORIGINS_VAR).as_deref())?;
     let allow_origin_wildcards = fuz_http::parse_allow_origin_wildcards(
-        env_var_utf8(fuz_http::ALLOW_ORIGIN_WILDCARDS_VAR)?.as_deref(),
+        get(fuz_http::ALLOW_ORIGIN_WILDCARDS_VAR).as_deref(),
     )?;
 
-    let zzz_dir = ensure_zzz_dir_from_env()?;
+    let zzz_dir = ensure_zzz_dir_from_vars(get)?;
 
     // resolved and checked here, before anything touches the DB, so a bad
     // entry is reported without one
@@ -1225,46 +1223,31 @@ fn parse_config(default_addr: SocketAddr, args: CliArgs) -> Result<Config, Start
             None
         }
     };
-    let root_policy = build_root_policy(
-        home,
-        env_var_utf8(root_policy::ROOTS_OUTSIDE_HOME_VAR)?.as_deref(),
-    )?;
+    let root_policy = build_root_policy(home, get(root_policy::ROOTS_OUTSIDE_HOME_VAR).as_deref())?;
     check_app_dir_root(&zzz_dir, &root_policy)?;
     let scoped_dirs = resolve_dir_list(
         "PUBLIC_ZZZ_SCOPED_DIRS",
-        env_var_utf8("PUBLIC_ZZZ_SCOPED_DIRS")?.as_deref(),
+        get("PUBLIC_ZZZ_SCOPED_DIRS").as_deref(),
     )?;
     check_scoped_dirs(&scoped_dirs, &zzz_dir, &root_policy)?;
 
-    let trusted_proxies = env_var_utf8("ZZZ_TRUSTED_PROXIES")?;
+    let trusted_proxies = get("ZZZ_TRUSTED_PROXIES");
     // a bad override refuses to boot; a tool that's simply absent doesn't
     let tools = tool::Tools::from_env().map_err(StartupError::Config)?;
-    // the vars the spine reads by its own rules, through its lookup (a
-    // non-UTF-8 value refuses rather than reading as unset): the bootstrap
-    // token path (`~` expanded, a blank value refused) and the pool checkout
-    // bounds (a malformed or out-of-range value refuses, naming the var)
-    let (bootstrap_token_path, db_checkout_timeout, db_audit_checkout_timeout) = {
-        let lookup = fuz_http::EnvLookup::process();
-        let get = |name: &str| lookup.get(name);
-        let bootstrap_token_path = fuz_http::parse_bootstrap_token_path(&get);
-        let db_checkout_timeout = fuz_http::parse_checkout_timeout(
-            &get,
-            fuz_http::DB_CHECKOUT_TIMEOUT_VAR,
-            fuz_db::DEFAULT_CHECKOUT_TIMEOUT,
-        );
-        let db_audit_checkout_timeout = fuz_http::parse_checkout_timeout(
-            &get,
-            fuz_http::DB_AUDIT_CHECKOUT_TIMEOUT_VAR,
-            fuz_db::DEFAULT_AUDIT_CHECKOUT_TIMEOUT,
-        );
-        let config_error = |e: fuz_http::ServerEnvError| StartupError::Config(e.to_string());
-        lookup.finish().map_err(config_error)?;
-        (
-            bootstrap_token_path.map_err(config_error)?,
-            db_checkout_timeout.map_err(config_error)?,
-            db_audit_checkout_timeout.map_err(config_error)?,
-        )
-    };
+    // the vars the spine reads by its own rules: the bootstrap token path (`~`
+    // expanded, a blank value refused) and the pool checkout bounds (a
+    // malformed or out-of-range value refuses, naming the var)
+    let bootstrap_token_path = fuz_http::parse_bootstrap_token_path(&get)?;
+    let db_checkout_timeout = fuz_http::parse_checkout_timeout(
+        &get,
+        fuz_http::DB_CHECKOUT_TIMEOUT_VAR,
+        fuz_db::DEFAULT_CHECKOUT_TIMEOUT,
+    )?;
+    let db_audit_checkout_timeout = fuz_http::parse_checkout_timeout(
+        &get,
+        fuz_http::DB_AUDIT_CHECKOUT_TIMEOUT_VAR,
+        fuz_db::DEFAULT_AUDIT_CHECKOUT_TIMEOUT,
+    )?;
 
     Ok(Config {
         bind_addr: SocketAddr::new(
