@@ -16,10 +16,9 @@ import { SvelteSet } from 'svelte/reactivity';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 import { DiskfileDirectoryPath, DiskfileExplorerMode } from './diskfile_types.ts';
-import { SidebarViewName, type PaneName } from './action_specs.ts';
+import { SidebarViewName, type PaneName, type TabAddress } from './action_specs.ts';
 import { EditorGroup, EditorGroupJson } from './editor_group.svelte.ts';
 import { to_editor_tab_view_json } from './editor_tab.svelte.ts';
-import type { TabAddress } from './action_specs.ts';
 import { create_collection_decoder, HANDLED } from './cell_helpers.ts';
 import type { DiskfileTreeExpansion } from './diskfile_tree_state.svelte.ts';
 

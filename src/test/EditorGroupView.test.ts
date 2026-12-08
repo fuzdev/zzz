@@ -120,7 +120,7 @@ describe('the editor group', () => {
 		const file = await write_file('/w/a.txt', 'hello');
 		const chat = app.chats.add({ name: 'greetings' });
 		app.intents.tab_open({ tab: to_file_tab_address(file.path), permanent: true });
-		app.capabilities.backend = { ...app.capabilities.backend!, status: 'failure' };
+		app.capabilities.backend = { ...app.capabilities.backend, status: 'failure' };
 		const target = render();
 		assert.include(to_visible_text(target), 'Filesystem is not available');
 		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
@@ -180,12 +180,12 @@ describe('a file tab with no file here', () => {
 				error: { code: -32602, message: 'no', data: { reason: 'path_not_found' } }
 			});
 		};
-		app.capabilities.backend = { ...app.capabilities.backend!, status: 'pending' };
+		app.capabilities.backend = { ...app.capabilities.backend, status: 'pending' };
 		app.intents.tab_open({ tab: to_file_tab_address(gone) });
 		render();
 		await settle();
 		assert.strictEqual(asked, 0, 'no filesystem yet');
-		app.capabilities.backend = { ...app.capabilities.backend!, status: 'success' };
+		app.capabilities.backend = { ...app.capabilities.backend, status: 'success' };
 		await settle();
 		assert.strictEqual(asked, 1);
 		app.diskfiles.absent.delete(gone);

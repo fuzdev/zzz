@@ -5,7 +5,6 @@
 	import { DISKFILE_DETAILS_DRAWER_ID } from './DiskfileDetailsDrawer.svelte';
 	import Icon from './Icon.svelte';
 	import type { EditorTab } from './editor_tab.svelte.ts';
-	import type { FileTabAddress } from './action_specs.ts';
 
 	/*
 
@@ -18,7 +17,6 @@
 		tab
 	}: {
 		tab: EditorTab;
-		address: FileTabAddress;
 	} = $props();
 
 	const app = frontend_context.get();

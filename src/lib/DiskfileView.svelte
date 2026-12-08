@@ -8,7 +8,7 @@
 	import DiskfileImageView from './DiskfileImageView.svelte';
 	import DiskfileMarkdownView from './DiskfileMarkdownView.svelte';
 	import DiskfileTranscriptView from './DiskfileTranscriptView.svelte';
-	import type { DiskfileContentKind } from './diskfile_content_kind.ts';
+	import { to_diskfile_content_kind, type DiskfileContentKind } from './diskfile_content_kind.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 
 	/**
@@ -35,8 +35,6 @@
 </script>
 
 <script lang="ts">
-	import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
-
 	/*
 
 	The one place that picks how a file is shown: by its content kind (`DISKFILE_VIEWERS`).

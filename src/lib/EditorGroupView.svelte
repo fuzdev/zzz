@@ -172,7 +172,6 @@
 	};
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class="editor-group flex:1 column overflow:hidden height:100%"
 	class:active={show_active && active}

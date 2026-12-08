@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Footer from '#lib/Footer.svelte';
+	import Footer from './Footer.svelte';
 </script>
 
 <div class="box py_xl9">

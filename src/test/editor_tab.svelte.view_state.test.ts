@@ -121,7 +121,7 @@ describe('comparing in a tab', () => {
 			() =>
 				app.intents.file_compare_set({
 					tab: TAB,
-					group: '00000000-0000-4000-8000-000000000000' as never,
+					group: '00000000-0000-4000-8000-000000000000',
 					base: 'disk'
 				}),
 			/no such editor group/

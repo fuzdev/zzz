@@ -3,7 +3,6 @@
 	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 	import type { ViewTabAddress } from './action_specs.ts';
-	import type { EditorTab } from './editor_tab.svelte.ts';
 	import DashboardActions from './DashboardActions.svelte';
 	import DashboardCapabilities from './DashboardCapabilities.svelte';
 	import DashboardHome from './DashboardHome.svelte';
@@ -22,7 +21,7 @@
 	 * A view tab's body (`EDITOR_TAB_VIEWS.view`): the view's page, and for
 	 * one by `id`, its thing's.
 	 */
-	const { address }: { tab: EditorTab; address: ViewTabAddress } = $props();
+	const { address }: { address: ViewTabAddress } = $props();
 
 	const { view, id } = $derived(address);
 

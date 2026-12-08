@@ -1,5 +1,6 @@
 import type { Frontend } from '#lib/frontend.svelte.ts';
 import type { DiskfilePath } from '#lib/diskfile_types.ts';
+import type { FrontendRpcApi } from '#lib/intent_spec.ts';
 
 import { content_hash, update_ok } from './diskfile_test_helpers.ts';
 
@@ -48,7 +49,7 @@ export const to_visible_text = (el: Element): string => {
  * taken — spread into a test's fake api, so a session load's
  * `Workspaces.start_persistence` resumes without a daemon.
  */
-export const FAKE_WORKSPACE_API = {
+export const FAKE_WORKSPACE_API: Pick<FrontendRpcApi, 'workspace_load' | 'workspace_save'> = {
 	workspace_load: () => Promise.resolve({ ok: true, value: { workspace: null } } as const),
 	workspace_save: () => Promise.resolve({ ok: true, value: null } as const)
 };

@@ -86,12 +86,12 @@
 		const route_id = page.route.id;
 		const params = page.params;
 		// what moves the window's URL: tracked, read again where used
-		void app.projects.active?.root;
+		app.projects.active?.root;
 		const selected = app.editor.active_group.selected_tab?.address;
 		// a terminal's by its `terminal_id`, which a restart moves
 		if (selected) void to_url_tab_address(app, selected);
-		void app.projects.url_notice;
-		void app.projects.url_project_settled;
+		app.projects.url_notice;
+		app.projects.url_project_settled;
 		const busy = !!navigating.type;
 		untrack(() => sync(url, route_id, params, busy));
 	});

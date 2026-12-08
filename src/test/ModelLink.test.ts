@@ -69,7 +69,7 @@ test('another model at the URL leaves it unhighlighted', () => {
 test('its href carries the window’s project, its highlight the path alone', () => {
 	const a = mount_link('m');
 	assert.strictEqual(a.getAttribute('href'), '/models/m');
-	app.projects.add({ root: '/w/' as never });
+	app.projects.add({ root: '/w/' });
 	flushSync();
 	assert.strictEqual(a.getAttribute('href'), '/models/m?project=/w');
 	fake_page.url = new URL('http://localhost/models/m?project=/w');

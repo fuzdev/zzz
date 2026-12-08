@@ -13,10 +13,10 @@ import { install_fake_disk, seed_diskfile, type FakeDisk } from './diskfile_test
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
-const state = vi.hoisted(() => ({
+const state = vi.hoisted((): { page: { url: URL; route: { id: string | null } } } => ({
 	page: {
 		url: new URL('http://localhost/projects'),
-		route: { id: '/projects' as string | null }
+		route: { id: '/projects' }
 	}
 }));
 vi.mock('$app/state', () => state);

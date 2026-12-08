@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 
 	import type { EditorTab } from './editor_tab.svelte.ts';
-	import type { Frontend } from './frontend.svelte.ts';
+	import { frontend_context, type Frontend } from './frontend.svelte.ts';
 
 	/**
 	 * Hands the focus back when the tab stops comparing — by the diff's close,
@@ -44,7 +44,6 @@
 	import { icon_close } from '@fuzdev/fuz_ui/icons.ts';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
-	import { frontend_context } from './frontend.svelte.ts';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 	import type { HistoryEntry } from './diskfile_history.svelte.ts';
 	import { lang_for_path } from './path_lang.ts';

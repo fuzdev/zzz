@@ -258,9 +258,7 @@ describe('the status bar', () => {
 		const checkout = app.projects.add(project_info('/w/repo/', 'repo', 'git_repo'));
 		app.projects.activate(checkout.id);
 		flushSync();
-		for (let i = 0; i < 50 && project_status_sends === 0; i++) {
-			await new Promise((resolve) => setTimeout(resolve, 10));
-		}
+		await vi.waitUntil(() => project_status_sends > 0);
 		flushSync();
 		assert.strictEqual(project_status_sends, 1, 'one poll, its effect not re-run by the call');
 		assert.strictEqual(app.actions.items.size, actions_before, 'polls stay out of the actions log');
@@ -292,9 +290,7 @@ describe('the status bar', () => {
 
 		none.focused = [app_dir];
 		flushSync();
-		for (let i = 0; i < 50 && project_status_sends === 0; i++) {
-			await new Promise((resolve) => setTimeout(resolve, 10));
-		}
+		await vi.waitUntil(() => project_status_sends > 0);
 		assert.deepEqual(project_status_params, [{ root: '/w/dev/', key: 'app' }]);
 
 		// the focus moving to another entry starts that entry's poll
@@ -302,9 +298,7 @@ describe('the status bar', () => {
 		none.focused = [app_dir, site_dir];
 		none.last_focus = site_dir;
 		flushSync();
-		for (let i = 0; i < 50 && project_status_sends < 2; i++) {
-			await new Promise((resolve) => setTimeout(resolve, 10));
-		}
+		await vi.waitUntil(() => project_status_sends >= 2);
 		assert.deepEqual(project_status_params.at(-1), { root: '/w/dev/', key: 'site' });
 	});
 

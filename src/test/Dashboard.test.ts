@@ -19,10 +19,10 @@ import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
  * to where it came from.
  */
 
-const { page } = vi.hoisted(() => ({
+const { page } = vi.hoisted((): { page: { url: URL; route: { id: string | null } } } => ({
 	page: {
 		url: new URL('http://localhost/settings'),
-		route: { id: '/settings' as string | null }
+		route: { id: '/settings' }
 	}
 }));
 vi.mock('$app/navigation', () => ({
