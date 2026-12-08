@@ -143,7 +143,6 @@ describe('Frontend on_unauthenticated', () => {
 	};
 
 	test('fires when an action fails with unauthenticated', async () => {
-		expect_logged_error('[peer] send request failed: diskfile_update no session');
 		expect_logged_error('[frontend_action_handlers] update file failed: /a/b.txt');
 		stub_rpc_error(401, JSONRPC_ERROR_CODES.unauthenticated);
 		let calls = 0;
@@ -158,7 +157,6 @@ describe('Frontend on_unauthenticated', () => {
 	});
 
 	test('does not fire for other errors', async () => {
-		expect_logged_error('[peer] send request failed: diskfile_update no session');
 		expect_logged_error('[frontend_action_handlers] update file failed: /a/b.txt');
 		stub_rpc_error(403, JSONRPC_ERROR_CODES.forbidden);
 		let calls = 0;

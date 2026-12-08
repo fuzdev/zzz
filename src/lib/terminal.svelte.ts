@@ -465,8 +465,8 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	 * input and resize report (`lost`) and `terminal_exited` settles — here it
 	 * only ends the acks, silently: an ack in flight when its terminal closes
 	 * or exits is routinely answered that way. Any other failure is logged
-	 * here, since the dispatcher doesn't report this method's
-	 * (`QUIET_ACTION_METHODS`), and retried.
+	 * here and retried: the dispatcher reports a refusal only at `debug`, a
+	 * fault also at `error`.
 	 */
 	async #send_ack(terminal_id: Uuid, bytes: number): Promise<TerminalAckOutcome> {
 		const result = await this.app.api.terminal_ack({ terminal_id, bytes });

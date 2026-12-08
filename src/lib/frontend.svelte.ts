@@ -11,7 +11,6 @@ import type { AsyncStatus } from '@fuzdev/fuz_util/async.ts';
 import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 import type { Assignable, ClassConstructor, OmitStrict } from '@fuzdev/fuz_util/types.ts';
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
-import type { Logger } from '@fuzdev/fuz_util/log.ts';
 import { ActionRegistry } from '@fuzdev/fuz_app/actions/action_registry.ts';
 import { ActionEventPhase, type ActionSpecUnion } from '@fuzdev/fuz_app/actions/action_spec.ts';
 
@@ -82,11 +81,7 @@ import type { ActionOutputs } from './action_collections.ts';
 import { all_action_specs } from './action_specs.ts';
 import { create_frontend_action_handlers } from './frontend_action_handlers.ts';
 import { create_detached } from './reactive_helpers.svelte.ts';
-import {
-	QUIET_ACTION_METHODS,
-	bound_action_event_data,
-	create_quiet_action_log
-} from './action_helpers.ts';
+import { QUIET_ACTION_METHODS, bound_action_event_data } from './action_helpers.ts';
 
 // TODO this is over-used, see also `app_context` for the user pattern
 export const frontend_context = create_context<Frontend>();
@@ -171,15 +166,6 @@ export interface FrontendOptions extends OmitStrict<CellOptions<typeof FrontendJ
  */
 export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEnvironment {
 	readonly executor: ActionExecutor = 'frontend';
-	// TODO make this a fuz_util `Logger` once `log.ts` loads in the browser —
-	// today it imports `node:util` and reads `process` at module load.
-	/**
-	 * Where fuz_app's dispatcher reports warnings and errors: the console,
-	 * minus the failed sends of the quiet methods (`QUIET_ACTION_METHODS`).
-	 * The dispatch path reads only the `ActionLog` surface of it.
-	 */
-	readonly log: Logger = create_quiet_action_log() as unknown as Logger;
-
 	/**
 	 * App-wide cell registry, maps class names to constructor and tracks registered instances.
 	 */
@@ -417,7 +403,6 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 			// the intents are `app.intents`' alone
 			environment: {
 				executor: this.executor,
-				log: this.log,
 				lookup_action_handler: (method, phase) => this.lookup_action_handler(method, phase),
 				lookup_action_spec: (method) => {
 					const spec = this.lookup_action_spec(method);
@@ -461,7 +446,6 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 				peer: this.peer,
 				environment: {
 					executor: this.executor,
-					log: this.log,
 					lookup_action_handler: (method, phase) => this.lookup_action_handler(method, phase),
 					lookup_action_spec: (method) => {
 						const spec = this.lookup_action_spec(method);
