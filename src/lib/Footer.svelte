@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 
-	import { logo_zzz } from './logos.ts';
+	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 
 	const site = site_context.get();
 </script>

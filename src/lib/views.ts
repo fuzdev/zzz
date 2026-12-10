@@ -25,7 +25,7 @@ import {
 	icon_tab
 } from '@fuzdev/fuz_ui/icons.ts';
 
-import { logo_zzz } from './logos.ts';
+import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 import { icon_microphone } from './media_icons.ts';
 import {
 	EditorViewName,

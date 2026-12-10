@@ -2,7 +2,7 @@
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 	import Icon from './Icon.svelte';
 
-	import { logo_zzz } from './logos.ts';
+	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 	import CapabilityWebsocket from './CapabilityWebsocket.svelte';
 	import CapabilityFilesystem from './CapabilityFilesystem.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';

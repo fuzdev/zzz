@@ -44,7 +44,7 @@
 	import { page } from '$app/state';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 
-	import { logo_zzz } from './logos.ts';
+	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 	import NavLink from './NavLink.svelte';
 	import Icon from './Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';

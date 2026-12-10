@@ -44,7 +44,7 @@
 	import WorkspaceSync from '#lib/WorkspaceSync.svelte';
 	import { library_context } from '#lib/library.ts';
 	import { SiteState, site_context } from '@fuzdev/fuz_ui/site.svelte.ts';
-	import { logo_zzz } from '#lib/logos.ts';
+	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 	import { library_json_from_modules } from '@fuzdev/fuz_util/library_json.ts';
 	import pkg_json from 'virtual:pkg.json';
 	import { ProviderJson } from '#lib/provider.svelte.ts';
