@@ -8,8 +8,8 @@
 	import type { Thread } from './thread.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { icon_delete, icon_model, icon_remove, icon_thread } from '@fuzdev/fuz_ui/icons.ts';
-	import ContextmenuEntryToggle from './ContextmenuEntryToggle.svelte';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuToggleEntry from '@fuzdev/fuz_ui/ContextmenuToggleEntry.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import ModelPickerDialog from './ModelPickerDialog.svelte';
 
 	const {
@@ -42,7 +42,7 @@
 		{#snippet menu()}
 			<!-- its file parts' contents are loaded on click when they aren't yet, a failed read retried once -->
 			{#if thread.content || thread.content_loading}
-				<ContextmenuEntryCopyToClipboard
+				<ContextmenuCopyEntry
 					content={thread.content}
 					load_content={thread.content_pending_read ? () => thread.load_content() : undefined}
 					label="copy conversation"
@@ -65,7 +65,7 @@
 				</ContextmenuEntry>
 			{/if}
 
-			<ContextmenuEntryToggle bind:enabled={thread.enabled} label="thread" />
+			<ContextmenuToggleEntry bind:enabled={thread.enabled} label="thread" />
 
 			<ContextmenuEntry
 				icon={icon_model}

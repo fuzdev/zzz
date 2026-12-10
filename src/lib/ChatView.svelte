@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { slide } from 'svelte/transition';
 	import Details from '@fuzdev/fuz_ui/Details.svelte';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 
 	import { Chat } from './chat.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { icon_chat, icon_delete, icon_thread, icon_view } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ThreadList from './ThreadList.svelte';
 	import ChatViewSimple from './ChatViewSimple.svelte';
 	import ChatViewMulti from './ChatViewMulti.svelte';

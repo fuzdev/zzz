@@ -6,7 +6,7 @@
 	import type { Provider } from './provider.svelte.ts';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { icon_provider } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ExternalLink from './ExternalLink.svelte';
 	import ModelSummary from './ModelSummary.svelte';
 	import CapabilityProviderApi from './CapabilityProviderApi.svelte';

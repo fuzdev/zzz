@@ -2,7 +2,7 @@
 	import { icon_close } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 	import { create_pane_focus } from './pane_focus.svelte.ts';
 

@@ -10,7 +10,7 @@
 		PROJECT_DEGRADED_NOTICE
 	} from './project_helpers.ts';
 	import { icon_delete, icon_project } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ProjectRegistryEntries from './ProjectRegistryEntries.svelte';
 
 	/*

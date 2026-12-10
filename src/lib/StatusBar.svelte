@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PopoverButton from '@fuzdev/fuz_app/ui/PopoverButton.svelte';
+	import PopoverButton from '@fuzdev/fuz_ui/PopoverButton.svelte';
 	import {
 		icon_arrow_left,
 		icon_arrow_right,
@@ -10,7 +10,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_view_href } from './location.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ProjectList from './ProjectList.svelte';
 	import RecorderIndicator from './RecorderIndicator.svelte';
 	import StatusBarGit from './StatusBarGit.svelte';

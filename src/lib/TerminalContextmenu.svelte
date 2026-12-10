@@ -5,7 +5,7 @@
 	import { icon_arrow_right, icon_paste } from '@fuzdev/fuz_ui/icons.ts';
 	import type { Thunk } from '@fuzdev/fuz_util/function.ts';
 
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import { read_clipboard_text } from './terminal_paste.ts';
 
 	const {
@@ -48,7 +48,7 @@
 		<span>paste</span>
 	</ContextmenuEntry>
 	{#if get_terminal_text}
-		<ContextmenuEntryCopyToClipboard content={get_terminal_text} label="copy output" />
+		<ContextmenuCopyEntry content={get_terminal_text} label="copy output" />
 	{/if}
 	{#if move}
 		<ContextmenuEntry
@@ -62,6 +62,6 @@
 	{/if}
 	<!-- a bare shell (`terminal_open`) has no command to copy -->
 	{#if display_command}
-		<ContextmenuEntryCopyToClipboard content={'$ ' + display_command} label="copy command" />
+		<ContextmenuCopyEntry content={'$ ' + display_command} label="copy command" />
 	{/if}
 {/snippet}

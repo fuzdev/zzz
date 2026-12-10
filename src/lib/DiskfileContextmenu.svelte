@@ -19,7 +19,7 @@
 	} from '@fuzdev/fuz_ui/icons.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { delete_diskfile, prompt_rename_diskfile } from './diskfile_helpers.ts';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import DiskfileCopyPathEntries from './DiskfileCopyPathEntries.svelte';
 	import DiskfileHold from './DiskfileHold.svelte';
 	import { to_diskfile_content_kind } from './diskfile_content_kind.ts';
@@ -129,7 +129,7 @@
 						{#if (file.content_status !== 'unloadable' || file.content_error !== null) &&
 							(file.content === null ? file.size !== 0 : file.content !== '')
 						}
-							<ContextmenuEntryCopyToClipboard
+							<ContextmenuCopyEntry
 								content={file.content ?? undefined}
 								load_content={file.content_status === 'loaded'
 									? undefined

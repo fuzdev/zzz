@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { icon_settings } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import Settings from './Settings.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_keymap_labels } from './keymap.ts';

@@ -9,11 +9,11 @@
 
 	import type { PartUnion } from './part.svelte.ts';
 	import { icon_delete, icon_edit, icon_part } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import PartView from './PartView.svelte';
 	import { get_part_type_icon, type PartOwner } from './part_helpers.ts';
-	import ContextmenuEntryToggle from './ContextmenuEntryToggle.svelte';
+	import ContextmenuToggleEntry from '@fuzdev/fuz_ui/ContextmenuToggleEntry.svelte';
 
 	const {
 		part,
@@ -44,7 +44,7 @@
 					(part.content_status !== 'unloadable' || part.diskfile?.content_error != null) &&
 					(part.content == null ? part.diskfile?.size !== 0 : part.content !== ''))
 			}
-				<ContextmenuEntryCopyToClipboard
+				<ContextmenuCopyEntry
 					content={part.content ?? undefined}
 					load_content={part.type === 'diskfile' && part.content_status !== 'loaded'
 						? async () => {
@@ -58,7 +58,7 @@
 				/>
 			{/if}
 
-			<ContextmenuEntryToggle bind:enabled={part.enabled} label="part" />
+			<ContextmenuToggleEntry bind:enabled={part.enabled} label="part" />
 
 			<ContextmenuEntry
 				icon={icon_edit}

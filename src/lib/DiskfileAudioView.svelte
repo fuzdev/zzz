@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 	import PendingButton from '@fuzdev/fuz_ui/PendingButton.svelte';
 	import { icon_delete, icon_file, icon_stop } from '@fuzdev/fuz_ui/icons.ts';
 	import { to_error_message } from '@fuzdev/fuz_util/error.ts';
@@ -10,7 +10,7 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDetailsDrawer from './DiskfileDetailsDrawer.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import JobStatusView from './JobStatusView.svelte';
 	import TranscriptSegments from './TranscriptSegments.svelte';
 	import { DISKFILE_UNCOVERED_LABEL, delete_diskfile } from './diskfile_helpers.ts';

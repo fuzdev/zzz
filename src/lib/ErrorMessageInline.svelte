@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { icon_error } from '@fuzdev/fuz_ui/icons.ts';
 
 	const {

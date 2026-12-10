@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Turn } from './turn.svelte.ts';
 	import PartStats from './PartStats.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { get_part_type_icon } from './part_helpers.ts';
 	import PartEditorForText from './PartEditorForText.svelte';
 	import TurnContextmenu from './TurnContextmenu.svelte';

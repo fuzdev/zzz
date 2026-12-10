@@ -2,7 +2,7 @@
 	import type { PartUnion } from './part.svelte.ts';
 	import PartToggleButton from './PartToggleButton.svelte';
 	import PartRemoveButton from './PartRemoveButton.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import PartContextmenu from './PartContextmenu.svelte';
 	import DiskfilePartDraftLabel from './DiskfilePartDraftLabel.svelte';
 	import { get_part_type_icon, type PartOwner } from './part_helpers.ts';

@@ -8,7 +8,7 @@
 
 	import type { Model } from './model.svelte.ts';
 	import { icon_chat, icon_model } from '@fuzdev/fuz_ui/icons.ts';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import { to_tab_href } from './location.ts';
 
 	const {
@@ -34,7 +34,7 @@
 					icon={icon_model}
 				/>
 
-				<ContextmenuEntryCopyToClipboard content={model.name} label="copy name" />
+				<ContextmenuCopyEntry content={model.name} label="copy name" />
 
 				<ContextmenuEntry
 					icon={icon_chat}

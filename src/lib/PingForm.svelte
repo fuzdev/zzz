@@ -5,7 +5,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { icon_action_request_response, icon_ping, icon_xmark } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { PING_HISTORY_MAX, type PingData } from './capabilities.svelte.ts';
 
 	const {

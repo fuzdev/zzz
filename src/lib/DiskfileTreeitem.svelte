@@ -16,7 +16,7 @@
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDirectoryContextmenu from './DiskfileDirectoryContextmenu.svelte';
 	import DiskfileStatusLabel from './DiskfileStatusLabel.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import {
 		to_diskfile_status,
 		to_diskfile_status_label,

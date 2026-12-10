@@ -14,7 +14,7 @@
 		icon_remove,
 		icon_view
 	} from '@fuzdev/fuz_ui/icons.ts';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import ModelPickerDialog from './ModelPickerDialog.svelte';
 
 	const {
@@ -55,7 +55,7 @@
 			</ContextmenuEntry>
 
 			<!-- TODO @many maybe a copy submenu on this item with copy id, name, etc, leverage generic cells -->
-			<ContextmenuEntryCopyToClipboard content={chat.id} label="copy id" />
+			<ContextmenuCopyEntry content={chat.id} label="copy id" />
 
 			{#if chat.threads.length}
 				<ContextmenuEntry
@@ -73,11 +73,7 @@
 			{/if}
 
 			{#if chat.main_input}
-				<ContextmenuEntryCopyToClipboard
-					content={chat.main_input}
-					label="copy input"
-					preview_limit={30}
-				/>
+				<ContextmenuCopyEntry content={chat.main_input} label="copy input" preview_limit={30} />
 
 				<ContextmenuEntry
 					icon={icon_remove}

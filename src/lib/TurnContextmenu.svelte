@@ -9,8 +9,8 @@
 
 	import type { Turn } from './turn.svelte.ts';
 	import { icon_edit, icon_turn } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import TurnView from './TurnView.svelte';
 
 	const {
@@ -32,7 +32,7 @@
 		{#snippet menu()}
 			<!-- its file parts' contents are loaded on click when they aren't yet, a failed read retried once -->
 			{#if turn.content || turn.content_loading}
-				<ContextmenuEntryCopyToClipboard
+				<ContextmenuCopyEntry
 					content={turn.content}
 					load_content={turn.content_pending_read ? () => turn.load_content() : undefined}
 					label="copy content"
@@ -50,7 +50,7 @@
 			</ContextmenuEntry>
 
 			{#if turn.request}
-				<ContextmenuEntryCopyToClipboard
+				<ContextmenuCopyEntry
 					content={() => JSON.stringify(turn.request, null, 2)}
 					label="copy request data"
 					preview=""
@@ -58,7 +58,7 @@
 			{/if}
 
 			{#if turn.response}
-				<ContextmenuEntryCopyToClipboard
+				<ContextmenuCopyEntry
 					content={() => JSON.stringify(turn.response, null, 2)}
 					label="copy response data"
 					preview=""

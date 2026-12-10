@@ -2,7 +2,7 @@
 	import type { PartUnion } from './part.svelte.ts';
 	import XmlTagControls from './XmlTagControls.svelte';
 	import PartStats from './PartStats.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { get_part_type_icon, type PartOwner } from './part_helpers.ts';
 	import PartEditorForText from './PartEditorForText.svelte';
 	import PartContextmenu from './PartContextmenu.svelte';

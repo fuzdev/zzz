@@ -4,7 +4,7 @@
 	import { icon_add, icon_sort } from '@fuzdev/fuz_ui/icons.ts';
 
 	import ChatList from './ChatList.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import ChatsContextmenu from './ChatsContextmenu.svelte';
 	import TutorialForDatabase from './TutorialForDatabase.svelte';

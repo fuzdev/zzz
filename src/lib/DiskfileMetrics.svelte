@@ -2,7 +2,7 @@
 	import { fade, slide } from 'svelte/transition';
 
 	import { icon_arrow_right } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 
 	const {

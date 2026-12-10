@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { icon_capability } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import Footer from './Footer.svelte';
 	import CapabilitiesView from './CapabilitiesView.svelte';
 	import TimeWidget from './TimeWidget.svelte';

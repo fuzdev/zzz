@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import { to_diskfile_copy_paths } from './diskfile_helpers.ts';
 
 	/**
@@ -27,10 +27,10 @@
 	const copies = $derived(to_diskfile_copy_paths(path, diskfiles.indexed_roots));
 </script>
 
-<ContextmenuEntryCopyToClipboard content={copies.absolute} label="copy path" />
+<ContextmenuCopyEntry content={copies.absolute} label="copy path" />
 {#if !root}
 	{#if copies.relative}
-		<ContextmenuEntryCopyToClipboard content={copies.relative} label="copy relative path" />
+		<ContextmenuCopyEntry content={copies.relative} label="copy relative path" />
 	{/if}
-	<ContextmenuEntryCopyToClipboard content={copies.name} label="copy name" />
+	<ContextmenuCopyEntry content={copies.name} label="copy name" />
 {/if}

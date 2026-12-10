@@ -8,7 +8,7 @@
 	import type { Action } from './action.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { icon_delete, icon_log } from '@fuzdev/fuz_ui/icons.ts';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 
 	const {
 		action,
@@ -27,11 +27,11 @@
 	<ContextmenuSubmenu icon={icon_log}>
 		action
 		{#snippet menu()}
-			<ContextmenuEntryCopyToClipboard content={action.method} label="copy method" />
+			<ContextmenuCopyEntry content={action.method} label="copy method" />
 
-			<ContextmenuEntryCopyToClipboard content={action.id} label="copy id" />
+			<ContextmenuCopyEntry content={action.id} label="copy id" />
 
-			<ContextmenuEntryCopyToClipboard
+			<ContextmenuCopyEntry
 				content={() => action.json_serialized}
 				label="copy json data"
 				show_preview={false}

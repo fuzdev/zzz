@@ -4,7 +4,7 @@
 	import type { DiskfilePath } from './diskfile_types.ts';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import { icon_file } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import DiskfileStatusLabel from './DiskfileStatusLabel.svelte';
 	import { to_diskfile_status, to_diskfile_status_label } from './diskfile_helpers.ts';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { icon_tab } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from '#lib/Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { Browser } from './browser.svelte.ts';
 	import { sample_tabs } from './sample_tabs.ts';
 	import BrowserView from './BrowserView.svelte';

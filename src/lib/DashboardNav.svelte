@@ -46,7 +46,7 @@
 
 	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 	import NavLink from './NavLink.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { SidebarViewName } from './action_specs.ts';
 	import { EXPERIMENTAL_VIEW_NAMES, RAIL_PAGE_VIEW_NAMES, VIEWS } from './views.ts';

@@ -5,13 +5,13 @@
 	import { formatDuration, intervalToDuration } from 'date-fns';
 	import { BROWSER } from 'esm-env';
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { Socket } from './socket.svelte.ts';
 	import { icon_cancel, icon_connect, icon_disconnect, icon_reset } from '@fuzdev/fuz_ui/icons.ts';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { format_placeholder } from './helpers.ts';
 	import { format_ms_to_readable, format_timestamp } from './time_helpers.ts';
 	import {

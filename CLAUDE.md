@@ -263,11 +263,10 @@ Details: ./docs/development.md § Adding a New Action.
 - Import the real source extension (`.ts` / `.svelte.ts` / `.svelte`)
 - Prefer pure functions; mark mutations with the `@mutates` JSDoc tag
 - UI uses fuz_css style variables and semantic classes, not inline styles
-- Icons beside text use `Icon` (`Icon.svelte`: a `1em`, inline,
-  unshrinkable `Svg`); a bare `Svg` is `var(--font_size, auto)`-sized
-  (`auto` outside headings and `font_size_*` classes) and fuz_css makes
-  `svg` a block capped at `max-width: 100%`, so use it only with an
-  explicit `size`
+- Icons beside text use fuz_ui's `Icon` (a `1em`, inline, unshrinkable
+  `Svg`, decorative unless given `label`, so an icon that's a button's only
+  content needs the button's `title` or the icon's `label`); a bare `Svg`
+  scales to its container, so use it only with an explicit `size`
 - A `Contextmenu` wrapper is `display: contents` — put layout classes on an
   inner element, not on the wrapper (it has no `attrs` prop)
 

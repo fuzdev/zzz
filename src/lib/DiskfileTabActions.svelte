@@ -3,7 +3,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { DISKFILE_DETAILS_DRAWER_ID } from './DiskfileDetailsDrawer.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 
 	/*

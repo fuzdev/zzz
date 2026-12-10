@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { icon_close, icon_pause, icon_stop } from '@fuzdev/fuz_ui/icons.ts';
 
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { to_home_path } from './diskfile_helpers.ts';
 	import { icon_record } from './media_icons.ts';
 	import type { Recorder } from './recorder.svelte.ts';

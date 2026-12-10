@@ -16,7 +16,7 @@
 		icon_sort,
 		icon_project
 	} from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { prompt_create_diskfile, to_home_path } from './diskfile_helpers.ts';
 	import { create_sidebar_link_onclick } from './nav.ts';
 	import type { DiskfileCreateKind, DiskfileTreeDirRow } from './diskfile_tree_state.svelte.ts';

@@ -3,7 +3,7 @@
 	import ActionDetail from './ActionDetail.svelte';
 	import DashboardHeader from './DashboardHeader.svelte';
 	import { icon_log } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { Action } from './action.svelte.ts';
 	import { app_context } from './app.svelte.ts';
 	import TimeWidget from './TimeWidget.svelte';

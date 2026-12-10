@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 	import { icon_delete, icon_file } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
@@ -7,7 +7,7 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 	import DiskfileDetailsDrawer from './DiskfileDetailsDrawer.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { DISKFILE_UNCOVERED_LABEL, delete_diskfile } from './diskfile_helpers.ts';
 	import { to_file_bytes_url } from './file_bytes.ts';
 

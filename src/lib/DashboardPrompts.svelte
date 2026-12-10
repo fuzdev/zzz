@@ -2,7 +2,7 @@
 	import { fade } from 'svelte/transition';
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
 	import { random_item } from '@fuzdev/fuz_util/random.ts';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 
 	import PartView from './PartView.svelte';
 	import {
@@ -14,7 +14,7 @@
 		icon_remove,
 		icon_sort
 	} from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import PromptStats from './PromptStats.svelte';
 	import PartList from './PartList.svelte';

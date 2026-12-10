@@ -3,7 +3,7 @@
 	import { to_tab_href } from './location.ts';
 	import ChatContextmenu from './ChatContextmenu.svelte';
 	import { icon_chat } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { Chat } from './chat.svelte.ts';
 	import { create_chat_link_onclick } from './nav.ts';
 

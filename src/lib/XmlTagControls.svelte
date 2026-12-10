@@ -4,7 +4,7 @@
 	import type { PartUnion } from './part.svelte.ts';
 	import XmlAttributeEditor from './XmlAttributeEditor.svelte';
 	import { icon_add } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { format_placeholder } from './helpers.ts';
 
 	const {

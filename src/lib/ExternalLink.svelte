@@ -11,7 +11,7 @@
 	import type { Snippet } from 'svelte';
 	import { logo_github } from '@fuzdev/fuz_ui/logos.ts';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
 
 	import { logo_chatgpt, logo_claude, logo_gemini } from './logos.ts';

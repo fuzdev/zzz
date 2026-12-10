@@ -4,7 +4,7 @@
 	import { icon_double_chevron_right, icon_remove } from '@fuzdev/fuz_ui/icons.ts';
 	import ContextmenuBase from '@fuzdev/fuz_ui/Contextmenu.svelte';
 	import ContextmenuEntry from '@fuzdev/fuz_ui/ContextmenuEntry.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_editor_tab_kind } from './editor_tab_kinds.ts';

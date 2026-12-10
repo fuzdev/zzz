@@ -54,7 +54,7 @@
 	import DiskfileCompareView, { return_focus_on_compare_stop } from './DiskfileCompareView.svelte';
 	import TutorialForDiskfiles from './TutorialForDiskfiles.svelte';
 	import DiskfileLoadingNotice from './DiskfileLoadingNotice.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { DISKFILE_UNCOVERED_LABEL, to_diskfile_unloaded_message } from './diskfile_helpers.ts';
 	import { lang_for_path } from './path_lang.ts';
 	import { has_open_modal_dialog } from './keymap.ts';

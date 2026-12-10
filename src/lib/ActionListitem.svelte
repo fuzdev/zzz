@@ -3,7 +3,7 @@
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 
 	import { icon_error } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import type { Action } from './action.svelte.ts';
 	import { get_icon_for_action_method, get_icon_for_action_kind } from './action_icons.ts';

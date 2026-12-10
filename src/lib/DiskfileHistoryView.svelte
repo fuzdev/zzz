@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { slide } from 'svelte/transition';
 	import type { SvelteHTMLElements } from 'svelte/elements';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';

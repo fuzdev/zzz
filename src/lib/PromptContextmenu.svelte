@@ -15,7 +15,7 @@
 		icon_prompt,
 		icon_remove
 	} from '@fuzdev/fuz_ui/icons.ts';
-	import ContextmenuEntryCopyToClipboard from './ContextmenuEntryCopyToClipboard.svelte';
+	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import DiskfilePickerDialog from './DiskfilePickerDialog.svelte';
 
 	const {
@@ -39,7 +39,7 @@
 		{#snippet menu()}
 			<!-- TODO @many maybe a copy submenu on this item with copy id, name, etc, leverage generic cells -->
 			<!-- its file parts' contents are loaded on click when they aren't yet, a failed read retried once -->
-			<ContextmenuEntryCopyToClipboard
+			<ContextmenuCopyEntry
 				content={prompt.content}
 				load_content={prompt.content_pending_read ? () => prompt.load_content() : undefined}
 				label="copy content"

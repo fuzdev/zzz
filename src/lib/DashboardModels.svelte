@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { icon_model } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ModelSummary from './ModelSummary.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 

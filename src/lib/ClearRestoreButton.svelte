@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { icon_clear, icon_restore } from '@fuzdev/fuz_ui/icons.ts';
 
 	import ToggleButton from './ToggleButton.svelte';

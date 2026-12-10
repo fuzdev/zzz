@@ -5,7 +5,7 @@
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { icon_arrow_right } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ErrorMessage from './ErrorMessage.svelte';
 	import { SERVER_URL } from './constants.ts';
 	import PingForm from './PingForm.svelte';

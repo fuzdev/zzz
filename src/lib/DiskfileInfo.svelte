@@ -3,7 +3,7 @@
 
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import { icon_file } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 	import DiskfileMetrics from './DiskfileMetrics.svelte';
 

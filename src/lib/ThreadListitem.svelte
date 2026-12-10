@@ -1,11 +1,11 @@
 <script lang="ts">
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 	import { is_interactive } from '@fuzdev/fuz_util/dom.ts';
 
 	import type { Chat } from './chat.svelte.ts';
 	import type { Thread } from './thread.svelte.ts';
 	import { icon_remove } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ThreadContextmenu from './ThreadContextmenu.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import ThreadToggleButton from './ThreadToggleButton.svelte';

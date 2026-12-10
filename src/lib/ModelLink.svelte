@@ -4,7 +4,7 @@
 	import { DEV } from 'esm-env';
 
 	import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import type { Model } from './model.svelte.ts';
 	import ProviderLogo from './ProviderLogo.svelte';

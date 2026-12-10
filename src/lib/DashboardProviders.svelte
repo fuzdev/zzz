@@ -4,7 +4,7 @@
 	import ProviderLink from './ProviderLink.svelte';
 	import ModelLink from './ModelLink.svelte';
 	import { icon_checkmark, icon_error, icon_provider } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import ExternalLink from './ExternalLink.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';

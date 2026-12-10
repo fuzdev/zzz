@@ -10,7 +10,7 @@
 		icon_drag,
 		icon_refresh
 	} from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from '#lib/Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { format_placeholder } from '#lib/helpers.ts';
 	import type { Browser } from './browser.svelte.ts';
 	import BrowserTabContent from './BrowserTabContent.svelte';

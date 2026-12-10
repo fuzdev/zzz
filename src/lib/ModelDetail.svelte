@@ -9,7 +9,7 @@
 	import type { Model } from './model.svelte.ts';
 	import { icon_add, icon_error, icon_model } from '@fuzdev/fuz_ui/icons.ts';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { frontend_context } from './frontend.svelte.ts';
 	import ModelContextmenu from './ModelContextmenu.svelte';
 	import { to_location_path } from './location.ts';

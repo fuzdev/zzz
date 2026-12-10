@@ -2,8 +2,8 @@
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
 	import PasteFromClipboard from '@fuzdev/fuz_ui/PasteFromClipboard.svelte';
 	import { slide } from 'svelte/transition';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
-	import type { Position } from '@fuzdev/fuz_app/ui/position_helpers.ts';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
+	import type { Position } from '@fuzdev/fuz_ui/position_helpers.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { Diskfile } from './diskfile.svelte.ts';
@@ -12,7 +12,7 @@
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { icon_delete, icon_paste } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { delete_diskfile } from './diskfile_helpers.ts';
 
 	const {

@@ -12,7 +12,7 @@
 	import ModelContextmenu from './ModelContextmenu.svelte';
 	import ContentEditor from './ContentEditor.svelte';
 	import { icon_error, icon_send, icon_stop } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	// TODO no longer uses `Chat`, maybe rename to `ThreadView` or similar?
 

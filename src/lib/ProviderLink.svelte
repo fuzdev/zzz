@@ -6,7 +6,7 @@
 
 	import type { SvgData } from '@fuzdev/fuz_ui/svg.ts';
 	import { icon_provider } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import type { Provider } from './provider.svelte.ts';
 	import ProviderLogo from './ProviderLogo.svelte';

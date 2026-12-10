@@ -49,7 +49,7 @@
 	import { lang_for_path } from './path_lang.ts';
 	import { DISKFILE_COMPARE_FOLD_MAX_LENGTH } from './diskfile_compare.ts';
 	import { format_time } from './time_helpers.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	let {
 		editor_state,

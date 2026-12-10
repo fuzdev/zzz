@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { icon_play, icon_add, icon_remove } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import type { TerminalPreset } from './terminal_preset.svelte.ts';
 	import { parse_terminal_command } from './terminal_helpers.ts';
@@ -77,8 +77,12 @@
 					class="preset-input preset-input-command"
 					onkeydown={handle_add_keydown}
 				/>
-				<button type="button" onclick={handle_add_submit}><Icon data={icon_add} /></button>
-				<button type="button" onclick={() => (adding = false)}><Icon data={icon_remove} /></button>
+				<button type="button" onclick={handle_add_submit} title="save preset">
+					<Icon data={icon_add} />
+				</button>
+				<button type="button" onclick={() => (adding = false)} title="cancel">
+					<Icon data={icon_remove} />
+				</button>
 			</span>
 		{:else}
 			<button type="button" onclick={() => (adding = true)} title="add preset">

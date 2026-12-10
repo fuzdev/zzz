@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 	import CapabilityWebsocket from './CapabilityWebsocket.svelte';

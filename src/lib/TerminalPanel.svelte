@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import PopoverButton from '@fuzdev/fuz_app/ui/PopoverButton.svelte';
+	import PopoverButton from '@fuzdev/fuz_ui/PopoverButton.svelte';
 	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 	import { icon_add, icon_remove, icon_retry } from '@fuzdev/fuz_ui/icons.ts';
 
 	import { frontend_context } from './frontend.svelte.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import TerminalBodyView from './TerminalBodyView.svelte';
 	import TerminalPresetBar from './TerminalPresetBar.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';

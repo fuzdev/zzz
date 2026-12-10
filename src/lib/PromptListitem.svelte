@@ -2,7 +2,7 @@
 	import NavLink from './NavLink.svelte';
 	import { to_tab_href } from './location.ts';
 	import { icon_prompt } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import PromptContextmenu from './PromptContextmenu.svelte';
 	import type { Prompt } from './prompt.svelte.ts';
 	import { create_view_link_onclick } from './nav.ts';

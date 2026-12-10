@@ -8,7 +8,7 @@
 	import ChatList from './ChatList.svelte';
 	import ModelLink from './ModelLink.svelte';
 	import { icon_add, icon_model, icon_provider } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { logo_zzz } from '@fuzdev/fuz_ui/logos.ts';
 	import PageFooter from './PageFooter.svelte';
 	import { create_sidebar_link_onclick, create_view_link_onclick } from './nav.ts';

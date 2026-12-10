@@ -1,12 +1,12 @@
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import type { OmitStrict } from '@fuzdev/fuz_util/types.ts';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 
 	import type { PartUnion } from './part.svelte.ts';
 	import type { PartOwner } from './part_helpers.ts';
 	import { icon_remove } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	const {
 		part,

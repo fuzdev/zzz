@@ -3,13 +3,13 @@
 	import { format } from 'date-fns';
 	import { SvelteMap } from 'svelte/reactivity';
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
-	import ConfirmButton from '@fuzdev/fuz_app/ui/ConfirmButton.svelte';
-	import PopoverButton from '@fuzdev/fuz_app/ui/PopoverButton.svelte';
+	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
+	import PopoverButton from '@fuzdev/fuz_ui/PopoverButton.svelte';
 
 	import type { Socket, QueuedMessage, FailedMessage } from './socket.svelte.ts';
 	import { icon_close, icon_info, icon_remove, icon_retry } from '@fuzdev/fuz_ui/icons.ts';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { format_timestamp } from './time_helpers.ts';
 	import { DURATION_SM } from './helpers.ts';
 
@@ -257,6 +257,7 @@
 											<button
 												type="button"
 												class="icon-button plain font_size_xs"
+												title="close"
 												onclick={() => popover.hide()}
 											>
 												<Icon data={icon_close} />

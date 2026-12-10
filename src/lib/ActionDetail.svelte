@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
 
-	import Icon from './Icon.svelte';
+	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import { get_icon_for_action_kind } from './action_icons.ts';
 	import type { Action } from './action.svelte.ts';
