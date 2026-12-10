@@ -85,7 +85,7 @@
 				<ThreadToggleButton {thread} />
 				<ConfirmButton
 					onconfirm={() => chat.remove_thread(thread.id)}
-					class="icon-button plain"
+					class="plain"
 					title="delete thread"
 				>
 					<Icon data={icon_remove} />

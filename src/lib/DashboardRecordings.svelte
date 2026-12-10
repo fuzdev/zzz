@@ -195,7 +195,7 @@
 						{#if !is_recording}
 							<ConfirmButton
 								onconfirm={() => delete_recording(path)}
-								class="plain icon-button"
+								class="plain"
 								title={transcripts.length > 0
 									? 'delete the recording and its transcripts'
 									: 'delete the recording'}

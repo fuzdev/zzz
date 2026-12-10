@@ -26,7 +26,7 @@
 			<p class="flex:1 text_50 mb_0">nothing here yet — a chat beside the editor is planned</p>
 			<button
 				type="button"
-				class="icon-button sized_sm plain"
+				class="sized_sm plain"
 				aria-label="hide the auxbar"
 				title={hide_title}
 				onclick={() => app.intents.auxbar_toggle({ show: false })}

@@ -136,7 +136,7 @@
 					{#if socket.connected}
 						<button
 							type="button"
-							class="icon-button plain font_size_sm"
+							class="plain font_size_sm"
 							title="retry selected messages"
 							onclick={retry_selected}
 							transition:slide
@@ -145,12 +145,7 @@
 						</button>
 					{/if}
 
-					<ConfirmButton
-						onconfirm={remove_selected}
-						popover_button_attrs={{ class: 'icon-button palette_c font_size_sm' }}
-						class="icon-button plain"
-						title="remove selected messages"
-					>
+					<ConfirmButton onconfirm={remove_selected} class="plain" title="remove selected messages">
 						<Icon data={icon_remove} />
 					</ConfirmButton>
 				</div>
@@ -238,7 +233,7 @@
 							<!-- Message details in popover -->
 							<PopoverButton
 								position="left"
-								class="icon-button plain font_size_sm"
+								class="plain font_size_sm"
 								title="view message details"
 							>
 								<Svg data={icon_info} size="var(--font_size_lg)" />
@@ -256,7 +251,7 @@
 											<h3 class="mt_xs">message details</h3>
 											<button
 												type="button"
-												class="icon-button plain font_size_xs"
+												class="plain font_size_xs"
 												title="close"
 												onclick={() => popover.hide()}
 											>
@@ -275,7 +270,7 @@
 							{#if type === 'queued' || (type === 'failed' && socket.connected)}
 								<button
 									type="button"
-									class="icon-button plain font_size_sm"
+									class="plain font_size_sm"
 									title="retry message"
 									onclick={() => retry_queued_message(message)}
 								>
@@ -286,8 +281,7 @@
 							<ConfirmButton
 								onconfirm={() => remove_message(message.id)}
 								position="center"
-								popover_button_attrs={{ class: 'icon-button palette_c font_size_sm' }}
-								class="icon-button plain font_size_sm"
+								class="plain font_size_sm"
 								title="remove message"
 							>
 								<Icon data={icon_remove} />

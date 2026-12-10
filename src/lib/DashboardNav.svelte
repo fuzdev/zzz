@@ -103,7 +103,7 @@
 		{@const shown = panes.sidebar.show && sidebar_view === view}
 		<button
 			type="button"
-			class="rail-item icon-button plain selectable"
+			class="rail-item plain selectable"
 			class:selected={shown}
 			aria-label={label}
 			title={label}

@@ -106,7 +106,7 @@
 					content = new_content;
 					focus();
 				}}
-				class="plain icon-button font_size_lg"
+				class="plain font_size_lg"
 			>
 				<!-- TODO should be default -->
 				<Icon data={icon_paste} />

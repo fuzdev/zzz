@@ -371,10 +371,10 @@ describe('every file view keeps its details in the drawer', () => {
 		});
 
 		// delete is the first action in the editors' drawers when a file isn't loaded, so their
-		// confirmation opens right, into the panel; the audio and transcript rows always have a
-		// button before delete, so `ConfirmButton`'s default, `left`, opens over it, inside the
-		// panel - `right` would push it past the panel's edge on a full row (the transcript's, with
-		// "open audio")
+		// confirmation opens right, into the panel; the other views' rows have a button before
+		// delete, so theirs pass `left`, opening over it, inside the panel - `right`
+		// would push it past the panel's edge on a full row (the transcript's, with "open audio"),
+		// and `ConfirmButton`'s default, below, past the drawer's bottom
 		const opens_right = name === 'DiskfileEditorView' || name === 'DiskfileMarkdownView';
 		test(`${name}'s delete confirmation opens inside the drawer, ${opens_right ? 'right' : 'left'}`, async () => {
 			const diskfile = await write_file(path, contents);

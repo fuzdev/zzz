@@ -26,8 +26,8 @@ export const monkeypatch_zzz_for_tests = <T extends Frontend>(app: T): T => {
 
 /**
  * An element's text as a browser names it, which jsdom can't: without the subtrees
- * hidden by `aria-hidden` or an inline `visibility: hidden` (`ToggleButton`'s
- * sizing copies of its labels), whitespace collapsed.
+ * hidden by `aria-hidden` (like `SwapButton`'s form not shown) or an inline
+ * `visibility: hidden`, whitespace collapsed.
  */
 export const to_visible_text = (el: Element): string => {
 	const parts: Array<string> = [];

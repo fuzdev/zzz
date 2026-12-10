@@ -69,7 +69,7 @@
 			<div class="browser_nav_buttons flex gap_xs">
 				<button
 					type="button"
-					class="icon-button plain p_xs border_radius_lg"
+					class="plain p_xs border_radius_lg"
 					title="back"
 					onclick={() => browser.go_back()}
 					disabled
@@ -78,7 +78,7 @@
 				</button>
 				<button
 					type="button"
-					class="icon-button plain p_xs border_radius_lg"
+					class="plain p_xs border_radius_lg"
 					title="forward"
 					onclick={() => browser.go_forward()}
 					disabled
@@ -87,7 +87,7 @@
 				</button>
 				<button
 					type="button"
-					class="icon-button plain p_xs border_radius_lg"
+					class="plain p_xs border_radius_lg"
 					title="refresh"
 					onclick={() => browser.refresh()}
 				>
@@ -115,7 +115,7 @@
 			<div class="flex gap_xs">
 				<button
 					type="button"
-					class="icon-button plain p_xs"
+					class="plain p_xs"
 					title="main menu"
 					onclick={() => {
 						// eslint-disable-next-line no-alert

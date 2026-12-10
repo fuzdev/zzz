@@ -47,7 +47,7 @@
 				</a>
 				<button
 					type="button"
-					class="plain icon-button font_size_md"
+					class="plain font_size_md"
 					title="create new chat"
 					onclick={() => {
 						app.chats.add(undefined, true);
@@ -83,7 +83,7 @@
 				</a>
 				<button
 					type="button"
-					class="plain icon-button font_size_md"
+					class="plain font_size_md"
 					title="create new prompt"
 					onclick={() => {
 						app.prompts.show(app.prompts.add().id, true);

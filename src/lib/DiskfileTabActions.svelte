@@ -29,7 +29,7 @@
 {#if tab.diskfile}
 	<button
 		type="button"
-		class="icon-button plain border-radius:0 align-self:flex-start"
+		class="plain border-radius:0 align-self:flex-start"
 		aria-label={details_title}
 		title={details_title}
 		aria-expanded={app.workspace.show_diskfile_details}

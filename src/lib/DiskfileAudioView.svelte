@@ -283,7 +283,8 @@
 				{/if}
 				<ConfirmButton
 					onconfirm={() => delete_diskfile(app.diskfiles, diskfile.path)}
-					class="plain icon-button"
+					position="left"
+					class="plain"
 					title="delete file"
 				>
 					<Icon data={icon_delete} />

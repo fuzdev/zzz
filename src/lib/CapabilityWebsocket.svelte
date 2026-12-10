@@ -116,7 +116,7 @@
 					/>
 					<button
 						type="button"
-						class="icon-button plain"
+						class="plain"
 						title={has_undo_state ? `undo to ${previous_url}` : 'reset url to default'}
 						disabled={is_default_url && !has_undo_state}
 						onclick={() => {
@@ -212,7 +212,7 @@
 					<div class="row flex:1 gap_xs" transition:slide>
 						<button
 							type="button"
-							class="palette_d font_size_xl icon-button plain"
+							class="palette_d font_size_xl plain"
 							title="cancel reconnection attempt"
 							onclick={() => {
 								socket.cancel_reconnect();
@@ -308,8 +308,10 @@
 			</div>
 
 			<div class="flex justify-content:end">
+				<!-- left: below or right would leave the panel from its bottom-right corner -->
 				<ConfirmButton
 					onconfirm={reset_to_defaults}
+					position="left"
 					class="plain font_size_sm sized_sm font-weight:600"
 				>
 					reset to defaults
@@ -317,7 +319,7 @@
 					{#snippet popover_content(popover)}
 						<button
 							type="button"
-							class="palette_c icon-button"
+							class="palette_c"
 							title="confirm reset settings"
 							onclick={() => {
 								reset_to_defaults();

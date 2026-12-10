@@ -20,7 +20,7 @@
 		editor_state,
 		readonly = false,
 		auto_save = false,
-		delete_position,
+		delete_position = 'left',
 		tab
 	}: {
 		diskfile: Diskfile;
@@ -28,8 +28,9 @@
 		readonly?: boolean | undefined;
 		auto_save?: boolean | undefined;
 		/**
-		 * Where the delete confirmation opens, `ConfirmButton`'s `left` by default - delete can be
-		 * the row's first button, so a container that clips at its left edge opens it elsewhere.
+		 * Where the delete confirmation opens, `left` by default (not `ConfirmButton`'s below) -
+		 * delete can be the row's first button, so a container that clips at its left edge opens
+		 * it elsewhere.
 		 */
 		delete_position?: Position | undefined;
 		/**
@@ -55,7 +56,7 @@
 			onclipboardtext={(text) => {
 				editor_state.current_content += text;
 			}}
-			class="plain icon-button font_size_lg"
+			class="plain font_size_lg"
 		>
 			<Icon data={icon_paste} />
 		</PasteFromClipboard>
@@ -87,7 +88,7 @@
 	<ConfirmButton
 		onconfirm={() => delete_diskfile(app.diskfiles, diskfile.path)}
 		position={delete_position}
-		class="plain icon-button"
+		class="plain"
 		title="delete file"
 	>
 		<Icon data={icon_delete} />

@@ -191,11 +191,6 @@ input.input-xs {
 	height: var(--input_height);
 }
 
-/* TODO remove after switching to svg icons */
-.icon-button {
-	font-weight: 400;
-}
-
 .listitem {
 	width: 100%;
 	border-radius: 0;

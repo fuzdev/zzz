@@ -180,7 +180,8 @@
 					{/if}
 					<ConfirmButton
 						onconfirm={() => delete_diskfile(app.diskfiles, diskfile.path)}
-						class="plain icon-button"
+						position="left"
+						class="plain"
 						title="delete this transcript — the audio can then be transcribed again"
 					>
 						<Icon data={icon_delete} />

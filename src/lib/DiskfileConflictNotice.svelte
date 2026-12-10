@@ -5,7 +5,7 @@
 	import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 	import { to_conflict_focus_key } from './diskfile_save.ts';
 
-	import ToggleButton from './ToggleButton.svelte';
+	import SwapButton from '@fuzdev/fuz_ui/SwapButton.svelte';
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 
@@ -97,16 +97,18 @@
 			<!-- a file deleted on disk has no disk version to show, and the diff covers the editor -->
 			{#if !editor_state.diskfile.deleted_on_disk && !tab?.comparing}
 				<!-- sized to its wider label, so toggling doesn't shift the buttons after it -->
-				<ToggleButton
-					bind:active={() => editor_state.showing_disk, (v) => editor_state.set_showing_disk(v)}
-					inactive_content="show disk version"
-					active_content="show {yours}"
+				<SwapButton
+					swapped={editor_state.showing_disk}
+					onclick={() => editor_state.set_showing_disk(!editor_state.showing_disk)}
+					swapped_children="show {yours}"
 					class="sized_sm"
 					disabled={editor_state.saving || editor_state.save_pending}
 					title={editor_state.showing_disk
 						? `show ${yours} again, editable`
 						: `show the file on disk, read-only — ${yours} stays as it is`}
-				/>
+				>
+					show disk version
+				</SwapButton>
 			{/if}
 			<!-- a toggle that stays put, so the focus does too -->
 			{#if tab && !editor_state.diskfile.deleted_on_disk}

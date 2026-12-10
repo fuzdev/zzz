@@ -139,7 +139,7 @@
 							</button>
 							<button
 								type="button"
-								class="icon-button sized_sm plain"
+								class="sized_sm plain"
 								title="close project"
 								aria-label="close {project.root_label}"
 								onclick={() => void handle_close(project.root)}

@@ -12,7 +12,7 @@
 		part,
 		owner,
 		...rest
-	}: OmitStrict<SvelteHTMLElements['button'], 'part'> & {
+	}: OmitStrict<SvelteHTMLElements['button'], 'part' | 'children' | 'onclick' | 'popover'> & {
 		part: PartUnion;
 		owner: PartOwner;
 	} = $props();

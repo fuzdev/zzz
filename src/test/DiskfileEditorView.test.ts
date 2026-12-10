@@ -516,11 +516,10 @@ describe('the conflict notice showing the disk version', () => {
 	test('the toggle is named by its shown label alone, sized by both, and looks like its siblings', async () => {
 		const { view } = await setup();
 		const toggle = find_button(view.target, 'show disk version');
-		// the sizing copies are `visibility: hidden`, which leaves them out of the name
+		// the form not shown is hidden and `aria-hidden`, out of the name
 		assert.include(toggle.textContent, 'show your draft');
 		assert.notInclude(to_visible_text(toggle), 'show your draft');
 		assert.isTrue(toggle.classList.contains('sized_sm'));
-		assert.isFalse(toggle.classList.contains('icon-button'));
 		assert.isFalse(toggle.classList.contains('plain'));
 
 		toggle.click();

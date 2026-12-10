@@ -10,7 +10,7 @@
 	import ThreadList from './ThreadList.svelte';
 	import ChatViewSimple from './ChatViewSimple.svelte';
 	import ChatViewMulti from './ChatViewMulti.svelte';
-	import ToggleButton from './ToggleButton.svelte';
+	import SwapButton from '@fuzdev/fuz_ui/SwapButton.svelte';
 	import ChatInitializer from './ChatInitializer.svelte';
 	import ChatThreadAddByModel from './ChatThreadAddByModel.svelte';
 	import ChatThreadManageByTag from './ChatThreadManageByTag.svelte';
@@ -53,23 +53,23 @@
 					</small>
 					<div class="row gap_xs py_xs">
 						{#if thread_count}
-							<ToggleButton
-								bind:active={
-									() => chat.view_mode === 'simple',
-									(active) => (chat.view_mode = active ? 'simple' : 'multi')
-								}
-								active_content="simple"
-								inactive_content="multi"
+							<SwapButton
+								swapped={chat.view_mode === 'simple'}
+								onclick={() => (chat.view_mode = chat.view_mode === 'simple' ? 'multi' : 'simple')}
 								class="plain sized_sm"
-								title="toggle chat to {chat.view_mode === 'multi' ? 'simple' : 'multi'} view"
+								title="show the chat in the simple view"
+								swapped_attrs={{ title: 'show the chat in the multi view' }}
 							>
-								<Icon data={icon_view} class="mr_xs" />
-							</ToggleButton>
+								<Icon data={icon_view} class="mr_xs" />show simple
+								{#snippet swapped_children()}
+									<Icon data={icon_view} class="mr_xs" />show multi
+								{/snippet}
+							</SwapButton>
 						{/if}
 						<ConfirmButton
 							onconfirm={() => chat.id && chats.remove(chat.id)}
 							title="delete chat {'"' + chat.name + '"'}"
-							class="plain icon-button"
+							class="plain"
 						>
 							<Icon data={icon_delete} />
 							{#snippet popover_button_content()}<Icon data={icon_delete} />{/snippet}
