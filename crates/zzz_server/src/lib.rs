@@ -295,19 +295,19 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     let mut config = parse_config(default_addr, args)?;
     let shutdown = fuz_http::shutdown_token();
 
-    // Parse `ZZZ_TRUSTED_PROXIES`. Empty/unset → no XFF trust (`client_ip` is
+    // Parse `FUZ_TRUSTED_PROXIES`. Empty/unset → no XFF trust (`client_ip` is
     // the TCP peer): zzz binds loopback only and has no proxy in front of it
     // by default. Misconfiguration fails fast so the operator sees the error
     // instead of silently leaving a hole.
     let trusted_proxies = match config.trusted_proxies.as_deref() {
         None => Vec::new(),
         Some(raw) => fuz_http::parse_proxy_list(raw)
-            .map_err(|e| StartupError::Config(format!("ZZZ_TRUSTED_PROXIES: {e}")))?,
+            .map_err(|e| StartupError::Config(format!("FUZ_TRUSTED_PROXIES: {e}")))?,
     };
 
     let spec = zzz_backend_spec(config.bind_addr.port());
     // zzz reads its own env (`ZZZ_PORT`, `--port`, a required
-    // `DATABASE_URL`, `ZZZ_TRUSTED_PROXIES`, the spine's
+    // `DATABASE_URL`, `FUZ_TRUSTED_PROXIES`, the spine's
     // `FUZ_DB_CHECKOUT_TIMEOUT_MS` / `FUZ_DB_AUDIT_CHECKOUT_TIMEOUT_MS`); the
     // spine core takes it in the
     // base reader's shape. The bind is `config.bind_addr`, not this.
@@ -1231,7 +1231,7 @@ fn parse_config_from_vars(
     )?;
     check_scoped_dirs(&scoped_dirs, &zzz_dir, &root_policy)?;
 
-    let trusted_proxies = get("ZZZ_TRUSTED_PROXIES");
+    let trusted_proxies = get("FUZ_TRUSTED_PROXIES");
     // a bad override refuses to boot; a tool that's simply absent doesn't
     let tools = tool::Tools::from_env().map_err(StartupError::Config)?;
     // the vars the spine reads by its own rules: the bootstrap token path (`~`

@@ -225,7 +225,7 @@ An unset or blank (empty or whitespace) `DATABASE_URL` or
   `transcription_create` is `tool_unavailable`
 - `SECRET_ANTHROPIC_API_KEY` / `SECRET_OPENAI_API_KEY` /
   `SECRET_GOOGLE_API_KEY` — provider keys, read once at boot
-- `ZZZ_TRUSTED_PROXIES` — Comma-separated trusted-proxy entries (IPs and CIDR
+- `FUZ_TRUSTED_PROXIES` — Comma-separated trusted-proxy entries (IPs and CIDR
   ranges, e.g. `127.0.0.1,10.0.0.0/8,fe80::/10`). Unset/empty → no XFF trust →
   `client_ip` falls back to the TCP peer IP on every request (direct-bind
   behavior). Set when deploying behind nginx / a cloud LB so the trusted-proxy
@@ -387,7 +387,7 @@ fuz_app's `raw_http_send_head`, so the cap must refuse on the declared length.
 ```bash
 npm run test:cross                                                        # Every rust project (rust, rust_proxy, rust_projects) — flag baked in
 FUZ_TEST_CROSS_BACKEND=1 npx vitest run --project cross_backend_rust       # Single project (Rust binary)
-FUZ_TEST_CROSS_BACKEND=1 npx vitest run --project cross_backend_rust_proxy # Single project (proxy variant; ZZZ_TRUSTED_PROXIES=127.0.0.1, proxy.cross.test.ts only)
+FUZ_TEST_CROSS_BACKEND=1 npx vitest run --project cross_backend_rust_proxy # Single project (proxy variant; FUZ_TRUSTED_PROXIES=127.0.0.1, proxy.cross.test.ts only)
 FUZ_TEST_CROSS_BACKEND=1 npx vitest run --project cross_backend_rust_projects # Single project (a fixture HOME for registries; project_registry.cross.test.ts only)
 FUZ_TEST_CROSS_BACKEND=1 npx vitest run -t ping                            # Substring match on test name (vitest -t flag)
 ```
@@ -652,7 +652,7 @@ joined after the drain, before PTY teardown.
   min) + per-account (10 / 30 min) sliding windows fire on `/login` and
   `/password`; 429 carries `{error: 'rate_limit_exceeded', retry_after}` plus
   a `Retry-After` header. Per-IP key is the resolved client IP from
-  `fuz_http::client_ip_middleware` — set `ZZZ_TRUSTED_PROXIES` when running
+  `fuz_http::client_ip_middleware` — set `FUZ_TRUSTED_PROXIES` when running
   behind a reverse proxy so the bucket keys on the originating client rather
   than the proxy. The `testing_zzz_server` binary disables it via
   `SpineBackendOptions::rate_limiters: RateLimiterMode::DisabledForTesting` so

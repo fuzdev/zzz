@@ -498,7 +498,7 @@ JSON object is an error (exit 2) even when a daemon is already running.
 - `ZZZ_STATIC_DIR` — directory of the built SPA to serve (`--static-dir`
   wins); must be a directory, or `zzzd` refuses to boot. Unset, `zzzd`
   serves no frontend (dev: Vite serves it)
-- `ZZZ_TRUSTED_PROXIES` — comma-separated trusted proxy IPs / CIDR ranges for `client_ip` resolution
+- `FUZ_TRUSTED_PROXIES` — comma-separated trusted proxy IPs / CIDR ranges for `client_ip` resolution
 - `ZZZ_FFMPEG_BIN` — the `ffmpeg` binary to run (see § Local tools); an
   absolute path to an executable file, or `zzzd` refuses to boot. Unset,
   `zzzd` uses the `ffmpeg` on its `PATH`

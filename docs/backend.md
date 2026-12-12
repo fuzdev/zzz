@@ -654,7 +654,7 @@ commands):
   `_app/` assets and backend paths. `static_files.rs` unit tests cover the
   same resolution plus path traversal.
 - **`proxy.cross.test.ts`** — runs only in the `cross_backend_rust_proxy`
-  project (backend booted with `ZZZ_TRUSTED_PROXIES=127.0.0.1`, which can't be
+  project (backend booted with `FUZ_TRUSTED_PROXIES=127.0.0.1`, which can't be
   flipped mid-run). Each test triggers a failed login under a unique username
   and asserts the resulting `audit_log.ip` matches the expected resolved client
   IP for a given `X-Forwarded-For` + connection-IP combination (no-XFF,

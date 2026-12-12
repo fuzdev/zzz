@@ -52,7 +52,7 @@ const REQUIRED_ENV: &[&str] = &["DATABASE_URL", "SECRET_FUZ_COOKIE_KEYS"];
 const ZZZD_ENV: &[&str] = &[
     "ZZZ_PORT",
     "FUZ_ALLOWED_ORIGINS",
-    "ZZZ_TRUSTED_PROXIES",
+    "FUZ_TRUSTED_PROXIES",
     // the spine refuses these blank, so a blank exported one must not reach it
     "FUZ_ALLOW_ORIGIN_WILDCARDS",
     "FUZ_DB_CHECKOUT_TIMEOUT_MS",

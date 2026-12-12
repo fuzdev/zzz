@@ -8,7 +8,7 @@
  *   `testing_zzz_server`) on the `/api/*` wire shape, also serving a
  *   static fixture dir (`STATIC_FIXTURE_FILES`) as its frontend.
  * - `rust_proxy_backend_config` — Rust variant with
- *   `ZZZ_TRUSTED_PROXIES=127.0.0.1` for the proxy suite. Separate
+ *   `FUZ_TRUSTED_PROXIES=127.0.0.1` for the proxy suite. Separate
  *   project because flipping that env mid-run isn't supported (Rust
  *   parses it once at boot).
  *
@@ -21,7 +21,7 @@
  * declare what genuinely differs: zzz-specific env vars (`PUBLIC_ZZZ_*`,
  * `ZZZ_ROOTS_OUTSIDE_HOME`, `ZZZ_PORT`), the per-port session cookie name
  * (`zzz_session_cookie_name`), the Rust binary's preferred `RUST_LOG`
- * filter, and (proxy variant) `ZZZ_TRUSTED_PROXIES`.
+ * filter, and (proxy variant) `FUZ_TRUSTED_PROXIES`.
  *
  * **Port assignments** — fixed-but-distinct, no collision with the
  * production daemon (zzz on `4460`, dev on `4461`):
@@ -355,7 +355,7 @@ export const rust_backend_config = (database_url: string): BackendConfig => {
 /**
  * Rust backend variant with trusted-proxy enabled. Used by the proxy
  * cross-backend suite, which can't share a backend instance with the
- * regular Rust project — flipping `ZZZ_TRUSTED_PROXIES` mid-run isn't
+ * regular Rust project — flipping `FUZ_TRUSTED_PROXIES` mid-run isn't
  * supported (Rust parses it once at boot). Port `4463` so the proxy
  * binary doesn't collide with the regular Rust project on `4462`.
  */
@@ -364,7 +364,7 @@ export const rust_proxy_backend_config = (database_url: string): BackendConfig =
 		name: 'rust_proxy',
 		port: 4463,
 		database_url,
-		extra_env: { ZZZ_TRUSTED_PROXIES: '127.0.0.1' }
+		extra_env: { FUZ_TRUSTED_PROXIES: '127.0.0.1' }
 	});
 
 /**

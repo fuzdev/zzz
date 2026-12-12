@@ -2,10 +2,10 @@
  * Trusted-proxy + client IP resolution cross-process tests (Rust-only).
  *
  * Exercises Rust's `proxy::client_ip_middleware` behind
- * `ZZZ_TRUSTED_PROXIES=127.0.0.1`.
+ * `FUZ_TRUSTED_PROXIES=127.0.0.1`.
  *
  * **Wiring constraint** — this suite must run against a Rust backend
- * spawned with `ZZZ_TRUSTED_PROXIES=127.0.0.1` in its environment. The
+ * spawned with `FUZ_TRUSTED_PROXIES=127.0.0.1` in its environment. The
  * vitest config wires this as its own project (`cross_backend_rust_proxy`),
  * whose global setup boots `rust_proxy_backend_config`; other
  * cross-backend suites continue to use the trusted-proxy-less
@@ -126,7 +126,7 @@ describe('proxy.cross', () => {
 	});
 
 	// XFF present + connection from trusted proxy (loopback in
-	// ZZZ_TRUSTED_PROXIES for this project) → resolved to the rightmost-first
+	// FUZ_TRUSTED_PROXIES for this project) → resolved to the rightmost-first
 	// untrusted entry.
 	test('proxy_trusted_xff_resolves_to_originator', async () => {
 		await assert_resolved_ip(
