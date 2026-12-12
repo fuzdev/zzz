@@ -35,7 +35,10 @@ import type {
 } from '@fuzdev/fuz_app/actions/action_spec.ts';
 import { all_account_action_specs } from '@fuzdev/fuz_app/auth/account_action_specs.ts';
 import { is_void_schema } from '@fuzdev/fuz_app/http/schema_helpers.ts';
-import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
+import {
+	JSONRPC_ERROR_CODES,
+	to_thrown_jsonrpc_error
+} from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { hash_blake3 } from '@fuzdev/fuz_util/hash_blake3.ts';
 
 import {
@@ -104,7 +107,7 @@ const ws_call_and_check = async (
 	spec: RequestResponseActionSpec,
 	params: Record<string, unknown>
 ): Promise<unknown> => {
-	const result = await ws.request(randomUUID(), spec.method, params);
+	const result = await ws.request(spec.method, params);
 	assert_parses(spec.output, result, `${spec.method} result (ws)`);
 	return result;
 };
@@ -169,7 +172,7 @@ describe('zzz spec schemas cross-backend', () => {
 			for (const spec of void_specs) {
 				for (const params of [undefined, {}]) {
 					const label = `${spec.method} params=${params ? '{}' : '<omitted>'}`;
-					const result = await ws.request(randomUUID(), spec.method, params).catch((e: unknown) => {
+					const result = await ws.request(spec.method, params).catch((e: unknown) => {
 						assert.fail(`${label} over ws: ${e instanceof Error ? e.message : String(e)}`);
 					});
 					assert_parses(spec.output, result, `${label} result (ws)`);
@@ -191,11 +194,15 @@ describe('zzz spec schemas cross-backend', () => {
 					}
 				}
 				// a declared key is still refused
-				const refused = await ws.request(randomUUID(), spec.method, { nope: 1 }).then(
+				const refused = await ws.request(spec.method, { nope: 1 }).then(
 					() => null,
-					(e: unknown) => (e instanceof Error ? e.message : String(e))
+					(e: unknown) => to_thrown_jsonrpc_error(e)
 				);
-				assert.include(refused, '[-32602]', `${spec.method} must refuse a declared key`);
+				assert.strictEqual(
+					refused?.code,
+					JSONRPC_ERROR_CODES.invalid_params,
+					`${spec.method} must refuse a declared key: ${JSON.stringify(refused)}`
+				);
 			}
 		} finally {
 			await ws.close();
@@ -209,7 +216,7 @@ describe('zzz spec schemas cross-backend', () => {
 		await mkdir(dir, { recursive: true });
 		await writeFile(join(dir, 'seed.txt'), 'seed', 'utf-8');
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
 			const opened = (await call_and_check(fixture, project_open_action_spec, {
 				path: dir
@@ -252,7 +259,7 @@ describe('zzz spec schemas cross-backend', () => {
 		const fixture = await setup_test();
 		const ws = await open_ws(fixture);
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
 			// a short-lived terminal for data + exit
 			const echo = (await ws_call_and_check(ws, terminal_create_action_spec, {

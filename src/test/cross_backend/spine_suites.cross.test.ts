@@ -1,8 +1,9 @@
 /**
  * Every shipped `@fuzdev/fuz_app` cross suite zzz's capabilities admit, in one
  * `describe_spine_cross_suites` call, against the spawned `zzz_server`. A
- * suite added upstream runs here without a file of its own; one zzz can't run
- * is excluded below with its reason.
+ * suite added upstream runs here without a file of its own; one whose method
+ * zzz doesn't mount skips itself, and each capability zzz lacks is declared
+ * below with its reason.
  *
  * **Surface source — inline TS.** `create_rust_spine_consumer_surface_spec`
  * builds the declared surface from `all_action_specs` plus the routes the Rust
@@ -15,7 +16,6 @@
  */
 
 import { create_role_registry, ROLE_ADMIN, ROLE_KEEPER } from '@fuzdev/fuz_app/auth/role_schema.ts';
-import { declare_skips } from '@fuzdev/fuz_app/testing/cross_backend/declared_skips.ts';
 import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
 import {
 	create_rust_spine_consumer_rpc_endpoints,
@@ -84,15 +84,12 @@ const rate_limit_exemptions: Record<string, string> = {
 // the gated skips this backend owes: each capability flag it lacks, then the
 // skips no flag explains — a skip nobody declared fails the run
 // (`check_declared_skips`)
-const NO_CELLS = 'zzz_server mounts no cell verbs (cell_crud, cell_relations, cell_gated_create)';
+const NO_CELLS = 'zzz_server mounts no cell verbs (cell_crud, cell_relations)';
 const NO_FACT_SERVING = 'zzz_server mounts no fact serving (fact_serving, fact_serving_admin_hash)';
 const NO_READY = 'zzz_server mounts no /ready (ready)';
 const SPA_FALLBACK =
 	"the backend serves a built frontend, so an unrouted path outside /api gets its SPA shell, not the spine's 404 (spine_fallback)";
-const NO_ROOMS = 'zzz_server mounts no room verbs (rooms)';
 const NO_ROLE_GATED_WS = 'the /api/ws upgrade has no role gate (ws_role_gated)';
-const CONFERRAL_IS_ADMIN =
-	"zzz registers no app roles, so the conferral role is admin: global-only (no scoped case) and the audit stream's own gate (no other role to revoke)";
 
 describe_spine_cross_suites(handle, {
 	surface_source: create_rust_spine_consumer_surface_spec(surface_options),
@@ -105,12 +102,6 @@ describe_spine_cross_suites(handle, {
 	// zzz caps `/api/rpc` and each `/api/ws` message at 16 MiB, not the spine's 1 MiB
 	rpc_max_body_bytes: RPC_MESSAGE_MAX_BYTES,
 	ws_max_message_bytes: RPC_MESSAGE_MAX_BYTES,
-	exclude: {
-		actor_lookup: 'zzz mounts no actor_lookup resolver',
-		actor_search: 'zzz mounts no actor_search resolver',
-		self_service_role:
-			"zzz mounts no self_service_role_set, and registers none of the spine's self-service or revoked_with roles"
-	},
 	overrides,
 	rate_limit_exemptions,
 	// `id_access_census.test.ts` runs the same census in-process
@@ -127,20 +118,11 @@ describe_spine_cross_suites(handle, {
 	expected_capability_skips: {
 		cell_crud: NO_CELLS,
 		cell_relations: NO_CELLS,
-		cell_gated_create: NO_CELLS,
 		fact_serving: NO_FACT_SERVING,
 		fact_serving_admin_hash: NO_FACT_SERVING,
 		ready: NO_READY,
 		spine_fallback: SPA_FALLBACK,
-		rooms: NO_ROOMS,
 		ws_role_gated: NO_ROLE_GATED_WS
 	},
-	expected_skips: {
-		...declare_skips(CONFERRAL_IS_ADMIN, [
-			'role_grant_offer WS notifications (cross-process) > a scoped revoke delivers its scope_kind and scope_id to the revokee WS',
-			'role-gated participation conferral (success paths) > admin assigns a scoped admin grant that round-trips scope_kind',
-			"role-gated participation conferral (success paths) > a scope's delete revokes its admin grants and supersedes its offers (scope_destroyed)",
-			'cross-process sse > a revoke of a global grant of another role leaves the stream open'
-		])
-	}
+	expected_skips: {}
 });

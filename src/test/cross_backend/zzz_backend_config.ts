@@ -56,7 +56,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse_dotenv } from '@fuzdev/fuz_app/env/dotenv.ts';
 import type { BackendConfig } from '@fuzdev/fuz_app/testing/cross_backend/backend_config.ts';
-import type { BackendCapabilities } from '@fuzdev/fuz_app/testing/cross_backend/capabilities.ts';
+import type { ConsumerCapabilities } from '@fuzdev/fuz_app/testing/cross_backend/capabilities.ts';
 import {
 	resolve_cargo_binary_path,
 	type CargoBinaryOptions
@@ -75,6 +75,7 @@ import {
 	type PgletServerBinaryOptions,
 	type TestDatabase
 } from '@fuzdev/fuz_app/testing/cross_backend/test_database.ts';
+import { RUST_STANDARD_TESTING_BACKDOOR_METHODS } from '@fuzdev/fuz_app/testing/cross_backend/spine_surface_constants.ts';
 import { FUZ_TEST_POSTGRES_URL_ENV } from '@fuzdev/fuz_app/testing/db.ts';
 import { TEST_ORIGIN } from '@fuzdev/fuz_app/testing/test_origin.ts';
 
@@ -136,11 +137,11 @@ export const read_dev_allowed_origins = (): string => {
  * serving `/api/rpc` and `/api/ws` with `PROTOCOL_ACTION_SPECS` (`peer/ping`
  * on both, so an HTTP call refuses `peer_no_transport` — `peer_request`) and
  * `build_auth_spec_set` (the self-service account actions on the socket —
- * `ws_account_actions`). No cell, fact-serving or `/ready` mounts, no test
- * create policy, and the upgrade has no role gate. The proxy project runs
+ * `ws_account_actions`). No cell, fact-serving or `/ready` mounts, and the
+ * upgrade has no role gate. The proxy project runs
  * only `proxy.cross.test.ts`, so its flags are inert there but stay honest.
  */
-const rust_capabilities: BackendCapabilities = {
+const rust_capabilities: ConsumerCapabilities = {
 	...rust_default_capabilities,
 	ws: true,
 	sse: true,
@@ -148,34 +149,23 @@ const rust_capabilities: BackendCapabilities = {
 	ws_account_actions: true,
 	cell_crud: false,
 	cell_relations: false,
-	cell_gated_create: false,
 	fact_serving: false,
 	fact_serving_admin_hash: false,
 	ready: false,
 	ws_role_gated: false,
-	rooms: false,
 	// the `cross_backend_rust` backend, the one running the spine suites,
 	// serves a built frontend (`ZZZ_STATIC_DIR`): an unrouted path outside
 	// `/api` gets its SPA shell, not the spine's plain-text 404 (a backend
 	// with no static dir answers the spine's); under `/api` it is the spine's
 	// `route_not_found` either way (`static_files.rs`)
 	spine_fallback: false,
-	// the spine's backdoors `testing_zzzd` mounts, every `_testing_*` action
-	// it has (`zzzd` mounts none); the suites needing another skip themselves,
+	// the spine's backdoors `testing_zzzd` mounts, `fuz_testing`'s standard
+	// set and every `_testing_*` action it has (`zzzd` mounts none); the suites needing another skip themselves,
 	// naming it. Its `_testing_action_manifest` lists every spec mounted
 	// before it, the spine's auth set and zzz's own
 	// (`action_manifest.cross.test.ts`), and `_testing_flood_notifications`
 	// is the spine's socket-flood primitive
-	testing_backdoors: [
-		'_testing_reset',
-		'_testing_drain_effects',
-		'_testing_db_invariants',
-		'_testing_action_manifest',
-		'_testing_flood_notifications',
-		'_testing_credential_read',
-		'_testing_origin_check',
-		'_testing_shorten_credential_expiry'
-	]
+	testing_backdoors: RUST_STANDARD_TESTING_BACKDOOR_METHODS
 };
 
 /**

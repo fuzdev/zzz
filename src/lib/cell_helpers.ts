@@ -1,7 +1,7 @@
 import type { AnySchema, Infer, SchemaKind, SchemaNode } from '@fuzdev/fuz_schema/schema.ts';
 import {
 	get_schema_entries,
-	get_schema_meta,
+	resolve_schema_meta,
 	unwrap_schema
 } from '@fuzdev/fuz_schema/introspect.ts';
 
@@ -89,11 +89,11 @@ export const get_schema_class_info = (
 		return {
 			kind: 'array',
 			is_array: true,
-			element_class: get_schema_meta(unwrapped.def, 'cell_class_name')
+			element_class: resolve_schema_meta(unwrapped.def, 'cell_class_name')
 		};
 	}
 
-	const class_name = get_schema_meta(schema, 'cell_class_name');
+	const class_name = resolve_schema_meta(schema, 'cell_class_name');
 	if (class_name) {
 		return { kind: unwrapped.kind, class_name, is_array: false };
 	}

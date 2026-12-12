@@ -398,7 +398,7 @@ describe('transcription cross-backend', () => {
 		const ws = await open_ws(fixture);
 		let sidecar_path: string | undefined;
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const created = await transcribe(fixture, { path });
 			assert.ok(created.ok, JSON.stringify(created));
 			const { job_id } = parse_or_throw(transcription_create_action_spec.output, created.result);
@@ -483,7 +483,7 @@ describe('transcription cross-backend', () => {
 		await writeFile(path, 'just some text\n');
 		const ws = await open_ws(fixture);
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const created = await transcribe(fixture, { path });
 			assert.ok(created.ok, JSON.stringify(created));
 			const { job_id } = parse_or_throw(transcription_create_action_spec.output, created.result);
@@ -511,7 +511,7 @@ describe('transcription cross-backend', () => {
 		await writeFile(second_path, tone_webm(2));
 		const ws = await open_ws(fixture);
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const first = await transcribe(fixture, { path: first_path });
 			const second = await transcribe(fixture, { path: second_path });
 			assert.ok(first.ok && second.ok, JSON.stringify([first, second]));

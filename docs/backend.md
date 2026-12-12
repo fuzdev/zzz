@@ -40,7 +40,10 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   production entry — parses the command line, constructs `Argon2idHasher`,
   calls `run_app` with `SpineRunOptions::production`.
 - `testing_zzz_server/` — separate test-binary package (its `[[bin]]` target
-  is named `testing_zzzd`) wiring `fuz_testing::TestingArgon2idHasher` (~1-5
+  is named `testing_zzzd`) built on `fuz_testing`'s testing-binary kit
+  (`testing_spine_run_options`, `testing_standard_specs`,
+  `testing_action_manifest_factory`), wiring
+  `fuz_testing::TestingArgon2idHasher` (~1-5
   ms argon2 vs production's ~30-50 ms) AND
   `fuz_testing::create_testing_reset_action_spec` (auth-table wipe +
   fresh-keeper re-seed + consumer-supplied `reset_state(ActionDb)` callback;
@@ -405,10 +408,11 @@ commands):
   and server-initiated `peer/ping` suites, the front-door, origin, body-size,
   cookie, token and role-grant suites. The declared surface is
   `create_rust_spine_consumer_surface_spec` over `all_action_specs` with
-  `host_gate: true` — no backend dependency. Excluded with their reasons
-  shown in the run: `actor_lookup` and `actor_search` (no resolver mounted)
-  and `self_service_role` (none registered). The capabilities, including
-  `testing_backdoors` (every `_testing_*` action `testing_zzzd` mounts) and
+  `host_gate: true` — no backend dependency. The `actor_lookup`,
+  `actor_search` and `self_service_role` suites skip themselves, since the
+  surface mounts none of their methods. The capabilities, including
+  `testing_backdoors` (fuz_app's `RUST_STANDARD_TESTING_BACKDOOR_METHODS`,
+  every `_testing_*` action `testing_zzzd` mounts) and
   `spine_fallback: false` (outside `/api` an unrouted path gets the SPA
   shell), are stated in `zzz_backend_config.ts`; the testing-backdoor suite
   checks that list against the binary. Each skip the backend owes — a
@@ -418,9 +422,10 @@ commands):
 - **`action_manifest.cross.test.ts`** — the request specs `testing_zzzd`
   registers against their TS twins: the methods registered, and each one's
   input shape, auth axes, role and credential gates, `side_effects`, and
-  rate-limit class (`_testing_action_manifest` against
-  `build_action_manifest` over `all_action_specs` plus fuz_app's account,
-  admin, and role-grant offer spec lists, the auth set zzz mounts). A
+  rate-limit class (fuz_app's `assert_frontend_specs_registered`:
+  `_testing_action_manifest` against `all_action_specs` plus fuz_app's
+  account, admin, and role-grant offer spec lists, the auth set zzz
+  mounts). A
   spec added, dropped, or changed on one side alone fails.
 - **`spec_schemas.cross.test.ts`** — wire-shape conformance: the responses
   and backend-initiated notifications of zzz's own session, provider-status,

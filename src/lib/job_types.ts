@@ -3,7 +3,7 @@ import {
 	nullable,
 	number,
 	object,
-	one_of,
+	literals,
 	string,
 	type Infer
 } from '@fuzdev/fuz_schema/schema.ts';
@@ -12,11 +12,11 @@ import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { DiskfilePath } from './diskfile_types.ts';
 
 /** What a job does. */
-export const JobKind = one_of(['transcription']);
+export const JobKind = literals(['transcription']);
 export type JobKind = Infer<typeof JobKind>;
 
 /** Where a job is in its life. The last three are final. */
-export const JobStatus = one_of(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
+export const JobStatus = literals(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
 export type JobStatus = Infer<typeof JobStatus>;
 
 /**

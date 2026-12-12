@@ -4,17 +4,17 @@ import {
 	nullable,
 	number,
 	object,
-	one_of,
+	literals,
 	optional,
 	string,
 	unknown,
-	variant,
+	tagged_union,
 	with_default_fn,
 	type Infer
 } from '@fuzdev/fuz_schema/schema.ts';
 
 /** See `app.providers.names` for the available names at runtime. */
-export const ProviderName = one_of(['claude', 'chatgpt', 'gemini']);
+export const ProviderName = literals(['claude', 'chatgpt', 'gemini']);
 export type ProviderName = Infer<typeof ProviderName>;
 
 // Provider-specific data schemas
@@ -42,7 +42,7 @@ export const ProviderDataGemini = object({
 });
 export type ProviderDataGemini = Infer<typeof ProviderDataGemini>;
 
-export const ProviderDataSchema = variant('type', [
+export const ProviderDataSchema = tagged_union('type', [
 	ProviderDataClaude,
 	ProviderDataChatgpt,
 	ProviderDataGemini
@@ -69,7 +69,7 @@ export const to_provider_http_status = (data: unknown): number | null => {
 	return reason === PROVIDER_ERROR_REASON_HTTP && typeof status === 'number' ? status : null;
 };
 
-export const ProviderStatus = variant('available', [
+export const ProviderStatus = tagged_union('available', [
 	object({
 		name: string,
 		available: literal(true),

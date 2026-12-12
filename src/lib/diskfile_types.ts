@@ -6,7 +6,7 @@ import {
 	nullable,
 	number,
 	object,
-	one_of,
+	literals,
 	pipe,
 	safe_integer,
 	integer,
@@ -36,11 +36,11 @@ import { PathWithTrailingSlash } from './path_schemas.ts';
  * a file it holds eagerly is read again, any other loses its loaded content
  * (see `Diskfiles.upsert`).
  */
-export const DiskfileChangeType = one_of(['add', 'change', 'delete']);
+export const DiskfileChangeType = literals(['add', 'change', 'delete']);
 export type DiskfileChangeType = Infer<typeof DiskfileChangeType>;
 
 /** How the file explorer shows the files: a flat, sortable list, or a folder tree. */
-export const DiskfileExplorerMode = one_of(['list', 'tree']);
+export const DiskfileExplorerMode = literals(['list', 'tree']);
 export type DiskfileExplorerMode = Infer<typeof DiskfileExplorerMode>;
 
 /** An absolute Unix-style file path. */
@@ -74,7 +74,7 @@ export type DiskfileChange = Infer<typeof DiskfileChange>;
  * Why a file's contents aren't loaded as text: over the backend's size
  * limit (4 MiB), or not valid UTF-8.
  */
-export const DiskfileUnloadedReason = one_of(['too_large', 'not_utf8']);
+export const DiskfileUnloadedReason = literals(['too_large', 'not_utf8']);
 export type DiskfileUnloadedReason = Infer<typeof DiskfileUnloadedReason>;
 
 /**
@@ -171,7 +171,7 @@ export type SnapshotFiles = Infer<typeof SnapshotFiles>;
  * - `unloadable` — the read found no text to load (`Diskfile.unloaded_reason`)
  *   or failed (`Diskfile.content_error`)
  */
-export const DiskfileContentStatus = one_of(['unrequested', 'loading', 'loaded', 'unloadable']);
+export const DiskfileContentStatus = literals(['unrequested', 'loading', 'loaded', 'unloadable']);
 export type DiskfileContentStatus = Infer<typeof DiskfileContentStatus>;
 
 /** `DiskfileContentStatus` without `loaded` — where the content stands while there's none. */

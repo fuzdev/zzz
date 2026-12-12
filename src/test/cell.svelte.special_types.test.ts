@@ -4,7 +4,7 @@ import {
 	array,
 	number,
 	object,
-	one_of,
+	literals,
 	optional,
 	string,
 	strip_object,
@@ -184,7 +184,7 @@ test('Cell - JSON serialization excludes undefined values correctly', () => {
 	);
 	const SerializationSchema = object({
 		...CellJson.def,
-		type: one_of(['type1', 'type2']),
+		type: literals(['type1', 'type2']),
 		name: optional(string),
 		data: optional(
 			strip_object({
@@ -193,7 +193,7 @@ test('Cell - JSON serialization excludes undefined values correctly', () => {
 			})
 		),
 		items: optional(array(string)),
-		state: optional(one_of(['on', 'off']))
+		state: optional(literals(['on', 'off']))
 	});
 
 	class SerializationTestCell extends Cell<typeof SerializationSchema> {

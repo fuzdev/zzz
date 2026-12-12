@@ -955,7 +955,7 @@ describe('filesystem cross-backend', () => {
 
 			// WebSocket: under the cap is written, over it closes the socket
 			await rm(path);
-			await ws.request('under', 'diskfile_update', { path, content: under }, 30_000);
+			await ws.request('diskfile_update', { path, content: under }, { timeout_ms: 30_000 });
 			assert.equal((await stat(path)).size, under.length);
 
 			await ws.send({
@@ -992,7 +992,7 @@ describe('filesystem cross-backend', () => {
 				cookies: fixture.transport.cookies()
 			});
 			try {
-				await ws.request('_warmup', 'ping', undefined);
+				await ws.request('ping', undefined);
 
 				const new_file = join(tmp_dir, `filer_test_${randomUUID()}.txt`);
 				await writeFile(new_file, 'hello from filer test', 'utf-8');
@@ -1045,7 +1045,7 @@ describe('filesystem cross-backend', () => {
 				cookies: fixture.transport.cookies()
 			});
 			try {
-				await ws.request('_warmup', 'ping', undefined);
+				await ws.request('ping', undefined);
 
 				await rename(old_path, new_path);
 
@@ -1068,7 +1068,7 @@ describe('filesystem cross-backend', () => {
 					unknown
 				>;
 				assert.notProperty(disknode, 'contents');
-				const read = await ws.request('read_renamed', 'diskfile_read', { path: new_path });
+				const read = await ws.request('diskfile_read', { path: new_path });
 				assert.equal((read as Record<string, unknown>).contents, 'renamed');
 			} finally {
 				await ws.close();
@@ -1113,7 +1113,7 @@ describe('filesystem cross-backend', () => {
 				cookies: fixture.transport.cookies()
 			});
 			try {
-				await ws.request('_warmup', 'ping', undefined);
+				await ws.request('ping', undefined);
 
 				/**
 				 * The next `filer_change` for `path` after message `from`, parsed
@@ -1175,7 +1175,7 @@ describe('filesystem cross-backend', () => {
 				assert.equal(changed.change.type, 'change');
 				assert.notProperty(changed.disknode, 'contents');
 				assert.equal(changed.disknode.size, Buffer.byteLength(CHANGED));
-				const read = await ws.request('read_changed', 'diskfile_read', { path });
+				const read = await ws.request('diskfile_read', { path });
 				assert.equal((read as Record<string, unknown>).contents, CHANGED);
 
 				// a snapshot has the file's latest metadata, and no contents

@@ -602,7 +602,7 @@ export const ChatJson = cell_json_schema(
 		name: with_default(string, ''),
 		thread_ids: with_default_fn(array(Uuid), () => []),
 		main_input: with_default(string, ''),
-		view_mode: with_default(one_of(['simple', 'multi']), 'simple'),
+		view_mode: with_default(literals(['simple', 'multi']), 'simple'),
 		selected_thread_id: with_default(nullable(Uuid), null)
 	},
 	'Chat'
@@ -2718,9 +2718,10 @@ Population, per capability:
   revalidation. ActionPeer itself has no auth awareness. On the frontend, a
   revoked socket, an `unauthenticated` RPC error, or repeated failed
   reconnects (a browser can't see an upgrade's 401) trigger a session recheck
-  (`src/lib/session_recheck.ts`); only a definitive 401 from the account
-  status route drops the App and shows the login gate, so a daemon restart
-  doesn't log anyone out. A recheck that finds the session still valid after a
+  (fuz_app's `create_session_recheck`, over `AuthState.probe_session`);
+  only a definitive 401 from the account status route drops the App and
+  shows the login gate, so a daemon restart doesn't log anyone out, and a
+  live session of another account moves the tab to it. A recheck that finds the session still valid after a
   revoked close reconnects the socket (`Socket.reconnect_revoked`).
 - **Bearer auth soft-fails** — bearer resolution soft-fails for
   invalid/expired/empty tokens (no early error response). Auth enforcement

@@ -244,7 +244,7 @@ describe('project registry cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const in_app = await open_project(fixture, join(dev, 'app'));
 			assert.strictEqual(in_app.project.opened_at, at_root.project.opened_at, 'the same project');
 			assert.deepEqual(in_app.project.focused, [`${dev}/app/`]);
@@ -287,7 +287,7 @@ describe('project registry cross-backend', () => {
 				5_000
 			);
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const focused_update = update_with([app_dir]);
 			const res = await call(fixture, 'repo_focus', { root, dir: app_dir });
 			assert.ok(res.ok, `repo_focus failed: ${JSON.stringify(res)}`);
@@ -303,10 +303,7 @@ describe('project registry cross-backend', () => {
 			assert.ok(notification.ok, JSON.stringify(notification));
 
 			// another client, told of the focus, pulls the repo over its socket
-			const pulled = parse(
-				RepoFilesOutput,
-				await ws.request('pull', 'repo_files', { root, dir: app_dir })
-			);
+			const pulled = parse(RepoFilesOutput, await ws.request('repo_files', { root, dir: app_dir }));
 			assert.ok(pulled.ok, JSON.stringify(pulled));
 			assert.deepEqual(file_ids(pulled.value), [
 				join(dev, 'app', 'a.ts'),
@@ -331,10 +328,7 @@ describe('project registry cross-backend', () => {
 			assert.deepEqual(late.error.data, { reason: 'repo_not_focused' });
 
 			// another client's snapshot no longer has the repo's files
-			const session = parse(
-				SessionLoadOutput,
-				await ws.request('snapshot', 'session_load', undefined)
-			);
+			const session = parse(SessionLoadOutput, await ws.request('session_load', undefined));
 			assert.ok(session.ok, JSON.stringify(session));
 			const ids = file_ids(session.value.data);
 			assert.include(ids, join(dev, 'README.md'));
@@ -379,18 +373,15 @@ describe('project registry cross-backend', () => {
 					assert.ok(parsed.ok, JSON.stringify(parsed));
 					return parsed.value.project.rev;
 				});
-		let snapshots = 0;
 		const session_rev = async (): Promise<number> => {
-			// each request its own id: the client matches replies by id
 			const session = await ws.request<{ data: { projects_rev: number } }>(
-				`snapshot_${snapshots++}`,
 				'session_load',
 				undefined
 			);
 			return session.data.projects_rev;
 		};
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const before = await session_rev();
 
 			const opened_notification = changed('open', []);
@@ -413,10 +404,7 @@ describe('project registry cross-backend', () => {
 			assert.isAbove(focused.value.project.rev, opened.project.rev);
 			assert.strictEqual(await focused_notification, focused.value.project.rev);
 
-			const pulled = parse(
-				RepoFilesOutput,
-				await ws.request('pull', 'repo_files', { root, dir: app_dir })
-			);
+			const pulled = parse(RepoFilesOutput, await ws.request('repo_files', { root, dir: app_dir }));
 			assert.ok(pulled.ok, JSON.stringify(pulled));
 			assert.strictEqual(pulled.value.rev, focused.value.project.rev, 'read at the focus');
 
@@ -539,7 +527,7 @@ describe('project registry cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const opened = await open_project(fixture, join(dev, 'scratch', 'x.txt'));
 			const fallback = { kind: 'unregistered', registry_path: join(dev, 'repos.toml') };
 			assert.strictEqual(opened.project.root, `${dev}/scratch/`);
@@ -641,7 +629,7 @@ describe('project registry cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const refreshed = ws.wait_for<Record<string, unknown>>(
 				is_notification_with<{
 					type: string;

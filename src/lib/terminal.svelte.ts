@@ -2,7 +2,7 @@ import {
 	array,
 	nullable,
 	number,
-	one_of,
+	literals,
 	optional,
 	string,
 	with_default,
@@ -39,7 +39,14 @@ import {
  * - `lost` — the backend no longer has the process: zzzd restarted, or it ended
  *   or was closed elsewhere while this client wasn't listening; see `error_message`
  */
-export const TerminalStatus = one_of(['starting', 'running', 'exited', 'closed', 'failed', 'lost']);
+export const TerminalStatus = literals([
+	'starting',
+	'running',
+	'exited',
+	'closed',
+	'failed',
+	'lost'
+]);
 export type TerminalStatus = Infer<typeof TerminalStatus>;
 
 export const TerminalJson = cell_json_schema(

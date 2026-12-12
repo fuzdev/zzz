@@ -2,7 +2,7 @@ import {
 	array,
 	boolean,
 	nullable,
-	one_of,
+	literals,
 	parse_or_throw,
 	string,
 	with_default,
@@ -27,7 +27,7 @@ import { CompletionRequest } from './completion_types.ts';
 import { render_message_with_role } from './thread_helpers.ts';
 import { to_provider_http_status } from './provider_types.ts';
 
-const ChatViewMode = with_default(one_of(['simple', 'multi']), 'simple');
+const ChatViewMode = with_default(literals(['simple', 'multi']), 'simple');
 export type ChatViewMode = Infer<typeof ChatViewMode>;
 
 /** How many failed auto-naming attempts a chat makes before giving up. */

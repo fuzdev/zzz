@@ -59,7 +59,7 @@ const open_ws = async (tab: FetchTransport) => {
 		ws_path: handle.config.ws_path,
 		cookies: tab.cookies()
 	});
-	await ws.request('warmup', 'ping', undefined);
+	await ws.request('ping', undefined);
 	return ws;
 };
 
@@ -111,7 +111,7 @@ describe('a revocation that leaves this session valid', () => {
 
 			// logout closes the connections of the session it ends, and only those
 			assert.ok(await ws_b.wait_for_close(5_000), "tab B's socket closed");
-			await ws_a.request('after', 'ping', undefined);
+			await ws_a.request('ping', undefined);
 			assert.strictEqual(ws_a.close_code, null, "tab A's socket stays open");
 			assert.strictEqual(await status_of(tab_a), 200, "tab A's session is still valid");
 			assert.strictEqual(await status_of(tab_b), 401, "tab B's session ended");
@@ -146,7 +146,7 @@ describe('a revocation that leaves this session valid', () => {
 			assert.strictEqual(await status_of(tab_a), 200, "tab A's session is still valid");
 			// so the client rebuilds its socket, and a new one on the same session works
 			ws_a2 = await open_ws(tab_a);
-			await ws_a2.request('after', 'ping', undefined);
+			await ws_a2.request('ping', undefined);
 		} finally {
 			await ws_a.close();
 			await ws_a2?.close();

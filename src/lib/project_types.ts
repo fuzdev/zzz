@@ -5,13 +5,13 @@ import {
 	nullable,
 	number,
 	object,
-	one_of,
+	literals,
 	optional,
 	pipe,
 	record,
 	safe_integer,
 	string,
-	variant,
+	tagged_union,
 	with_default,
 	with_default_fn,
 	type Infer,
@@ -26,7 +26,7 @@ import { DiskfileDirectoryPath, DiskfilePath } from './diskfile_types.ts';
  * Which rule rooted a project: a registry (`repos.toml`) at its root, the
  * git checkout holding the opened path, or the opened directory itself.
  */
-export const ProjectKind = one_of(['registry', 'git_repo', 'plain_dir']);
+export const ProjectKind = literals(['registry', 'git_repo', 'plain_dir']);
 export type ProjectKind = Infer<typeof ProjectKind>;
 
 /**
@@ -35,7 +35,7 @@ export type ProjectKind = Infer<typeof ProjectKind>;
  * protected, can't be resolved, or isn't a directory — while the rest of the
  * project stands.
  */
-export const ProjectEntryState = one_of(['present', 'missing', 'refused']);
+export const ProjectEntryState = literals(['present', 'missing', 'refused']);
 export type ProjectEntryState = Infer<typeof ProjectEntryState>;
 
 /** A registry entry of an open project, as the daemon resolved it. */
@@ -43,7 +43,7 @@ export const ProjectEntryJson = object({
 	/** The entry's key in its table. */
 	key: string,
 	/** Which table: an owned repo, or a reference checkout. */
-	kind: one_of(['repo', 'reference']),
+	kind: literals(['repo', 'reference']),
 	/** Where its checkout is: canonical when present, else the declared dir under the root. */
 	dir: DiskfileDirectoryPath,
 	state: ProjectEntryState,
@@ -60,7 +60,7 @@ export type ProjectEntryJson = Infer<typeof ProjectEntryJson>;
  * `registry_not_confined`, `registry_root_in_entry`, …): a registry inside
  * a checkout that couldn't be used, so the checkout opened instead.
  */
-export const ProjectFallbackJson = variant('kind', [
+export const ProjectFallbackJson = tagged_union('kind', [
 	object({
 		kind: literal('unregistered'),
 		/** The registry file passed over. */
@@ -165,7 +165,7 @@ export type ProjectInfoJson = Infer<typeof ProjectInfoJson>;
  * without a watch are rescanned every few seconds, so their changes show up
  * late.
  */
-export const ProjectWatchStatus = one_of(['full', 'degraded']);
+export const ProjectWatchStatus = literals(['full', 'degraded']);
 export type ProjectWatchStatus = Infer<typeof ProjectWatchStatus>;
 
 export const ProjectJson = cell_json_schema(

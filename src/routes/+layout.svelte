@@ -31,7 +31,11 @@
 	import { BROWSER } from 'esm-env';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { AuthState, auth_state_context } from '@fuzdev/fuz_app/ui/auth_state.svelte.ts';
+	import {
+		AuthState,
+		auth_state_context,
+		create_session_recheck
+	} from '@fuzdev/fuz_app/ui/auth_state.svelte.ts';
 	import LoginForm from '@fuzdev/fuz_app/ui/LoginForm.svelte';
 	import BootstrapForm from '@fuzdev/fuz_app/ui/BootstrapForm.svelte';
 	import Alert from '@fuzdev/fuz_ui/Alert.svelte';
@@ -50,7 +54,6 @@
 	import { ProviderJson } from '#lib/provider.svelte.ts';
 	import create_zzz_config from '#lib/config.ts';
 	import { ModelJson } from '#lib/model.svelte.ts';
-	import { create_session_recheck } from '#lib/session_recheck.ts';
 	import {
 		backend_reachable_context,
 		is_public_route,
@@ -73,12 +76,7 @@
 	// a session. Only the first check shows the gate's spinner: a later one
 	// (a login or bootstrap in flight, a recheck) keeps the form mounted.
 	const auth_state = auth_state_context.set(new AuthState());
-	let session_checked = $state.raw(false);
-	if (BROWSER) {
-		void auth_state.check_session().finally(() => {
-			session_checked = true;
-		});
-	}
+	if (BROWSER) void auth_state.check_session();
 
 	// Gate liveness probe — `check_session` can't distinguish a missing daemon
 	// (a static build served on its own, or a stopped daemon) from a
@@ -95,7 +93,7 @@
 	);
 	const gate_state = $derived(
 		to_auth_gate_state({
-			session_checked,
+			session_checked: auth_state.session_checked,
 			backend_checked: backend.reachable !== null,
 			backend_reachable: backend.reachable === true,
 			verified: auth_state.verified,
@@ -111,12 +109,14 @@
 	site_context.set(new SiteState({ icon: logo_zzz, pkg_json }));
 
 	// Re-verify the session when the backend hints it's gone; `check_session`
-	// flips `verified` off, which tears the App down and shows the login gate.
-	// Only a definitive 401 counts, so a daemon restart doesn't log anyone out.
+	// flips `verified` off, which tears the App down and shows the login gate,
+	// or moves the tab to the account now signed in (`changed`). Only a
+	// definitive 401 counts, so a daemon restart doesn't log anyone out.
 	// A session still valid after a revoked socket means an account-wide
 	// revocation left this session alive (an API-token revoke-all) — so
 	// reconnect.
 	const recheck_session = create_session_recheck({
+		probe: (signal) => auth_state.probe_session(auth_state.account?.id, signal),
 		on_invalid: () => auth_state.check_session(),
 		on_valid: () => {
 			app?.socket.reconnect_revoked();

@@ -23,7 +23,6 @@ zzz_server = { path = "../zzz_server" }
 # the swap fixture. fuz_testing is `path_dep` only here; it is
 # *deliberately absent* from `zzz_server`'s production dep graph so the
 # `cargo xtask check-release` sanity check holds.
-fuz_actions.workspace = true
 fuz_auth.workspace = true
 # `db-status`, the shared migration-state reader.
 fuz_db.workspace = true
@@ -32,7 +31,5 @@ fuz_sys = { workspace = true, features = ["logging"] }
 fuz_http.workspace = true
 fuz_testing.workspace = true
 
-# Async runtime + tracing — same shape as `zzz_server`'s production
-# `main.rs`.
+# Async runtime — same shape as `zzz_server`'s production `main.rs`.
 tokio.workspace = true
-tracing.workspace = true

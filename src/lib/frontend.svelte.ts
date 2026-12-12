@@ -55,6 +55,7 @@ import { RPC_MESSAGE_MAX_BYTES } from './rpc_message_limit.ts';
 import { Capabilities } from './capabilities.svelte.ts';
 import { HANDLED } from './cell_helpers.ts';
 import { ActionDispatcher } from '@fuzdev/fuz_app/actions/action_dispatcher.ts';
+import { lookup_frontend_action_handler } from '@fuzdev/fuz_app/actions/frontend_rpc_client.ts';
 import {
 	ActionExecutor,
 	type ActionEventEnvironment
@@ -155,7 +156,7 @@ export interface FrontendOptions extends OmitStrict<CellOptions<typeof FrontendJ
 	/**
 	 * Called when an action fails with `unauthenticated` — the backend no longer
 	 * accepts this session (revoked, expired, logged out elsewhere). Typically
-	 * wired to a session recheck (see `create_session_recheck`).
+	 * wired to a session recheck (fuz_app's `create_session_recheck`).
 	 */
 	on_unauthenticated?: (() => void) | null;
 }
@@ -1027,9 +1028,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		method: string,
 		phase: ActionEventPhase
 	): ((event: any) => any) | undefined {
-		const method_handlers = (this.action_handlers as any)[method];
-		if (!method_handlers) return undefined;
-		return method_handlers[phase];
+		return lookup_frontend_action_handler(this.action_handlers, method, phase);
 	}
 
 	lookup_action_spec(method: string): ActionSpecUnion | undefined {

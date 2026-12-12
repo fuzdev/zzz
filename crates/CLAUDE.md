@@ -590,7 +590,7 @@ metadata contract, the bootstrap success/failure audit rows, and the
 (`fuz_auth`) behaviors now — see fuz_app's `auth/` docs for their shapes.
 
 **Auth cleanup**: `run_app` runs the spine's `fuz_auth::AuthCleanup` on the
-router's serve duties (`AuthCleanupSchedule::Every` from both mains), over the
+router's serve duties (`AuthCleanupSchedule::DEFAULT` from both mains), over the
 backend's emitter — a pass once the listener is bound, then one per
 `DEFAULT_AUTH_CLEANUP_INTERVAL`. Expired sessions are deleted and the
 connections they opened closed through the bound `RealtimeCloser` (WS sockets

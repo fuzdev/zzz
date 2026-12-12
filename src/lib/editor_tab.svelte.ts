@@ -3,7 +3,7 @@ import {
 	nullable,
 	number,
 	object,
-	one_of,
+	literals,
 	with_default,
 	type Infer,
 	type InferInput
@@ -32,7 +32,7 @@ export type TabScrollPosition = Infer<typeof TabScrollPosition>;
 export const TabTextPosition = object({
 	selection_start: integer,
 	selection_end: integer,
-	selection_direction: one_of(['forward', 'backward', 'none']),
+	selection_direction: literals(['forward', 'backward', 'none']),
 	scroll_top: number,
 	scroll_left: number
 });

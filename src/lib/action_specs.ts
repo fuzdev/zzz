@@ -13,14 +13,14 @@ import {
 	nullable,
 	number,
 	object,
-	one_of,
+	literals,
 	optional,
 	pipe,
 	record,
 	safe_integer,
 	string,
 	unknown,
-	variant,
+	tagged_union,
 	void as fuz_void,
 	with_default,
 	with_default_fn,
@@ -493,7 +493,7 @@ export type ProjectActivateOutput = Infer<typeof ProjectActivateOutput>;
  * The app's views, each with its route — `home` is `/`. `view_show` shows
  * all but the sidebar's (`ViewShowName`), which `sidebar_toggle` shows.
  */
-export const ViewName = one_of([
+export const ViewName = literals([
 	'home',
 	'about',
 	'actions',
@@ -512,7 +512,7 @@ export const ViewName = one_of([
 export type ViewName = Infer<typeof ViewName>;
 
 /** The views the sidebar shows, one at a time — the rail's. */
-export const SidebarViewName = one_of(['files', 'chats', 'projects'] satisfies Array<ViewName>);
+export const SidebarViewName = literals(['files', 'chats', 'projects'] satisfies Array<ViewName>);
 export type SidebarViewName = Infer<typeof SidebarViewName>;
 
 /**
@@ -534,7 +534,7 @@ export type SidebarToggleOutput = Infer<typeof SidebarToggleOutput>;
  * outside the workbench (about, tabs) — not the sidebar's, which
  * `sidebar_toggle` shows, a chat's tab being `tab_open`'s.
  */
-export const ViewShowName = one_of([
+export const ViewShowName = literals([
 	'home',
 	'about',
 	'actions',
@@ -575,7 +575,7 @@ export type TerminalTabAddress = Infer<typeof TerminalTabAddress>;
  * chats, projects — a file and a chat have tab kinds of their own) and the
  * pages outside the workbench (about, tabs).
  */
-export const EditorViewName = one_of([
+export const EditorViewName = literals([
 	'home',
 	'actions',
 	'capabilities',
@@ -605,7 +605,7 @@ export type ViewTabAddress = Infer<typeof ViewTabAddress>;
  * address; a terminal's tab is its only view, so a terminal has a tab in at
  * most one group (`TerminalTabAddress`).
  */
-export const TabAddress = variant('kind', [
+export const TabAddress = tagged_union('kind', [
 	FileTabAddress,
 	ChatTabAddress,
 	TerminalTabAddress,
@@ -644,7 +644,7 @@ export type FileSaveInput = Infer<typeof FileSaveInput>;
  * conflict pointing at its notice (the view says why); or `no_file` — no
  * such file tab, or none an editing view shows (an image's, audio's).
  */
-export const FileSaveOutput = object({ result: one_of(['saved', 'not_saved', 'no_file']) });
+export const FileSaveOutput = object({ result: literals(['saved', 'not_saved', 'no_file']) });
 export type FileSaveOutput = Infer<typeof FileSaveOutput>;
 
 /**
@@ -683,7 +683,7 @@ export type FileCompareSetInput = Infer<typeof FileCompareSetInput>;
  * Output for `tab_close`: `closed`, or `asking` — the file has a draft, so
  * the close dialog asks first — or `no_tab`.
  */
-export const TabCloseOutput = object({ result: one_of(['closed', 'asking', 'no_tab']) });
+export const TabCloseOutput = object({ result: literals(['closed', 'asking', 'no_tab']) });
 export type TabCloseOutput = Infer<typeof TabCloseOutput>;
 
 /**
@@ -774,7 +774,7 @@ export type TabAddressOutput = Infer<typeof TabAddressOutput>;
  * close, `keep` it and close (a file whose project isn't open, so it can't be
  * saved), or `cancel` — keep the tab open.
  */
-export const TabCloseChoice = one_of(['save', 'discard', 'keep', 'cancel']);
+export const TabCloseChoice = literals(['save', 'discard', 'keep', 'cancel']);
 export type TabCloseChoice = Infer<typeof TabCloseChoice>;
 
 /** Input for `tab_close_resolve`: the asked-about tab, in `group` (the active group when omitted), and the answer. */
@@ -793,7 +793,7 @@ export type TabCloseResolveInput = Infer<typeof TabCloseResolveInput>;
  * disk, else `internal_error`.
  */
 export const TabCloseResolveOutput = object({
-	result: one_of(['closed', 'kept_open', 'not_asked'])
+	result: literals(['closed', 'kept_open', 'not_asked'])
 });
 export type TabCloseResolveOutput = Infer<typeof TabCloseResolveOutput>;
 
@@ -802,7 +802,7 @@ export type TabCloseResolveOutput = Infer<typeof TabCloseResolveOutput>;
  * the right — each by its width — and the panel below the main area, by its
  * height.
  */
-export const PaneName = one_of(['sidebar', 'auxbar', 'panel']);
+export const PaneName = literals(['sidebar', 'auxbar', 'panel']);
 export type PaneName = Infer<typeof PaneName>;
 
 /**
@@ -838,7 +838,7 @@ export const TerminalOpenInput = optional(
 export type TerminalOpenInput = Infer<typeof TerminalOpenInput>;
 
 /** Where `terminal_move` puts a terminal: the panel, or a tab of the editor area. */
-export const TerminalPlace = one_of(['panel', 'editor']);
+export const TerminalPlace = literals(['panel', 'editor']);
 export type TerminalPlace = Infer<typeof TerminalPlace>;
 
 /**
@@ -944,7 +944,7 @@ export const TerminalResizeInput = object({
 export type TerminalResizeInput = Infer<typeof TerminalResizeInput>;
 
 /** A signal `terminal_close` can send. */
-export const TerminalCloseSignal = one_of(['SIGTERM', 'SIGKILL']);
+export const TerminalCloseSignal = literals(['SIGTERM', 'SIGKILL']);
 export type TerminalCloseSignal = Infer<typeof TerminalCloseSignal>;
 
 /** Input for `terminal_close`. */
@@ -1069,12 +1069,12 @@ export const ProjectStatusInput = object({
 export type ProjectStatusInput = Infer<typeof ProjectStatusInput>;
 
 /** Where an entry's status stands. */
-export const RepoStatusState = one_of(['pending', 'ok', 'failed', 'missing', 'not_a_repo']);
+export const RepoStatusState = literals(['pending', 'ok', 'failed', 'missing', 'not_a_repo']);
 export type RepoStatusState = Infer<typeof RepoStatusState>;
 
 /** A branch's relation to origin: the counts where they mean something. */
 export const RepoRelationJson = object({
-	kind: one_of([
+	kind: literals([
 		'in_sync',
 		'ahead',
 		'behind',
@@ -1176,7 +1176,7 @@ export type ProjectListOutput = Infer<typeof ProjectListOutput>;
  * entries resolved again.
  */
 export const ProjectChangedInput = object({
-	type: one_of(['open', 'update', 'close']),
+	type: literals(['open', 'update', 'close']),
 	project: ProjectInfoJson
 });
 export type ProjectChangedInput = Infer<typeof ProjectChangedInput>;

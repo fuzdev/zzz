@@ -5,21 +5,19 @@
  * @module
  */
 
-import type { IdSeeder, IdWorldSeeder } from '@fuzdev/fuz_app/testing/cross_backend/id_seeding.ts';
-import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
+import {
+	id_seed_call,
+	type IdSeeder,
+	type IdWorldSeeder
+} from '@fuzdev/fuz_app/testing/cross_backend/id_seeding.ts';
 
 /** A fresh account with a live `cat` terminal it spawned. */
 const terminal_world: IdWorldSeeder = async (fixture, context) => {
 	const owner = await fixture.create_account();
-	const res = await rpc_call({
-		app: fixture.fresh_transport(),
-		path: context.rpc_path,
-		method: 'terminal_create',
-		params: { command: 'cat', args: [] },
-		headers: owner.create_session_headers()
-	});
-	if (!res.ok) throw new Error(`id seeding: terminal_create failed: ${JSON.stringify(res)}`);
-	const { terminal_id } = res.result as { terminal_id: string };
+	const { terminal_id } = (await id_seed_call(fixture, context, owner, 'terminal_create', {
+		command: 'cat',
+		args: []
+	})) as { terminal_id: string };
 	return { owner, rows: { terminal_id } };
 };
 

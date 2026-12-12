@@ -489,7 +489,7 @@ describe('project cross-backend', () => {
 		const tmp_dir = await create_tmp_project('changed_open');
 		try {
 			// Warm-up ping to ensure the connection is registered.
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			await open_project(fixture, tmp_dir);
 
 			const notification = await ws.wait_for<Record<string, unknown>>(
@@ -518,7 +518,7 @@ describe('project cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			await close_project(fixture, root);
 
 			const notification = await ws.wait_for<Record<string, unknown>>(
@@ -544,7 +544,7 @@ describe('project cross-backend', () => {
 				cookies: fixture.transport.cookies()
 			});
 			try {
-				await ws.request('_warmup', 'ping', undefined);
+				await ws.request('ping', undefined);
 				// the same project opened again: nothing changed, so no broadcast
 				await open_project(fixture, tmp_dir);
 

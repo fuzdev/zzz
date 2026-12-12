@@ -1,7 +1,7 @@
 import {
 	boolean,
 	number,
-	one_of,
+	literals,
 	optional,
 	string,
 	with_default,
@@ -19,7 +19,7 @@ export const BrowserTabJson = cell_json_schema(
 		url: string,
 		selected: with_default(boolean, false),
 		refresh_counter: with_default(number, 0),
-		type: one_of(['raw', 'embedded_html', 'external_url']),
+		type: literals(['raw', 'embedded_html', 'external_url']),
 		// Optional content field for embedded HTML tabs
 		content: optional(string)
 	},

@@ -62,7 +62,7 @@ const open_ws = async (): Promise<WsClient> => {
 		ws_path: handle.config.ws_path,
 		cookies: fixture.transport.cookies()
 	});
-	await ws.request('_warmup', 'ping', undefined);
+	await ws.request('ping', undefined);
 	return ws;
 };
 
@@ -141,12 +141,8 @@ const wait_for_exited = async (
 	return (msg as Record<string, unknown>).params as Record<string, unknown>;
 };
 
-const create_terminal = async (
-	ws: WsClient,
-	id: string,
-	params: Record<string, unknown>
-): Promise<string> => {
-	const result = await ws.request<Record<string, unknown>>(id, 'terminal_create', params);
+const create_terminal = async (ws: WsClient, params: Record<string, unknown>): Promise<string> => {
+	const result = await ws.request<Record<string, unknown>>('terminal_create', params);
 	const terminal_id = result.terminal_id as string;
 	assert.equal(typeof terminal_id, 'string');
 	return terminal_id;
@@ -170,9 +166,9 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
-			const result = await ws.request<Record<string, unknown>>('tc-1', 'terminal_create', {
+			const result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'echo',
 				args: ['hello']
 			});
@@ -213,9 +209,9 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
-			const terminal_id = await create_terminal(ws, 'tc-shell', {});
-			await ws.request('tc-shell-exit', 'terminal_data_send', { terminal_id, data: 'exit 7\n' });
+			await ws.request('ping', undefined);
+			const terminal_id = await create_terminal(ws, {});
+			await ws.request('terminal_data_send', { terminal_id, data: 'exit 7\n' });
 			const exited_msg = await ws.wait_for<Record<string, unknown>>((msg) => {
 				if (!msg || typeof msg !== 'object') return false;
 				const m = msg as Record<string, unknown>;
@@ -238,15 +234,15 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
-			const create_result = await ws.request<Record<string, unknown>>('tcl-1', 'terminal_create', {
+			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'sleep',
 				args: ['60']
 			});
 			const terminal_id = create_result.terminal_id as string;
 
-			const close_result = await ws.request<Record<string, unknown>>('tcl-2', 'terminal_close', {
+			const close_result = await ws.request<Record<string, unknown>>('terminal_close', {
 				terminal_id
 			});
 			assert.ok(
@@ -266,16 +262,16 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
-			const create_result = await ws.request<Record<string, unknown>>('twr-1', 'terminal_create', {
+			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'cat',
 				args: []
 			});
 			const terminal_id = create_result.terminal_id as string;
 			assert.equal(typeof terminal_id, 'string');
 
-			const write_result = await ws.request('twr-2', 'terminal_data_send', {
+			const write_result = await ws.request('terminal_data_send', {
 				terminal_id,
 				data: 'integration test\n'
 			});
@@ -291,7 +287,7 @@ describe('terminal cross-backend', () => {
 			}, 5_000);
 			assert.ok(echo_msg);
 
-			await ws.request('twr-3', 'terminal_close', { terminal_id }).catch(() => undefined);
+			await ws.request('terminal_close', { terminal_id }).catch(() => undefined);
 		} finally {
 			await ws.close();
 		}
@@ -305,22 +301,22 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
-			const create_result = await ws.request<Record<string, unknown>>('trl-1', 'terminal_create', {
+			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'sleep',
 				args: ['60']
 			});
 			const terminal_id = create_result.terminal_id as string;
 
-			const resize_result = await ws.request('trl-2', 'terminal_resize', {
+			const resize_result = await ws.request('terminal_resize', {
 				terminal_id,
 				cols: 120,
 				rows: 40
 			});
 			assert.equal(resize_result, null, 'resize result is null');
 
-			await ws.request('trl-3', 'terminal_close', { terminal_id }).catch(() => undefined);
+			await ws.request('terminal_close', { terminal_id }).catch(() => undefined);
 		} finally {
 			await ws.close();
 		}
@@ -334,9 +330,9 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 
-			const create_result = await ws.request<Record<string, unknown>>('tcc-1', 'terminal_create', {
+			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'pwd',
 				args: [],
 				cwd: '/tmp'
@@ -543,7 +539,7 @@ describe('terminal cross-backend', () => {
 		try {
 			let create_error: Error | undefined;
 			try {
-				await ws.request('tbc-1', 'terminal_create', {
+				await ws.request('terminal_create', {
 					command: 'pwd',
 					args: [],
 					cwd: '/nonexistent/zzz_cross_test_cwd'
@@ -564,7 +560,7 @@ describe('terminal cross-backend', () => {
 		const ws = await open_ws();
 		try {
 			// echo off so the output is cat's copy alone
-			const terminal_id = await create_terminal(ws, 'tlp-1', {
+			const terminal_id = await create_terminal(ws, {
 				command: 'sh',
 				args: ['-c', 'stty -echo; echo READY; exec cat']
 			});
@@ -576,7 +572,7 @@ describe('terminal cross-backend', () => {
 				{ length: 2000 },
 				(_, i) => `line-${String(i + 1).padStart(5, '0')}`
 			);
-			await ws.request('tlp-2', 'terminal_data_send', {
+			await ws.request('terminal_data_send', {
 				terminal_id,
 				data: lines.join('\n') + '\n'
 			});
@@ -590,7 +586,7 @@ describe('terminal cross-backend', () => {
 				.filter((line) => line.startsWith('line-'));
 			assert.deepEqual(echoed, lines, 'every pasted line arrives once, in order');
 
-			await ws.request('tlp-3', 'terminal_close', { terminal_id }).catch(() => undefined);
+			await ws.request('terminal_close', { terminal_id }).catch(() => undefined);
 		} finally {
 			await ws.close();
 		}
@@ -602,7 +598,7 @@ describe('terminal cross-backend', () => {
 			// 20000 3-byte characters: 60KB of output, so PTY reads split
 			// characters at their boundaries
 			const count = 20_000;
-			const terminal_id = await create_terminal(ws, 'tmb-1', {
+			const terminal_id = await create_terminal(ws, {
 				command: 'awk',
 				args: [`BEGIN { for (i = 0; i < ${count}; i++) printf "€" }`]
 			});
@@ -619,7 +615,7 @@ describe('terminal cross-backend', () => {
 	test('terminal_env_scrubs_daemon_secrets', async () => {
 		const ws = await open_ws();
 		try {
-			const terminal_id = await create_terminal(ws, 'tes-1', { command: 'env', args: [] });
+			const terminal_id = await create_terminal(ws, { command: 'env', args: [] });
 			await wait_for_exited(ws, terminal_id);
 			const names = terminal_output(ws, terminal_id)
 				.split(/\r?\n/)
@@ -643,7 +639,7 @@ describe('terminal cross-backend', () => {
 		try {
 			// `exec` keeps the pid; the ignored dispositions survive it, so
 			// neither the SIGTERM nor the hangup from closing ends the process
-			const terminal_id = await create_terminal(ws, 'trp-1', {
+			const terminal_id = await create_terminal(ws, {
 				command: 'sh',
 				args: ['-c', `trap '' TERM HUP; echo PID=$$; exec sleep 30`]
 			});
@@ -651,7 +647,7 @@ describe('terminal cross-backend', () => {
 			const pid = Number(/PID=(\d+)/.exec(output)![1]);
 			assert.ok(await process_exists(pid), 'child is running');
 
-			const close_result = await ws.request<Record<string, unknown>>('trp-2', 'terminal_close', {
+			const close_result = await ws.request<Record<string, unknown>>('terminal_close', {
 				terminal_id
 			});
 			assert.equal(close_result.exit_code, null, 'still running when close returns');
@@ -670,11 +666,11 @@ describe('terminal cross-backend', () => {
 	test('terminal_ack_paces_output_to_what_the_client_acknowledges', async () => {
 		const ws = await open_ws();
 		try {
-			const terminal_id = await create_terminal(ws, 'tak-1', SEVERAL_WINDOWS_COMMAND);
+			const terminal_id = await create_terminal(ws, SEVERAL_WINDOWS_COMMAND);
 
 			// the first ack makes this connection one the terminal is paced
 			// against; acknowledging nothing leaves the whole window to fill
-			await ws.request('tak-2', 'terminal_ack', { terminal_id, bytes: 0 });
+			await ws.request('terminal_ack', { terminal_id, bytes: 0 });
 
 			// with no further acks the output stops just past the window —
 			// wait until it has been still for a while
@@ -698,15 +694,13 @@ describe('terminal cross-backend', () => {
 			);
 
 			// a paused terminal still answers a resize
-			assert.isNull(
-				await ws.request('tak-3', 'terminal_resize', { terminal_id, cols: 100, rows: 30 })
-			);
+			assert.isNull(await ws.request('terminal_resize', { terminal_id, cols: 100, rows: 30 }));
 
 			// the frontend acks at once only when its threshold is waiting, so a
 			// paused terminal has to read again as soon as less than that is
 			// unacked — else a client that had consumed everything could leave
 			// the process blocked until its ack delay ran out
-			await ws.request('tak-4', 'terminal_ack', {
+			await ws.request('terminal_ack', {
 				terminal_id,
 				bytes: stalled - TERMINAL_ACK_THRESHOLD_BYTES + 1
 			});
@@ -722,11 +716,9 @@ describe('terminal cross-backend', () => {
 				assert.isBelow(acks, 2000, 'the output never finished');
 				// the last ack can find the terminal already gone — the loop
 				// condition tells that apart from one refused mid-stream
+				acks++;
 				await ws
-					.request(`tak-ack-${acks++}`, 'terminal_ack', {
-						terminal_id,
-						bytes: Number.MAX_SAFE_INTEGER
-					})
+					.request('terminal_ack', { terminal_id, bytes: Number.MAX_SAFE_INTEGER })
 					.catch(() => undefined);
 				await sleep(10);
 			}
@@ -745,21 +737,21 @@ describe('terminal cross-backend', () => {
 				ws_path: handle.config.ws_path,
 				cookies: fixture.transport.cookies()
 			});
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			return ws;
 		};
 		// the window before the reload: it starts a flood, is paced against it, and goes away
 		const before = await connect();
-		const terminal_id = await create_terminal(before, 'trl-1', {
+		const terminal_id = await create_terminal(before, {
 			command: 'sh',
 			args: ['-c', 'yes zzz-flood']
 		});
-		await before.request('trl-2', 'terminal_ack', { terminal_id, bytes: 0 });
+		await before.request('terminal_ack', { terminal_id, bytes: 0 });
 		await before.close();
 
 		const after = await connect();
 		try {
-			const session = await after.request<Record<string, unknown>>('trl-3', 'session_load', {});
+			const session = await after.request<Record<string, unknown>>('session_load', {});
 			const listed = (session.data as { terminals: Array<{ terminal_id: string }> }).terminals;
 			assert.deepEqual(
 				listed.map((info) => info.terminal_id),
@@ -768,7 +760,7 @@ describe('terminal cross-backend', () => {
 			);
 			// adopted, the client acks from its first chunk on this connection
 			await after.wait_for((msg) => is_notification(msg, 'terminal_data', terminal_id), 10_000);
-			await after.request('trl-4', 'terminal_ack', {
+			await after.request('terminal_ack', {
 				terminal_id,
 				bytes: terminal_sent_bytes(after, terminal_id)
 			});
@@ -782,12 +774,10 @@ describe('terminal cross-backend', () => {
 				stalled = sent;
 			}
 			// and the socket outlived it
-			assert.isNull(
-				await after.request('trl-5', 'terminal_resize', { terminal_id, cols: 80, rows: 24 })
-			);
+			assert.isNull(await after.request('terminal_resize', { terminal_id, cols: 80, rows: 24 }));
 		} finally {
 			await after
-				.request('trl-6', 'terminal_close', { terminal_id, signal: 'SIGKILL' })
+				.request('terminal_close', { terminal_id, signal: 'SIGKILL' })
 				.catch(() => undefined);
 			await after.close();
 		}
@@ -798,7 +788,7 @@ describe('terminal cross-backend', () => {
 		try {
 			// several windows of output, and never an ack: a client that doesn't
 			// know about acks gets all of it
-			const terminal_id = await create_terminal(ws, 'tna-1', SEVERAL_WINDOWS_COMMAND);
+			const terminal_id = await create_terminal(ws, SEVERAL_WINDOWS_COMMAND);
 			assert.equal((await wait_for_exited(ws, terminal_id, 30_000)).exit_code, 0);
 			assert.include(terminal_output(ws, terminal_id), 'ZZZ_OUTPUT_DONE');
 			assert.isAbove(terminal_sent_bytes(ws, terminal_id), SEVERAL_WINDOWS_MIN_BYTES);
@@ -815,8 +805,8 @@ describe('terminal cross-backend', () => {
 			cookies: fixture.transport.cookies()
 		});
 		try {
-			await ws.request('_warmup', 'ping', undefined);
-			const terminal_id = await create_terminal(ws, 'tah-1', SEVERAL_WINDOWS_COMMAND);
+			await ws.request('ping', undefined);
+			const terminal_id = await create_terminal(ws, SEVERAL_WINDOWS_COMMAND);
 			// an HTTP request has no connection receiving output to pace against
 			const res = await rpc_call({
 				app: fixture.transport,
@@ -878,12 +868,12 @@ describe('terminal cross-backend', () => {
 			cookies: [`${handle.config.cookie_name}=${other.session_cookie}`]
 		});
 		try {
-			await owner_ws.request('_warmup', 'ping', undefined);
-			await owner_ws_2.request('_warmup', 'ping', undefined);
-			await other_ws.request('_warmup', 'ping', undefined);
+			await owner_ws.request('ping', undefined);
+			await owner_ws_2.request('ping', undefined);
+			await other_ws.request('ping', undefined);
 
-			const terminal_id = await create_terminal(owner_ws, 'own-1', { command: 'cat', args: [] });
-			await owner_ws.request('own-2', 'terminal_data_send', { terminal_id, data: 'mine\n' });
+			const terminal_id = await create_terminal(owner_ws, { command: 'cat', args: [] });
+			await owner_ws.request('terminal_data_send', { terminal_id, data: 'mine\n' });
 			await wait_for_output(owner_ws, terminal_id, (out) => out.includes('mine'));
 			// every socket of the owning account gets the output
 			await wait_for_output(owner_ws_2, terminal_id, (out) => out.includes('mine'));
@@ -924,19 +914,19 @@ describe('terminal cross-backend', () => {
 			assert.deepEqual(session_terminal_ids(other_session.result), []);
 
 			// still running for its owner, and the other account's input never reached it
-			await owner_ws.request('own-3', 'terminal_data_send', { terminal_id, data: 'still\n' });
+			await owner_ws.request('terminal_data_send', { terminal_id, data: 'still\n' });
 			const output = await wait_for_output(owner_ws, terminal_id, (out) => out.includes('still'));
 			assert.ok(!output.includes('theirs'), 'other account input not written');
 
 			// an exit notification reaches the owner only
-			const exiting_id = await create_terminal(owner_ws, 'own-4', {
+			const exiting_id = await create_terminal(owner_ws, {
 				command: 'echo',
 				args: ['bye']
 			});
 			assert.equal((await wait_for_exited(owner_ws, exiting_id)).exit_code, 0);
 
 			// a round-trip on the other socket flushes anything queued to it before
-			await other_ws.request('oth-4', 'ping', undefined);
+			await other_ws.request('ping', undefined);
 			const leaked = other_ws.messages.filter(
 				(msg) =>
 					is_notification(msg, 'terminal_data', terminal_id) ||
@@ -945,7 +935,7 @@ describe('terminal cross-backend', () => {
 			);
 			assert.deepEqual(leaked, [], 'no terminal notifications reach another account');
 
-			const close = await owner_ws.request<Record<string, unknown>>('own-5', 'terminal_close', {
+			const close = await owner_ws.request<Record<string, unknown>>('terminal_close', {
 				terminal_id
 			});
 			assert.ok(close.exit_code === null || typeof close.exit_code === 'number');
@@ -966,8 +956,8 @@ describe('terminal cross-backend', () => {
 		});
 		let pid: number;
 		try {
-			await ws.request('_warmup', 'ping', undefined);
-			const terminal_id = await create_terminal(ws, 'del-1', {
+			await ws.request('ping', undefined);
+			const terminal_id = await create_terminal(ws, {
 				command: 'sh',
 				args: ['-c', 'echo PID=$$; exec sleep 60']
 			});
@@ -1015,11 +1005,11 @@ describe('terminal cross-backend', () => {
 			return session_terminal_ids(res.result);
 		};
 		try {
-			await ws.request('_warmup', 'ping', undefined);
+			await ws.request('ping', undefined);
 			const baseline = await session_ids();
 
-			const cat_id = await create_terminal(ws, 'sl-1', { command: 'cat', args: [] });
-			const echo_id = await create_terminal(ws, 'sl-2', { command: 'echo', args: ['bye'] });
+			const cat_id = await create_terminal(ws, { command: 'cat', args: [] });
+			const echo_id = await create_terminal(ws, { command: 'echo', args: ['bye'] });
 			await wait_for_exited(ws, echo_id);
 			// the exit notification can beat the entry's removal by the reap
 			let ids = await session_ids();
@@ -1031,7 +1021,7 @@ describe('terminal cross-backend', () => {
 			assert.include(ids, cat_id, 'a running terminal is listed');
 			assert.notInclude(ids, echo_id, 'an exited terminal is not');
 
-			await ws.request('sl-3', 'terminal_close', { terminal_id: cat_id });
+			await ws.request('terminal_close', { terminal_id: cat_id });
 			assert.deepEqual(await session_ids(), baseline, 'a closed terminal is not');
 
 			// and its id is now not_found, like any unknown one

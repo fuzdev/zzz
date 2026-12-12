@@ -7,7 +7,7 @@ import {
 	object,
 	parse_or_throw,
 	string,
-	variant,
+	tagged_union,
 	with_default,
 	with_default_fn,
 	type AnySchema,
@@ -78,7 +78,7 @@ export type DiskfilePartJsonInput = InferInput<typeof DiskfilePartJson>;
  * must be present: each option's `type` is the bare literal, without the
  * default its part schema fills in.
  */
-export const PartJson = variant('type', [
+export const PartJson = tagged_union('type', [
 	object({ ...TextPartJson.def, type: literal('text') }),
 	object({ ...DiskfilePartJson.def, type: literal('diskfile') })
 ]);

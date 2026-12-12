@@ -54,8 +54,10 @@ use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use fuz_actions::server::SpineRunOptions;
-use fuz_testing::{ResetStateFn, testing_backend_options, testing_reset_specs};
+use fuz_testing::{
+    ResetStateFn, require_daemon_token, testing_action_manifest_factory, testing_spine_run_options,
+    testing_standard_specs,
+};
 
 /// Default loopback bind address for the testing binary (port 4462).
 /// Distinct from the production default (4460) so both binaries can run
@@ -93,8 +95,8 @@ async fn main() -> ExitCode {
     // binary constructs it here and injects the handle. The token is static for
     // the process lifetime (the harness reads it once at spawn).
     //
-    // Deliberately `init_daemon_token` against `ensure_zzz_dir_from_env` rather than the
-    // sibling `init_daemon_token_from_env` the other testing binaries use.
+    // Deliberately `require_daemon_token` against `ensure_zzz_dir_from_env` rather than
+    // the sibling `require_daemon_token_from_env` the other testing binaries use.
     // That is `run_app`'s own resolution of `PUBLIC_ZZZ_DIR`, so the
     // file lands exactly where the cross-process harness looks —
     // `<zzz_dir>/run/daemon_token` — and there is a single source of truth for
@@ -108,15 +110,9 @@ async fn main() -> ExitCode {
         Ok(dir) => dir,
         Err(e) => return fuz_sys::cli::report_failure(&e, e.hint(), e.exit_code()),
     };
-    let daemon_token_state = match fuz_testing::init_daemon_token(std::path::Path::new(&zzz_dir))
-        .await
-    {
+    let daemon_token_state = match require_daemon_token(std::path::Path::new(&zzz_dir)).await {
         Ok(state) => state,
-        Err(e) => {
-            let e =
-                fuz_actions::server::StartupError::Config(format!("daemon token init failed: {e}"));
-            return fuz_sys::cli::report_failure(&e, e.hint(), e.exit_code());
-        }
+        Err(e) => return fuz_sys::cli::report_failure(&e, e.hint(), e.exit_code()),
     };
 
     // Optional scoped-FS scratch root the reset wipes, read once at boot.
@@ -170,43 +166,18 @@ async fn main() -> ExitCode {
                 Ok(())
             })
         });
-        let mut specs = testing_reset_specs(&runtime, Some(reset_state))?;
-        specs.extend([
-            fuz_testing::create_testing_flood_notifications_action_spec(),
-            fuz_testing::create_testing_credential_read_action_spec(
-                Arc::clone(&runtime.keyring),
-                runtime.session_cookie_name,
-            ),
-            fuz_testing::create_testing_origin_check_action_spec(),
-            fuz_testing::create_testing_shorten_credential_expiry_action_spec(),
-        ]);
-        Ok(specs)
-    });
-    // `_testing_action_manifest`, built over the assembled list so it reports
-    // every method mounted above it: the spine's auth set and zzz's own, which
-    // the manifest parity suite holds to their TS specs and the spine suites'
-    // rate census reads.
-    let final_specs_factory: fuz_actions::FinalActionSpecsFactory = Box::new(|mounted| {
-        vec![fuz_testing::create_testing_action_manifest_action_spec(
-            mounted,
-        )]
+        testing_standard_specs(&runtime, Some(reset_state))
     });
 
     match zzz_server::run_app(zzz_server::RunAppOptions {
-        spine: SpineRunOptions {
-            backend: testing_backend_options(
-                daemon_token_state,
-                fuz_auth::AuthCleanupSchedule::Every {
-                    interval: fuz_auth::DEFAULT_AUTH_CLEANUP_INTERVAL,
-                    audit_retention: fuz_auth::DEFAULT_AUDIT_RETENTION,
-                },
-            ),
-            default_addr: TESTING_DEFAULT_ADDR,
-            drain_timeout: fuz_http::DEFAULT_DRAIN_TIMEOUT,
-        },
+        spine: testing_spine_run_options(daemon_token_state, TESTING_DEFAULT_ADDR),
         args,
         extra_action_specs_factory: Some(extra_specs_factory),
-        final_action_specs_factory: Some(final_specs_factory),
+        // `_testing_action_manifest`, built over the assembled list so it
+        // reports every method mounted above it: the spine's auth set and
+        // zzz's own, which the manifest parity suite holds to their TS specs
+        // and the spine suites' rate census reads.
+        final_action_specs_factory: Some(testing_action_manifest_factory()),
     })
     .await
     {

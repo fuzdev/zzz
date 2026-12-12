@@ -2448,14 +2448,12 @@ dependencies = [
 name = "testing_zzz_server"
 version = "0.0.1"
 dependencies = [
- "fuz_actions",
  "fuz_auth",
  "fuz_db",
  "fuz_http",
  "fuz_sys",
  "fuz_testing",
  "tokio",
- "tracing",
  "zzz_server",
 ]
 
