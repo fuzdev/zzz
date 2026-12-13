@@ -18,8 +18,8 @@ with a streamlined developer experience, eventually accessible to non-coders (he
 This is an early stage project and the ideas are still developing -
 see the issues and [discussions](https://github.com/fuzdev/zzz/discussions).
 
-Zzz is part of the Fuz stack
-([fuz.dev](https://www.fuz.dev/), [@fuzdev](https://github.com/fuzdev)).
+Zzz is part of the [Fuz stack](https://www.fuz.dev/stack)
+([intro post](https://www.fuz.dev/blog/1-fuz-is-a-free-software-stack-for-human-agency), [@fuzdev](https://github.com/fuzdev)).
 
 AI disclosure: much of this codebase is LLM-generated with uneven human review.
 
