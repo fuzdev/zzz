@@ -5,10 +5,11 @@
  *
  * The session cookie is the browser's, not the tab's: signing in as someone
  * else in another tab moves this tab's session to that account, and a recheck
- * (`create_session_recheck`'s `changed`) or any later `check_session` sets
- * `AuthState.account` to it while `verified` stays true. An App holds its
- * account's workspaces, socket, caches, and drafts, so it never carries over
- * to another identity — the old one is disposed and a fresh one built.
+ * that reads it (`AuthState.recheck_session`'s `changed`) or any later
+ * `check_session` sets `AuthState.account` to it while `verified` stays true.
+ * An App holds its account's workspaces, socket, caches, and drafts, so it
+ * never carries over to another identity — the old one is disposed and a
+ * fresh one built.
  *
  * @module
  */
@@ -43,9 +44,10 @@ export class AccountScopedApp<T> {
 	 * Brings `current` in line with the session: disposes an App built for
 	 * an account other than the one signed in (no session, or another
 	 * account), then builds one for the account signed in when there's none.
-	 * A verified session whose account isn't known yet (a login sets
-	 * `verified` before its `check_session` lands) has no App: it would be
-	 * built for no one.
+	 * A verified session whose account isn't known yet (a login, bootstrap,
+	 * or signup sets `verified` and clears the account until its
+	 * `check_session` lands) has no App: it would be built for no one, and
+	 * one built for the previous account is disposed.
 	 *
 	 * @param verified - `AuthState.verified`
 	 * @param account_id - `AuthState.account?.id`

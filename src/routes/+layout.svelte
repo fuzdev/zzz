@@ -109,20 +109,20 @@
 	library_context.set(new Library(library_json));
 	site_context.set(new SiteState({ icon: logo_zzz, pkg_json }));
 
-	// Re-verify the session when the backend hints it's gone. On `invalid`
-	// `check_session` flips `verified` off, which tears the App down and shows
-	// the login gate. On `changed` (the browser's session cookie is another
-	// account's now, e.g. a sign-in in another tab) it sets the new account
-	// with `verified` still true, and `app_holder` disposes this account's App
-	// and builds one for the new account — its unsaved drafts dropped, never
-	// carried to another identity. Only a definitive answer counts (a 401, or a
-	// 200 naming another account), so a daemon restart doesn't log anyone out.
+	// Re-verify the session when the backend hints it's gone. `recheck_session`
+	// applies the answer itself, in the request that reads it: on `invalid` it
+	// signs the tab out (`verified` off), which tears the App down and shows the
+	// login gate; on `changed` (the browser's session cookie is another
+	// account's now, e.g. a sign-in in another tab) it sets the new account with
+	// `verified` still true, and `app_holder` disposes this account's App and
+	// builds one for the new account — its unsaved drafts dropped, never carried
+	// to another identity. Only a definitive answer counts (a 401, or a 200
+	// naming another account), so a daemon restart doesn't log anyone out.
 	// A session still valid after a revoked socket means an account-wide
 	// revocation left this session alive (an API-token revoke-all) — so
 	// reconnect.
 	const recheck_session = create_session_recheck({
-		probe: (signal) => auth_state.probe_session(auth_state.account?.id, signal),
-		on_invalid: () => auth_state.check_session(),
+		recheck: (signal) => auth_state.recheck_session(signal),
 		on_valid: () => {
 			app?.socket.reconnect_revoked();
 		}

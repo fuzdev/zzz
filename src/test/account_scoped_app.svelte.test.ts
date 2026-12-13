@@ -63,7 +63,7 @@ test('another account signed in while verified rebuilds the App', () => {
 	const { holder, created } = create_holder();
 	holder.sync(true, 'a');
 	const old = holder.current;
-	// a recheck's `changed`: `check_session` sets the new account, `verified` still true
+	// a recheck's `changed`: `recheck_session` sets the new account, `verified` still true
 	holder.sync(true, 'b');
 	assert.ok(old?.disposed);
 	assert.ok(holder.current);
@@ -76,6 +76,7 @@ test('another account signed in while verified rebuilds the App', () => {
 test('a verified session that loses its account drops the App', () => {
 	const { holder, created } = create_holder();
 	holder.sync(true, 'a');
+	// a login over another identity clears the account until its own check lands
 	holder.sync(true, null);
 	assert.isUndefined(holder.current);
 	assert.ok(created[0]!.disposed);
@@ -84,7 +85,7 @@ test('a verified session that loses its account drops the App', () => {
 test('a session no longer verified drops the App even while its account lingers', () => {
 	const { holder, created } = create_holder();
 	holder.sync(true, 'a');
-	// a 401 `check_session` flips `verified` off before its `finally` clears the account
+	// `verified` alone decides: an App never outlives a sign-out, even with an account still set
 	holder.sync(false, 'a');
 	assert.isUndefined(holder.current);
 	assert.ok(created[0]!.disposed);

@@ -2718,7 +2718,8 @@ Population, per capability:
   revalidation. ActionPeer itself has no auth awareness. On the frontend, a
   revoked socket, an `unauthenticated` RPC error, or repeated failed
   reconnects (a browser can't see an upgrade's 401) trigger a session recheck
-  (fuz_app's `create_session_recheck`, over `AuthState.probe_session`);
+  (fuz_app's `create_session_recheck`, over `AuthState.recheck_session`,
+  which applies the answer it reads);
   only a definitive 401 from the account status route drops the App and
   shows the login gate, so a daemon restart doesn't log anyone out, and a
   live session of another account moves the tab to it. A recheck that finds the session still valid after a
