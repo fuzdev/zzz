@@ -36,7 +36,7 @@ export const is_public_route = (
  * What the gate shows in place of the app:
  *
  * - `checking` — the first session check or the backend probe hasn't settled
- *   (or the session just verified and the app is mounting)
+ *   (or the session just verified and its account or app is still landing)
  * - `daemon_unreachable` — no zzz backend answers
  * - `bootstrap` — no account exists yet
  * - `login` — the backend is up and there's no session

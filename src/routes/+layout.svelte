@@ -43,6 +43,7 @@
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 
 	import { App } from '#lib/app.svelte.ts';
+	import { AccountScopedApp } from '#lib/account_scoped_app.svelte.ts';
 	import FrontendRoot from '#lib/FrontendRoot.svelte';
 	import LocationSync from '#lib/LocationSync.svelte';
 	import WorkspaceSync from '#lib/WorkspaceSync.svelte';
@@ -108,10 +109,14 @@
 	library_context.set(new Library(library_json));
 	site_context.set(new SiteState({ icon: logo_zzz, pkg_json }));
 
-	// Re-verify the session when the backend hints it's gone; `check_session`
-	// flips `verified` off, which tears the App down and shows the login gate,
-	// or moves the tab to the account now signed in (`changed`). Only a
-	// definitive 401 counts, so a daemon restart doesn't log anyone out.
+	// Re-verify the session when the backend hints it's gone. On `invalid`
+	// `check_session` flips `verified` off, which tears the App down and shows
+	// the login gate. On `changed` (the browser's session cookie is another
+	// account's now, e.g. a sign-in in another tab) it sets the new account
+	// with `verified` still true, and `app_holder` disposes this account's App
+	// and builds one for the new account — its unsaved drafts dropped, never
+	// carried to another identity. Only a definitive answer counts (a 401, or a
+	// 200 naming another account), so a daemon restart doesn't log anyone out.
 	// A session still valid after a revoked socket means an account-wide
 	// revocation left this session alive (an API-token revoke-all) — so
 	// reconnect.
@@ -123,41 +128,37 @@
 		}
 	});
 
-	// Create the frontend's App only after auth is verified
-	let app: App | undefined = $state.raw();
-
+	// The frontend's App, one per signed-in account (see `AccountScopedApp`)
 	// TODO init properly from data
-	const init_app = (): void => {
-		const zzz_config = create_zzz_config();
-		// detached from the effect that runs this — the app outlives it (see `create_detached`)
-		const new_app = create_detached(() => {
-			const created = new App({ on_unauthenticated: () => void recheck_session() });
-			created.add_providers(zzz_config.providers.map((p) => parse_or_throw(ProviderJson, p))); // TODO handle errors
-			created.models.add_many(zzz_config.models.map((m) => parse_or_throw(ModelJson, m))); // TODO handle errors
-			return created;
-		});
-
-		app = new_app;
-
-		if (BROWSER) {
-			(window as any).app = new_app; // no types for this, just for runtime convenience
-			new_app.boot_session();
+	const app_holder = new AccountScopedApp<App>({
+		create: () => {
+			const zzz_config = create_zzz_config();
+			// detached from the effect that runs this — the app outlives it (see `create_detached`)
+			const new_app = create_detached(() => {
+				const created = new App({ on_unauthenticated: () => void recheck_session() });
+				created.add_providers(zzz_config.providers.map((p) => parse_or_throw(ProviderJson, p))); // TODO handle errors
+				created.models.add_many(zzz_config.models.map((m) => parse_or_throw(ModelJson, m))); // TODO handle errors
+				return created;
+			});
+			if (BROWSER) {
+				(window as any).app = new_app; // no types for this, just for runtime convenience
+				new_app.boot_session();
+			}
+			return new_app;
+		},
+		// the session gone (logout, or a recheck found it revoked/expired) or another
+		// account's — its socket stops reconnecting, and a fresh one starts for whoever signs in
+		dispose: (old_app) => {
+			old_app.dispose();
+			if (BROWSER && (window as any).app === old_app) (window as any).app = undefined;
 		}
-	};
-
-	$effect.pre(() => {
-		if (!auth_state.verified || app) return;
-		untrack(init_app);
 	});
+	const app = $derived(app_holder.current);
 
-	// Session gone (logout, or a recheck found it revoked/expired) — drop the
-	// App so its socket stops reconnecting and a fresh one starts after login.
 	$effect.pre(() => {
-		if (auth_state.verified || !app) return;
-		const old_app = app;
-		app = undefined;
-		untrack(() => old_app.dispose());
-		if (BROWSER && (window as any).app === old_app) (window as any).app = undefined;
+		const verified = auth_state.verified;
+		const account_id = auth_state.account?.id;
+		untrack(() => app_holder.sync(verified, account_id));
 	});
 
 	// The server closed the socket as revoked, or reconnects keep failing (a
@@ -219,11 +220,14 @@
 />
 
 {#if auth_state.verified && app}
-	<FrontendRoot {app}>
-		<LocationSync />
-		<WorkspaceSync />
-		{@render children()}
-	</FrontendRoot>
+	<!-- keyed: `FrontendRoot` sets its context once, so another account's App remounts the tree -->
+	{#key app}
+		<FrontendRoot {app}>
+			<LocationSync />
+			<WorkspaceSync />
+			{@render children()}
+		</FrontendRoot>
+	{/key}
 {:else if public_route}
 	<!-- about needs neither a session nor the daemon -->
 	{@render children()}
