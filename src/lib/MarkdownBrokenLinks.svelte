@@ -33,7 +33,7 @@
 {#if broken.length}
 	<section {...attrs}>
 		<h4 class="mb_xs">
-			broken links&nbsp;<small class="negative_50">{broken.length}</small>
+			broken links&nbsp;<small class="negative_60">{broken.length}</small>
 		</h4>
 		<menu class="unstyled">
 			{#each broken as { link, index } (index)}

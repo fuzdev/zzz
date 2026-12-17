@@ -723,7 +723,7 @@ themes the view by setting, on an ancestor:
 | `--fuz_terminal_cursor_color` | the text color in effect (a program's own included) |
 | `--fuz_terminal_color_0` (black), `_8` (bright black) | `#1c1c1c`, `#808080` |
 | `--fuz_terminal_color_7` (white), `_15` (bright white) | `#c8c8c8`, `#f8f8f8` |
-| `--fuz_terminal_color_1`–`_6` (red, green, yellow, blue, magenta, cyan) | `--palette_c_50`, `_b_`, `_e_`, `_a_`, `_d_`, `_i_` |
+| `--fuz_terminal_color_1`–`_6` (red, green, yellow, blue, magenta, cyan) | `--palette_c_60`, `_b_`, `_e_`, `_a_`, `_d_`, `_i_` |
 | `--fuz_terminal_color_9`–`_14` (the bright ones) | the same hues at `_70` |
 | `--fuz_terminal_font_family` | `--font_family_mono` |
 | `--fuz_terminal_font_size` | `--font_size_sm` |

@@ -252,9 +252,9 @@
 	}
 	/* the active group, with more than one shown, and a group a tab from another can drop on */
 	.editor-group.active {
-		box-shadow: inset 0 var(--border_width_2) 0 var(--color_a_50);
+		box-shadow: inset 0 var(--border_width_2) 0 var(--palette_a_50);
 	}
 	.editor-group.drop-over {
-		box-shadow: inset 0 0 0 var(--border_width_2) var(--color_a_50);
+		box-shadow: inset 0 0 0 var(--border_width_2) var(--palette_a_50);
 	}
 </style>

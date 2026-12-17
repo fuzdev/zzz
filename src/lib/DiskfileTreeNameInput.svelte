@@ -200,11 +200,11 @@
 	what it announces; empty and borderless, it shows nothing -->
 	<div id={error_id} aria-live="polite" class="name-error">
 		{#if commit_error}
-			<small role="alert" class="name-error-box shade_00 negative_50 px_xs border_radius_xs">
+			<small role="alert" class="name-error-box shade_00 negative_60 px_xs border_radius_xs">
 				{commit_error}
 			</small>
 		{:else if name_error}
-			<small class="name-error-box shade_00 negative_50 px_xs border_radius_xs">
+			<small class="name-error-box shade_00 negative_60 px_xs border_radius_xs">
 				{name_error}
 			</small>
 		{/if}

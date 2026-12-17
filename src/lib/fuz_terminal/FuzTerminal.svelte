@@ -195,12 +195,12 @@ nothing is a live region, so a repaint announces nothing -->
 		follow the scheme (its only fixed opaque neutrals are pure black and
 		white), so these are literal grays */
 		--fuz_terminal_palette_0: var(--fuz_terminal_color_0, #1c1c1c);
-		--fuz_terminal_palette_1: var(--fuz_terminal_color_1, var(--palette_c_50));
-		--fuz_terminal_palette_2: var(--fuz_terminal_color_2, var(--palette_b_50));
-		--fuz_terminal_palette_3: var(--fuz_terminal_color_3, var(--palette_e_50));
-		--fuz_terminal_palette_4: var(--fuz_terminal_color_4, var(--palette_a_50));
-		--fuz_terminal_palette_5: var(--fuz_terminal_color_5, var(--palette_d_50));
-		--fuz_terminal_palette_6: var(--fuz_terminal_color_6, var(--palette_i_50));
+		--fuz_terminal_palette_1: var(--fuz_terminal_color_1, var(--palette_c_60));
+		--fuz_terminal_palette_2: var(--fuz_terminal_color_2, var(--palette_b_60));
+		--fuz_terminal_palette_3: var(--fuz_terminal_color_3, var(--palette_e_60));
+		--fuz_terminal_palette_4: var(--fuz_terminal_color_4, var(--palette_a_60));
+		--fuz_terminal_palette_5: var(--fuz_terminal_color_5, var(--palette_d_60));
+		--fuz_terminal_palette_6: var(--fuz_terminal_color_6, var(--palette_i_60));
 		--fuz_terminal_palette_7: var(--fuz_terminal_color_7, #c8c8c8);
 		--fuz_terminal_palette_8: var(--fuz_terminal_color_8, #808080);
 		/* the bright hues are the higher-contrast stops, in either scheme */
