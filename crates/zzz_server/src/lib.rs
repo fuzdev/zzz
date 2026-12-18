@@ -990,6 +990,19 @@ fn ensure_app_dir(path: &Path) -> Result<String, StartupError> {
     resolve_dir(path).map_err(StartupError::Config)
 }
 
+/// The hint printed under a failed [`run_app`]'s error: the spine's
+/// ([`StartupError::hint`]), but for a bind failure, where the spine names
+/// `PORT` and this daemon's port is `--port` or `ZZZ_PORT`.
+#[must_use]
+pub fn startup_hint(error: &StartupError) -> Option<&'static str> {
+    match error {
+        StartupError::Bind { .. } => Some(
+            "another process may hold the port; pass --port or set ZZZ_PORT to move the server",
+        ),
+        _ => error.hint(),
+    }
+}
+
 /// The daemon's options, printed after the binary's name for `-h` /
 /// `--help` ([`usage`]) and quoted by every argument error —
 /// shared by `zzzd` and `testing_zzzd`, so it names neither.
@@ -1286,6 +1299,34 @@ mod ws_receive_timeout {
             Some(super::WS_RECEIVE_TIMEOUT)
         );
         assert!(super::WS_RECEIVE_TIMEOUT >= 2 * MAX_CLIENT_HEARTBEAT_INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod startup_hints {
+    use super::*;
+
+    #[test]
+    fn a_bind_failure_hints_at_the_port_this_daemon_reads() {
+        let bind = StartupError::Bind {
+            addr: DEFAULT_ADDR,
+            source: std::io::Error::other("in use"),
+        };
+        let hint = startup_hint(&bind).expect("a bind failure has a hint");
+        assert!(
+            hint.contains("--port") && hint.contains("ZZZ_PORT"),
+            "{hint}"
+        );
+        assert!(!hint.contains("set PORT"), "{hint}");
+    }
+
+    #[test]
+    fn every_other_failure_keeps_the_spines_hint() {
+        let isolation = StartupError::TransactionIsolation {
+            found: "serializable".to_owned(),
+        };
+        assert!(startup_hint(&isolation).is_some());
+        assert_eq!(startup_hint(&isolation), isolation.hint());
     }
 }
 

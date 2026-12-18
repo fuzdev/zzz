@@ -182,6 +182,6 @@ async fn main() -> ExitCode {
     .await
     {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => fuz_sys::cli::report_failure(&e, e.hint(), e.exit_code()),
+        Err(e) => fuz_sys::cli::report_failure(&e, zzz_server::startup_hint(&e), e.exit_code()),
     }
 }

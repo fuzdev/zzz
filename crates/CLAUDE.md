@@ -136,7 +136,8 @@ instead of serving (`fuz_db::status::run_db_status_cli` over
 prints the usage (`usage`: `<binary> <OPTIONS>` and `<binary> db-status`,
 with a note on what `db-status` reads) and exits 0, a bad argument prints the
 error and the usage to stderr and exits 2. A failed `run_app` prints its error
-chain and a hint (`fuz_sys::cli::report_failure`) and exits 2 for a
+chain and a hint (`fuz_sys::cli::report_failure`; `startup_hint` is the
+spine's hint, but a bind failure names `--port` / `ZZZ_PORT`) and exits 2 for a
 configuration error, 1 otherwise — returned from `main` rather than
 `std::process::exit`, so the non-blocking log writer's guard drops and
 flushes.
