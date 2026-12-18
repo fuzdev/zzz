@@ -2252,12 +2252,12 @@ purpose = "a reference"
     /// a linked worktree outside it at `wt`.
     fn own_registry_with_worktree(f: &Fixture, at: &str, wt: &str) {
         f.write(&format!("{at}/a.txt"), "a");
-        f.write(&format!("{at}/lore/deep/x.md"), "x");
+        f.write(&format!("{at}/notes/deep/x.md"), "x");
         f.git(at, &["init", "-q"]);
         f.git(at, &["remote", "add", "origin", "https://github.com/me/g"]);
         let own = "owners = [\"me\"]\n\n[repos.g]\nurl = \"https://github.com/me/g\"\nvisibility = \"public\"\npurpose = \"g\"\n";
         f.write(&format!("{at}/repos.toml"), own);
-        f.git(at, &["add", "a.txt", "lore"]);
+        f.git(at, &["add", "a.txt", "notes"]);
         f.git(at, &["commit", "-q", "-m", "a"]);
         f.git(at, &["worktree", "add", "-q", wt]);
     }
@@ -2267,7 +2267,7 @@ purpose = "a reference"
         let f = Fixture::new();
         own_registry_with_worktree(&f, "home/dev/g", "../../wt");
         f.chmod("home/wt", 0o755);
-        for rel in ["home/wt/lore/deep", "home/wt"] {
+        for rel in ["home/wt/notes/deep", "home/wt"] {
             let project = f.resolve(rel).unwrap();
             assert!(
                 matches!(project.kind, ProjectKind::GitRepo),
@@ -2284,7 +2284,7 @@ purpose = "a reference"
             &["worktree", "add", "-q", "-b", "outer", "../../o/wt"],
         );
         f.chmod("home/o/wt", 0o755);
-        let inner = f.resolve("home/o/wt/lore/deep").unwrap();
+        let inner = f.resolve("home/o/wt/notes/deep").unwrap();
         assert!(matches!(inner.kind, ProjectKind::GitRepo), "{inner:?}");
         assert_eq!(inner.root, f.path("home/o/wt"));
         let outer = f.resolve("home/o").unwrap();
