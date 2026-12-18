@@ -1,9 +1,9 @@
 //! Per-domain `ActionSpec` builders for zzz's spine-backed dispatch.
 //!
-//! Each builder takes the consumer-side deps (`Arc<App>`, plus optional
-//! spine deps like `Arc<AuditEmitter>` when the handler emits audit
-//! rows), produces a `Vec<ActionSpec>` that `main.rs` concatenates into
-//! the `ActionRegistry::compile(...)` input.
+//! Each builder takes the consumer-side deps (`Arc<App>`) and produces a
+//! `Vec<ActionSpec>`; `build_mounted_specs` joins them after the protocol
+//! specs and the spine's auth set, for `run_app` to hand
+//! `fuz_actions::server::assemble_action_registry`.
 //!
 //! Each builder registers the zzz-specific handlers in `crate::handlers::*`
 //! (`core`, `project`, `filesystem`, `media`, `job`, `terminal`, `provider`,
@@ -157,13 +157,12 @@ mod any_credential_surface {
         )
         .expect("a lazy pool builds without connecting");
         Arc::new(crate::handlers::App::new(
-            pool.clone(),
+            pool,
             crate::scoped_fs::ScopedFs::without_roots(),
             String::new(),
             vec![],
             crate::provider::ProviderManager::new(),
             Arc::new(fuz_realtime::ConnectionRegistry::new()),
-            Arc::new(fuz_auth::AuditEmitter::new(pool, Arc::default())),
         ))
     }
 
@@ -252,7 +251,6 @@ mod any_credential_surface {
                     vec![],
                     crate::provider::ProviderManager::new(),
                     Arc::clone(&backend.realtime),
-                    Arc::clone(&backend.audit_emitter),
                 ));
                 super::build_mounted_specs(
                     &app,
@@ -463,7 +461,6 @@ mod any_credential_surface {
                     vec![],
                     crate::provider::ProviderManager::new(),
                     Arc::clone(&backend.realtime),
-                    Arc::clone(&backend.audit_emitter),
                 ));
                 super::build_mounted_specs(
                     &app,

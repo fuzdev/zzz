@@ -537,8 +537,7 @@ top level alone),
 `PtyManager`, `JobManager`, `ProviderManager`, `tools` (the local tools
 found at boot), `completion_options`,
 `root_policy` (which directories can be roots, `RootPolicy`),
-`audit_emitter` (the spine emitter, held so the test binary's specs factory
-can reach it), the spine `realtime: Arc<fuz_realtime::ConnectionRegistry>`,
+the spine `realtime: Arc<fuz_realtime::ConnectionRegistry>`,
 and the boot-compiled `action_registry: OnceLock<Arc<fuz_actions::ActionRegistry>>`
 (OnceLock because the spec builders capture `Arc<App>`). Constructed once
 in `run_app`, wrapped in `Arc`. Auth keyring, daemon-token state, rate

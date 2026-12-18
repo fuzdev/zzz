@@ -213,7 +213,6 @@ mod tests {
             vec![],
             crate::provider::ProviderManager::new(),
             Arc::clone(&backend.realtime),
-            Arc::clone(&backend.audit_emitter),
         ));
         let dispatch = backend
             .action_dispatch(gate.clone(), registry, &limits)

@@ -45,7 +45,7 @@ use crate::scoped_fs::ScopedFs;
 use crate::tool::Tools;
 
 use fuz_actions::ActionRegistry;
-use fuz_auth::{AuditEmitter, ResolvedAuthContext};
+use fuz_auth::ResolvedAuthContext;
 use fuz_http::{JsonrpcError, unauthenticated};
 use fuz_realtime::ConnectionRegistry;
 use uuid::Uuid;
@@ -116,11 +116,6 @@ pub struct App {
     /// ([`crate::root_policy`]). [`Self::new`] starts with the default, which
     /// admits nothing; `run_app` sets it from the config.
     pub root_policy: RootPolicy,
-    /// The spine audit emitter every audit row goes through — the one
-    /// `run_app` hands the route states and the action registry. Held here so
-    /// the test binary's specs factory can build `_testing_drain_effects`
-    /// over it.
-    pub audit_emitter: Arc<AuditEmitter>,
 }
 
 impl std::fmt::Debug for App {
@@ -142,7 +137,6 @@ impl App {
         scoped_dirs: Vec<String>,
         provider_manager: ProviderManager,
         realtime: Arc<ConnectionRegistry>,
-        audit_emitter: Arc<AuditEmitter>,
     ) -> Self {
         Self {
             instance_id: Uuid::new_v4(),
@@ -164,7 +158,6 @@ impl App {
             action_registry: std::sync::OnceLock::new(),
             tools: Tools::default(),
             root_policy: RootPolicy::default(),
-            audit_emitter,
         }
     }
 

@@ -1772,13 +1772,12 @@ mod tests {
         )
         .expect("a lazy pool builds without connecting");
         Arc::new(App::new(
-            pool.clone(),
+            pool,
             crate::scoped_fs::ScopedFs::without_roots(),
             String::new(),
             vec![],
             crate::provider::ProviderManager::new(),
             Arc::new(ConnectionRegistry::new()),
-            Arc::new(fuz_auth::AuditEmitter::new(pool, Arc::default())),
         ))
     }
 

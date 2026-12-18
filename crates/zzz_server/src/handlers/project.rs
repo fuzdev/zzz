@@ -1184,13 +1184,12 @@ purpose = "a reference"
         )
         .expect("a lazy pool builds without connecting");
         Arc::new(App::new(
-            pool.clone(),
+            pool,
             crate::scoped_fs::ScopedFs::without_roots(),
             "/nowhere/".to_owned(),
             vec![],
             crate::provider::ProviderManager::new(),
             realtime,
-            Arc::new(fuz_auth::AuditEmitter::new(pool, Arc::default())),
         ))
     }
 

@@ -362,7 +362,6 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
         scoped_dir_strings,
         provider_manager,
         Arc::clone(&backend.realtime),
-        Arc::clone(&backend.audit_emitter),
     );
     app.tools = config.tools;
     app.root_policy = config.root_policy;
@@ -1801,7 +1800,7 @@ mod config_paths {
         )
         .expect("a lazy pool builds without connecting");
         let mut app = handlers::App::new(
-            pool.clone(),
+            pool,
             scoped_fs::ScopedFs::without_roots(),
             zzz_dir.clone(),
             // as the boot left them: one that exists, and three that didn't
@@ -1814,7 +1813,6 @@ mod config_paths {
             ],
             provider::ProviderManager::new(),
             Arc::new(fuz_realtime::ConnectionRegistry::new()),
-            Arc::new(fuz_auth::AuditEmitter::new(pool, Arc::default())),
         );
         app.root_policy = build_root_policy(Some(home.clone()), None).unwrap();
         let app = Arc::new(app);
