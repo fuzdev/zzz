@@ -659,7 +659,7 @@ describe('what the library leaves untracked or unset', () => {
 		// the row changed; with mode 2027 it does. Pinned so an upgrade that
 		// fixes it says so.
 		const fixed =
-			'libghostty-vt now tracks a zero-width mark written on its own: remove the note on GhosttyRenderState and in docs/architecture.md, this test, and the differential test’s guard against it';
+			'libghostty-vt now tracks a zero-width mark written on its own: remove the note on GhosttyRenderState and in docs/fuz_terminal.md, this test, and the differential test’s guard against it';
 		const accented = 'p\u0301';
 		const { terminal, frame } = await create(10, 2);
 		terminal.write('p');

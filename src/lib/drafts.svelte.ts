@@ -57,12 +57,13 @@ export class Draft {
 	text: string = $state.raw()!;
 
 	/**
-	 * The BLAKE3 of the disk content the draft is based on — what a save
-	 * sends as `expected_hash` — or `null` when that content came without a
-	 * hash (seeded, not read), taken once a read of the same text brings
-	 * one. Moves when the draft is rebased: our own save landing under it
-	 * (its response, or its read landing first), or the user choosing to
-	 * write over the disk.
+	 * The BLAKE3 of the disk content the draft is based on, or `null` when
+	 * that content came without a hash (seeded, not read), taken once a read
+	 * of the same text brings one. A save sends the editing state's
+	 * `last_seen_disk_hash` as `expected_hash`, and this only when the state
+	 * has recorded none. Moves when the draft is rebased: our own save
+	 * landing under it (its response, or its read landing first), or the
+	 * user choosing to write over the disk.
 	 */
 	base_hash: string | null = $state.raw()!;
 

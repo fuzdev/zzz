@@ -123,13 +123,14 @@ export const to_visible_source_range = (
 
 /**
  * How far above a pane's top edge a heading's top can sit and still count as
- * fully in view — a heading scrolled to the top lands within a pixel of it.
+ * in view — a heading scrolled to the top lands within a pixel of it.
  */
 const HEADING_TOP_SLACK = 1;
 
 /**
  * The heading the reader is at when no caret says — the outline's brightly
- * lit item in the preview alone: the topmost heading fully in the pane.
+ * lit item in the preview alone: the topmost heading whose top is in the
+ * pane (one cut off at the bottom edge counts).
  * Going down, the next heading takes over as soon as the current one starts
  * to leave the top; going up, the previous takes over once its heading is
  * back in view, so the outline never points at a heading the reader can't

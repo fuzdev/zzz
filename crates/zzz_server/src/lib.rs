@@ -97,9 +97,11 @@ pub fn session_cookie_name_for_port(port: u16) -> String {
 /// **Memory.** The larger cap is not confined to authenticated callers on
 /// HTTP: `/api/rpc` buffers and parses the body before auth, and `ping` is
 /// public, so any local process can make zzzd buffer up to 16 MiB per
-/// concurrent request. On the WebSocket (authenticated at upgrade) each
-/// socket can have up to 128 dispatches in flight, a ceiling of about 2 GiB
-/// of buffered messages per authenticated socket. Acceptable only because
+/// concurrent request. What dispatch holds in flight is bounded by the
+/// spine's inbound budgets (`fuz_http::inbound_budget`): a per-socket one
+/// (one message's worst charge at this cap) and a per-process one shared by
+/// every socket and HTTP RPC request, a message past either shed at once.
+/// Acceptable only because
 /// the bind is loopback-only and zzz is single-operator (see the root
 /// CLAUDE.md § Security posture); the account, bootstrap, and signup routes
 /// keep the 1 MiB default.

@@ -44,8 +44,8 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// successful one.
 ///
 /// Without it a provider that stops sending mid-stream (or never answers)
-/// would hold the completion — and the pooled DB connection its dispatch
-/// holds — until the caller cancels. It is generous on purpose: a
+/// would hold the completion until the caller cancels. It is generous on
+/// purpose: a
 /// non-streaming completion sends no headers until the whole response is
 /// ready, so the first phase must outlast Anthropic's 10-minute cap on those
 /// with room to spare, and reasoning models can go quiet mid-stream while

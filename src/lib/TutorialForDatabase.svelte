@@ -15,7 +15,8 @@
 			<aside out:scale={{ duration: DURATION_LG, easing: (t) => sineInOut(t / 3) }}>
 				<p>
 					⚠️ This is an early prototype and your chats and prompts are not saved yet, they are gone
-					when you refresh the page. So far the backend's Postgres database holds only accounts.
+					when you refresh the page. So far the backend's Postgres database holds only accounts and
+					their saved workspaces.
 					(<ExternalLink href="https://github.com/fuzdev/zzz/issues/7">issue 7</ExternalLink>)
 				</p>
 				<button

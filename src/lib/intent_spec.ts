@@ -31,8 +31,10 @@ export type IntentHistory = 'layout' | 'navigation' | 'none';
  * disk (`path_open`, `file_save`, `file_rename`, `terminal_restart`,
  * `terminal_remove`, `tab_close_resolve`) is `async`: it applies what it can
  * before its first `await`, returns a `Result`, and is recorded when it
- * settles — an expected failure (the daemon refused the path, the save
- * failed) is the `Result`'s error, recorded `failed` with its message.
+ * settles — an expected failure (the daemon refused the path or the
+ * rename, the close dialog's save failed) is the `Result`'s error, recorded
+ * `failed` with its message. `file_save` reports a failed or blocked save in
+ * its output instead (`not_saved`).
  */
 export interface IntentActionSpec extends LocalCallActionSpec {
 	/**
