@@ -1042,8 +1042,7 @@ commands):
   (`scoped_fs::is_temp_file_name`), so only the publishing rename is indexed
   and broadcast. An existing target must be a regular file — a directory,
   FIFO, socket, or device node is refused before anything is opened (a FIFO
-  would otherwise block the write, holding a pooled DB connection and a
-  blocking thread). Trade-offs: the result is a new inode, so **hardlinks are
+  would otherwise block the write, holding a blocking thread). Trade-offs: the result is a new inode, so **hardlinks are
   broken** (other names keep the old content) and xattrs / ACLs aren't
   carried over; a file owned by another user becomes the daemon user's when
   `fchown` isn't permitted. An existing target must be writable by the
@@ -1226,8 +1225,7 @@ commands):
   `transcription_create`. If
   the file's size changed while `ffmpeg` ran (a recording still being
   appended to), nothing is replaced: `conflict` /
-  `changed_during_finalize`. It holds its pooled DB connection for the run,
-  like every handler.
+  `changed_during_finalize`. It holds no DB connection (a no-db spec).
 - **Jobs** (`job_manager.rs`): work that takes minutes can't be tied to one
   request, tab, or socket. A job is submitted as a closure that builds its
   future from a `JobHandle` (which reports progress and the command lines
@@ -1439,9 +1437,8 @@ commands):
     chunk in full — looping on partial writes, waiting for writability on
     `EAGAIN` — before the next, so a large paste is never truncated and two
     chunks never interleave. Chunks are written in the order sends reach the
-    handler: sends on one socket are dispatched concurrently (each through
-    the pool and a `side_effects` transaction), so ordering across sends is
-    the client's job.
+    handler: sends on one socket are dispatched concurrently, so ordering
+    across sends is the client's job.
   - **Resize** is latest-wins through a `watch` channel; `cols` / `rows`
     must be `1..=65535` (`invalid_params` otherwise, never truncated).
   - **Exit**: on EOF the task closes the master, reaps the child, and
@@ -1505,7 +1502,7 @@ commands):
   response headers arrive it's one non-resetting deadline over connect +
   upload + the wait for headers, then it bounds each body read, resetting
   after every one. So a provider that stalls mid-stream or never answers
-  can't hold a completion and its pooled DB connection forever; it's
+  can't hold a completion forever; it's
   generous because a non-streaming completion sends no headers until it's
   done (Anthropic caps those at 10 minutes) and reasoning models can go
   quiet mid-stream. It is `https_only` and follows no redirects
@@ -1523,7 +1520,11 @@ commands):
   `Ok`, rollback on `Err`) and drains post-commit pending effects, so paired
   writes commit atomically; read-only actions get a pooled client with no
   transaction. Either way the handler holds a pooled connection for its whole
-  run. A no-db spec (`ActionSpec::no_db`) holds none: `completion_create`,
-  `media_finalize`, `transcription_create`.
-  zzz's `handlers` functions receive the `ActionContext` DB handle and
-  stay transaction-agnostic — the wrap is the spine's concern.
+  run. A no-db spec (`ActionSpec::no_db`) holds none and opens no
+  transaction, and every zzz handler is one — a terminal keystroke, a file
+  save, a project's close — but `workspace_load` / `workspace_save`, which
+  query (through the `ActionContext` DB handle, transaction-agnostic — the
+  wrap is the spine's concern), and the handlers that return an
+  `ActionOutput` (`session_load`, `diskfile_read`, `project_open`,
+  `repo_focus`, `repo_files`), which take a pooled client they don't use,
+  since a no-db handler returns a `Value`.

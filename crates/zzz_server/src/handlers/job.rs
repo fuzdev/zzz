@@ -1,12 +1,12 @@
 //! Generic job handlers — what works on any job, whatever its kind.
 //!
-//! Spine signature `(Value, ActionContext<'_>, Arc<App>)`. Jobs are scoped to
+//! Spine signature `(Value, NoDbActionContext<'_>, Arc<App>)`. Jobs are scoped to
 //! the account that created them: another account's job id behaves exactly
 //! like an unknown one.
 
 use std::sync::Arc;
 
-use fuz_actions::ActionContext;
+use fuz_actions::NoDbActionContext;
 use fuz_http::{JsonrpcError, deserialize_wire_uuid, parse_strict_params};
 use serde::Deserialize;
 use serde_json::Value;
@@ -42,7 +42,7 @@ struct JobCancelInput {
 )]
 pub async fn job_cancel(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: JobCancelInput = parse_strict_params(params)?;

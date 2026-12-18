@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionHandler, ActionSpec, NoDbActionContext, NoDbActionHandler};
+use fuz_actions::{ActionSpec, NoDbActionContext, NoDbActionHandler};
 use fuz_auth::{AuthSpec, CredentialGate};
 use fuz_http::InputShape;
 use serde_json::Value;
@@ -26,14 +26,15 @@ pub fn build_provider_specs(app: Arc<App>) -> Vec<ActionSpec> {
 }
 
 fn provider_load_status_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { provider::provider_load_status(params, ctx, app).await })
     });
-    ActionSpec::read_only(
+    ActionSpec::no_db(
         "provider_load_status",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        false,
         handler,
     )
 }

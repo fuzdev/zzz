@@ -3,13 +3,15 @@
 //! Mirrors `src/lib/action_specs.ts`'s `diskfile_read` (read-only) and
 //! `diskfile_update`, `diskfile_create`, `diskfile_delete`,
 //! `diskfile_rename`, `directory_create` (`side_effects: true`), all
-//! account-grain. None touch
-//! the DB today — `side_effects` is set to match the spec and to keep the
-//! transactional-audit boundary intact when filesystem audit emission lands.
+//! account-grain. None touch the DB, so all but `diskfile_read` (which
+//! returns an `ActionOutput`) are no-db specs; `side_effects` matches the
+//! TS spec and keeps the writes off `GET /api/rpc`.
 
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionHandler, ActionOutputHandler, ActionSpec};
+use fuz_actions::{
+    ActionContext, ActionOutputHandler, ActionSpec, NoDbActionContext, NoDbActionHandler,
+};
 use fuz_auth::{AuthSpec, CredentialGate};
 use fuz_http::InputShape;
 use serde_json::Value;
@@ -44,66 +46,71 @@ fn diskfile_read_spec(app: Arc<App>) -> ActionSpec {
 }
 
 fn diskfile_update_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { filesystem::diskfile_update(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "diskfile_update",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }
 
 fn diskfile_create_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { filesystem::diskfile_create(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "diskfile_create",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }
 
 fn diskfile_delete_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { filesystem::diskfile_delete(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "diskfile_delete",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }
 
 fn diskfile_rename_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { filesystem::diskfile_rename(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "diskfile_rename",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }
 
 fn directory_create_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { filesystem::directory_create(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "directory_create",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }

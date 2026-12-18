@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, NoDbActionContext};
+use fuz_actions::NoDbActionContext;
 use fuz_http::{
     JsonrpcError, internal_error_with_source, invalid_params, notification, parse_strict_params,
 };
@@ -84,7 +84,7 @@ struct ProviderStatusResult {
 /// error when the provider isn't registered or the result fails to serialize.
 pub async fn provider_load_status(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: ProviderLoadStatusInput = parse_strict_params(params)?;

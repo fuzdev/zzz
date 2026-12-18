@@ -1,12 +1,12 @@
 //! Terminal handlers. Each terminal is owned by the account that created it
 //! (see `pty_manager`).
 //!
-//! Spine signature `(Value, ActionContext<'_>, Arc<App>)`; the
+//! Spine signature `(Value, NoDbActionContext<'_>, Arc<App>)`; the
 //! closure-captured `Arc<App>` provides the `PtyManager` reach-through.
 
 use std::sync::Arc;
 
-use fuz_actions::ActionContext;
+use fuz_actions::NoDbActionContext;
 use fuz_auth::{AuditEmitter, AuditEventType, AuditLogEvent};
 use fuz_http::{
     JsonrpcError, deserialize_wire_int, deserialize_wire_uuid, internal_error,
@@ -272,7 +272,7 @@ pub fn register_account_removal_listener(emitter: &AuditEmitter, app: &Arc<App>)
 /// internal error when the spawn fails otherwise.
 pub async fn terminal_create(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let owner = caller_account_id(&ctx.auth)?;
@@ -314,7 +314,7 @@ pub async fn terminal_create(
 /// `queue_overflow` when the terminal's input queue is full.
 pub async fn terminal_data_send(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let owner = caller_account_id(&ctx.auth)?;
@@ -340,7 +340,7 @@ pub async fn terminal_data_send(
 /// `not_found` for a terminal the caller doesn't own.
 pub async fn terminal_resize(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let owner = caller_account_id(&ctx.auth)?;
@@ -370,7 +370,7 @@ pub async fn terminal_resize(
 /// `not_found` for a terminal the caller doesn't own.
 pub async fn terminal_ack(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let owner = caller_account_id(&ctx.auth)?;
@@ -400,7 +400,7 @@ pub async fn terminal_ack(
 /// `not_found` for a terminal the caller doesn't own.
 pub async fn terminal_close(
     params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let owner = caller_account_id(&ctx.auth)?;

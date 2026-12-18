@@ -1,9 +1,11 @@
 //! Core handlers — `ping` (public health check) and `session_load`
 //! (authenticated initial-state load).
 //!
-//! Spine-backed signature: `(Value, ActionContext<'_>, Arc<App>) ->
-//! Result<Value, JsonrpcError>` — `Result<ActionOutput, JsonrpcError>` for
-//! `session_load`, whose large output is serialized once by the transport.
+//! Spine-backed signatures: `ping` is a no-db handler, `(Value,
+//! NoDbActionContext<'_>, Arc<App>) -> Result<Value, JsonrpcError>`;
+//! `session_load` takes an `ActionContext` and returns
+//! `Result<ActionOutput, JsonrpcError>`, its large output serialized once by
+//! the transport.
 //! `ping` is public (no auth); `session_load` is authenticated and returns the
 //! session snapshot (open projects, the file trees and their roots,
 //! `scoped_dirs`, the daemon's home, provider status, the caller's terminals
@@ -12,7 +14,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionOutput};
+use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
 use fuz_http::{JsonrpcError, internal_error_with_source};
 use serde::Serialize;
 use serde_json::Value;
@@ -105,7 +107,7 @@ struct SessionLoadResult {
 )]
 pub async fn ping(
     _params: Value,
-    ctx: ActionContext<'_>,
+    ctx: NoDbActionContext<'_>,
     _app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let result = PingResult {

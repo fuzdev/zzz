@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionHandler, ActionSpec};
+use fuz_actions::{ActionSpec, NoDbActionContext, NoDbActionHandler};
 use fuz_auth::{AuthSpec, CredentialGate, IdAccess, IdAccessGrain};
 use fuz_http::InputShape;
 use serde_json::Value;
@@ -21,14 +21,15 @@ pub fn build_job_specs(app: Arc<App>) -> Vec<ActionSpec> {
 }
 
 fn job_cancel_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { job::job_cancel(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "job_cancel",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
     .with_id_access(&[("job_id", IdAccess::Own(IdAccessGrain::Account))])

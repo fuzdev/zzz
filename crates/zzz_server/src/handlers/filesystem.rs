@@ -1,7 +1,9 @@
 //! Filesystem handlers.
 //!
-//! Spine signature `(Value, ActionContext<'_>, Arc<App>)`; the
-//! closure-captured `Arc<App>` provides the `ScopedFs` reach-through.
+//! Spine signature `(Value, NoDbActionContext<'_>, Arc<App>)` — none touches
+//! the database — but for `diskfile_read`, which takes an `ActionContext` to
+//! return its `ActionOutput`; the closure-captured `Arc<App>` provides the
+//! `ScopedFs` reach-through.
 //!
 //! Inputs decode strictly (`fuz_http::parse_strict_params` + serde
 //! `deny_unknown_fields`), matching the strict object input schemas in
@@ -12,7 +14,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionOutput};
+use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
 use fuz_http::{
     JsonrpcError, conflict, forbidden, internal_error, internal_error_with_source, invalid_params,
     parse_strict_params,
@@ -466,7 +468,7 @@ pub async fn diskfile_read(
 /// otherwise [`scoped_fs_error`].
 pub async fn diskfile_update(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: DiskfileUpdateInput = parse_strict_params(params)?;
@@ -505,7 +507,7 @@ pub async fn diskfile_update(
 /// when the path is taken; otherwise [`scoped_fs_error`].
 pub async fn diskfile_create(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: DiskfileCreateInput = parse_strict_params(params)?;
@@ -526,7 +528,7 @@ pub async fn diskfile_create(
 /// `invalid_params` for a malformed input; otherwise [`scoped_fs_error`].
 pub async fn diskfile_delete(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: PathInput = parse_strict_params(params)?;
@@ -561,7 +563,7 @@ pub async fn diskfile_delete(
 /// safely; otherwise [`scoped_fs_error`].
 pub async fn diskfile_rename(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: DiskfileRenameInput = parse_strict_params(params)?;
@@ -615,7 +617,7 @@ pub async fn diskfile_rename(
 /// when the path is taken; otherwise [`scoped_fs_error`].
 pub async fn directory_create(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let input: PathInput = parse_strict_params(params)?;

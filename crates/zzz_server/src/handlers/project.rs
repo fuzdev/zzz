@@ -1,7 +1,10 @@
 //! Project handlers — `project_open`, `project_close`, `project_list`,
-//! `repo_focus`, `repo_unfocus`, and `repo_files`.
+//! `repo_focus`, `repo_unfocus`, `repo_files`, and `project_status`.
 //!
-//! Spine signature `(Value, ActionContext<'_>, Arc<App>)`. Each parses its
+//! Spine signature `(Value, NoDbActionContext<'_>, Arc<App>)` — none touches
+//! the database — but for the three that return an `ActionOutput`
+//! (`project_open`, `repo_focus`, `repo_files`), which take an
+//! `ActionContext`. Each parses its
 //! input, hands the change to [`crate::project_manager::ProjectManager`] —
 //! which owns the open projects, their filers, their `ScopedFs` roots, and
 //! the `project_changed` broadcasts — and maps what comes back to the wire.
@@ -22,7 +25,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionOutput};
+use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
 use fuz_http::{
     JsonrpcError, JsonrpcErrorCode, forbidden, internal_error_with_source, invalid_params,
     parse_strict_params,
@@ -472,7 +475,7 @@ fn to_open_project(
 )]
 pub async fn project_list(
     _params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let projects = app
@@ -662,7 +665,7 @@ const FOCUS_REPO: &str = "focus repo";
 /// close notification fails to serialize.
 pub async fn project_close(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let ProjectCloseInput { root } = parse_strict_params(params)?;
@@ -816,7 +819,7 @@ async fn read_repo_files(app: &App, root: &str, dir: &str) -> Result<ActionOutpu
 /// notification fails to serialize.
 pub async fn repo_unfocus(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let RepoInput { root, dir } = parse_strict_params(params)?;
@@ -851,7 +854,7 @@ pub async fn repo_unfocus(
 /// that's none of its entries (`repo_not_in_project`).
 pub async fn project_status(
     params: Value,
-    _ctx: ActionContext<'_>,
+    _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
 ) -> Result<Value, JsonrpcError> {
     let ProjectStatusInput { root, refresh, key } = parse_strict_params(params)?;

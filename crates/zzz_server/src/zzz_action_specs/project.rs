@@ -8,14 +8,17 @@
 //! ## Side-effects flag
 //!
 //! `project_open` / `project_close` / `repo_focus` / `repo_unfocus` carry
-//! `side_effects: true`, matching their TS specs. They don't touch the DB (project state is in-memory), but
-//! they mutate server state, so the flag keeps them off the side-effect-free
-//! `GET /api/rpc` path and marks the transactional boundary for audit
-//! emission on project mutations.
+//! `side_effects: true`, matching their TS specs. They don't touch the DB
+//! (project state is in-memory), but they mutate server state, so the flag
+//! keeps them off the side-effect-free `GET /api/rpc` path. `project_close`
+//! and `repo_unfocus` are no-db specs; `project_open` and `repo_focus`
+//! return an `ActionOutput`, so they take a pooled client they don't use.
 
 use std::sync::Arc;
 
-use fuz_actions::{ActionContext, ActionHandler, ActionOutputHandler, ActionSpec};
+use fuz_actions::{
+    ActionContext, ActionOutputHandler, ActionSpec, NoDbActionContext, NoDbActionHandler,
+};
 use fuz_auth::{AuthSpec, CredentialGate};
 use fuz_http::InputShape;
 use serde_json::Value;
@@ -43,14 +46,15 @@ pub fn build_project_specs(app: Arc<App>) -> Vec<ActionSpec> {
 }
 
 fn project_list_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { project::project_list(params, ctx, app).await })
     });
-    ActionSpec::read_only(
+    ActionSpec::no_db(
         "project_list",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Void,
+        false,
         handler,
     )
 }
@@ -70,14 +74,15 @@ fn project_open_spec(app: Arc<App>) -> ActionSpec {
 }
 
 fn project_close_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { project::project_close(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "project_close",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }
@@ -97,14 +102,15 @@ fn repo_focus_spec(app: Arc<App>) -> ActionSpec {
 }
 
 fn repo_unfocus_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { project::repo_unfocus(params, ctx, app).await })
     });
-    ActionSpec::with_side_effects(
+    ActionSpec::no_db(
         "repo_unfocus",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        true,
         handler,
     )
 }
@@ -124,14 +130,15 @@ fn repo_files_spec(app: Arc<App>) -> ActionSpec {
 }
 
 fn project_status_spec(app: Arc<App>) -> ActionSpec {
-    let handler: ActionHandler = Arc::new(move |params: Value, ctx: ActionContext<'_>| {
+    let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
         Box::pin(async move { project::project_status(params, ctx, app).await })
     });
-    ActionSpec::read_only(
+    ActionSpec::no_db(
         "project_status",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Object,
+        false,
         handler,
     )
 }
