@@ -653,30 +653,34 @@ pub async fn terminate(info: &DaemonInfo) -> Result<bool, CliError> {
 /// A `/health` prober: one HTTP client, reused across polls.
 #[derive(Debug)]
 pub struct HealthProbe {
-    client: Option<reqwest::Client>,
+    client: reqwest::Client,
 }
 
 impl HealthProbe {
     /// Build the client. It ignores `HTTP(S)_PROXY` — the daemon is on
     /// loopback, and a proxy would answer (or fail) in its place.
-    #[must_use]
-    pub fn new() -> Self {
-        // reqwest uses `rustls-no-provider`; install the `ring` provider first.
-        fuz_sys::tls::ensure_crypto_provider();
+    ///
+    /// # Errors
+    ///
+    /// [`CliError::UnsupportedCpu`] when this CPU can't run the TLS provider
+    /// — reqwest needs one installed even for plain `http`, and panics
+    /// building a client without it — and [`CliError::Daemon`] when reqwest
+    /// can't build the client. Either way no probe could ever succeed, so the
+    /// command refuses rather than read the daemon as unhealthy.
+    pub fn new() -> Result<Self, CliError> {
+        fuz_sys::tls::ensure_crypto_provider()?;
         let client = reqwest::Client::builder()
             .no_proxy()
             .timeout(Duration::from_millis(HEALTH_REQUEST_TIMEOUT_MS))
             .build()
-            .ok();
-        Self { client }
+            .map_err(|e| CliError::Daemon(format!("can't build the /health probe client: {e}")))?;
+        Ok(Self { client })
     }
 
     /// Probe `http://127.0.0.1:{port}/health` — the address `zzzd` binds —
     /// and require a 2xx `{"status":"ok"}` within the timeout.
     pub async fn check(&self, port: u16) -> bool {
-        let Some(client) = &self.client else {
-            return false;
-        };
+        let client = &self.client;
         let url = format!("http://{}:{port}/health", Ipv4Addr::LOCALHOST);
         let Ok(response) = client.get(&url).send().await else {
             return false;
@@ -728,7 +732,7 @@ pub async fn wait_until_serving(
     port: u16,
     mut try_wait: impl FnMut() -> io::Result<Option<ExitStatus>>,
 ) -> Result<StartOutcome, CliError> {
-    let probe = HealthProbe::new();
+    let probe = HealthProbe::new()?;
     let deadline = Instant::now() + Duration::from_millis(HEALTH_TIMEOUT_MS);
     while Instant::now() < deadline {
         if let Some(status) = try_wait()? {
@@ -781,20 +785,27 @@ pub enum DaemonState {
 
 /// Classify the recorded daemon's liveness. Probes `/health` only when the
 /// recorded process is alive, so a stale record costs no network round-trip.
-pub async fn get_daemon_state() -> DaemonState {
+///
+/// # Errors
+///
+/// The prober's (see [`HealthProbe::new`]), checked before the record is
+/// read, so every command that classifies the daemon refuses up front on a
+/// machine where no probe could succeed — before a start spawns `zzzd`.
+pub async fn get_daemon_state() -> Result<DaemonState, CliError> {
+    let probe = HealthProbe::new()?;
     let info = match read_daemon_record() {
-        DaemonRecord::Absent => return DaemonState::Stopped,
-        DaemonRecord::Foreign(record) => return DaemonState::Foreign(record),
+        DaemonRecord::Absent => return Ok(DaemonState::Stopped),
+        DaemonRecord::Foreign(record) => return Ok(DaemonState::Foreign(record)),
         DaemonRecord::Current(info) => info,
     };
     if !info.is_alive() {
-        return DaemonState::Stale(info);
+        return Ok(DaemonState::Stale(info));
     }
-    if HealthProbe::new().check(info.port).await {
+    Ok(if probe.check(info.port).await {
         DaemonState::Running(info)
     } else {
         DaemonState::Wedged(info)
-    }
+    })
 }
 
 /// The last `max_lines` lines of the file at `path` (empty when unreadable).
@@ -1113,14 +1124,14 @@ mod tests {
     async fn health_probe_requires_the_zzz_health_body() {
         let (port, server) = one_shot_server("{\"status\":\"ok\"}").await;
         assert!(
-            HealthProbe::new().check(port).await,
+            HealthProbe::new().unwrap().check(port).await,
             "expected healthy for status ok"
         );
         let _ = server.await;
 
         let (port, server) = one_shot_server("<html>hello</html>").await;
         assert!(
-            !HealthProbe::new().check(port).await,
+            !HealthProbe::new().unwrap().check(port).await,
             "a non-zzz 200 is not healthy"
         );
         let _ = server.await;
@@ -1129,7 +1140,10 @@ mod tests {
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let closed_port = probe.local_addr().unwrap().port();
         drop(probe);
-        assert!(!HealthProbe::new().check(closed_port).await, "closed port");
+        assert!(
+            !HealthProbe::new().unwrap().check(closed_port).await,
+            "closed port"
+        );
     }
 
     #[tokio::test]

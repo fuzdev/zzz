@@ -1618,3 +1618,56 @@ fn foreground_start_exits_with_the_daemons_status() {
     );
     assert!(!daemon_json(&home).exists());
 }
+
+/// On a CPU the TLS provider can't run on, no `/health` probe can be built,
+/// so every command that probes — bare `zzz` and `zzz open` included —
+/// refuses up front with the provider's text and exit 1, never spawning,
+/// stopping, or misreading a daemon.
+///
+/// Leans on graviola's debug-build hook: with `debug_assertions` its CPU
+/// probe honors `GRAVIOLA_CPU_DISABLE_<feature>`, and `aes` is required on
+/// both `x86_64` and `aarch64`. Without `debug_assertions` the test is
+/// compiled out.
+#[cfg(debug_assertions)]
+#[test]
+fn an_unsupported_cpu_refuses_before_touching_the_daemon() {
+    const TEXT: &str = "TLS is unavailable: this CPU lacks instructions the TLS provider needs (x86_64: AES-NI, PCLMULQDQ, AVX2, BMI1, ADX; aarch64: AES, SHA2, PMULL, NEON)";
+    let home = launchable_home("cpu");
+    let _cleanup = Cleanup::new(&home);
+    let marker = home.join("spawned");
+    let bin = home.join("fake_zzzd");
+    write_script(&bin, &format!("touch '{}'", marker.display()));
+    for args in [
+        &[][..],
+        &["open"],
+        &["daemon", "status"],
+        &["daemon", "status", "--json"],
+        &["daemon", "start", "--port", &free_port().to_string()],
+        &["daemon", "restart"],
+    ] {
+        let out = run(zzz(&home)
+            .args(args)
+            .env("ZZZ_SERVER_BIN", &bin)
+            .env("GRAVIOLA_CPU_DISABLE_aes", "1"));
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "`zzz {args:?}`: {}",
+            stderr(&out)
+        );
+        assert!(
+            stderr(&out).contains(TEXT),
+            "`zzz {args:?}`: {}",
+            stderr(&out)
+        );
+        // Nothing printed (but graviola's debug-hook line): a start
+        // announces itself before it spawns.
+        let printed = stdout(&out);
+        assert!(
+            printed.lines().all(|line| line.starts_with("DEBUG: ")),
+            "`zzz {args:?}`: {printed}"
+        );
+    }
+    assert!(!marker.exists(), "no daemon was spawned");
+    assert!(!daemon_json(&home).exists());
+}

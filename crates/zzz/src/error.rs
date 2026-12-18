@@ -172,6 +172,10 @@ pub enum CliError {
     /// A daemon-lifecycle operation failed (spawn, signal, serialize).
     #[error("daemon error: {0}")]
     Daemon(String),
+    /// This CPU can't run the TLS provider, so no HTTP client — not even the
+    /// plain-`http` `/health` probe — can be built.
+    #[error(transparent)]
+    UnsupportedCpu(#[from] fuz_sys::tls::UnsupportedCpu),
 }
 
 impl CliError {
@@ -205,7 +209,8 @@ impl CliError {
             | Self::ServerNotHealthy { .. }
             | Self::DaemonExited { .. }
             | Self::DaemonStartupFailed { .. }
-            | Self::Daemon(_) => 1,
+            | Self::Daemon(_)
+            | Self::UnsupportedCpu(_) => 1,
         }
     }
 
@@ -268,7 +273,8 @@ impl CliError {
             | Self::InvalidConfig(_)
             | Self::BadPath { .. }
             | Self::LogFile { .. }
-            | Self::Daemon(_) => None,
+            | Self::Daemon(_)
+            | Self::UnsupportedCpu(_) => None,
         }
     }
 }

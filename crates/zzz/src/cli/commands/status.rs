@@ -40,7 +40,7 @@ pub async fn cmd_status(args: &Status) -> Result<ExitCode, CliError> {
 /// `daemon.json` (only if it still records the stale process), in both the
 /// text and JSON forms.
 pub async fn report_status(json: bool) -> Result<ExitCode, CliError> {
-    let state = dl::get_daemon_state().await;
+    let state = dl::get_daemon_state().await?;
     let code = match &state {
         DaemonState::Running(_) => ExitCode::SUCCESS,
         DaemonState::Wedged(_) => ExitCode::from(EXIT_NOT_RESPONDING),

@@ -94,12 +94,13 @@ pub fn build_text_progress_chunk(content: &str) -> Value {
 ///
 /// # Errors
 ///
-/// Returns a message when `reqwest` can't build the client (e.g. the TLS
-/// backend fails to initialize). There is deliberately no fallback client:
-/// one would silently drop the auth headers and the connect timeout.
+/// Returns a message when this CPU can't run the TLS provider, or when
+/// `reqwest` can't build the client (e.g. the TLS backend fails to
+/// initialize). There is deliberately no fallback client: one would silently
+/// drop the auth headers and the connect timeout.
 pub fn build_client_with_headers(headers: HeaderMap) -> Result<reqwest::Client, String> {
-    // reqwest uses `rustls-no-provider`; install the `ring` provider first.
-    fuz_sys::tls::ensure_crypto_provider();
+    // reqwest uses `rustls-no-provider`; install the TLS provider first.
+    fuz_sys::tls::ensure_crypto_provider().map_err(|e| e.to_string())?;
     client_builder(headers, READ_TIMEOUT)
         .build()
         .map_err(|e| format!("failed to build HTTP client: {}", reqwest_error_message(e)))
@@ -448,7 +449,7 @@ mod tests {
     /// no TLS). Everything else — the redirect policy included — is
     /// [`client_builder`]'s.
     fn short_timeout_client() -> reqwest::Client {
-        fuz_sys::tls::ensure_crypto_provider();
+        fuz_sys::tls::ensure_crypto_provider().unwrap();
         client_builder(HeaderMap::new(), Duration::from_millis(200))
             .https_only(false)
             .build()

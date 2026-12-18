@@ -435,7 +435,12 @@ refuse to start a daemon while it's there, `zzz daemon stop` refuses to
 signal, and `status` reports the state unknown (exit 4). Once serving, foreground
 `zzz daemon start` exits with zzzd's own status (0 on a clean stop, 128 + the
 signal if one killed it); a signal during startup exits 128 + that signal, and
-a startup failure exits 1. A usage or config error — a bad argument, a
+a startup failure exits 1. On a CPU the TLS provider can't run on, every
+command that probes `/health` — `zzz`, `zzz <path>`, `daemon start`,
+`restart`, and `status` — refuses before touching the daemon and exits 1
+(for `status`, the same 1 as a daemon that isn't responding; the message
+tells them apart): the probe is an HTTP client, and reqwest needs the
+provider even for plain `http`. A usage or config error — a bad argument, a
 non-UTF-8 one, an invalid port, a bad `config.json`, missing env, no `zzzd` —
 exits 2 before any daemon is started (bare `zzz` looks for the recorded
 daemon first, so it may already have stopped one that wasn't responding);

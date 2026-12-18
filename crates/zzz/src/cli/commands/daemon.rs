@@ -75,7 +75,7 @@ pub async fn cmd_daemon(args: Daemon) -> Result<ExitCode, CliError> {
 /// still ours) on exit. Exits with the daemon's status: its exit code, or
 /// 128 + the signal that ended it.
 async fn cmd_daemon_start(args: &DaemonStart) -> Result<ExitCode, CliError> {
-    match dl::get_daemon_state().await {
+    match dl::get_daemon_state().await? {
         DaemonState::Running(info) | DaemonState::Wedged(info) => {
             return Err(CliError::AlreadyRunning {
                 pid: info.pid,
@@ -226,6 +226,8 @@ async fn cmd_daemon_restart(_args: &DaemonRestart) -> Result<(), CliError> {
     // a launch error (missing env, no `zzzd`) also refuses before the stop
     DaemonLaunch::prepare(None, config.as_ref())?;
     dl::resolve_server_bin()?;
+    // and so does a machine where the new daemon's `/health` can't be probed
+    dl::HealthProbe::new()?;
     cmd_daemon_stop(&DaemonStop {}).await?;
     crate::cli::commands::open::start_daemon_detached(config.as_ref()).await?;
     Ok(())

@@ -121,7 +121,7 @@ fn build_url(port: u16, path: Option<&str>) -> String {
 /// `/health`. A stale record is removed; an alive-but-unresponsive daemon
 /// is stopped so the auto-start can take the port.
 async fn discover_running_daemon() -> Result<Option<DaemonInfo>, CliError> {
-    match dl::get_daemon_state().await {
+    match dl::get_daemon_state().await? {
         DaemonState::Running(info) => Ok(Some(info)),
         DaemonState::Stopped => Ok(None),
         DaemonState::Foreign(record) => Err(record.refuse("start a daemon")),
