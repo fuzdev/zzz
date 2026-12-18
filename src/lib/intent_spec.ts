@@ -28,7 +28,8 @@ export type IntentHistory = 'layout' | 'navigation' | 'none';
  * Most intents are sync: the handler applies the change before the call
  * returns, an expected no-op (the tab is already gone) is reported in the
  * output, and a throw is a bug. An intent that waits on the daemon or the
- * disk (`path_open`, `tab_close_resolve`) is `async`: it applies what it can
+ * disk (`path_open`, `file_save`, `file_rename`, `terminal_restart`,
+ * `terminal_remove`, `tab_close_resolve`) is `async`: it applies what it can
  * before its first `await`, returns a `Result`, and is recorded when it
  * settles — an expected failure (the daemon refused the path, the save
  * failed) is the `Result`'s error, recorded `failed` with its message.

@@ -35,8 +35,7 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   `final_action_specs_factory` (given the assembled spec list, so the test
   binary's `_testing_action_manifest` reports every method mounted before
   it) — the only ways a `_testing_*` action is mounted; `zzzd` mounts none, and
-  `tests/zzzd_testing_actions.rs` pins that against the real binary). The core's emitter is also held on `App` (`audit_emitter`),
-  where the test binary's specs factory reaches it. `src/main.rs` is the thin
+  `tests/zzzd_testing_actions.rs` pins that against the real binary). `src/main.rs` is the thin
   production entry — parses the command line, constructs `Argon2idHasher`,
   calls `run_app` with `SpineRunOptions::production`.
 - `testing_zzz_server/` — separate test-binary package (its `[[bin]]` target
@@ -367,15 +366,15 @@ orientation; the spine crates are authoritative:
     Close frame so clients can distinguish revocation from normal close — and
     end matching audit streams the same way.
     Invoked by the spine's revocation-emitting handlers and audit-event
-    listeners: `session_revoke` (per-session), `token_revoke` /
-    `account_token_revoke` (per-token), and `logout` / `session_revoke_all`
+    listeners: `session_revoke` and `logout` (per-session), `token_revoke` /
+    `account_token_revoke` (per-token), and `session_revoke_all`
     / `token_revoke_all` / `password_change` (account-wide). The auth
     cleanup invokes the per-session close too, for each expired session it
-    deletes (see "Auth cleanup" under Architecture). The RPC handlers close
+    deletes (see ../crates/CLAUDE.md § Architecture, "Auth cleanup"). The RPC handlers close
     only after their transaction commits (`fuz_auth::queue_connection_close`), so
     a client's recheck on a 4001 never finds the revoked session still in the
-    table; the REST ones close inline on their autocommit client. See "Audit
-    emission" under Architecture for the listener chain.
+    table; the REST ones close inline on their autocommit client. See
+    ../crates/CLAUDE.md § Architecture, "Audit emission", for the listener chain.
 
 11. **Account status** — `GET /api/account/status` returns account info +
     role grants (200) when authenticated, or 401 with optional
@@ -407,8 +406,8 @@ commands):
   bearer tokens on HTTP + WS), the WS, SSE (`GET /api/admin/audit/stream`)
   and server-initiated `peer/ping` suites, the front-door, origin, body-size,
   cookie, token and role-grant suites. The declared surface is
-  `create_rust_spine_consumer_surface_spec` over `all_action_specs` with
-  `host_gate: true` — no backend dependency. The `actor_lookup`,
+  `create_rust_spine_consumer_surface_spec` over `all_action_specs` (the
+  host gate is its default) — no backend dependency. The `actor_lookup`,
   `actor_search` and `self_service_role` suites skip themselves, since the
   surface mounts none of their methods. The capabilities, including
   `testing_backdoors` (fuz_app's `RUST_STANDARD_TESTING_BACKDOOR_METHODS`,
@@ -938,7 +937,9 @@ commands):
 - **Strict inputs**: every zzz handler decodes `params` through
   `fuz_http::parse_strict_params` into a `#[serde(deny_unknown_fields)]`
   struct mirroring its strict `object` TS input (unknown keys and explicit
-  `null`s are `invalid_params`; nested `optional` fields refuse `null`
+  `null`s are `invalid_params` — but for a key that names itself nullable,
+  as the workspace actions' `root` does through
+  `parse_strict_params_allowing_null`; nested `optional` fields refuse `null`
   through a `present` deserializer; UUID fields use
   `fuz_http::deserialize_wire_uuid`), and the `z.void()` methods (`ping`,
   `session_load`, `project_list`) declare `InputShape::Void`, so the
@@ -1191,7 +1192,7 @@ commands):
   - **Running**: `run_tool` takes an argument array (no shell), gives the
     child the handles the caller opened as stdin / stdout (or nothing), the
     environment terminals get (`pty_manager::terminal_env` — no `SECRET_*`,
-    `FUZ_*`, `ZZZ_*`, `DATABASE_URL`), and `/` as its directory. A timeout
+    `FUZ_*`, `ZZZ_*`, `PUBLIC_ZZZ_*`, `DATABASE_URL`, `PORT`), and `/` as its directory. A timeout
     kills it, as does dropping the call (a cancelled request), and only the
     last 16 KiB of its stderr is kept. `run_tool_lines` is the same run
     with stdout piped too, handing each output line (cut at 64 KiB) to a

@@ -28,7 +28,7 @@ are the user's.
    terminal view over Ghostty's emulator (`fuz_terminal`)
 6. **Record and transcribe audio** — the microphone to a file on disk,
    transcribed on this machine (whisper.cpp)
-7. **Symmetric actions** — JSON-RPC 2.0 between frontend and backend, same ActionPeer on both sides
+7. **Symmetric actions** — JSON-RPC 2.0 between frontend and backend, the same spec format on both sides
 
 ## Key Principles
 
@@ -36,8 +36,8 @@ are the user's.
   lock-in; providers are opt-in BYOK
 - **Schema-driven**: Every Cell and Action defined by
   `@fuzdev/fuz_schema` schemas, validated at boundaries
-- **Symmetric actions**: Frontend and backend are peers — same ActionPeer code, same spec format
-- **Cell pattern**: All state is Cell subclasses with `$state`/`$derived` runes, JSON-serializable
+- **Symmetric actions**: Frontend and backend are peers — same spec format, same JSON-RPC 2.0 protocol
+- **Cell pattern**: Domain state is Cell subclasses with `$state`/`$derived` runes, JSON-serializable
 
 ## Development Stage
 
@@ -76,7 +76,7 @@ crates/                         # Rust workspace (./crates/CLAUDE.md)
 ├── zzz/                        # the CLI (argh): daemon lifecycle, init, open
 ├── zzz_server/                 # Axum JSON-RPC server → the `zzzd` binary
 ├── testing_zzz_server/         # test-mode binary (`testing_zzzd`) — never ships in a release
-└── xtask/                      # `cargo xtask dev`, env setup, check-release, ghostty-vt
+└── xtask/                      # `cargo xtask dev`, env setup, install, check-release, ghostty-vt
 src/
 ├── lib/                        # library exports of @fuzdev/zzz (not yet on npm)
 │   ├── *.svelte.ts             # Cell state classes (registered in cell_classes.ts)
@@ -92,7 +92,7 @@ src/
 ## Architecture
 
 The two core abstractions are **Cells** (reactive state) and **Actions**
-(RPC). Cells hold all application state as Svelte 5 rune classes with
+(RPC). Cells hold the domain state as Svelte 5 rune classes with
 fuz_schema schemas. Actions are symmetric JSON-RPC 2.0, frontend and backend
 equal peers. Content model: `Chat → Thread[] → Turn[] → Part[]` (TextPart or
 DiskfilePart); prompts also hold Parts. Cell classes are registered in
@@ -106,8 +106,9 @@ registers are listed in ./crates/CLAUDE.md).
 `src/lib/fuz_terminal/` binds libghostty-vt (Ghostty's emulator, wasm) in
 three layers: the DOM-free binding (`ghostty_*.ts`), the renderer
 (`FuzTerminal.svelte`, app-free), and zzz's adapter (`TerminalView.svelte` +
-`terminal_view_link.ts`). What a change must not break — each detailed in
-./docs/fuz_terminal.md:
+`terminal_view_link.ts`). What a change must not break — detailed in
+./docs/fuz_terminal.md, and for acks, paste, and the adapter in
+./docs/architecture.md § Terminals:
 
 - **The manifest, never constants** — enum values, offsets, and option types
   come from `ghostty_manifest.ts`; every `GhosttyResult` is checked.
@@ -155,7 +156,7 @@ checked out alongside this repo (path deps), and `pglet`, which
 (without it the app runs and each terminal says the module is missing).
 Node deps via npm; there is no Deno.
 
-- `gro check` — all checks (typecheck, test, gen, format)
+- `gro check` — typecheck, test, gen, format; CI adds `--lint --build`
 - `gro typecheck`, `gro test`, `gro gen`, `gro format`, `gro build`
 - `npm run test:cross` — the Rust cross-process suites (builds `testing_zzzd`;
   each backend runs over a `pglet_server` of its own, or a PostgreSQL database
@@ -164,8 +165,10 @@ Node deps via npm; there is no Deno.
 - Rust gates: `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, and the doc-link gate `cargo doc --workspace
   --no-deps --document-private-items` (pass = exit code; it builds
-  warning-free — ./crates/CLAUDE.md § Build and Run). CI runs them in its `rust` job (`.github/workflows/check.yml`);
-  the cross-process suites run locally.
+  warning-free — ./crates/CLAUDE.md § Build and Run). CI runs them in its
+  `rust` job (`.github/workflows/check.yml`), with `cargo fmt --check` on
+  zzz's crates and `cargo xtask check-release`; the cross-process suites
+  run locally.
 
 ### Naming Conventions
 
@@ -238,7 +241,8 @@ Details: ./docs/development.md § Adding a New Action.
   minification mangles).
 - Every field has a default, except identity fields a cell can't exist
   without (`Diskfile.path` / `source_dir`, `EditorTab.address`,
-  `Project.root`, `Model.name`, `Action.method`, `Turn.role`).
+  `Project.root`, `Model.name` / `provider_name`, `Action.method`,
+  `Turn.role`).
 - An array or object default is `with_default_fn(schema, () => [])` —
   `with_default` shares one value across every parse.
 - Schema and class types agree: a non-null class field never defaults to `null`.

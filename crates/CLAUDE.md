@@ -30,17 +30,17 @@ OpenAI, and Gemini (all full).
 The spine crates (`fuz_db`, `fuz_auth`, `fuz_http`, `fuz_realtime`,
 `fuz_actions`) own auth, HTTP, realtime, the DB pool and migrations, and
 the boot-compiled `ActionRegistry`. One `/api/rpc` + `/api/ws`
-(`fuz_actions::create_rpc_router` / `register_action_ws`) serves all
-dispatch:
+(`fuz_actions::create_rpc_router` / `register_action_ws_with_options`)
+serves all dispatch:
 
-- **zzz's specs** come from `zzz_action_specs/` (project, filesystem,
+- **zzz's specs** come from `zzz_action_specs/` (core, project, filesystem,
   media, job, terminal, provider, workspace), their handlers in `handlers/`, which
   also holds `App` state and a `broadcast` shim over `App.realtime`.
 - **fuz_auth's standard bundle** comes from fuz_actions'
   `auth_adapter::build_auth_spec_set`: account self-service, admin
   revocation and management, `app_settings_*`, and the `role_grant_*` /
   `role_grant_offer_*` flow with its notifications — live though zzz ships
-  no UI for most of it; the spine crates are its source of truth.
+  no UI for it (zzz's forms use the REST `/api/account/*` routes); the spine crates are its source of truth.
 - **Protocol specs**: `fuz_actions::PROTOCOL_ACTION_SPECS` (`heartbeat`,
   `peer/ping`; `cancel` is a client notification the WS read loop handles,
   not a spec).
@@ -51,7 +51,7 @@ Outside the registry: the admin audit-log SSE stream
 (`fuz_realtime::audit_stream_router`) and zzz's file byte routes
 (`file_bytes.rs`).
 
-RPC methods zzz exposes and uses: `ping`, `session_load`, `project_*`,
+RPC methods zzz mounts (its own, which its UI calls, then the spine's): `ping`, `session_load`, `project_*`,
 `repo_focus`, `repo_unfocus`, `repo_files`, `diskfile_*`,
 `directory_create`, `media_finalize`, `transcription_create`,
 `job_cancel`, `terminal_*`, `provider_load_status`, `completion_create`,
@@ -175,7 +175,9 @@ An unset or blank (empty or whitespace) `DATABASE_URL` or
 
 ### Optional Environment Variables
 
-- `FUZ_BOOTSTRAP_TOKEN_PATH` — Path to bootstrap token file
+- `FUZ_BOOTSTRAP_TOKEN_PATH` — Path to bootstrap token file; a leading `~`
+  expands, and a blank value refuses to boot (the spine's rule,
+  `fuz_http::parse_bootstrap_token_path`)
 - `FUZ_DB_CHECKOUT_TIMEOUT_MS` — bound on the pool checkouts a request makes,
   in ms (default 5000, `1..=600000`; anything else refuses to boot); a failed
   checkout answers 503 `service_unavailable`, a failed query keeps its 500.
@@ -235,7 +237,7 @@ An unset or blank (empty or whitespace) `DATABASE_URL` or
   invalid entries (malformed IPs, non-aligned CIDRs, out-of-range prefixes)
   fail server boot. Mirrors fuz_app's `http/proxy.ts`.
 
-A blank (empty or whitespace) path var reads as unset — `PUBLIC_ZZZ_DIR` falls
+A blank (empty or whitespace) value of one of zzz's own path vars reads as unset — `PUBLIC_ZZZ_DIR` falls
 back to `.zzz`, never `/` (`resolve_dir` errors on an empty or unresolvable
 path rather than collapsing to `/`). A non-UTF-8 value of any of the server's
 string vars fails boot naming the variable (it would otherwise read as unset —
@@ -437,7 +439,7 @@ crates/zzz_server/src/
 │   ├── provider.rs   # provider_load_status, completion_create
 │   ├── terminal.rs   # terminal_create, terminal_data_send, terminal_resize, terminal_ack, terminal_close
 │   └── workspace.rs  # workspace_load, workspace_save: an account's saved workspace per project root, an opaque JSON snapshot bounded by `WORKSPACE_DATA_MAX_BYTES`
-├── zzz_action_specs/ # Per-domain `ActionSpec` builders consumed by `run_app`'s `ActionRegistry::compile`; each captures `Arc<App>` and calls the matching `handlers::*` fn
+├── zzz_action_specs/ # Per-domain `ActionSpec` builders; `build_mounted_specs` (protocol, the spine's auth set, zzz's own) feeds `run_app`'s `fuz_actions::server::assemble_action_registry`; each captures `Arc<App>` and calls the matching `handlers::*` fn
 │   ├── mod.rs
 │   ├── core.rs
 │   ├── filesystem.rs
@@ -448,7 +450,7 @@ crates/zzz_server/src/
 │   ├── terminal.rs
 │   └── workspace.rs
 ├── job_manager.rs    # Jobs: long-running tool work that outlives its request — in memory, one at a time with a queue, owned by an account, cancellable (dropping the work kills its tool), bounded history; `job_changed` notifications
-├── origin_allowlist.rs # `FUZ_ALLOWED_ORIGINS` at boot: parsed by `fuz_http` (a malformed entry refuses the boot), the warning for each wildcard entry
+├── origin_allowlist.rs # `FUZ_ALLOWED_ORIGINS` at boot: parsed by `fuz_http` (a malformed entry refuses the boot), and `ZZZ_BROWSER_GATES`, the note the spine appends to its warning for a wildcard entry
 ├── migrations.rs     # zzz's own migration namespace (`zzz`, after the spine's auth): `zzz_workspace`; `ZZZ_COLUMN_PROJECTIONS` for the column guard (`tests/db.rs`)
 ├── media.rs          # Media containers (by extension) and the `ffmpeg` runs over them — confined to file handles zzz opened (`fd:` protocol only, named input format); `remux`, `decode_speech` (16 kHz mono PCM), unnamed scratch files
 ├── provider/         # AI provider system
@@ -551,8 +553,8 @@ fan-out) / `WsRouteState` (which wraps it), and
 `fuz_realtime::AuditStreamRouteState`) — not fields on `App`.
 
 **Dispatch + auth run in the spine.** A single `/api/rpc` (via
-`fuz_actions::create_rpc_router`) and `/api/ws` (via `register_action_ws`
-→ `fuz_realtime::run_ws_connection`) drive the `ActionRegistry`;
+`fuz_actions::create_rpc_router`) and `/api/ws` (via
+`register_action_ws_with_options` → `fuz_realtime::run_ws_connection`) drive the `ActionRegistry`;
 `fuz_actions::perform_action` owns the spec lookup, per-action auth
 (credential + role gates — keeper actions require the `DaemonToken`
 credential type), the transactional `side_effects` wrap, and the
@@ -570,9 +572,9 @@ path. Two listener sets hang off its event chain, the spine's registered by
 
 - `fuz_auth::register_revocation_guard` — closes
   matching connections through the bound `RealtimeCloser` (WS sockets and audit
-  streams) on `session_revoke` / `token_revoke` (granular) and
-  `session_revoke_all` / `token_revoke_all` / `password_change` / `logout`
-  (account-wide). Revocation-emitting handlers also close directly — the RPC
+  streams) on `session_revoke` / `token_revoke` / `logout` (granular — a
+  logout closes its own session's) and `session_revoke_all` /
+  `token_revoke_all` / `password_change` (account-wide). Revocation-emitting handlers also close directly — the RPC
   ones on the post-commit queue, the REST `/logout` / `/password` inline before
   their audit write — so revocation lands on sockets and audit streams alike
   even if a pool-routed audit INSERT later fails.
@@ -587,7 +589,7 @@ submitted `session_id`), so reacting to them would let an authenticated
 user disconnect another by guessing an id. The credential-channel
 metadata contract, the bootstrap success/failure audit rows, and the
 `password_change` `concurrent_change` race row are all spine
-(`fuz_auth`) behaviors now — see fuz_app's `auth/` docs for their shapes.
+(`fuz_auth`) behaviors — see fuz_app's `auth/` docs for their shapes.
 
 **Auth cleanup**: `run_app` runs the spine's `fuz_auth::AuthCleanup` on the
 router's serve duties (`AuthCleanupSchedule::DEFAULT` from both mains), over the
@@ -610,8 +612,8 @@ joined after the drain, before PTY teardown.
 
 ## Known Limitations
 
-- RPC methods: the list in the intro above (../docs/backend.md § Crates for
-  the spine's full bundle).
+- RPC methods: the list in the intro above (../docs/backend.md § Auth for
+  the spine's bundle).
 - zzz-domain `remote_notification` actions: `job_changed` and
   `transcription_progress`, `terminal_data` and `terminal_exited` (each to
   the owning account's sockets), `completion_progress` (to the requesting
@@ -622,7 +624,7 @@ joined after the drain, before PTY teardown.
   ../docs/backend.md § Known Issues → Filer watches / Filer ignore rule).
   The spine's role-grant-offer bundle carries its own notification set.
 - No batch request support (JSON arrays)
-- `/api/account/signup` is mounted via `fuz_auth::signup_routes`. Invite-gated
+- `/api/account/signup` is mounted with the spine's auth routes (`auth_rest_routes`). Invite-gated
   by default (`app_settings.open_signup=false`); admins flip the setting via
   `app_settings_update` to enable open signup. `app_settings` is loaded from
   the DB per signup request (no cache).
@@ -635,10 +637,10 @@ joined after the drain, before PTY teardown.
   SSE suite (run by `spine_suites.cross.test.ts`) verifies it. Close-on-revoke is the one revocation
   guard's, closing through the `RealtimeCloser` fan-out, so it reaches these
   streams too: it dispatches on the `RevocationScope` each event declares in
-  `fuz_auth`'s `AUDIT_EVENT_SPECS` — `session_revoke` (session-hash-scoped) /
-  `token_revoke` (token-scoped) / `session_revoke_all` / `token_revoke_all` /
-  `password_change` / `logout` / `account_delete` / `account_purge`
-  (account-wide) / `role_grant_revoke` (role-matched, global grants only). The
+  `fuz_auth`'s `AUDIT_EVENT_SPECS` — `session_revoke` / `logout`
+  (session-hash-scoped) / `token_revoke` (token-scoped) / `session_revoke_all`
+  / `token_revoke_all` / `password_change` / `account_delete` /
+  `account_purge` (account-wide) / `role_grant_revoke` (role-matched, global grants only). The
   route itself is session-only (`AuditStreamRouteState::credential_gate`), so
   a bearer never opens a stream here in the first place. A session holds at
   most `AUDIT_LOG_SSE_MAX_PER_SCOPE` (10) streams — one more ends its oldest —

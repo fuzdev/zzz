@@ -20,8 +20,8 @@ Directory scoping on top of the app directory and the scoped dirs
      `~/dev/repos.toml`, a link to a copy in one of its repos, roots at `~/dev`),
      else at its own directory. The walk stops below `$HOME` (or within
      the allowlisted root holding the path), and a candidate must be
-     trusted — the file and every directory from it up to `$HOME`, that one
-     included, owned by the daemon's user or root, never `o+w`, and `g+w`
+     trusted — the file and every directory from it up to `$HOME` (or the
+     allowlisted root), that one included, owned by the daemon's user or root, never `o+w`, and `g+w`
      only by the user's private group (Debian sshd's rule,
      `file_trust.rs`; the owner is read once at boot) — and, when a
      symlink, confined to the root it would make. Any candidate that fails
@@ -153,7 +153,7 @@ Directory scoping on top of the app directory and the scoped dirs
   filers and `ScopedFs` roots, so closing a project that overlaps one never
   revokes its access. Backend state is an in-memory map — a restart forgets
   all projects, and clients reopen the ones they had when they resync after
-  reconnecting (see **Reconnect resync** under File Editing). Scoped dirs
+  reconnecting (see ./architecture.md § File Editing, **Reconnect resync**). Scoped dirs
   aren't listed as projects: they're the operator-configured always-on
   layer; projects are the user-opened runtime layer. A scoped dir (or the
   app directory) can still be opened, and closing it leaves its permanent

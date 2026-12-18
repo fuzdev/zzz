@@ -246,7 +246,8 @@ it), or `none`.
   state through cell methods, never `app.intents` — a nested call would
   record one gesture twice (development builds warn).
 - **Async where it waits.** An intent that waits on the daemon or the
-  disk — `path_open`, and `tab_close_resolve`'s save — is `async`: it
+  disk — `path_open`, `file_save`, `file_rename`, `terminal_restart`,
+  `terminal_remove`, and `tab_close_resolve`'s save — is `async`: it
   applies what it can before its first `await` (the close dialog's
   discard closes the tab at once), returns a `Result`, and is recorded
   when it settles; an expected failure (the daemon refused the path, the
@@ -269,7 +270,8 @@ it), or `none`.
 
 `Dashboard` lays the app out as a grid: the **nav** on the left, an icon
 rail (`DashboardNav`); the **sidebar** beside it (`Sidebar`); the main area
-— the editor area (`EditorGroupView`) on every route but about and `/tabs`
+— the editor area (`EditorAreaView`, its groups side by side) on every
+route but about and `/tabs`
 (`is_workbench_route`), which render whole there, as a page not found
 does — with the **panel** under
 it (`TerminalPanel`, below);
@@ -295,12 +297,14 @@ focus on. The workspace keeps the sidebar's view
 (`Workspace.sidebar_view`).
 
 The URL names the window's location — the active group's focused tab
-(`location.ts`): `/chats/<id>`, `/settings`, `/models/<name>`,
-`/prompts/<id>`, and a file's `/files/<path under the project root>`, else
+(`location.ts`): `/chats/<id>`, `/terminals/<id>`, a view's `/<view>`
+(`/settings`) or, by id, `/prompts/<id>`, `/models/<name>`,
+`/providers/<name>`, and a file's
+`/files/<path under the project root>`, else
 `/files/~/<path under the home>` or `/files//<absolute path>`, each segment
 percent-encoded; `/` is an empty editor area, which shows home. The routes
 render nothing of their own — each is a declaration of a location — and a
-malformed chat or prompt id matches no route (`src/params.ts`), so it is
+malformed chat, prompt, or terminal id matches no route (`src/params.ts`), so it is
 SvelteKit's 404, rendered whole, as an unknown path is. `LocationSync`
 (below) keeps the URL and the window one. State first, the URL following:
 a new focused tab is written as a real navigation (`goto` without `reset`
@@ -314,7 +318,7 @@ deletion, a load. The browser's back and forward are the one history: the
 URL moving — back, forward, a reload, a pasted link, a link clicked — is
 applied as `zzz <path>` would be, the tab selected where it's open in the
 active group, else opened as a preview; `/` beside open tabs selects home's
-tab. A bare `/files` or `/chats` isn't a location but a request: it shows
+tab. A bare `/files`, `/chats`, or `/projects` isn't a location but a request: it shows
 that view in the sidebar, then the URL is rewritten in place to the
 location. One write at a time: none while a navigation is under way (a
 `goto` then would abort it, and a replace landing before an earlier push
@@ -424,8 +428,8 @@ as a parked tab does. Saves are debounced
 skipped when nothing moved, one root's sent one after another, sent at
 once as a project closes and as the page hides (the shown tabs' caret and
 scroll taken first), and not sent over `WORKSPACE_DATA_MAX_BYTES` (1 MiB).
-The last save wins: two windows on one project overwrite each other's —
-one writer per workspace is a later rung.
+The last save wins: windows don't coordinate, so two on one project
+overwrite each other's.
 
 The window shows one project: the explorer's roots are the app directory,
 the scoped directories, and the active project's root alone
@@ -521,9 +525,12 @@ dialog; inside it, either chord, Escape, or a click outside closes it —
 through the dialog's own close, which returns the focus, as does
 `palette_toggle {show: false}` from code. It lists the
 commands the app's state can fill the input of (`create_palette_commands`):
-the selected tab's close, pin, reveal, rename, and markdown modes, reopen
-when there's a closed tab — none of these off the workbench, where the
-tabs are hidden — the explorer's other mode, the panels,
+the selected tab's close, pin, reveal, rename, save, compare and the
+diff's layout, split, and markdown modes, reopen when there's a closed tab,
+a focus for each other editor group — none of these off the workbench,
+where the tabs are hidden — the explorer's other mode, the panels, the
+details drawer, the terminals (a new one, each preset, each terminal
+to show or to move between the panel and the editor),
 "collapse all folders", or "expand all folders" once nothing is expanded
 (tree commands that aren't intents — expanded folders are view state), the
 other open projects (`project_activate`), and
@@ -593,7 +600,7 @@ interface CellOptions<TSchema extends AnySchema> {
 
 ### Creating a Cell
 
-Real example from `chat.svelte.ts`:
+Abridged from `chat.svelte.ts`:
 
 ```typescript
 // 1. Schema with CellJson's entries — every field has a default
@@ -760,7 +767,7 @@ Prompt → parts: Array<Part>  (reusable content templates)
 - Text (`TextPart`) — `content: string` stored directly
 - Diskfile (`DiskfilePart`) — `path: DiskfilePath | null` → sends the file's draft (`Diskfiles.drafts`) if it has one, else its disk content;
   attaching one loads the file's content and keeps it current (see
-  [Contents on demand](#file-editing))
+  [Contents on demand](#contents-on-demand))
 
 ### Turns
 
@@ -1046,7 +1053,7 @@ where it came from. Focus is the DOM's, so a cell asks for it
   size the same way; the view calls it with its size in cells when its
   emulator is created and whenever its box or font changes.
 - **The view** — `TerminalView` fills the height its host gives it (the
-  panel's box) and lays the emulator's box
+  panel's box, or its editor tab's) and lays the emulator's box
   over a stretched flex item absolutely, so the box has a definite size. It
   hosts one `FuzTerminal`, whose module comes from
   `load_fuz_terminal_module` (`fuz_terminal_module.ts`):
@@ -1069,7 +1076,7 @@ where it came from. Focus is the DOM's, so a cell asks for it
   view taking keys marks its root (`data-fuz-terminal-keys`), and the
   workbench's keymap (`keymap.ts`) leaves keys whose target is inside one (`is_fuz_terminal_key_target`) to the terminal, as it leaves a text field's (the chords with Ctrl but the tab chords excepted there) — all but Ctrl+backtick, which the view yields (`pass_key`). The app's other global key handlers run beside the panel's terminals, which every page hosts: the markdown view's mode chords leave a key a terminal took (`defaultPrevented`) or whose target is one (`is_fuz_terminal_key_target`) alone, and the keymap's Ctrl+S (`file_save`) one whose target is one; a context menu takes keys only while it's open; a new global shortcut makes the same check. The copy button and the context menu's "copy output" read the emulator's text (`get_text`: the scrollback and screen, soft wraps joined). The view passes `TERMINAL_SCROLLBACK_MAX_BYTES` (2 MiB) as the emulator's `scrollback_max_bytes`: the limit counts the emulator's memory, pruned in whole pages, so a wider or more styled terminal keeps fewer lines, dropping the oldest; the library's default keeps a single page. A remount replays the whole output buffer, which usually holds more than that, so the fresh emulator keeps the newest history up to the limit. The context menu's "paste" (enabled exactly while the terminal takes input) reads the clipboard (`read_clipboard_text`, `navigator.clipboard.readText`, started in the entry's activation, since a browser allows the read only with a user gesture — Chrome asks for permission once, Firefox shows its own paste button) and hands the read to the view, which runs `paste_terminal_text` (`terminal_paste.ts`) over `FuzTerminal.paste` (./fuz_terminal.md, *Paste*). A paste longer than the terminal's input takes now (`Terminal.input_room`: what's left of `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input waiting to be sent, which `send_input` would otherwise drop the whole paste past) is refused whole, naming the limit — measured as `send_input` measures, the bracketed frame included, and before the text's safety, so a paste that can't fit is never asked about. Unsafe text (`get_ghostty_paste_hazard`) is pasted only once the person confirms it (`confirm`), and the confirmation covers only the hazard asked about: the second paste allows that hazard in that mode, so if the program toggled bracketed paste while the person was asked and the text is unsafe in the new mode (its hazard, or only the mode, differs from what was asked), nothing is sent and the notice says to paste again, which asks about the text as it is then (text the toggle made safe is pasted). Asking again at once instead could repeat for as long as a program kept toggling; the refusal is bounded. A failed or empty read, a refusal, or a view that takes no input is shown in the view as a notice until the next paste that doesn't fail, or it's dismissed — never thrown. A paste that goes through focuses the terminal. `TerminalViewLink` (`terminal_view_link.ts`) is the wiring between the cell and one view — attach and replay, acks, input decoding, resize — kept out of the component so tests drive it with a real `Terminal` cell.
 - **Status** — `starting` → `running` → `exited` (natural exit via the
-  `terminal_exited` broadcast, with its code) or `closed` (the user's
+  account-scoped `terminal_exited`, with its code) or `closed` (the user's
   `terminal_close`, with the code from its response, or `null` if the process
   outlived the close grace), or `failed` (spawn error). Exits are recorded
   on the cell whether or not a view is mounted.
@@ -1101,7 +1108,7 @@ terminals no cell here has (`Terminals.reconcile`, `Terminal.adopt`) — after
 a reload, or another window's — so no process runs unseen and unacked (the
 flood an orphaned terminal made). An adopted terminal's earlier output is
 gone (the daemon keeps none), so its view starts with the "earlier output
-truncated" line, and its acks wait for its first chunk on this connection,
+not kept" line, and its acks wait for its first chunk on this connection,
 as after a reconnect. Adoption waits out a spawn in flight, whose terminal
 the snapshot may list before its reply names it, and never takes back a terminal a stale snapshot still lists that this client
 let go (removed, restarted, or abandoned mid-spawn) or saw end while no
@@ -1126,8 +1133,8 @@ process. Input chunks are written in the order `terminal_data_send` calls
 reach the handler; sends on one socket are dispatched concurrently, so
 keeping keystrokes ordered across sends is the client's job.
 
-On natural process exit the task reaps the child, broadcasts
-`terminal_exited` with the real exit code, and removes its entry. An explicit
+On natural process exit the task reaps the child, sends
+`terminal_exited` with the real exit code to the owning account's sockets, and removes its entry. An explicit
 `terminal_close` signals the process (`SIGTERM` by default, or `SIGKILL` —
 any other signal is `invalid_params`), then closes the
 PTY master — the hangup ends a shell that ignores SIGTERM — and returns the
@@ -1456,7 +1463,7 @@ The app directory stores zzz's own files. Configured via `PUBLIC_ZZZ_DIR`
 `cargo xtask dev`, `~/.zzz/.zzz` for the CLI's daemon, whose working directory
 is the daemon home `~/.zzz/` (see ./development.md § The `zzz` CLI).
 
-- `state/` — Persistent data (reserved — the Rust backend currently keeps domain state in memory)
+- `state/` — Persistent data (reserved — nothing writes it; domain state is in memory)
 - `cache/` — Regenerable data, safe to delete: scratch for tool runs —
   unnamed temp files (unlinked as soon as they're created) and, during a
   transcription, a `.zzz-tmp-<uuid>/` directory removed when it ends
@@ -1591,7 +1598,7 @@ the byte routes below.
 aren't renamed. It never replaces anything: the file moves by
 `renameat2(RENAME_NOREPLACE)`, and a taken name is `conflict` /
 `already_exists` with nothing moved. The file's **companions** move with
-it — today its transcript sidecars, whose names are their link to it (§
+it — its transcript sidecars, whose names are their link to it (§
 Recording): each is hard-linked to its new name first, then the file is
 renamed (the commit point), then the old names are removed, so a failure
 before the commit undoes the links it made, and a retry takes a link a crashed
@@ -1733,8 +1740,8 @@ in one drawer at its right edge (`DiskfileDetailsDrawer`). The drawer is
 open by default and its state is the workspace's
 (`Workspace.show_diskfile_details`), so it holds across files and views; with it closed, an error from an action
 in it (a failed save, say) shows beside the view instead
-(`DiskfileSaveErrorNotice`). One icon toggle in the files header, at
-the tab strip's right end after the tabs, writes it, and the drawer
+(`DiskfileSaveErrorNotice`). One icon toggle at the end of the group's
+tab strip (`DiskfileTabActions`) writes it, and the drawer
 follows. Toggling resizes the panes beside it once, at the start — its
 wrapper takes the drawer's width in the flow, or gives it up, at once — and
 only its content animates, sliding in from beyond the view's edge or back
@@ -1878,7 +1885,7 @@ per-file editing state, the drafts store, and the metadata index:
   onto one focuses the group of the shown workspace that has its tab, and
   otherwise opens it in the active group, moving it from the panel or
   another project's workspace. A view tab is one of the
-  editor's views (`EditorViewName` — not the sidebar's files and chats,
+  editor's views (`EditorViewName` — not the sidebar's files, chats, and projects,
   nor about and tabs, outside the workbench), its `id` naming a prompt by
   its Uuid or a model or provider by its name (`VIEWS`' `id`), which
   `tab_open` checks (`to_view_tab_id_error`); a chat, prompt, model, or
@@ -1932,7 +1939,7 @@ per-file editing state, the drafts store, and the metadata index:
   several open roots), and `base_hash`, the BLAKE3 of the disk content it's
   based on (what a save sends as `expected_hash`). It's kept apart from the
   `Diskfile`, which mirrors the disk, and from the editing state, so it can
-  outlive both (for now a draft still keeps its cell). Its `status` is
+  outlive both (a draft still keeps its cell). Its `status` is
   derived, never set: `bound`, `stale` (the
   disk's hash isn't `base_hash`, or the editing state saw the disk move),
   `deleted` (the file is deleted on disk), or `dormant` (under no open
@@ -2234,7 +2241,8 @@ freezes when the component unmounts (and code in `onMount` or an `$effect`
 runs inside an effect too). Such state is created with `create_detached`
 (`reactive_helpers.svelte.ts`): editing states
 (`Diskfiles.get_editor_state`), the `Action` cells `app.api` calls create, the
-`App` itself, and the route-cached `Projects` / `Browser`.
+`App` itself (built per account, `AccountScopedApp`), and the route-cached
+`Browser`.
 
 The initial file listing comes from `session_load` (the backend rescans and
 flattens the index of every permanent filer and every filer the open
@@ -2387,8 +2395,9 @@ forgotten once nothing holds it, as a deleted one is.
 The explorer's list shows either for its draft or tab
 (`Diskfiles.explorer_listed` — the window's project's, and those under no
 open root, a closed project's among them); pickers don't (`on_disk`); a `DiskfilePart` shows and
-sends the draft, marked deleted only when it's deleted on disk. Tabs, history, and editor state are
-UI-session-only — a reload restores only what `session_load` provides.
+sends the draft, marked deleted only when it's deleted on disk. History and editing state are
+page memory; tabs and layout resume from the saved workspace
+([The workspace](#the-workspace)).
 
 The index's metadata lives in `DiskfileIndex` (`Diskfiles.index`): one
 record per file on disk the index reports (its disknode, keyed by path) —
@@ -2559,6 +2568,17 @@ other route sits behind the root layout's auth gate
 (`src/lib/auth_gate.ts`) — a bootstrap or login form, or, when no zzz
 backend answers `/health`, a page saying the route needs the zzz daemon. A
 login or bootstrap returns to the page it replaced (path, query, and hash).
+While the session or the backend is still being checked, and for the one
+status round trip after a login until its account is known, the gate shows
+`checking`.
+
+The app is built per account (`AccountScopedApp`,
+`account_scoped_app.svelte.ts`): the root layout builds one `App` once the
+session is verified and its account known, and disposes it when the session
+ends or the account changes — the session cookie is the browser's, so
+signing in as someone else in another tab moves this tab to that account. An
+`App` holds its account's workspaces, socket, caches, and drafts, so none of
+them carries over; the `FrontendRoot` tree remounts for the new one.
 
 ## Security posture
 
@@ -2802,7 +2822,7 @@ Population, per capability:
   and stops acking (its JavaScript frozen) keeps the terminals it alone
   shows blocked until it resumes or its socket closes
 - **Every window holds every terminal** — each adopts all of its account's
-  terminals (until one writer per workspace), so a terminal another window
+  terminals, so a terminal another window
   closes stays `running` here (a close sends no `terminal_exited`) until
   this window sends to it (`lost`) or reconnects, and two windows showing
   one terminal both answer its queries and set its size
@@ -2883,10 +2903,9 @@ Population, per capability:
   - **Paste is from zzz's context menu only** (right-click the terminal →
     paste), whole or not at all, and text that could run commands as it
     arrives is pasted only once you confirm it; Ctrl+Shift+V, Shift+Insert,
-    and a middle click don't paste. The input box under each terminal sends
-    text. The rules: ./fuz_terminal.md § Paste.
-  - **No scrollback scrolling**: the wheel over a terminal scrolls the page's
-    list of runs, never the terminal — inside `less`, `man`, or vim on the
+    and a middle click don't paste. The rules: ./fuz_terminal.md § Paste.
+  - **No scrollback scrolling**: the wheel over a terminal never scrolls
+    the terminal — inside `less`, `man`, or vim on the
     alternate screen too — and Shift+PgUp / Shift+PgDn go to the program;
     there's no scrollbar. The history is still in the emulator, up to its
     scrollback limit (`TERMINAL_SCROLLBACK_MAX_BYTES`, 2 MiB of the emulator's
@@ -2943,14 +2962,14 @@ Population, per capability:
   `TERM=xterm-256color`, the xterm-compatible terminal Ghostty's emulator is.
   See ../crates/CLAUDE.md for details. Requires the sibling Rust workspace
   checked out alongside this repo (path dep).
-- **Recording** — two places record, over the same `Recorder`: the files
-  page's record button (beside new file and new folder; disabled without an
+- **Recording** — two places record, over the same `Recorder`: the
+  explorer's record button (beside new file and new folder; disabled without an
   open project) records in the active project (`Diskfiles.new_files_dir`), and the recordings page
   (`/recordings`: a record button, a level meter, and the recordings with
   their transcripts) records to `recordings/` in the app directory, which
   needs no project and keeps voice notes out of a repository. Deleting on
-  the recordings page removes a recording with its transcripts; on the files
-  page, exactly the file selected. A recording is a new file named for the
+  the recordings page removes a recording with its transcripts; in the
+  explorer, exactly the file selected. A recording is a new file named for the
   local time (`2026-01-31_09-05-07.webm`) — Opus in WebM where the browser
   records it, else Ogg, else MP4. The file is created under its final name and
   grows as chunks upload every few seconds (the byte routes), so a crashed or
@@ -3003,14 +3022,12 @@ Population, per capability:
   video plays as its audio, and a text file named `.ogg` gets a player that
   can't play it. The player reloads when the file's `mtime` moves
   (`Diskfile.mtime`, from the index's disk node), and the file being recorded
-  shows as recording, with no player, until it's saved. Images and video have
-  no viewer yet
+  shows as recording, with no player, until it's saved. Video has no viewer
+  yet
 - **No git integration** beyond read-only repo status — no commit/push/pull from the UI
 - **No MCP/A2A** — protocol support planned but not implemented
-- **Backend** — `zzz_server` serves the full RPC surface with the full auth
-  stack. `cargo xtask dev` runs it with the Vite frontend. Anthropic, OpenAI,
-  and Gemini providers fully implemented (non-streaming + SSE streaming). No
-  batch JSON-RPC. A single `/api/rpc` + `/api/ws` serves the boot-compiled
-  `ActionRegistry` (handlers in `handlers/`), plus the admin audit-log SSE
-  stream at `GET /api/admin/audit/stream` and the file byte routes at
-  `/api/files/bytes`.
+- **Saved workspaces** — one per account and project root, the last save
+  winning: windows don't coordinate, so two on one project overwrite each
+  other's layout. Chat tabs aren't saved (chats are page memory), and a
+  snapshot from another version of the schema is dropped, not migrated
+  ([The workspace](#the-workspace))

@@ -35,8 +35,8 @@ PostgreSQL, and Git to clone the repo.
 Running Zzz locally — in development with `cargo xtask dev`, or self-hosted through
 the `zzz` CLI (`createdb zzz && cargo xtask install`, then `zzz`; see
 [docs/development.md § Through the `zzz` CLI](docs/development.md#through-the-zzz-cli)) — is the supported way to use it right now.
-It also builds as a static site via SvelteKit's static adapter with diminished capabilities,
-and the full app is served by the Rust `zzz_server` backend.
+It also builds as a static site via SvelteKit's static adapter, which shows only the about page
+without a daemon; the full app is served by the Rust `zzz_server` backend.
 
 > The Rust backend depends on sibling crates from the fuz, fuz_repos, and
 > pglet workspaces via path dependencies (including the native `fuz_pty`

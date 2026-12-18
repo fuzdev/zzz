@@ -34,7 +34,7 @@ it warns and carries on: the app runs, and terminals use the module already
 installed or, with none, show a message saying how to build it. It then
 rebuilds `zzz_server` (`cargo build -p zzz_server`) on every run,
 binds the backend on `4461`, and serves the Vite frontend on `5460` (proxying
-`/api` → `4461`; the WebSocket connects to `4461` directly). Browse to
+`/api` and `/health` → `4461`; the WebSocket connects to `4461` directly). Browse to
 `http://localhost:5460` — by that name; see Browser access below.
 
 Optionally add API keys to `.env.development` for remote providers (Anthropic,
@@ -195,7 +195,7 @@ skipping those tests.
 
 ## Commands
 
-- `gro check` — All checks (typecheck, test, gen, format)
+- `gro check` — typecheck, test, gen, format (CI adds `--lint --build`)
 - `gro typecheck` — Type checking only (faster iteration)
 - `gro test` (or `npm test`) — Run the Vitest unit tests; the
   `cross_backend_*` projects are excluded unless `FUZ_TEST_CROSS_BACKEND=1`
@@ -227,9 +227,8 @@ There are two production targets:
   publishes it to a static host. adapter-static prerenders the
   fixed routes (`chats.html`, `about.html`, …) and writes `200.html`, an SPA
   shell for everything else (dynamic routes like `/chats/<id>` are never
-  prerendered). No Rust backend, so the
-  filesystem, terminals, AI, and auth are unavailable — the "diminished
-  capabilities" build.
+  prerendered). With no Rust backend it renders only the about page;
+  every other route says it needs the zzz daemon.
 - **Full self-hosted** — the same `build/` SPA served by the Rust `zzz_server`
   daemon, which also serves `/api`. This is the complete app, and needs **both**
   a frontend build and a backend build (`gro build` only does the SPA).
@@ -343,15 +342,16 @@ zzz daemon stop              # stop the recorded daemon
 zzz daemon restart           # stop it, then start one detached (a rebuilt zzzd, a changed ~/.zzz/.env)
 zzz daemon status            # show daemon info (exit 0 running, 1 not responding, 3 not running, 4 unknown)
 zzz status                   # the same report (--json for machine-readable output, on either)
-zzz init                     # initialize ~/.zzz/
+zzz init                     # initialize ~/.zzz/ (--port <port> sets the port a new config.json records)
+zzz open [path]              # the same as `zzz [path]`
 zzz version                  # print the CLI's version (also --version / -v)
 ```
 
 The global daemon runs on port 4460 with `~/.zzz/` as its home and working
 directory. `zzz init` creates it (mode `0700`) with `config.json` (the port),
 `.env` (the daemon's environment, mode `0600`, with a generated cookie key),
-`bootstrap_token` (the one-shot admin token), and the app directory `.zzz/`
-(so `~/.zzz/.zzz/`) — never overwriting an existing file. The daemon deletes
+`bootstrap_token` (the one-shot admin token), `run/` (mode `0700`), and the
+app directory `.zzz/` (so `~/.zzz/.zzz/`) — never overwriting an existing file. The daemon deletes
 the token once the first admin exists; a later `zzz init` recreates it when
 missing (say the database was dropped), and a running daemon picks it up on
 restart, since it checks bootstrap availability once at boot. The CLI spawns
@@ -395,7 +395,8 @@ When the CLI starts `zzzd` it:
   path there.
 - **port** — `--port` (only `zzz daemon start` takes it: `zzz` reuses
   whatever daemon is recorded) > `ZZZ_PORT` > `zzz_config_port` in
-  `~/.zzz/config.json` > 4460, passed as `--port`; the port must be free.
+  `~/.zzz/config.json` (written by `zzz init`, whose `--port` chooses it,
+  only when the file is new) > 4460, passed as `--port`; the port must be free.
   Every source must be a port in `1..=65535`, and a `config.json` that
   exists must parse as a JSON object — otherwise it's an error naming the
   source (the file, for `config.json`), never a fallback.
@@ -498,7 +499,8 @@ JSON object is an error (exit 2) even when a daemon is already running.
 - `ZZZ_STATIC_DIR` — directory of the built SPA to serve (`--static-dir`
   wins); must be a directory, or `zzzd` refuses to boot. Unset, `zzzd`
   serves no frontend (dev: Vite serves it)
-- `FUZ_TRUSTED_PROXIES` — comma-separated trusted proxy IPs / CIDR ranges for `client_ip` resolution
+- `FUZ_TRUSTED_PROXIES` — comma-separated trusted proxy IPs / CIDR ranges for
+  `client_ip` resolution; unset trusts none, and a malformed entry refuses to boot
 - `ZZZ_FFMPEG_BIN` — the `ffmpeg` binary to run (see § Local tools); an
   absolute path to an executable file, or `zzzd` refuses to boot. Unset,
   `zzzd` uses the `ffmpeg` on its `PATH`
@@ -525,7 +527,8 @@ JSON object is an error (exit 2) even when a daemon is already running.
   which boots it with that warning on every boot. The hosts it names are
   also the non-loopback `Host`s `zzzd` answers to (see ./architecture.md §
   Security posture)
-- `FUZ_BOOTSTRAP_TOKEN_PATH` — One-shot admin bootstrap token path
+- `FUZ_BOOTSTRAP_TOKEN_PATH` — One-shot admin bootstrap token path; `zzzd`
+  expands a leading `~` itself, and a blank value refuses to boot
 - `FUZ_DB_CHECKOUT_TIMEOUT_MS` — bound on the pool checkouts a request
   makes, in ms (default 5000, `1..=600000`; anything else refuses to boot);
   a failed checkout answers 503 `service_unavailable`, a failed query keeps
@@ -568,8 +571,9 @@ JSON object is an error (exit 2) even when a daemon is already running.
 - `SECRET_OPENAI_API_KEY` — OpenAI API key
 - `SECRET_GOOGLE_API_KEY` — Google Gemini API key
 
-`zzzd` reads a blank (empty or whitespace) value of any of its path vars as
-unset — `PUBLIC_ZZZ_DIR` falls back to `.zzz`, never `/` — and fails to boot
+`zzzd` reads a blank (empty or whitespace) value of any of its own path
+vars as unset — `PUBLIC_ZZZ_DIR` falls back to `.zzz`, never `/`; the
+spine's `FUZ_BOOTSTRAP_TOKEN_PATH` refuses a blank one — and fails to boot
 on an empty or unresolvable path (a missing scoped dir is fine). It creates
 the app directory (and missing parents, mode `0700`) at boot, and fails to
 boot with the path in the error if it can't. A value that isn't valid UTF-8
@@ -582,7 +586,8 @@ migration state read-only (the spine's `run_db_status_cli`, reading only
 unknown or malformed argument exits 2 with the usage on stderr rather than
 being ignored. A `--static-dir` may be any path, UTF-8 or not. A boot failure
 prints `error: <error chain>` and a hint to stderr and exits 2 for a
-configuration error (env, the database's isolation setting), 1 otherwise.
+configuration error (env, a `DATABASE_URL` that doesn't parse, the
+database's isolation setting), 1 otherwise.
 
 PTY terminals spawned by the server don't get the `SECRET_*`, `FUZ_*`,
 `ZZZ_*`, `PUBLIC_ZZZ_*`, `DATABASE_URL`, or `PORT` variables — they're
@@ -600,8 +605,9 @@ where the **file wins** — it's dev's source of truth, so a stale exported
 `DATABASE_URL` can't redirect dev migrations, and xtask prints each
 inherited key it overrides. In both, a blank value is unset: a template's
 empty `SECRET_*_API_KEY=` line never clears an exported key. `zzzd` itself
-follows the spine's stricter rule for `FUZ_ALLOW_ORIGIN_WILDCARDS` and the
-`FUZ_DB_*_CHECKOUT_TIMEOUT_MS` pair, refusing to boot on a blank one; the
+follows the spine's stricter rule for `FUZ_ALLOW_ORIGIN_WILDCARDS`,
+`FUZ_BOOTSTRAP_TOKEN_PATH`, and the `FUZ_DB_*_CHECKOUT_TIMEOUT_MS` pair,
+refusing to boot on a blank one; the
 CLI drops a blank exported one before it gets there, while `cargo xtask
 dev` passes an inherited one through.
 `.env.production` is what `gro build` reads for the `PUBLIC_ZZZ_*` vars, and
