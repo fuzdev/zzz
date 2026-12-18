@@ -3,7 +3,8 @@
 The Rust backend's details, for working on `crates/`: each crate in full,
 the auth mechanics, the cross-process test suites, known issues, and the
 design decisions behind `zzzd`. Orientation, the module map, build and run,
-endpoints, and env vars are in ../crates/CLAUDE.md.
+the gates, and endpoints are in ../crates/CLAUDE.md; the environment
+variables are ./development.md § Environment Variables.
 
 ## Crates
 
@@ -15,9 +16,9 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   the migrations (the spine's auth namespace, then zzz's own), the keeper,
   bootstrap availability, the revocation listeners — then `serve_until_shutdown`
   binds, runs the auth cleanup beside the server, and at shutdown, all
-  within one drain timeout, drains the requests, joins the cleanup, then
-  drains the audit writes in flight; zzz's jobs and PTYs are torn down
-  after).
+  within one drain timeout, closes every live WebSocket (1001) and ends
+  every audit stream, drains the requests, joins the cleanup, then drains
+  the audit writes in flight; zzz's jobs and PTYs are torn down after).
   `RunAppOptions` carries: `spine` (the toolkit's
   `SpineRunOptions` — the password hasher, the `fuz_auth::RateLimiterMode`
   every spine limiter is built through (`Enforced` in production,
@@ -221,6 +222,93 @@ endpoints, and env vars are in ../crates/CLAUDE.md.
   gated behind `ZZZ_TEST_E2E=1` + Postgres, self-skips otherwise). Build it
   with `cargo build -p zzz`.
 
+## Boot and configuration
+
+What each variable is for and the values it takes are
+./development.md § Environment Variables; this is how `zzzd` reads them.
+
+- **The command line** — CLI args (`--port`, `--static-dir`) take
+  precedence over env vars (`ZZZ_PORT`, `ZZZ_STATIC_DIR`). Each takes its
+  value as the next argument or after `=` (`--port=4460`); a repeated
+  flag's last value wins. The args are read as `OsString`s (`parse_args`
+  in `lib.rs`): a `--static-dir` may be any path, and anything else that
+  isn't UTF-8, an unknown flag, a stray positional, a missing or empty
+  value, or an invalid port refuses to boot, listing the options
+  (`OPTIONS`) — never ignored. `db-status`, alone as the first argument
+  (`parse_invocation`), reports the migration state read-only instead of
+  serving (`fuz_db::status::run_db_status_cli` over
+  `ZZZ_MIGRATION_NAMESPACES`). Both binaries parse it first
+  (`parse_process_args(<binary name>)`, before any setup): `-h` / `--help`
+  prints the usage (`usage`: `<binary> <OPTIONS>` and `<binary>
+  db-status`, with a note on what `db-status` reads) and exits 0, a bad
+  argument prints the error and the usage to stderr and exits 2.
+- **Exit codes** — a failed `run_app` prints its error chain and a hint
+  (`fuz_sys::cli::report_failure`; `startup_hint` is the spine's hint, but
+  a bind failure names `--port` / `ZZZ_PORT`) and exits 2 for a
+  configuration error, 1 otherwise — returned from `main` rather than
+  `std::process::exit`, so the non-blocking log writer's guard drops and
+  flushes.
+- **Required variables** — an unset or blank (empty or whitespace)
+  `DATABASE_URL` or `SECRET_FUZ_COOKIE_KEYS` refuses to boot with
+  `<NAME> is unset or blank`.
+- **`FUZ_ALLOWED_ORIGINS`** — `fuz_http::AllowedOrigins::parse` reads it at
+  boot (`origin_allowlist.rs`, before the DB is touched): an unset or
+  blank list, or any malformed entry — one no browser would send — would
+  leave every browser request a 403, so either refuses to boot, naming
+  each refused entry and the expected `scheme://host[:port]` shape; a
+  wildcard one refuses unless `FUZ_ALLOW_ORIGIN_WILDCARDS=true` (§ Auth,
+  item 9). What holds the templates to the code: xtask's
+  `dev_origin_copies` tests hold the dev copies together (the Vite port,
+  the template, the setup docs), and a `daemon_launch` test holds the prod
+  template to the CLI's default. The cross-backend harness runs the prod
+  shape — the backend's own two origins, the page it serves — plus
+  fuz_app's `TEST_ORIGIN` (`http://localhost:5173`, the origin its
+  `rpc_call` test helper sends), with wildcards refused as the CLI and
+  xtask boot them (`zzz_backend_config.ts`); `dev_origins.cross.test.ts`
+  runs a second backend on the dev template's list.
+- **`FUZ_BOOTSTRAP_TOKEN_PATH`** — the spine's rule
+  (`fuz_http::parse_bootstrap_token_path`): a leading `~` expands, and a
+  blank value refuses to boot.
+- **`PUBLIC_ZZZ_DIR`** — created at boot (with missing parents, mode
+  `0700`) if absent; boot fails, naming the path, if it can't be, or if it
+  resolves to the working directory itself (`check_app_dir_is_not_cwd`:
+  the app dir's filer skips `.zzz` only below its root, so
+  `PUBLIC_ZZZ_DIR=.` under the CLI would index the daemon home's `.env`
+  and `bootstrap_token`; any other directory is accepted). It's exempt
+  from the `$HOME` rule but not the floor, and may not sit in a credential
+  directory (`check_app_dir_root`).
+- **`PUBLIC_ZZZ_SCOPED_DIRS`** — an entry the root rules refuse
+  (`root_policy.rs`), or that resolves to, or inside, a protected
+  directory, fails boot naming the variable, the path, and why
+  (`check_scoped_dirs`, run with the config parse, before the DB is
+  touched). An entry that doesn't exist yet is checked as spelled
+  (`resolve_dir`: one with a `..` fails boot) and again on its canonical
+  path when its filer starts (`recheck_scoped_dir`: skipped with a warning
+  if refused, or if it resolves anywhere but the path the boot checked).
+- **`ZZZ_ROOTS_OUTSIDE_HOME`** — parsed like the scoped dirs; an entry
+  that is `/`, `$HOME` or an ancestor of it, or under a pseudo-filesystem
+  fails boot (`build_root_policy`). `$HOME` is `fuz_sys::home_dir()`,
+  canonicalized at boot (`root_policy::resolve_home`); one that can't be
+  resolved, isn't a directory, or is `/` leaves only this list admitting
+  roots, with a boot warning.
+- **`FUZ_TRUSTED_PROXIES`** — parsed eagerly at startup, so an invalid
+  entry (a malformed IP, a non-aligned CIDR, an out-of-range prefix) fails
+  the boot. With it set, the spine's trusted-proxy middleware walks
+  `X-Forwarded-For` right-to-left and resolves the real client IP for rate
+  limiting and `audit_log.ip`; unset, `client_ip` is the TCP peer's on
+  every request. Mirrors fuz_app's `http/proxy.ts`.
+- **Blank and non-UTF-8 values** — a blank value of one of zzz's own path
+  vars reads as unset — `PUBLIC_ZZZ_DIR` falls back to `.zzz`, never `/`
+  (`resolve_dir` errors on an empty or unresolvable path rather than
+  collapsing to `/`). A non-UTF-8 value of a server var fails boot naming
+  the variable (it would otherwise read as unset — e.g. silently dropping
+  every `PUBLIC_ZZZ_SCOPED_DIRS` entry), as does a dir that resolves to a
+  non-UTF-8 path. The provider keys are the exception: a non-UTF-8
+  `SECRET_*_API_KEY` reads as unset (`provider::read_api_key_env`).
+- **Tools and provider keys** — the tool variables are § Design Decisions
+  → Local tools; the provider keys are read once at boot (→ Provider
+  system).
+
 ## Auth
 
 zzz is single-operator: every session and every full-scope API token
@@ -253,6 +341,10 @@ orientation; the spine crates are authoritative:
    hashed with blake3, looked up in `api_token` table. Browser context
    silently discarded (Origin/Referer headers present → bearer ignored). Token
    `last_used_at` touched fire-and-forget. Sets `CredentialType::ApiToken`.
+   Resolution soft-fails for an invalid, expired, or empty token — no early
+   error response: enforcement happens downstream in the per-action auth
+   check, which answers `{code: -32001, message: "unauthenticated"}`, so a
+   public action isn't blocked by a bad bearer credential.
 
 5. **Daemon token auth** — `X-Daemon-Token` header. **Not mounted in
    production.** `zzz_server` cannot construct the credential: its producer
@@ -293,6 +385,8 @@ orientation; the spine crates are authoritative:
      keeper-gated specs are `fuz_testing`'s `_testing_*` backdoors. API tokens
      and session cookies cannot access keeper actions even if the account has
      the keeper role grant.
+   - role-gated — `roles: [...]`; requires a global grant of a named role
+     (the spine's admin methods), the same on HTTP and the WebSocket.
 
 8. **Bootstrap** — `POST /api/account/bootstrap` creates the first admin
    account with keeper + admin role grants. Reads the token from
@@ -365,16 +459,23 @@ orientation; the spine crates are authoritative:
     on `recv()` returning `None` and sends a 4001 (`WS_CLOSE_SESSION_REVOKED`)
     Close frame so clients can distinguish revocation from normal close — and
     end matching audit streams the same way.
-    Invoked by the spine's revocation-emitting handlers and audit-event
-    listeners: `session_revoke` and `logout` (per-session), `token_revoke` /
-    `account_token_revoke` (per-token), and `session_revoke_all`
-    / `token_revoke_all` / `password_change` (account-wide). The auth
-    cleanup invokes the per-session close too, for each expired session it
-    deletes (see ../crates/CLAUDE.md § Architecture, "Auth cleanup"). The RPC handlers close
-    only after their transaction commits (`fuz_auth::queue_connection_close`), so
-    a client's recheck on a 4001 never finds the revoked session still in the
-    table; the REST ones close inline on their autocommit client. See
-    ../crates/CLAUDE.md § Architecture, "Audit emission", for the listener chain.
+    Invoked by the spine's revocation-emitting handlers and, again, by its
+    audit-event listener, for every event whose `RevocationScope` isn't
+    `None` (`fuz_auth`'s `AUDIT_EVENT_SPECS`): `session_revoke` and `logout`
+    (per-session), `token_revoke` / `account_token_revoke` (per-token),
+    `session_revoke_all` / `token_revoke_all` / `password_change` /
+    `account_delete` / `account_purge` (account-wide — so an API-token
+    revoke-all closes a tab's socket while its session stays valid), and
+    `role_grant_revoke` (role-matched, global grants only; its close comes
+    from the audit row alone, as `WS_CLOSE_PERMISSION_REVOKED`). Each
+    socket and audit stream also closes at its own credential's deadline,
+    and the auth cleanup repeats that close for each expired session it
+    deletes (§ App state and dispatch → Auth cleanup). The RPC handlers
+    close only after their transaction commits
+    (`fuz_auth::queue_connection_close`), so a client's recheck on a 4001
+    never finds the revoked session still in the table; the REST ones close
+    inline on their autocommit client. The listener chain is § App state
+    and dispatch → Audit emission.
 
 11. **Account status** — `GET /api/account/status` returns account info +
     role grants (200) when authenticated, or 401 with optional
@@ -386,13 +487,113 @@ orientation; the spine crates are authoritative:
     `POST /api/account/logout` (invalidate session + close that session's WS
     connections),
     `POST /api/account/password` (change password, revoke all sessions + API
-    tokens, close all WS connections). Session listing and revocation are
-    JSON-RPC: `account_verify`, `account_session_list`,
+    tokens, close all WS connections). Session and token management are
+    JSON-RPC only — no REST token routes: `account_verify`, `account_session_list`,
     `account_session_revoke`, `account_session_revoke_all`,
     `account_token_create`, `account_token_list`, `account_token_revoke`
     (all scoped to the authenticated account), plus the admin role-gated
     `admin_session_revoke_all` / `admin_token_revoke_all` which target a
     caller-supplied `account_id`.
+
+## App state and dispatch
+
+Auth, HTTP / origin / proxy, realtime (WS + SSE), dispatch (`ActionRegistry`
+and `perform_action`), and DB pool / migrations all live in the spine crates
+(`fuz_auth` / `fuz_http` / `fuz_realtime` / `fuz_actions` / `fuz_db`) —
+`zzz_server` composes them in `run_app`. `handlers/` holds `App` state, a
+`broadcast` shim over `App.realtime`, and the per-domain handlers; socket
+revocation is the spine `RealtimeCloser` over the WS and SSE registries
+(§ Auth, item 10). The spine's role-grant-offer bundle carries its own
+notification set; zzz's are listed by routing in ./architecture.md
+§ Action Kinds.
+
+**App + dispatch**: `App` (in `handlers/mod.rs`) holds zzz's long-lived,
+non-spine state — `instance_id` (a UUID minted at boot, returned by
+`session_load` as `server_instance_id` so clients can tell a restart),
+`projects` (the `ProjectManager`: the open projects behind the
+`tokio::sync::Mutex` every `project_open` / `project_close` / `repo_focus`
+/ `repo_unfocus` commits under, and the snapshot readers take without it),
+`repo_status` (the open registries' entry statuses, `RepoStatusManager`),
+`trusted_owner` (whose registries are trusted — `TrustedOwner::current`,
+read once at boot), `git` (the daemon's git runner over an allowlisted
+environment, `git::git_env`), `git_usability` (whether git is usable,
+checked once at boot before any filer starts — `git::check_git`),
+`db_pool`, `ScopedFs`,
+`zzz_dir`, `scoped_dirs`, `FilerManager` (per-watcher ignore config, event
+debouncing, in-memory file index, lifetime tracking — permanent for
+`zzz_dir`/`scoped_dirs`, project-scoped for `project_open`, stopped once no
+open project keeps them, and a depth — a whole tree, or a registry root's
+top level alone),
+`PtyManager`, `JobManager`, `ProviderManager`, `tools` (the local tools
+found at boot), `completion_options`,
+`root_policy` (which directories can be roots, `RootPolicy`),
+the spine `realtime: Arc<fuz_realtime::ConnectionRegistry>`,
+and the boot-compiled `action_registry: OnceLock<Arc<fuz_actions::ActionRegistry>>`
+(OnceLock because the spec builders capture `Arc<App>`). Constructed once
+in `run_app`, wrapped in `Arc`. Auth keyring, daemon-token state, rate
+limiters, allowed-origins, and trusted-proxy config live on the
+spine core (`fuz_actions::server::AppBackend`), whose builders produce the
+spine route states
+(`fuz_auth::AccountRouteState` / `BootstrapRouteState` / `SignupRouteState`,
+`fuz_actions::ActionDispatch` (the RPC router's state, carrying
+`notification_sender: Arc<dyn NotificationSender>` for realtime dispatch
+fan-out) / `WsRouteState` (which wraps it), and
+`fuz_realtime::AuditStreamRouteState`) — not fields on `App`.
+
+**Dispatch + auth run in the spine.** A single `/api/rpc` (via
+`fuz_actions::create_rpc_router`) and `/api/ws` (via
+`register_action_ws_with_options` → `fuz_realtime::run_ws_connection`) drive the `ActionRegistry`;
+`fuz_actions::perform_action` owns the spec lookup, per-action auth
+(credential + role gates — keeper actions require the `DaemonToken`
+credential type), the transactional `side_effects` wrap, and the
+post-commit pending-effects drain. Auth resolution (daemon-token → cookie →
+bearer), Origin verification, trusted-proxy client-IP resolution, and rate
+limiting are `fuz_auth` / `fuz_http` concerns. Account / bootstrap / signup
+REST routes come from fuz_auth's routers; the admin audit-log SSE stream
+from `fuz_realtime::audit_stream_router`.
+
+**Audit emission**: all audit rows go through the spine
+`fuz_auth::AuditEmitter` (the spine core's `audit_emitter`),
+shared by the account / bootstrap / signup routers and the RPC dispatch
+path. Listeners hang off its event chain, the spine's registered by
+`create_app_backend` and zzz's by `run_app` once `Arc<App>` exists:
+
+- `fuz_auth::register_revocation_guard` — closes matching connections
+  through the bound `RealtimeCloser` (WS sockets and audit streams) on
+  every revoking event (§ Auth, item 10, has the list and each one's
+  scope). Revocation-emitting handlers also close directly — the RPC ones
+  on the post-commit queue, the REST `/logout` / `/password` inline before
+  their audit write — so revocation lands on sockets and audit streams
+  alike even if a pool-routed audit INSERT later fails.
+- `fuz_realtime::register_audit_sse_listener` — the SSE half: fans every
+  audit row to the open `GET /api/admin/audit/stream` subscriptions as one
+  `data:` frame. It only broadcasts; closing a stream is the guard's.
+- `handlers::terminal::register_account_removal_listener` — zzz's own:
+  a deleted or purged account's terminals are closed and its unfinished
+  jobs cancelled.
+
+Failure-outcome rows never trigger socket / stream close — they carry
+caller-submitted metadata (e.g. a failed `session_revoke` records the
+submitted `session_id`), so reacting to them would let an authenticated
+user disconnect another by guessing an id. The credential-channel
+metadata contract, the bootstrap success/failure audit rows, and the
+`password_change` `concurrent_change` race row are all spine
+(`fuz_auth`) behaviors — see fuz_app's `auth/` docs for their shapes.
+
+**Auth cleanup**: `run_app` runs the spine's `fuz_auth::AuthCleanup` on the
+router's serve duties (`AuthCleanupSchedule::DEFAULT` from both mains), over the
+backend's emitter — a pass once the listener is bound, then one per
+`DEFAULT_AUTH_CLEANUP_INTERVAL`. Expired sessions are deleted and the
+connections they opened closed through the bound `RealtimeCloser` (WS sockets
+get the revocation close, audit streams end) — no audit row, so this direct
+close is the sweep's only one. It repeats a close already made: every socket
+and audit stream closes at its own credential's deadline
+(`fuz_auth::ResolvedAuth::credential_deadline`), sweep or no sweep. Each expired
+role-grant offer is audited once (`role_grant_offer_expire`, fanned out to the
+audit streams like any other row). Each pass ends by deleting audit rows past
+`fuz_auth::DEFAULT_AUDIT_RETENTION` (failures sooner than successes),
+unaudited. The task stops on the shutdown token and is
+joined after the drain, before PTY teardown.
 
 ## Integration test suites
 
@@ -669,14 +870,131 @@ commands):
 
 ## Known Issues
 
+- **No batch requests** — a JSON array of requests isn't supported on
+  either transport.
+- **Message cap** — one JSON-RPC message is capped at
+  `zzz_server::RPC_MESSAGE_MAX_BYTES` (16 MiB) on both transports: the
+  `/api/rpc` request body (the `rpc` stack group's `BodyCap::Bytes`, which
+  mounts `fuz_http`'s JSON-413 body-limit layer plus axum's
+  `DefaultBodyLimit` at the same size — the handler's `Bytes` extractor
+  would otherwise stop at axum's 2 MiB default) and each `/api/ws` inbound
+  message and frame (`max_message_bytes` of the
+  `fuz_actions::ActionWsOptions` passed to
+  `register_action_ws_with_options`; the spine default is 1 MiB,
+  tungstenite's own 64 MiB / 16 MiB). It's above the spine's 1 MiB so
+  saving a file `diskfile_read` loads (≤ 4 MiB) fits — except in the worst
+  case, where JSON's 6-byte escape of each control character pushes a file
+  dense with them past the cap — and so long completion histories fit.
+  - **The client guard** — an oversized WebSocket message gets no error
+    reply: the server closes the socket (1009,
+    `WS_CLOSE_MESSAGE_TOO_BIG`), taking its in-flight requests with it. So
+    the frontend's WebSocket transport (fuz_app's
+    `FrontendWebsocketTransport`, built with `max_message_bytes:
+    RPC_MESSAGE_MAX_BYTES` from `src/lib/rpc_message_limit.ts`, pinned to
+    the Rust constant by the cross-backend filesystem suite) refuses any
+    request over the cap before sending (`invalid_request`, `data.reason`
+    `payload_too_large`): a huge save or a very long completion history
+    fails cleanly instead of dropping the socket.
+  - **Memory** — the larger buffer isn't confined to authenticated callers
+    on HTTP: `fuz_actions::rpc_post_handler` buffers and parses the body
+    before auth, and `ping` is public, so any local process can make zzzd
+    hold up to 16 MiB per concurrent request. What dispatch holds in
+    flight is bounded by the spine's inbound budgets
+    (`fuz_http::inbound_budget`): each admitted message is charged its
+    text plus a per-token estimate of its parsed tree against a per-socket
+    budget (16 MiB, or one message's worst charge where that is more) and
+    a per-process one (128 MiB, shared by every socket and HTTP RPC
+    request), and a message past either is shed at once — `queue_overflow`
+    on the socket, 503 over HTTP. Acceptable because the bind is
+    loopback-only and zzz is single-operator (./architecture.md §
+    Security posture).
+  - **Other routes** — the account/bootstrap/signup routers, `/health`,
+    the audit stream, and the fallback keep
+    `fuz_http::DEFAULT_BODY_LIMIT_BYTES` (1 MiB); the static fallback
+    takes no body. Larger and binary content goes over the file byte
+    routes instead (§ Design Decisions → File byte routes), a chunk of at
+    most the same size per request.
+- **Outbound queue** — each WebSocket connection's outbound queue — the
+  frames queued for a socket
+  that its writer hasn't taken yet — has a byte budget of
+  `zzz_server::WS_OUTBOUND_QUEUE_BYTES` (32 MiB, `outbound_queue_bytes` of the
+  same `ActionWsOptions`; the spine default is 4 MiB, and it doesn't follow
+  the message cap). Each waiting frame is charged its UTF-8 length plus
+  `fuz_realtime::OUTBOUND_FRAME_OVERHEAD_BYTES`, a frame is always queued into
+  an empty queue, and one that doesn't fit closes that socket with
+  `fuz_realtime::WS_CLOSE_OUTBOUND_OVERFLOW` (4005), its backlog discarded —
+  the frontend reconnects and reloads `session_load`. Every frame zzz pushes
+  is small — a `filer_change` carries a file's metadata, not its text — so
+  the budget is how far a burst can get ahead of a client: a change across a
+  tree queues one `filer_change` per file. Requests' responses share the
+  queue: several of the largest text reads (4 MiB, more once escaped)
+  waiting at once fit. **The budget bounds a burst, it doesn't
+  absorb one of any size**: a sender never waits for a socket, so anything
+  that produces faster than a client takes for longer than the budget holds
+  closes that client's socket. The filer's flush (`filer::event_loop::flush_ready`) yields
+  to the runtime after each broadcast, so each connection's writer gets a turn
+  to take a frame before the next is queued and a batch isn't queued whole —
+  it is a turn, not backpressure: a client that takes the batch slower than
+  the filer serializes it still falls behind, and is closed once more than the
+  budget is waiting; terminal output is paced by
+  acks instead (§ Design Decisions → PTY terminals → Output
+  pacing): a terminal stops reading its PTY once 1 MiB of its output is
+  unacknowledged by its fastest acking connection, so it holds about that much
+  in such a socket's queue; a connection that never acks isn't paced, and more
+  than the budget of output it hasn't taken closes it (the terminal keeps
+  running; the reconnect flags the output gap). **Memory**: a client that
+  stops reading holds at most the budget plus the one frame its writer has
+  taken per socket, until that write passes
+  `fuz_realtime::WS_WRITE_STALL_TIMEOUT` or the next frame overflows; a
+  broadcast's text is one buffer shared by every recipient. Acceptable for the
+  same reason as the message cap: authenticated sockets only, on a loopback
+  bind.
+- **Receive timeout** — `/api/ws` closes a socket that sends nothing for
+  `WS_RECEIVE_TIMEOUT` (20 min, close 4003) — twice the longest heartbeat
+  interval the frontend allows (`HEARTBEAT_INTERVAL_BOUNDS.max` in
+  `src/lib/socket_helpers.ts`); the spine's 60 s default would drop a
+  client whose interval was raised past 30 s.
+- **Signup** — `/api/account/signup` is mounted with the spine's auth
+  routes (`auth_rest_routes`). Invite-gated by default
+  (`app_settings.open_signup=false`); admins flip the setting via
+  `app_settings_update` to enable open signup. `app_settings` is loaded
+  from the DB per signup request (no cache).
+- **Audit stream** — the admin audit-log SSE broadcast is live at
+  `GET /api/admin/audit/stream` — the shared
+  `fuz_realtime::audit_stream_router`, wired to the spine `AuditEmitter`
+  via `fuz_realtime::register_audit_sse_listener`. Wire shape matches
+  fuz_app's `audit_log_sse`; fuz_app's SSE suite (run by
+  `spine_suites.cross.test.ts`) verifies it. Close-on-revoke is the
+  revocation guard's, through the `RealtimeCloser` fan-out, so every
+  revoking event reaches these streams too (§ Auth, item 10). The route
+  itself is session-only (`AuditStreamRouteState::credential_gate`), so a
+  bearer never opens a stream here in the first place. A session holds at
+  most `AUDIT_LOG_SSE_MAX_PER_SCOPE` (10) streams — one more ends its
+  oldest — and a stream registers pending once its gates pass, with the
+  credential, acting actor, and role re-read before it is admitted
+  (`fuz_auth::recheck_admission` — a credential or actor revoked meanwhile
+  gets a 401, a role a 403, or a stream that ends right after its connect
+  comment, never a live one).
+- **Login rate limiting** — login/password rate limiting is **always on** (matching `fuz_forge_server`
+  and the other spine servers, and the fuz defaults): per-IP (5 attempts / 15
+  min) + per-account (10 / 30 min) sliding windows fire on `/login` and
+  `/password`; 429 carries `{error: 'rate_limit_exceeded', retry_after}` plus
+  a `Retry-After` header. Per-IP key is the resolved client IP from
+  `fuz_http::client_ip_middleware` — set `FUZ_TRUSTED_PROXIES` when running
+  behind a reverse proxy so the bucket keys on the originating client rather
+  than the proxy. The `testing_zzz_server` binary disables it via
+  `SpineBackendOptions::rate_limiters: RateLimiterMode::DisabledForTesting` so
+  the cross-backend auth suite's repeated logins don't trip the bucket; a
+  process that nulls any limiter prints a startup banner saying so.
 - **No per-message WS session revalidation** — a socket is authorized at
   upgrade, where the spine re-reads its credential once more at admission
   (`fuz_actions::admit_upgrade`: registered pending → re-read → admitted; a
   credential revoked mid-upgrade closes with 4001, a failed re-read with 1011).
   After that, closes are event-driven: every revocation closes the matching
-  connections (`close_connections` on a `ConnectionCloseTarget`), and the
-  auth cleanup closes an expired session's within one interval. A message on
-  an open socket never re-checks its session.
+  connections (`close_connections` on a `ConnectionCloseTarget`), and each
+  socket closes at its own credential's deadline (§ Auth, item 10). A
+  message on an open socket never re-checks its session, and the frontend's
+  `ActionPeer` has no auth awareness of its own.
 - **error.data omits validation details** — for -32602 (invalid params)
   errors, `error.data` omits the schema issues for security (no schema leak to
   unauthenticated callers).
@@ -694,10 +1012,9 @@ commands):
   4 MiB (`MAX_TEXT_READ_SIZE` in `crates/zzz_server/src/handlers/filesystem.rs`);
   a larger file, or one not UTF-8, comes back with `contents: null` and its
   `unloaded_reason`. The frontend treats a file whose read finds no text or
-  fails as `unloadable`: read-only, never saved over (see
-  ./architecture.md § Known Limitations). A loaded file's save fits the 16 MiB RPC
-  message cap except in the worst case (JSON escapes each control character
-  to 6 bytes), where the client guard refuses it cleanly.
+  fails as `unloadable`: read-only, never saved over (./files.md
+  § Contents on demand). A loaded file's save fits the message cap except
+  in the worst case (Message cap above).
 - **filer skips non-UTF-8 paths** — a file or directory whose name isn't
   valid UTF-8 is skipped with its whole subtree, by the walker and in event
   handling (`is_ignored`), rather than indexed under a lossy U+FFFD key no
@@ -765,27 +1082,17 @@ commands):
   the loop is the index's only writer, and a re-prune beside it would race
   the events applied meanwhile. A start whose second listing un-ignores
   something the first ignored re-prunes as its loop starts (the walk skipped
-  it before any watch could see the excludes file change). One whose listing
-  fails or times out keeps the last set until the next trigger: an edit, an
-  overflow, a rescan that asks for one, or — while that failure is the last
-  word — the next `session_load` rescan or degraded poll, each of which
-  re-prunes in place of its rescan (`FilerState::reprune_if_failing`). So
-  the rule change it was for stays unapplied until the next load or poll at
-  the latest. Its own rescan vets what it finds, and new files git can't vet
-  there stay unindexed until a pass vets them; what that rescan requests is
-  dropped, so a failure never retries itself and `REPRUNE_MAX_FAILURES`
-  counts separate triggers — any re-prune a change on disk asked for: a rule
-  edit, lost events, new files git couldn't vet, or a set grown past its
-  budget (`RepruneTrigger::Change`). A load's or poll's retry that fails
-  doesn't count (`RepruneTrigger::Retry`), so reloads alone never give up
-  git's rule, and a git that never answers costs a listing's timeout per
-  degraded poll and per load until such changes fail too — on a quiet
-  degraded tree, possibly never. Each load waits out that 5 s with the
-  filer's loop blocked; the polls are bounded by
-  `DEGRADED_RESCAN_COST_FACTOR`, which spaces them by ten times their own
-  duration — about 50 s apart, roughly a 10% duty cycle. That many counted
-  failures in a row, or a root no longer the checkout it was, fall back to
-  fixed names for good. Every git call runs on `spawn_blocking` with the
+  it before any watch could see the excludes file change). A re-prune whose
+  listing fails or times out keeps the last set (./projects.md § Filer has
+  when it's retried and when the filer gives git's rule up): while that
+  failure is the last word, a `session_load` rescan or degraded poll
+  re-prunes in place of its rescan (`FilerState::reprune_if_failing`). Its
+  own rescan vets what it finds, and what that rescan requests is dropped,
+  so a failure never retries itself and `REPRUNE_MAX_FAILURES` counts
+  separate triggers — re-prunes a change on disk asked for
+  (`RepruneTrigger::Change`), never a load's or poll's retry
+  (`RepruneTrigger::Retry`). The polls are spaced by
+  `DEGRADED_RESCAN_COST_FACTOR` times their own duration. Every git call runs on `spawn_blocking` with the
   root's parent as discovery ceiling, `refuse_implicit_bare`, and a timeout
   (`LIST_TIMEOUT` 5 s per listing call, `CHECK_TIMEOUT` 2 s per vetting call
   — a FIFO `.gitignore` stalls git until it), after re-checking that the dir
@@ -824,7 +1131,8 @@ commands):
   called it (aborting that task) and must run to completion; the filer never
   awaits the projects mutex. **The flood guard**: a re-prune that would
   queue more than `REPRUNE_BROADCAST_MAX` (1024) `filer_change`s on a filer
-  on the wire queues none, drops those paths' pending changes (a stale one
+  on the wire queues none (`queue_or_resync`), drops those paths' pending
+  changes (a stale one
   after the client's pull would undo it), and bumps the resync count, which
   the loop then signals; each client sees the count move and pulls the dir
   (`repo_files`), reading the index the re-prune left. 1024 changes are
@@ -858,42 +1166,29 @@ commands):
   bookkeeping nor notify's own path map survives lost events. The watcher
   comes from a factory (`WatcherFactory`) that holds the event channel's
   sender, so the event loop runs — polling, answering rescans — even with
-  no watcher. **Degraded mode**: past the watch limit (inotify's `ENOSPC`
-  from `max_user_watches`, `FilerConfig::watch_limit`, or no watcher at all
-  — e.g. `max_user_instances`), the remaining directories are listed
-  unwatched and the index still comes from the scan; the topmost unwatched
-  directories are rescanned every `DEGRADED_RESCAN_INTERVAL` (5s, or 10x the
-  last rescan's duration if longer), retrying their watches, and
-  `Filer::watch_status` reports `Degraded` (returned by `project_open` as
-  `watch_status` — degraded when any of the project's filers is — kept on
-  the opening tab's `Project` cell and shown in the projects view and the
-  project switcher). A limit hit stops watch attempts
-  until the next rescan. A filer that degrades or recovers after
-  `project_open` returns is only logged — no notification carries the
-  change. **Change by stamp**: watch events and rescans (`session_load`,
-  overflow, degraded polling) alike decide from a file's `lstat` stamp
-  (`filer::index::FileStat`: dev, inode, size, mtime, and `st_ctime`, the inode
-  change time — not the wire `ctime`, which is the birth time) — a file
-  whose stamp matches its indexed one is unchanged and not broadcast, any
-  other is a `change` (a `touch` and a rewrite of the same bytes included,
-  and a chmod, chown, xattr write, or new hard link, which move only
-  `st_ctime` and so broadcast unchanged wire metadata — accepted). Following
-  git's "racily clean" rule, a stamp is only trusted when its `st_ctime` lay
-  more than `RACY_STAT_MARGIN` (3s) before it was taken (the clock is read
-  before the `lstat`), since same-size writes inside one timestamp tick leave
-  every stamp unchanged — a tick is often a jiffy, whole seconds on some
-  filesystems (ext3, some FUSE and network ones), two seconds on FAT, and
-  inode times come from a coarse clock that lags the wall clock by up to a
-  jiffy. Only `st_ctime` counts: every write, truncate, and `utimes` moves
-  it and userspace can't set it (on a kernel-managed filesystem), so an
-  `mtime` in the future (`touch -d`, `cp -p`, an archive from a clock ahead)
-  doesn't keep a file untrusted. A
-  file indexed under an untrusted stamp is a `change` the next time an event
-  or a rescan looks at it, whether or not the stamp moved; that look takes a
-  trusted stamp once `st_ctime` is past the margin. A spurious `change`
-  costs a client holding the file one `diskfile_read` that finds the same
-  text. A write the stamp can't see goes unnoticed until it next moves (see
-  ./projects.md § Known limitations).
+  no watcher. **Degraded mode** (./projects.md § Filer): the trigger is
+  inotify's `ENOSPC` from `max_user_watches`, `FilerConfig::watch_limit`,
+  or no watcher at all (e.g. `max_user_instances`); the topmost unwatched
+  directories are rescanned every `DEGRADED_RESCAN_INTERVAL` (or 10x the
+  last rescan's duration if longer), retrying their watches, and a limit
+  hit stops watch attempts until the next rescan. `Filer::watch_status`
+  reports `Degraded`, which the open, focus, and `repo_files` replies
+  carry; no notification carries a later change. **Change by stamp** (./projects.md § Filer has the rule): the stamp is
+  `filer::index::FileStat` — dev, inode, size, mtime, and `st_ctime`, the
+  inode change time, not the wire `ctime`, which is the birth time — so a
+  chmod, chown, xattr write, or new hard link, which move only `st_ctime`,
+  broadcast unchanged wire metadata (accepted). The trust margin is
+  `RACY_STAT_MARGIN` (the clock is read before the `lstat`), since
+  same-size writes inside one timestamp tick leave every stamp unchanged —
+  a tick is often a jiffy, whole seconds on some filesystems (ext3, some
+  FUSE and network ones), two seconds on FAT, and inode times come from a
+  coarse clock that lags the wall clock by up to a jiffy. Only `st_ctime`
+  counts: every write, truncate, and `utimes` moves it and userspace can't
+  set it (on a kernel-managed filesystem), so an `mtime` in the future
+  (`touch -d`, `cp -p`, an archive from a clock ahead) doesn't keep a file
+  untrusted. A spurious `change` costs a client holding the file one
+  `diskfile_read` that finds the same text; a write the stamp can't see
+  goes unnoticed until it next moves (./projects.md § Known limitations).
   `FilerManager::start_filer` gates starts per path, so concurrent opens of
   one directory share a single initial scan. On macOS `FSEvents` each watch
   call restarts notify's stream, so per-directory watching is slow there on
@@ -909,8 +1204,10 @@ commands):
   (`NULL` for the window with no project), its snapshot an opaque JSON
   object with the frontend's `version` beside it, cascading with the
   account. `tests/db.rs` holds the column projections to the live schema
-  and runs the queries (`workspace_queries.rs`) on pglet, or PostgreSQL
-  under `FUZ_TEST_POSTGRES_URL`.
+  and runs the queries (`workspace_queries.rs`: get by `(account_id,
+  root)`, and an upsert where the last save wins, the snapshot written as
+  `::text::jsonb` and read as text) on pglet, or PostgreSQL under
+  `FUZ_TEST_POSTGRES_URL`.
 - **Credentials**: cookie signing, session and API-token hashing, and
   password hashing are `fuz_auth`'s, byte-compatible with fuz_app's formats;
   `zzz_server` holds no credential crypto of its own (its one direct hash is
@@ -933,7 +1230,15 @@ commands):
   wire), and a client compares a timestamp only for equality. The frontend
   decodes a reply's groups back to disknodes (`decode_snapshot_files`)
   before `Diskfiles.reconcile` / `add_initial`; `filer_change` keeps the
-  disknode object.
+  disknode object. A snapshot clones the index's nodes (metadata only — the
+  index holds no file text). An HTTP response costs about its own size in
+  memory, and a WebSocket one about twice that (tungstenite copies each
+  outgoing frame into its write buffer). Keys come out in struct
+  declaration order rather than the sorted order of a `Value` rendering —
+  the same JSON, which no client may depend on the key order of. Responses
+  aren't capped: a project of many indexed files is a large response.
+  `diskfile_read` returns its one file's contents (≤ 4 MiB) the same way,
+  moved into its typed output rather than copied into a `Value`.
 - **Strict inputs**: every zzz handler decodes `params` through
   `fuz_http::parse_strict_params` into a `#[serde(deny_unknown_fields)]`
   struct mirroring its strict `object` TS input (unknown keys and explicit
@@ -1309,6 +1614,17 @@ commands):
     other: the filer lists it, and clients read it with `diskfile_read`.
   - **Nothing runs automatically**: no probe, decode, or transcription
     happens because a file appeared. Each is a caller's explicit action.
+- **Repo status** (`repo_status.rs`): the tier-1 git status of open
+  registries' entries and checkout projects (`RepoStatusManager`,
+  `App.repo_status`, each project's `StatusSource`). A `project_status`
+  poll never waits on git: each present entry's `.git` stat stamp
+  (`stat_stamp`), the filers' edit hints (`RepoStatusManager::hint`, from
+  each `filer_change` broadcast), and a slow sweep pick the stale ones,
+  probed on a small pool by `fuz_repos::status::status` (a registry entry;
+  no fetch, no busy detection) or `git status --porcelain=v2` (a checkout,
+  `probe_checkout`). The wire carries a narrow projection
+  (`RepoStatusInfo`). What a poll shows, and when an entry is stale:
+  ./projects.md § Projects → Repo status.
 - **Dispatch is async**: filesystem handlers (`diskfile_update`, etc.) use
   `tokio::fs` async I/O (the atomic write's blocking I/O, and
   `diskfile_read`'s open and read, run on `spawn_blocking`). `project_open`
@@ -1354,25 +1670,22 @@ commands):
   its opens, focuses, and closes took effect. Debug builds check after each
   commit that every kept directory has a filer deep enough and that the
   runtime `ScopedFs` roots are the open projects' roots.
-- **The lifecycle rev**: a commit that changes the state bumps the
-  `ProjectManager`'s rev, under the lock, and stamps it on each project it
-  changed (`OpenProject::rev`, kept out of the state's equality, so a
-  commit that changes nothing stamps nothing) and on the closed project of
-  a close; the published snapshot carries the rev it was taken at
-  (`PublishedProjects::rev`, `session_load`'s `projects_rev`). So every
-  reply and notification says which state it is, and clients apply only
-  newer state (./projects.md § Projects → The lifecycle rev) instead of
-  depending on the order frames arrive in, which a socket's order fixes
-  but HTTP doesn't. The counter is seeded at boot from the clock in
-  microseconds since the epoch (`rev_seed`), so revs keep increasing across
-  a restart (a client still resets what it holds on a new
-  `server_instance_id`, so a clock that stepped back costs a resync, not
-  wrong state); that stays below 2^53, exact as a JSON number. An open's
-  and a focus's reply read their files under the lock their commit held,
-  not after it: a commit after the lock dropped could stop or narrow a
-  filer the reply reads, and the reply would carry files no state at its
-  rev held — which a client applying the reply's state by its rev, since
-  no newer state has reached it, would take as the truth (an empty listing
+- **The lifecycle rev** (the contract is ./projects.md § Projects → The
+  lifecycle rev): the `ProjectManager` bumps it under the lock and stamps
+  it on each project a commit changed (`OpenProject::rev`, kept out of the
+  state's equality, so a commit that changes nothing stamps nothing) and
+  on the closed project of a close; the published snapshot carries the rev
+  it was taken at (`PublishedProjects::rev`). Clients apply only newer
+  state instead of depending on the order frames arrive in, which a
+  socket's order fixes but HTTP doesn't. The counter is seeded from the
+  clock (`rev_seed`) so revs keep increasing across a restart — a client
+  still resets what it holds on a new `server_instance_id`, so a clock
+  that stepped back costs a resync, not wrong state. An open's and a
+  focus's reply read their files under the lock their commit held, not
+  after it: a commit after the lock dropped could stop or narrow a filer
+  the reply reads, and the reply would carry files no state at its rev
+  held — which a client applying the reply's state by its rev, since no
+  newer state has reached it, would take as the truth (an empty listing
   pruning a repo's files). Reading under the lock costs a clone of the
   reply's indexes while other changes wait, as `repo_files` already does.
 - **Ignored paths in the commit**: each commit reads every focused dir's

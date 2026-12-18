@@ -27,9 +27,11 @@ npm install           # Node dependencies
 cargo xtask dev         # build the terminal module if needed and the Rust backend, then run it with the Vite frontend
 ```
 
-`cargo xtask dev` first runs the `cargo xtask ghostty-vt` step — a no-op when
-the module is current, a build when it's missing or stale (a couple of
-minutes the first time). When it can't (no Zig, no network, a failed build)
+`cargo xtask dev` first checks that `.env.development` and
+`node_modules` are there and creates the dev bootstrap token when it's
+missing, then runs the `cargo xtask ghostty-vt` step — a no-op when the
+module is current and its build tools are there, a build when it's missing
+or stale (a couple of minutes the first time). When it can't (no Zig, no network, a failed build)
 it warns and carries on: the app runs, and terminals use the module already
 installed or, with none, show a message saying how to build it. It then
 rebuilds `zzz_server` (`cargo build -p zzz_server`) on every run,
@@ -95,7 +97,7 @@ FUZ_ALLOWED_ORIGINS=http://localhost:5460
   Vite port left in the list is a port another project's dev server takes,
   and `zzzd` would trust its page.
 
-`cargo xtask dev` prints a warning for each, with the line to set.
+`cargo xtask dev` prints a warning for each, saying what to change.
 
 In production `zzzd` serves the UI itself, so the allowed origins are its
 own — see Production build.
@@ -189,7 +191,10 @@ removes the cache, not the module. `cargo xtask dev` runs this step before it
 starts (warning instead of failing when it can't). The tests that load the
 module are `src/test/fuz_terminal/**/*.wasm.test.ts` and
 `src/test/TerminalView.wasm.test.ts`, run by the `fuz_terminal_wasm` vitest
-project, which exists only when the module does. CI builds the module before
+project, which `vite.config.ts` defines only when the module is there — a
+checkout without it runs everything else, with a one-line notice that the
+project was skipped; the manifest and load checks that need no module
+(against a manifest fixture) run in `unit`. CI builds the module before
 `gro check`, and with `CI` set a missing module fails the run instead of
 skipping those tests.
 
@@ -263,8 +268,9 @@ way to create the first admin account.
 
 `zzzd` reads its config from the **process environment** — it does _not_
 load `.env.production` itself (unlike `cargo xtask dev`, which loads
-`.env.development` and injects it into the child processes — the file
-winning over any exported value, with a line per overridden key — and the
+`.env.development` and injects it into the child processes — the file's
+non-blank values winning over any exported one, with a line per overridden
+key — and the
 `zzz` CLI, which supplies `~/.zzz/.env` with the exported values winning —
 see below). Supply the env via your process manager, a systemd
 `EnvironmentFile`, or, in a shell, `set -a && . ./.env.production && set +a`
@@ -351,7 +357,11 @@ The global daemon runs on port 4460 with `~/.zzz/` as its home and working
 directory. `zzz init` creates it (mode `0700`) with `config.json` (the port),
 `.env` (the daemon's environment, mode `0600`, with a generated cookie key),
 `bootstrap_token` (the one-shot admin token), `run/` (mode `0700`), and the
-app directory `.zzz/` (so `~/.zzz/.zzz/`) — never overwriting an existing file. The daemon deletes
+app directory `.zzz/` (so `~/.zzz/.zzz/`) — never overwriting an existing
+file. The home also holds `static/` (the installed UI build), an optional
+`bin/` (searched for `zzzd`), and in `run/` the daemon's record
+(`daemon.json`), its log (`daemon.log`), and an opener's `opener.log`. The
+daemon deletes
 the token once the first admin exists; a later `zzz init` recreates it when
 missing (say the database was dropped), and a running daemon picks it up on
 restart, since it checks bootstrap availability once at boot. The CLI spawns
@@ -373,9 +383,10 @@ with `cargo`: `cargo build -p zzz` (CLI) and `cargo build -p zzz_server`
 When the CLI starts `zzzd` it:
 
 - **env** — passes its own environment, with `~/.zzz/.env` filling any
-  variable that environment doesn't set (or sets blank — a blank value is
-  never passed on: the CLI removes it from the child's env; so to disable a
-  key `~/.zzz/.env` sets, comment it out there — an empty exported value
+  variable that environment doesn't set (or sets blank — a blank value of
+  a variable `zzzd` reads, or of a key `~/.zzz/.env` names, is never
+  passed on: the CLI removes it from the child's env; so to disable a key
+  `~/.zzz/.env` sets, comment it out there — an empty exported value
   doesn't override it), and
   `FUZ_ALLOWED_ORIGINS` defaulting to
   `http://localhost:<port>,http://127.0.0.1:<port>`. `DATABASE_URL` and
@@ -409,7 +420,7 @@ listening socket and answers `/health` (probed on `127.0.0.1`, bypassing any
 `zzz` start shows the tail of `~/.zzz/run/daemon.log`, mode `0600`). Until it
 serves, a timeout or SIGINT/SIGTERM/SIGHUP stops the child (`SIGTERM`, then
 `SIGKILL` after 10s) — no unrecorded daemon is left behind — and
-`daemon.json` is written only once it serves. `~/.zzz/run/daemon.json`
+`daemon.json` is written, atomically, only once it serves. `~/.zzz/run/daemon.json`
 identifies the daemon by boot id, pid, **and** kernel start time, so a pid
 reused by another process (or a record from before a reboot) is treated as
 gone — never signalled — and the file is removed only while it still
@@ -426,7 +437,9 @@ signal, and `status` reports the state unknown (exit 4). Once serving, foregroun
 signal if one killed it); a signal during startup exits 128 + that signal, and
 a startup failure exits 1. A usage or config error — a bad argument, a
 non-UTF-8 one, an invalid port, a bad `config.json`, missing env, no `zzzd` —
-exits 2 before anything runs; `--help` exits 0.
+exits 2 before any daemon is started (bare `zzz` looks for the recorded
+daemon first, so it may already have stopped one that wasn't responding);
+`--help` exits 0.
 
 `zzz daemon restart` stops the recorded daemon as `stop` does (nothing, when
 none runs), then starts one detached as `zzz` does — on the port `zzz` would
@@ -499,8 +512,12 @@ JSON object is an error (exit 2) even when a daemon is already running.
 - `ZZZ_STATIC_DIR` — directory of the built SPA to serve (`--static-dir`
   wins); must be a directory, or `zzzd` refuses to boot. Unset, `zzzd`
   serves no frontend (dev: Vite serves it)
-- `FUZ_TRUSTED_PROXIES` — comma-separated trusted proxy IPs / CIDR ranges for
-  `client_ip` resolution; unset trusts none, and a malformed entry refuses to boot
+- `FUZ_TRUSTED_PROXIES` — comma-separated trusted proxy IPs / CIDR ranges
+  (`127.0.0.1,10.0.0.0/8,fe80::/10`) for `client_ip` resolution; unset
+  trusts none, so the client IP is the TCP peer's, and a malformed entry
+  refuses to boot. Set it when running behind a reverse proxy, so rate
+  limiting and the audit log see the originating client rather than the
+  proxy
 - `ZZZ_FFMPEG_BIN` — the `ffmpeg` binary to run (see § Local tools); an
   absolute path to an executable file, or `zzzd` refuses to boot. Unset,
   `zzzd` uses the `ffmpeg` on its `PATH`
@@ -512,10 +529,13 @@ JSON object is an error (exit 2) even when a daemon is already running.
   zzz downloads no models
 - `DATABASE_URL` — PostgreSQL connection (`postgres://`; required — unset or
   blank refuses to boot, naming it)
-- `SECRET_FUZ_COOKIE_KEYS` — HMAC signing keys (min 32 chars; required, like `DATABASE_URL`)
+- `SECRET_FUZ_COOKIE_KEYS` — HMAC signing keys (min 32 chars; required,
+  like `DATABASE_URL`); `__` separates keys for rotation — the first signs,
+  all verify
 - `FUZ_ALLOWED_ORIGINS` — the origins the UI is served from, checked against
   every browser request's `Origin` (required — `zzzd` refuses to boot on an
-  absent or empty list, since an empty allowlist would allow every origin;
+  absent or empty list, since an empty allowlist would refuse every browser
+  request;
   the CLI defaults it to `http://localhost:<port>,http://127.0.0.1:<port>`).
   List exact ports: the session cookie reaches every port on `localhost`, so
   a wildcard (`http://localhost:*`) admits any page served on any local port
@@ -572,12 +592,14 @@ JSON object is an error (exit 2) even when a daemon is already running.
 - `SECRET_GOOGLE_API_KEY` — Google Gemini API key
 
 `zzzd` reads a blank (empty or whitespace) value of any of its own path
-vars as unset — `PUBLIC_ZZZ_DIR` falls back to `.zzz`, never `/`; the
+vars as unset, the tool variables included — `PUBLIC_ZZZ_DIR` falls back
+to `.zzz`, never `/`; the
 spine's `FUZ_BOOTSTRAP_TOKEN_PATH` refuses a blank one — and fails to boot
 on an empty or unresolvable path (a missing scoped dir is fine). It creates
 the app directory (and missing parents, mode `0700`) at boot, and fails to
 boot with the path in the error if it can't. A value that isn't valid UTF-8
-fails boot too, rather than reading as unset.
+fails boot too, rather than reading as unset — but a provider key, where
+it reads as unset.
 
 Its command line is `zzzd [--port <port>] [--static-dir <dir>]` (each value
 also as `--flag=value`), or `zzzd db-status`, which reports the database's
@@ -592,11 +614,11 @@ database's isolation setting), 1 otherwise.
 PTY terminals spawned by the server don't get the `SECRET_*`, `FUZ_*`,
 `ZZZ_*`, `PUBLIC_ZZZ_*`, `DATABASE_URL`, or `PORT` variables — they're
 scrubbed from the child environment, which keeps them out of a shell's env
-but isn't isolation (see ./architecture.md § Known Limitations → PTY terminals).
-A bare terminal (`terminal_create` with no `command`) starts `SHELL`, read
-at each spawn: an absolute path to an executable file, else `sh` from `PATH`
-(a blank or non-UTF-8 value is `sh` too). A terminal started for a command
-line runs that line in `sh`, whatever `SHELL` names.
+but isn't isolation (./terminals.md § Known limitations). A bare terminal
+starts the daemon's `SHELL`, read at each spawn: an absolute path to an
+executable file, else `sh` from `PATH` (a blank or non-UTF-8 value is `sh`
+too); the UI runs a command line by typing it into a `sh`
+(./terminals.md § Starting, restarting, and adopting).
 
 `zzzd` reads only its process environment — it loads no env file. The `zzz`
 CLI supplies it from `~/.zzz/.env`, where the **process env wins** (the file
@@ -822,7 +844,8 @@ A UI intent (./architecture.md § Intents) is a `local_call` spec:
 1. **Spec** in `src/lib/action_specs.ts`: `kind: 'local_call'`, `initiator:
    'frontend'`, `auth: null`, `side_effects: true`, `async` (`false`
    unless it waits on the daemon or the disk — then the handler returns a
-   promise, and an expected failure is a thrown `ThrownJsonrpcError`), a
+   promise, and an expected failure is a thrown `ThrownJsonrpcError`, which
+   the caller gets as the `Result`'s error), a
    lowercase `label` (what the UI calls it), `version: 1`, a `history`
    (`layout`, `navigation`, or `none`), input and output schemas, a
    `description`, `satisfies IntentActionSpec`; add it to
@@ -851,7 +874,8 @@ Add its name to `ViewName`, `EditorViewName`, and `ViewShowName`
 (`src/lib/action_specs.ts`) — `view_show` goes by `ViewShowName` (a test
 holds `ViewName` to the routes) — its body
 as a branch of `ViewTabView`, and its entry to `VIEWS` (`src/lib/views.ts`)
-— its label, icon, and default home, and whether it's experimental. The
+— its label, icon, default home, what its tab's `id` names, and whether
+it's experimental. The
 rail's foot and the command palette list it from there; a view whose home
 is the sidebar is among the rail's sidebar views instead (`SidebarViewName`,
 a branch of `Sidebar`), and a route outside the workbench

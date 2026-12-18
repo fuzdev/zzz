@@ -54,16 +54,24 @@ suites against `zzz_server` over real HTTP. See ./crates/CLAUDE.md, and
 
 ## Docs
 
-- ./docs/architecture.md — actions, cells, content model, data flow,
-  terminals, recording, filesystem and file editing, the app directory,
-  security posture, known limitations
+- ./docs/architecture.md — actions and intents, cells, the content model,
+  data flow (completions, session load, resync), the auth gate, security
+  posture, and the index of known limitations
+- ./docs/workbench.md — the frame, the URL and locations, workspaces, the
+  keymap, editor groups and tabs, the command palette
+- ./docs/files.md — the app directory, `ScopedFs`, reading and saving, the
+  editing pipeline (drafts, conflicts), file views, the explorer
 - ./docs/projects.md — projects (registry, checkout, directory), focus,
   root scope, and the filer
+- ./docs/terminals.md — terminals: the cells, the panel and tabs, output
+  pacing, the adapter
+- ./docs/media.md — recording, playing audio, jobs, transcription
 - ./docs/development.md — setup, commands, production build, the `zzz`
   CLI, environment variables, extension points, patterns, testing
-- ./docs/fuz_terminal.md — the terminal emulator binding, renderer, and adapter
-- ./docs/backend.md — the Rust backend's internals: each crate, the auth
-  pipeline, the cross-process suites, known issues, design decisions
+- ./docs/fuz_terminal.md — the terminal emulator binding and its renderer
+- ./docs/backend.md — the Rust backend's internals: each crate, boot and
+  configuration, the auth pipeline, app state and dispatch, the
+  cross-process suites, known issues, design decisions
 - ./docs/providers.md — AI provider integration, adding new providers
 - ./docs/reference.md — generated action-spec + cell-class tables (`gro gen`)
 - ./crates/CLAUDE.md — the Rust backend (`zzzd`), the CLI crate, xtask,
@@ -99,7 +107,7 @@ DiskfilePart); prompts also hold Parts. Cell classes are registered in
 `src/lib/cell_classes.ts` (purposes in ./docs/architecture.md § Cell
 Registry); action specs in `src/lib/action_specs.ts` (the generated table in
 ./docs/reference.md — zzz's own specs only; the spine methods the backend
-registers are listed in ./crates/CLAUDE.md).
+registers are described in ./crates/CLAUDE.md).
 
 ### fuz_terminal
 
@@ -108,7 +116,7 @@ three layers: the DOM-free binding (`ghostty_*.ts`), the renderer
 (`FuzTerminal.svelte`, app-free), and zzz's adapter (`TerminalView.svelte` +
 `terminal_view_link.ts`). What a change must not break — detailed in
 ./docs/fuz_terminal.md, and for acks, paste, and the adapter in
-./docs/architecture.md § Terminals:
+./docs/terminals.md:
 
 - **The manifest, never constants** — enum values, offsets, and option types
   come from `ghostty_manifest.ts`; every `GhosttyResult` is checked.
@@ -165,7 +173,7 @@ Node deps via npm; there is no Deno.
 - Rust gates: `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, and the doc-link gate `cargo doc --workspace
   --no-deps --document-private-items` (pass = exit code; it builds
-  warning-free — ./crates/CLAUDE.md § Build and Run). CI runs them in its
+  warning-free — ./crates/CLAUDE.md § Gates and censuses). CI runs them in its
   `rust` job (`.github/workflows/check.yml`), with `cargo fmt --check` on
   zzz's crates and `cargo xtask check-release`; the cross-process suites
   run locally.
@@ -277,8 +285,8 @@ Details: ./docs/development.md § Adding a New Action.
 ## Files, scope, and the app directory
 
 The rules code most often trips on; the full ones are ./docs/projects.md
-(projects, root scope, the filer) and ./docs/architecture.md § Zzz App
-Directory, § Filesystem, § File Editing, § Recording.
+(projects, root scope, the filer), ./docs/files.md (the app directory,
+`ScopedFs`, saving, editing), and ./docs/media.md (recording).
 
 - **All filesystem access goes through `ScopedFs`** — path validation, no
   symlinks, absolute paths only. Roots: the app directory,
@@ -366,8 +374,8 @@ posture.
 
 ## Known Limitations
 
-The main ones, detailed in ./docs/architecture.md § Known Limitations
-and, for projects and the filer, ./docs/projects.md § Known limitations:
+The main ones; ./docs/architecture.md § Known Limitations indexes them
+all, and each doc's own § Known limitations has the detail:
 
 - **Domain state is in memory** — lost on a daemon restart; the frontend
   resyncs and reopens its projects. Each project's **workspace** (layout,

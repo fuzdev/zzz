@@ -2,14 +2,15 @@
 
 What a project is and how opening a path resolves one, which directories
 can be roots, and the file index and its watcher. The rest of the
-filesystem — the app directory, `ScopedFs`, reads, and the byte routes —
-is ./architecture.md § Filesystem; editing files is ./architecture.md
-§ File Editing. Their limits close this doc (§ Known limitations).
+filesystem — the app directory, `ScopedFs`, reads, saves, and the byte
+routes — and editing files are ./files.md; the window a project shows in
+is ./workbench.md. The limits of projects and the filer close this doc
+(§ Known limitations).
 
 ## Projects
 
 Directory scoping on top of the app directory and the scoped dirs
-(./architecture.md § Filesystem):
+(./files.md § ScopedFs):
 
 - **Project** — the root a path opens, which the server
   serves and indexes in part. `project_open` takes a file or directory and
@@ -153,7 +154,7 @@ Directory scoping on top of the app directory and the scoped dirs
   filers and `ScopedFs` roots, so closing a project that overlaps one never
   revokes its access. Backend state is an in-memory map — a restart forgets
   all projects, and clients reopen the ones they had when they resync after
-  reconnecting (see ./architecture.md § File Editing, **Reconnect resync**). Scoped dirs
+  reconnecting (**Resync and reopen** below). Scoped dirs
   aren't listed as projects: they're the operator-configured always-on
   layer; projects are the user-opened runtime layer. A scoped dir (or the
   app directory) can still be opened, and closing it leaves its permanent
@@ -165,7 +166,7 @@ last open's focus while that's still focused, else its root). The window
 shows the active project — its workspace (layout, the explorer's state,
 the panel's shown terminal), its root in the explorer, its terminals in the
 panel — and switching swaps them, a history entry the URL's
-`?project=<root>` names (./architecture.md § The workspace).
+`?project=<root>` names (./workbench.md § The workspace).
 The sidebar's projects view (`ProjectsSidebarView`, the rail's projects
 button, or a bare `/projects`) and the status bar's switcher list the open
 projects to switch it (the `project_activate` intent, by root). Opening
@@ -266,7 +267,7 @@ a notification, and two clients' changes interleave:
   until the repo is focused again or nothing holds it; any other (its
   entry out of the registry or missing, under a root become a registry's,
   or under a closed project's root) is kept flagged `uncovered`
-  (./architecture.md § File Editing). A repo that leaves the registry or goes missing releases its
+  (./files.md § Files that leave the index). A repo that leaves the registry or goes missing releases its
   files too, focused or not.
   A kept file isn't watched meanwhile, so a change on disk shows only once
   the repo is focused again, or as a conflict when it's saved: an
@@ -302,6 +303,57 @@ repo's files (a draft kept while it was unfocused whose file is gone is
 flagged deleted then); `Projects.unfocus_repo` applies its reply by the
 same rule, so a reply older than another client's later focus of the repo
 neither drops that focus nor releases its files.
+
+**Resync and reopen.** After every reconnect the client reloads the
+session (./architecture.md § Reconnect resync) and reconciles its projects
+with the snapshot's by their rev (`Projects.reconcile`): each listed one
+applies when it's newer than the state held, and a held one the snapshot
+doesn't list is removed
+— another client closed it — only when what's held of it is no newer
+than the snapshot's `projects_rev`; a held project newer than the
+snapshot keeps its state, and its files aren't pruned, nor the
+snapshot's added where that state doesn't index them (a focus it
+dropped); a listed one closed here since the snapshot was read stays
+closed, and the snapshot's files under it aren't added. After a zzzd
+restart (a new `server_instance_id`), every rev held is forgotten first
+(`Projects.reset_revs`): the new instance's snapshot is the truth,
+whatever revs the old one stamped (if any project state or close
+arrived while the snapshot was in flight — applied, or dropped by the
+old instance's revs — another snapshot follows, since the reset let
+this one win over it). The projects it lost are
+reopened instead of removed, each by one `Projects.open` of its root
+requesting every directory it had focused before the snapshot applied
+(`Project.reopen_paths`) as the open's `focus`
+— reconciling only the focused directories' files, the complete trees
+so far — so their files, tabs, and unsaved edits stay. The project is
+reopened once the open lands on its root. The reply's focus is the
+daemon's, applied by its rev, so a requested focus it refuses
+(`refused`: no longer a present entry, unlistable, or the root no longer
+a registry) is dropped and its files released, except that one that
+couldn't be indexed for a passing cause (`repo_index_failed`) is kept
+for the next snapshot to retry (a snapshot listing the project without
+it retries it too). When
+the open is refused (the root gone or forbidden, the registry unusable)
+or lands on another root, the project and the files only it covered are
+dropped (a refused open is logged) — files another open root covers stay; when it fails
+otherwise, it's kept and the next snapshot retries it once — there's no
+retry loop. A root that's no longer a registry reopens as the checkout
+or plain directory it is now, its old focus refused. Closing a project
+(`Frontend.close_project`, or another client's close, which arrives as
+`project_changed`) cancels a pending reopen, and a `project_not_open`
+reply removes it here too, so a project the backend forgot can still be
+closed. A close while
+a reopen is in flight sticks: the backend's open scans before
+registering, so the close finds nothing open and the open lands anyway —
+the reopen then closes it again, but only when its own open created the
+project (`opened`) and nothing changed it since. One that merged into a
+project open already, or that a later change reached first, was acted
+on by someone after the close, which stands. Another restart while a reopen is in
+flight queues the project's whole focus again once that reopen settles
+(what it opened was on the instance that's gone, so the rev its reply
+stamped is forgotten too), and after a restart a
+project another client already reopened gets the rest of its focus when
+a retry of it was pending; otherwise the snapshot's focus stands.
 
 The file tree shows the active project's root as a root row (beside the
 app directory and the scoped directories), and under a
@@ -366,8 +418,8 @@ directory, or is `/` admits nothing but the allowlist (with a boot warning). The
 operator's own and exempt from the `$HOME` rule, not from the first. So a
 project can't take in the whole home directory with its dotfiles, the
 whole filesystem, or `/proc/<pid>/environ`; credential directories inside
-an admitted root stay refused by `ScopedFs` (./architecture.md § Zzz App
-Directory).
+an admitted root stay refused by `ScopedFs` (./files.md § Protected
+directories).
 
 ## Filer
 
@@ -382,8 +434,8 @@ changes to clients via debounced `filer_change` notifications over
 WebSocket. Each file travels as a disknode,
 `{id, source_dir, size, ctime, mtime}` — metadata only: `id` is its path and
 `size` its bytes from the filer's `lstat`, `null` only on a `delete`'s node.
-No disknode carries contents; a client reads them with `diskfile_read` (see
-[File Editing](./architecture.md#file-editing)). A snapshot — `session_load`, `project_open`,
+No disknode carries contents; a client reads them with `diskfile_read`
+(./files.md § Contents on demand). A snapshot — `session_load`, `project_open`,
 `repo_focus`, `repo_files` — carries its files compactly instead
 (`SnapshotFiles`): one `{dir, files}` group per filer dir, each file a tuple
 `[rel, size, mtime, ctime?]` with its path relative to `dir` and `ctime`
@@ -480,11 +532,12 @@ When the OS runs out of watches (inotify's `max_user_watches`), or no
 watcher can be created at all (`max_user_instances`), the filer runs
 **degraded**: the index still comes from the scan, and the directories
 without a watch are rescanned every 5 seconds or more (retrying their
-watches each time), so changes there show up late. `project_open` returns
-this as `watch_status` (`'full'` or `'degraded'`, degraded when any of the
-project's filers is), which the tab that opened it keeps on its `Project`
-cell and shows in the projects view and the project switcher. It's reported
-at open time only (another tab or a reload shows `'full'`) — a filer that
+watches each time), so changes there show up late. The `project_open`,
+`repo_focus`, and `repo_files` replies carry this as `watch_status`
+(`'full'` or `'degraded'`, degraded when any of the project's filers is);
+the tab that opened the project keeps the open's on its `Project` cell and
+shows it in the projects view and the project switcher. No notification
+carries it (another tab or a reload shows `'full'`) — a filer that
 degrades or recovers later is just logged. A project root or focused
 directory that can't be listed fails `project_open` (`forbidden` /
 `permission_denied`, or `not_found`); a running filer whose root disappears
@@ -521,29 +574,21 @@ The limits of projects, focus, and the filer; the app's other limits are
   arrive with a session resync
 - **Large trees cost the client** — every indexed file of a focused repo
   ships in the focus reply and is kept as a metadata record
-  (`DiskfileIndex`); a `Diskfile` cell is made only for a file in use (see
-  ./architecture.md § File Editing), so focusing a big clone costs the reply's size and
+  (`DiskfileIndex`); a `Diskfile` cell is made only for a file in use
+  (./files.md § Contents on demand), so focusing a big clone costs the reply's size and
   parse more than the cells, and a reply of roughly 180k files passes the
   16 MiB message size (replies aren't capped, so it still arrives). A re-prune past the
   flood guard costs each client the same pull of the whole repo
-- **File watching** — the filer adds one inotify watch per directory it
-  indexes (never inside ignored directories), and those watches come out of
-  the user's `max_user_watches` budget, shared with every other process. An
-  unreadable subdirectory is skipped (logged once) and picked up if it
-  becomes readable; an unreadable root or focused directory fails
-  `project_open` with `forbidden` (`permission_denied`). When the watch
-  limit is reached (or no watcher can be created), the project still opens
-  with every file the scans found, but in **degraded mode**: `project_open`
-  returns `watch_status: 'degraded'` (kept on the opening tab's `Project`
-  cell; the projects view and the project switcher show it — another tab or a
-  reload shows `'full'`), and the directories without a watch are rescanned
-  every 5 seconds or more (retrying their watches each time), so changes
-  there show up late. A project that degrades or recovers after it opened
-  isn't re-announced — only the daemon log says so. A file is re-announced
-  as changed when its `lstat` stamp moves (a `touch` or a chmod included, so
-  clients holding it read it again), and once more at the next look after a
-  change seen within 3 seconds of its inode change time (a stamp that fresh
-  isn't trusted)
+- **File watching** — the filer's watches (one per directory it indexes,
+  § Filer) come out of the user's inotify `max_user_watches` budget,
+  shared with every other process. Past it the project still opens with
+  every file the scans found, but in degraded mode, its unwatched
+  directories polled, so changes there show up late; a project that
+  degrades or recovers after it opened isn't re-announced — only the
+  daemon log says so. A file is re-announced as changed when its `lstat`
+  stamp moves (a `touch` or a chmod included, so clients holding it read
+  it again), and once more at the next look after a change seen within 3
+  seconds of its inode change time (a stamp that fresh isn't trusted)
 - **Change detection is by stat stamp** — the filer reads no file, so a
   write that doesn't move the file's `lstat` stamp goes unnoticed until the
   stamp next moves: an `mmap` store to an already-dirty page, or a remote or

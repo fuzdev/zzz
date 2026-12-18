@@ -2,15 +2,15 @@
 
 zzz's terminal view: libghostty-vt (Ghostty's emulator, built to wasm) under
 a DOM renderer and input layer of zzz's own, in `src/lib/fuz_terminal/`. How
-terminals run — the `Terminal` cell, PTYs, output pacing — is
-./architecture.md § Terminals.
+terminals run — the `Terminal` cell, PTYs, output pacing, and zzz's
+adapter (`TerminalView`) — is ./terminals.md.
 
 ## Modules
 
 `src/lib/fuz_terminal/` binds libghostty-vt's wasm build — Ghostty's
 emulator: parsing, the screens, scrollback with reflow — and draws it with
 `FuzTerminal.svelte`, a DOM renderer of zzz's own, which zzz's terminal views
-host (see [Terminals](./architecture.md#terminals)). The binding has no DOM or Svelte
+host (./terminals.md § The view). The binding has no DOM or Svelte
 dependency, so its behavior is tested in Node:
 
 - `ghostty_vt.ts` — `load_ghostty_vt` and `GhosttyVt`: the instance (its
@@ -39,7 +39,7 @@ dependency, so its behavior is tested in Node:
   created with modes set, each as its reset default too (`modes`).
 - `fuz_terminal_module.ts` (beside the library, in `src/lib/`, since it knows
   the app's asset path) — `load_fuz_terminal_module`: the page's one fetch
-  and compile of the module, for every view (see [Terminals](./architecture.md#terminals)).
+  and compile of the module, for every view (./terminals.md § The view).
 - `ghostty_memory.ts` — linear memory: views cached until memory grows,
   never held across an export call; scratch and opaque-slot allocations
   freed on every path. Buffers the library allocates
@@ -773,16 +773,71 @@ text in the accessibility tree, the cursor and probe are hidden from it,
 and nothing is a live region, so a repaint announces nothing. A deliberate
 screen-reader mode is still to come.
 
+## The module
+
 The module is a static asset (`static/fuz_terminal/ghostty-vt.wasm`) built by
 `cargo xtask ghostty-vt`, not an import, so a build without it still
-succeeds. It isn't committed (the path is gitignored), so `gro build`'s
-cache, keyed on the commit, doesn't notice it appearing: a build cached
-before the module was built is reused without it, until `gro build
---force_build`. The tests that load it
-(`src/test/fuz_terminal/**/*.wasm.test.ts` and
-`src/test/TerminalView.wasm.test.ts`) are the `fuz_terminal_wasm` vitest
-project, which `vite.config.ts` defines only when the module is there, so a
-local checkout without it runs everything else, with a one-line notice that
-the project was skipped (CI builds the module first, and with `CI` set a
-missing module fails the run); the manifest and load checks that need
-no module (against a manifest fixture) run in `unit`.
+succeeds. Building it, the tests that load it, and why `gro build` needs
+`--force_build` after it appears are ./development.md § Terminal emulator
+module and § Production build.
+
+## Known limitations
+
+What the view doesn't do that a desktop terminal does:
+
+- **Paste comes from the host only** — the view takes no paste event of
+  its own: Ctrl+Shift+V, Shift+Insert, and a middle click don't paste
+  (§ Paste). In zzz it's the terminal's context menu (right-click →
+  paste), whole or not at all, and text that could run commands as it
+  arrives is pasted only once you confirm it (./terminals.md § Paste)
+- **No scrollback scrolling** — the wheel over a terminal never scrolls
+  the terminal — inside `less`, `man`, or vim on the alternate screen
+  too — and Shift+PgUp / Shift+PgDn go to the program; there's no
+  scrollbar. The history is still in the emulator, up to its scrollback
+  limit (`scrollback_max_bytes`, counted in the emulator's memory, so a
+  wider terminal keeps fewer lines, the oldest dropped first), and
+  `get_text` copies all of it
+- **No IME composition** — text an input method composes, and dead keys on
+  platforms that deliver them as a composition, isn't typed, nor is a
+  virtual keyboard's
+- **No mouse or focus reporting** — a program that asks for mouse events
+  (vim with `mouse=a`, htop, tmux) gets none; a click focuses, a drag
+  selects
+- **No reverse video** (DECSCNM) while the default colors are the theme's
+  (§ Colors)
+- **The look follows the host** — the default foreground and background
+  are the theme's, while ANSI white and bright white stay light in both
+  schemes, so text a program colors white is hard to read on a light
+  theme, as in any light-themed terminal; the type is the host's monospace
+  at the component's size
+- **Selection** is the browser's over the visible rows: a row copies as
+  one line and a soft-wrapped line copies with a break per row (`get_text`
+  joins it), and a selection over rows that redraw is lost
+- **Copy** is Ctrl+Alt+C or Ctrl+Insert while a selection takes some of
+  the terminal's text (with none, the key goes to the program); Ctrl+C is
+  always the program's, and Ctrl+Shift+C is the browser's own shortcut
+  (the element inspector in Chrome and Firefox). On macOS Cmd+C copies,
+  and the two chords are the program's. The browser's menu
+  (Shift+right-click) copies too
+- **Focus** — Tab and Shift+Tab are the program's while a terminal has
+  focus, so keyboard focus doesn't leave it by Tab — click elsewhere; a
+  view that takes no input takes no keys, Tab included
+- **Keys** follow Ghostty's encodings, which differ from what xterm-style
+  terminals commonly send — Shift+Enter is `CSI 27;2;13~`, which a plain
+  shell prints as junk, and Ctrl+Shift+letter is `CSI … u` (§ Keyboard
+  input lists the differences). Ctrl+digit is taken by the terminal while
+  it has focus, its default prevented — whether a browser still switches
+  tabs on it is the browser's decision. The Kitty keyboard protocol is
+  supported when a program turns it on. Meta combinations, Ctrl+Shift+C,
+  Ctrl+Shift+V, and (except on macOS) the page zoom keys — Ctrl with `=`,
+  `+`, `-`, `_`, or `0` — stay the browser's, so a program never gets them
+  (Emacs's Ctrl+_ undo included)
+- **Layouts** — a shifted digit or punctuation key reports the US layout's
+  unshifted character as its key code (§ Keyboard input), and Option as
+  Meta is still to come
+- **Grapheme clustering off** — a program that turns mode 2027 off can
+  leave a combining mark written on its own undrawn until its row next
+  changes (§ Rendering data)
+- **Without the built module** (`cargo xtask ghostty-vt`, Zig 0.17) each
+  view shows a message instead — in zzz with a retry button, its process
+  still running

@@ -68,12 +68,19 @@ an error status when no key is configured (an empty or whitespace-only value
 counts as unconfigured) or the key is malformed (anything but visible ASCII,
 e.g. a pasted smart quote). Keys travel only in request headers (`x-api-key`,
 `Authorization: Bearer`, `x-goog-api-key`), marked sensitive, and never in a
-URL. Keys are env-only — there is no
-runtime key-update action, so changing a key means restarting the daemon. All three providers — Anthropic (`provider/anthropic.rs`), OpenAI
-(`provider/openai.rs`), and Gemini (`provider/gemini.rs`) — are fully
-implemented with non-streaming and SSE-streaming completions through the shared
-`provider/sse.rs`. See ../crates/CLAUDE.md for the
-backend details.
+URL. Keys are env-only — there is no runtime key-update action, so
+changing a key means restarting the daemon.
+
+All three providers — Anthropic (`provider/anthropic.rs`, the Messages
+API), OpenAI (`provider/openai.rs`, Chat Completions), and Gemini
+(`provider/gemini.rs`, Generative Language) — are fully implemented with
+non-streaming and SSE-streaming completions. For a streaming completion a
+provider sets `stream: true`, parses the SSE response through the shared
+`provider/sse.rs` (manual `\r\n` normalization), and forwards each text
+chunk (Anthropic's `content_block_delta`) to the originating WebSocket
+connection as a `completion_progress` notification. The client's
+timeouts and the manager's locking are ./backend.md § Design Decisions →
+Provider system.
 
 ### Request Shaping
 
@@ -115,8 +122,10 @@ truncated success:
 
 The frontend keeps any text that streamed in before an error and shows the
 error separately. Transport error messages have the request URL stripped.
-The shared HTTP client bounds connection setup at 30 seconds; there is no
-overall request timeout, since streaming completions run long. It speaks only
+The shared HTTP client bounds connection setup at 30 seconds and each read
+at 15 minutes (one deadline until the response headers arrive, then per
+body read); there is no overall request timeout, since streaming
+completions run long. It speaks only
 `https` — a plain `http` URL fails before anything connects — and follows no
 redirects: every request carries the API key, so a `3xx` answer is reported
 as an upstream error (`provider_http_error` with its status) rather than
@@ -216,17 +225,6 @@ const CompletionResponse = object({
 });
 ```
 
-## Real Provider Example
-
-The Anthropic provider (`crates/zzz_server/src/provider/anthropic.rs`) calls
-the Messages API with a `reqwest` client. For streaming completions it sets
-`stream: true`, parses the SSE response (`provider/sse.rs`, manual `\r\n`
-normalization), and forwards each `content_block_delta` text chunk to the
-originating WebSocket connection as a `completion_progress` notification. The
-OpenAI (Chat Completions) and Gemini (Generative Language) providers follow the
-same pattern against their respective APIs, sharing `provider/sse.rs`.
-See ../crates/CLAUDE.md.
-
 ## Completion Flow
 
 ```
@@ -268,8 +266,7 @@ Remote providers: `available` = `true` when a valid API key is configured
 
 ## Adding a New Provider
 
-Providers live in the Rust backend (`crates/zzz_server/src/provider/`), enum-
-dispatched via the `Provider` enum (no trait objects). To add one:
+To add one (§ Provider Architecture):
 
 1. Add a variant to the `Provider` enum and `ProviderName` in `provider/mod.rs`,
    and to `ProviderName` and a `ProviderData*` schema in `src/lib/provider_types.ts`
@@ -286,5 +283,3 @@ dispatched via the `Provider` enum (no trait objects). To add one:
 5. Add the provider to `providers_default` and its default models to
    `models_default` in `src/lib/config_defaults.ts` (`config_defaults.test.ts`
    fails on a model whose provider isn't listed)
-
-See ../crates/CLAUDE.md for the backend architecture.
