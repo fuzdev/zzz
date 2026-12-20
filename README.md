@@ -10,7 +10,7 @@
 Zzz, pronounced "zees" like bees,
 is a software garage for power users and devs.
 The idea is to make an integrated cross-platform environment that adapts to
-your needs and intent while remaining fully open, aligned, and designed for your autonomy.
+your needs and intent while remaining fully open and aligned to you.
 It's both a customizable web UI and local-first backend for power users,
 and a flexible tool for crafting UX-maximizing websites
 with a streamlined developer experience, eventually accessible to non-coders (hence all the AI).
