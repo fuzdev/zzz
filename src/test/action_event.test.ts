@@ -4,10 +4,7 @@ import { test, describe, assert } from 'vitest';
 import { assert_rejects } from '@fuzdev/fuz_util/testing.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import {
-	create_action_event,
-	create_action_event_from_json
-} from '@fuzdev/fuz_app/actions/action_event.ts';
+import { create_action_event } from '@fuzdev/fuz_app/actions/action_event.ts';
 import type {
 	ActionEventEnvironment,
 	ActionExecutor
@@ -738,51 +735,6 @@ describe('ActionEvent', () => {
 
 			assert.deepEqual(listener1_calls, ['parsed']);
 			assert.deepEqual(listener2_calls, ['parsed']);
-		});
-	});
-
-	describe('toJSON() and from_json()', () => {
-		test('serializes and deserializes event state', async () => {
-			const env = new TestEnvironment([ping_action_spec]);
-			const event = create_action_event(env, ping_action_spec, undefined);
-
-			event.parse();
-			await event.handle_async();
-
-			const json = event.toJSON();
-
-			assert.strictEqual(json.kind, 'request_response');
-			assert.strictEqual(json.phase, 'send_request');
-			assert.strictEqual(json.step, 'handled');
-			assert.isDefined(json.request);
-
-			// Reconstruct from JSON
-			const restored = create_action_event_from_json(json, env);
-
-			assert.deepEqual(restored.data, event.data);
-		});
-
-		test('throws when spec not found for deserialization', () => {
-			const env = new TestEnvironment(); // No specs registered
-
-			const json = {
-				kind: 'request_response',
-				phase: 'send_request',
-				step: 'initial',
-				method: 'unknown_method',
-				executor: 'frontend',
-				input: undefined,
-				output: null,
-				error: null,
-				request: null,
-				response: null,
-				notification: null
-			};
-
-			assert.throws(
-				() => create_action_event_from_json(json as any, env),
-				/no spec found for method 'unknown_method'/
-			);
 		});
 	});
 
