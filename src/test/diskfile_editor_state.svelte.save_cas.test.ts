@@ -13,7 +13,6 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	content_hash,
 	flush_reads,
@@ -41,9 +40,7 @@ const sent = (): Array<[string, string | undefined]> =>
 	disk.updates.map((update) => [update.content, update.expected_hash]);
 
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
-	// the real `Diskfiles.update` (the monkeypatch stubs it), over the fake disk
-	delete (app.diskfiles as { update?: unknown }).update;
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	diskfile = await disk.load(PATH, 'v1');
 	editor_state = app.diskfiles.get_editor_state(diskfile);

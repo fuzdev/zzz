@@ -7,29 +7,20 @@ import type { Chat } from '#lib/chat.svelte.ts';
 import type { Model } from '#lib/model.svelte.ts';
 import type { Turn } from '#lib/turn.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_pending_completions, type PendingCompletion } from './api_test_helpers.ts';
 
 let app: Frontend;
-let calls: Array<{ model: string; resolve: () => void }>;
+let calls: Array<PendingCompletion>;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({
-			models: [
-				{ name: 'model_a', provider_name: 'claude', tags: ['tag_x'] },
-				{ name: 'model_b', provider_name: 'chatgpt', tags: ['tag_y'] },
-				{ name: 'model_c', provider_name: 'gemini', tags: ['tag_x'] }
-			]
-		})
-	);
-	calls = [];
-	// `completion_create` stays in flight until the test resolves it
-	(app as unknown as { api: unknown }).api = {
-		completion_create: (input: { completion_request: { model: string } }) =>
-			new Promise<void>((resolve) => {
-				calls.push({ model: input.completion_request.model, resolve });
-			})
-	};
+	app = new Frontend({
+		models: [
+			{ name: 'model_a', provider_name: 'claude', tags: ['tag_x'] },
+			{ name: 'model_b', provider_name: 'chatgpt', tags: ['tag_y'] },
+			{ name: 'model_c', provider_name: 'gemini', tags: ['tag_x'] }
+		]
+	});
+	calls = stub_pending_completions(app);
 });
 
 const get_model = (name: string): Model => app.models.find_by_name(name)!;
@@ -145,7 +136,7 @@ describe('Chat.send_to_all', () => {
 		const all = chat.send_to_all('two');
 
 		assert.strictEqual(calls.length, 2);
-		assert.strictEqual(calls[1]!.model, 'model_b');
+		assert.strictEqual(calls[1]!.completion_request.model, 'model_b');
 		assert.strictEqual(thread_a!.turns.size, 2);
 		assert.strictEqual(thread_b!.turns.size, 2);
 
@@ -191,7 +182,7 @@ describe('Chat.send_to_all', () => {
 		for (const call of calls) call.resolve();
 		assert.strictEqual(await all, chat.sendable_threads.length);
 		assert.deepEqual(
-			calls.map((c) => c.model),
+			calls.map((c) => c.completion_request.model),
 			['model_b']
 		);
 	});
@@ -211,7 +202,7 @@ describe('Chat.send_to_all', () => {
 		for (const call of calls) call.resolve();
 		assert.strictEqual(await all, 1);
 		assert.deepEqual(
-			calls.map((c) => c.model),
+			calls.map((c) => c.completion_request.model),
 			['model_b']
 		);
 	});
@@ -222,7 +213,7 @@ describe('Chat.send_to_all', () => {
 		const all = chat.send_to_all('hi');
 		for (const call of calls) call.resolve();
 		assert.strictEqual(await all, 1);
-		assert.strictEqual(calls[0]!.model, 'model_b');
+		assert.strictEqual(calls[0]!.completion_request.model, 'model_b');
 	});
 });
 

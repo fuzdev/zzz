@@ -13,13 +13,12 @@ import { handle_keymap_keydown } from '#lib/keymap.ts';
 import { PANE_SIZES } from '#lib/workspace.svelte.ts';
 import { create_frontend_action_handlers } from '#lib/frontend_action_handlers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { run_in_effect } from './reactive_test_helpers.svelte.ts';
 
 let app: Frontend | undefined;
 
 const create_app = (options?: FrontendOptions): Frontend => {
-	const created = monkeypatch_zzz_for_tests(new Frontend(options));
+	const created = new Frontend(options);
 	app = created;
 	return created;
 };

@@ -3,13 +3,12 @@
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { flushSync } from 'svelte';
-import { create_deferred, type Deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { create_deferred, type Deferred } from '@fuzdev/fuz_util/async.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import type { DiskfilePath } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	ResizeObserverStub,
 	active_text,
@@ -24,8 +23,14 @@ import {
 	row_texts,
 	stub_layout,
 	tree_el,
-	write_diskfile
+	write_diskfile,
+	find_inline_input,
+	inline_alert_text,
+	inline_input,
+	inline_polite_text,
+	tick
 } from './diskfile_tree_test_helpers.ts';
+import { type_into } from './mount_test_helpers.ts';
 
 /**
  * The file tree's inline rename, driven as a user would: started by F2 or a
@@ -45,7 +50,7 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 	calls = [];
 	reply = null;
@@ -77,26 +82,6 @@ const moved = (path: string, new_path: string): RenameReply => ({
 const write = (path: string): Diskfile => write_diskfile(app, path);
 const render_tree = (): HTMLElement => mount_tree(app, cleanups).target;
 
-const tick = async (): Promise<void> => {
-	await wait();
-	flushSync();
-};
-
-const name_input = (target: HTMLElement): HTMLInputElement | null =>
-	target.querySelector<HTMLInputElement>('[role="tree"] input');
-
-const rename_input = (target: HTMLElement): HTMLInputElement => {
-	const input = name_input(target);
-	assert.ok(input, 'the inline input');
-	return input;
-};
-
-const type = (input: HTMLInputElement, value: string): void => {
-	input.value = value;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
 /** Makes the row showing `text` active, from the tree's keyboard, and presses F2 there. */
 const press_f2_on = (target: HTMLElement, text: string): HTMLInputElement => {
 	tree_el(target).focus();
@@ -107,21 +92,11 @@ const press_f2_on = (target: HTMLElement, text: string): HTMLInputElement => {
 	flushSync();
 	assert.strictEqual(active_text(target), text);
 	assert.isTrue(press(target, 'F2'), 'F2 is the tree’s');
-	return rename_input(target);
+	return inline_input(target);
 };
 
 const selected_text = (input: HTMLInputElement): string =>
 	input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0);
-
-const alert_text = (target: HTMLElement): string | undefined =>
-	target.querySelector('[role="tree"] [role="alert"]')?.textContent.trim();
-
-const polite_text = (target: HTMLElement): string | undefined => {
-	const region = target.querySelector<HTMLElement>('[role="tree"] [aria-live="polite"]');
-	assert.ok(region, 'the polite region, always present');
-	if (region.querySelector('[role="alert"]')) return undefined;
-	return region.textContent.trim() || undefined;
-};
 
 const renamed_intents = (): Array<unknown> =>
 	app.recent_intents.entries
@@ -145,12 +120,12 @@ describe('the inline rename', () => {
 		assert.strictEqual(item.getAttribute('aria-posinset'), '1', 'its place among its siblings');
 		assert.strictEqual(item.getAttribute('aria-setsize'), '2');
 
-		type(input, 'zz.md');
+		type_into(input, 'zz.md');
 		assert.isTrue(press(target, 'Enter', input));
 		await tick();
 		assert.deepEqual(calls, [{ path: '/w/a/notes.md', name: 'zz.md' }]);
 		assert.deepEqual(renamed_intents(), [[{ path: '/w/a/notes.md', name: 'zz.md' }, 'applied']]);
-		assert.isNull(name_input(target), 'the input is gone');
+		assert.isNull(find_inline_input(target), 'the input is gone');
 		assert.deepEqual(row_texts(target), ['/w/', 'a', 'z.md', 'zz.md'], 'sorted at its new name');
 		assert.strictEqual(active_text(target), 'zz.md', 'the keyboard stays on it');
 		assert.strictEqual(document.activeElement, tree_el(target), 'focus is back on the tree');
@@ -161,7 +136,7 @@ describe('the inline rename', () => {
 		write('/w/a.tar.gz');
 		const target = render_tree();
 		assert.strictEqual(selected_text(press_f2_on(target, '.env')), '.env');
-		press(target, 'Escape', rename_input(target));
+		press(target, 'Escape', inline_input(target));
 		assert.strictEqual(selected_text(press_f2_on(target, 'a.tar.gz')), 'a.tar');
 	});
 
@@ -172,10 +147,10 @@ describe('the inline rename', () => {
 		assert.isTrue(open_contextmenu(find_row(target, 'a.md')));
 		await open_submenu('file');
 		await choose_menuitem('rename file');
-		const input = rename_input(target);
+		const input = inline_input(target);
 		assert.strictEqual(document.activeElement, input);
 		assert.strictEqual(prompt.mock.calls.length, 0);
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		press(target, 'Enter', input);
 		await tick();
 		assert.deepEqual(calls, [{ path: '/w/a.md', name: 'b.md' }]);
@@ -204,10 +179,10 @@ describe('the inline rename', () => {
 		write('/w/a.md');
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		assert.isTrue(press(target, 'Escape', input));
 		assert.deepEqual(calls, []);
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		assert.deepEqual(row_texts(target), ['/w/', 'a.md']);
 		assert.strictEqual(active_text(target), 'a.md');
 		assert.strictEqual(document.activeElement, tree_el(target));
@@ -219,19 +194,19 @@ describe('the inline rename', () => {
 		let input = press_f2_on(target, 'a.md');
 		press(target, 'Enter', input);
 		await tick();
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 
 		input = press_f2_on(target, 'a.md');
-		type(input, '  a.md ');
+		type_into(input, '  a.md ');
 		press(target, 'Enter', input);
 		await tick();
-		assert.isNull(name_input(target), 'its own name, once trimmed');
+		assert.isNull(find_inline_input(target), 'its own name, once trimmed');
 
 		input = press_f2_on(target, 'a.md');
-		type(input, '');
+		type_into(input, '');
 		press(target, 'Enter', input);
 		await tick();
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		assert.deepEqual(calls, []);
 	});
 
@@ -239,16 +214,16 @@ describe('the inline rename', () => {
 		write('/w/a.md');
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'sub/b.md');
-		assert.include(polite_text(target), 'a rename stays in its folder');
-		assert.isUndefined(alert_text(target));
+		type_into(input, 'sub/b.md');
+		assert.include(inline_polite_text(target), 'a rename stays in its folder');
+		assert.isUndefined(inline_alert_text(target));
 		press(target, 'Enter', input);
 		await tick();
-		assert.include(alert_text(target), 'a rename stays in its folder');
+		assert.include(inline_alert_text(target), 'a rename stays in its folder');
 		assert.strictEqual(document.activeElement, input, 'the input keeps focus');
 		assert.deepEqual(calls, []);
-		type(input, '..');
-		assert.include(polite_text(target), 'must not be ".."');
+		type_into(input, '..');
+		assert.include(inline_polite_text(target), 'must not be ".."');
 	});
 
 	test('the daemon’s refusal shows at once and keeps the input', async () => {
@@ -257,26 +232,26 @@ describe('the inline rename', () => {
 		const target = render_tree();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		press(target, 'Enter', input);
 		flushSync();
 		assert.isTrue(input.readOnly, 'read-only while in flight');
 		assert.strictEqual(input.getAttribute('aria-busy'), 'true');
 		reply.resolve({ ok: false, error: { code: -32009, message: 'b.md already exists' } });
 		await tick();
-		assert.strictEqual(alert_text(target), 'b.md already exists');
+		assert.strictEqual(inline_alert_text(target), 'b.md already exists');
 		assert.isUndefined(
 			target.querySelector('[role="status"] small')?.textContent,
 			'the input says it, not the note too'
 		);
-		assert.strictEqual(name_input(target), input);
+		assert.strictEqual(find_inline_input(target), input);
 		assert.isFalse(input.readOnly);
 		assert.strictEqual(document.activeElement, input);
 		assert.deepEqual(renamed_intents(), [[{ path: '/w/a.md', name: 'b.md' }, 'failed']]);
 
 		// typing clears it; leaving after the refusal drops the name, not sending it again
-		type(input, 'c.md');
-		assert.isUndefined(alert_text(target));
+		type_into(input, 'c.md');
+		assert.isUndefined(inline_alert_text(target));
 	});
 
 	test('leaving after the daemon refused the name drops it, not sending it again', async () => {
@@ -284,7 +259,7 @@ describe('the inline rename', () => {
 		const target = render_tree();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		press(target, 'Enter', input);
 		reply.resolve({ ok: false, error: { code: -32009, message: 'no' } });
 		await tick();
@@ -294,7 +269,7 @@ describe('the inline rename', () => {
 		header_button.focus();
 		await tick();
 		assert.strictEqual(calls.length, 1);
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		assert.deepEqual(row_texts(target), ['/w/', 'a.md']);
 	});
 
@@ -305,12 +280,12 @@ describe('the inline rename', () => {
 			'button[aria-label="collapse all folders"]'
 		)!;
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		header_button.focus();
 		await tick();
 		await tick();
 		assert.deepEqual(calls, [{ path: '/w/a.md', name: 'b.md' }]);
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		assert.deepEqual(row_texts(target), ['/w/', 'b.md']);
 		assert.strictEqual(document.activeElement, header_button, 'focus stays where it went');
 	});
@@ -330,7 +305,7 @@ describe('the inline rename', () => {
 			tree.active_key = tree.rows[row_texts(target).indexOf(text)]!.key;
 			flushSync();
 			assert.isFalse(press(target, 'F2'), `F2 on ${text} is left alone`);
-			assert.isNull(name_input(target));
+			assert.isNull(find_inline_input(target));
 		}
 	});
 
@@ -343,7 +318,7 @@ describe('the inline rename', () => {
 		app.diskfiles.select(file.path, true);
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		press(target, 'Enter', input);
 		await tick();
 		assert.strictEqual(app.editor.active_group.selected_path, '/w/b.md' as DiskfilePath);
@@ -354,7 +329,7 @@ describe('the inline rename', () => {
 		write('/w/a.md');
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'dist');
+		type_into(input, 'dist');
 		press(target, 'Enter', input);
 		await tick();
 		assert.strictEqual(
@@ -372,7 +347,7 @@ describe('the inline rename', () => {
 		app.diskfiles.select(file.path, true);
 		const target = render_tree();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'dist');
+		type_into(input, 'dist');
 		press(target, 'Enter', input);
 		await tick();
 		assert.include(row_texts(target), 'dist', 'kept for its tab');
@@ -388,7 +363,7 @@ describe('the inline rename', () => {
 		assert.strictEqual(input.value, 'a.md ');
 		press(target, 'Enter', input);
 		await tick();
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		// nor by leaving it
 		press_f2_on(target, 'a.md');
 		target.querySelector<HTMLButtonElement>('button[aria-label="collapse all folders"]')!.focus();
@@ -416,7 +391,7 @@ describe('the inline rename', () => {
 		flushSync();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'x.md');
-		type(input, 'y.md');
+		type_into(input, 'y.md');
 		press(target, 'Enter', input);
 		flushSync();
 		// in flight, the tree focused: the rename's row is a child the keyboard can't act on
@@ -438,7 +413,7 @@ describe('the inline rename', () => {
 		flushSync();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'x.md');
-		type(input, 'y.md');
+		type_into(input, 'y.md');
 		press(target, 'Enter', input);
 		flushSync();
 		// its folder collapsed in flight: the input is dropped
@@ -446,7 +421,7 @@ describe('the inline rename', () => {
 		assert.ok(folder?.kind === 'dir');
 		tree.set_expanded(folder, false);
 		flushSync();
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		reply.resolve({ ok: false, error: { code: -32009, message: 'y.md already exists' } });
 		await tick();
 		assert.strictEqual(
@@ -469,10 +444,10 @@ describe('the inline rename', () => {
 		assert.strictEqual(selected_text(input), 'a');
 		input.setSelectionRange(input.value.length, input.value.length);
 		scroll_to(1000);
-		assert.isNull(name_input(target), 'scrolled out, unmounted');
+		assert.isNull(find_inline_input(target), 'scrolled out, unmounted');
 		// focus went with the input, so it's taken again on the way back
 		scroll_to(0);
-		input = rename_input(target);
+		input = inline_input(target);
 		assert.strictEqual(document.activeElement, input);
 		assert.strictEqual(selected_text(input), '', 'the stem isn’t selected again');
 	});
@@ -489,11 +464,11 @@ describe('the inline rename', () => {
 		};
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		press(target, 'Enter', input);
 		flushSync();
 		scroll_to(1000);
-		assert.isNull(name_input(target), 'scrolled out, unmounted');
+		assert.isNull(find_inline_input(target), 'scrolled out, unmounted');
 		const header_button = target.querySelector<HTMLButtonElement>(
 			'button[aria-label="collapse all folders"]'
 		)!;
@@ -502,7 +477,7 @@ describe('the inline rename', () => {
 		await tick();
 		// back in the window with focus elsewhere, the input is dropped — and its failure said
 		scroll_to(0);
-		assert.isNull(name_input(target));
+		assert.isNull(find_inline_input(target));
 		assert.strictEqual(
 			target.querySelector('[role="status"] small')?.textContent.trim(),
 			'couldn’t rename a.md: b.md already exists'
@@ -522,11 +497,11 @@ describe('the inline rename', () => {
 		};
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'c.md');
+		type_into(input, 'c.md');
 		press(target, 'Enter', input);
 		flushSync();
 		scroll_to(1000);
-		assert.isNull(name_input(target), 'scrolled out, unmounted');
+		assert.isNull(find_inline_input(target), 'scrolled out, unmounted');
 		reply.resolve({ ok: false, error: { code: -32009, message: 'c.md already exists' } });
 		await tick();
 		const note = (): string | undefined =>
@@ -542,7 +517,7 @@ describe('the inline rename', () => {
 		const target = render_tree();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'c.md');
+		type_into(input, 'c.md');
 		press(target, 'Enter', input);
 		flushSync();
 		// a few rows down: above the view, but among the rows rendered past its edge
@@ -553,7 +528,7 @@ describe('the inline rename', () => {
 		layout.scroll_calls.length = 0;
 		reply.resolve({ ok: false, error: { code: -32009, message: 'c.md already exists' } });
 		await tick();
-		assert.strictEqual(alert_text(target), 'c.md already exists');
+		assert.strictEqual(inline_alert_text(target), 'c.md already exists');
 		assert.isAbove(layout.scroll_calls.length, 0, 'scrolled to the input');
 		assert.isBelow(layout.scrolled, 160);
 	});
@@ -565,7 +540,7 @@ describe('the inline rename', () => {
 		const target = render_tree();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'c.md');
+		type_into(input, 'c.md');
 		press(target, 'Enter', input);
 		flushSync();
 		layout.scrolled = 160;
@@ -590,7 +565,7 @@ describe('the inline rename', () => {
 		const target = render_tree();
 		reply = create_deferred();
 		const input = press_f2_on(target, 'a.md');
-		type(input, 'c.md');
+		type_into(input, 'c.md');
 		press(target, 'Enter', input);
 		flushSync();
 		const second = press_f2_on(target, 'b.md');

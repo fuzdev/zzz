@@ -9,7 +9,6 @@ import { Turn } from '#lib/turn.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { estimate_token_count } from '#lib/helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { seed_diskfile } from './diskfile_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
@@ -21,9 +20,7 @@ let app: Frontend;
 let thread: Thread;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] })
-	);
+	app = new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] });
 	thread = app.threads.add_thread(new Thread({ app, json: { model_name: 'test-model' } }));
 	app.diskfiles.add({ path: LOADED_PATH, source_dir: SOURCE_DIR, content: 'const a = 1;' });
 	// content not loaded — the part's content is `null`

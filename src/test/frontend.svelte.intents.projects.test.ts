@@ -6,10 +6,11 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, seed_diskfile, type FakeDisk } from './diskfile_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { type ApiResult } from './api_test_helpers.ts';
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
@@ -24,20 +25,7 @@ vi.mock('$app/state', () => state);
 const ROOT = parse_or_throw(DiskfileDirectoryPath, '/w/');
 const FILE = parse_or_throw(DiskfilePath, '/w/a.txt');
 
-const info = (root: DiskfileDirectoryPath, name: string): ProjectInfoJson => ({
-	root,
-	name,
-	opened_at: '2026-11-18T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev: 1
-});
-
-type Reply = { ok: true; value: unknown } | { ok: false; error: { code: number; message: string } };
+type Reply = ApiResult<'project_open'>;
 
 let app: Frontend;
 let disk: FakeDisk;
@@ -47,14 +35,11 @@ beforeEach(async () => {
 	navigation.goto.mockClear();
 	state.page.url = new URL('http://localhost/projects');
 	state.page.route = { id: '/projects' };
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, '/w/');
-	// saves go through the fake disk
-	delete (app.diskfiles as unknown as { update?: unknown }).update;
 	await disk.load(FILE, 'a');
 	replies = [];
-	const api = app.api as unknown as Record<string, unknown>;
-	api.project_open = () => new Promise<Reply>((resolve) => replies.push(resolve));
+	app.api.project_open = () => new Promise<Reply>((resolve) => replies.push(resolve));
 });
 
 afterEach(() => {
@@ -62,15 +47,11 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const tick = async (): Promise<void> => {
-	for (let i = 0; i < 10; i++) await Promise.resolve();
-};
-
-const opened = (root: DiskfileDirectoryPath, name: string): Reply => ({
+const opened = (): Reply => ({
 	ok: true,
 	value: {
-		project: info(root, name),
-		focus: root,
+		project: create_project_info(ROOT),
+		focus: ROOT,
 		files: [],
 		watch_status: 'full',
 		refused: [],
@@ -81,8 +62,8 @@ const opened = (root: DiskfileDirectoryPath, name: string): Reply => ({
 describe('path_open', () => {
 	test('a file the open indexed opens in a tab, its project active, nothing navigating', async () => {
 		const pending = app.intents.path_open({ path: FILE });
-		await tick();
-		replies[0]!(opened(ROOT, 'w'));
+		await flush();
+		replies[0]!(opened());
 		const result = await pending;
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { root: ROOT, file: true });
@@ -96,8 +77,8 @@ describe('path_open', () => {
 
 	test('a directory opens no tab and stays on the page', async () => {
 		const pending = app.intents.path_open({ path: ROOT });
-		await tick();
-		replies[0]!(opened(ROOT, 'w'));
+		await flush();
+		replies[0]!(opened());
 		const result = await pending;
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { root: ROOT, file: false });
@@ -106,9 +87,9 @@ describe('path_open', () => {
 
 	test('a page left while the open was in flight still gets the tab — the area is on every workbench route', async () => {
 		const pending = app.intents.path_open({ path: FILE });
-		await tick();
+		await flush();
 		state.page.url = new URL('http://localhost/chats');
-		replies[0]!(opened(ROOT, 'w'));
+		replies[0]!(opened());
 		const result = await pending;
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { root: ROOT, file: true });
@@ -117,7 +98,7 @@ describe('path_open', () => {
 
 	test("a refusal is the call's error, recorded as failed with the daemon's message", async () => {
 		const pending = app.intents.path_open({ path: FILE });
-		await tick();
+		await flush();
 		replies[0]!({ ok: false, error: { code: -32602, message: 'not allowed' } });
 		const result = await pending;
 		assert.ok(!result.ok);
@@ -132,8 +113,8 @@ describe('path_open', () => {
 describe('project_activate and view_show', () => {
 	test('`project_activate` finds an open project by its root', () => {
 		const other = parse_or_throw(DiskfileDirectoryPath, '/x/');
-		app.projects.add(info(ROOT, 'w'));
-		app.projects.add(info(other, 'x'));
+		app.projects.add(create_project_info(ROOT));
+		app.projects.add(create_project_info(other));
 		assert.strictEqual(app.projects.active?.root, ROOT);
 		assert.deepEqual(app.intents.project_activate({ root: other }), { found: true });
 		assert.strictEqual(app.projects.active?.root, other);
@@ -168,7 +149,7 @@ describe('project_activate and view_show', () => {
 	});
 
 	test('`view_show` of a page outside the workbench carries the project param', () => {
-		app.projects.add(info(ROOT, 'w'));
+		app.projects.add(create_project_info(ROOT));
 		app.intents.view_show({ view: 'about' });
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => call[0]),
@@ -192,7 +173,7 @@ describe('project_activate and view_show', () => {
 	});
 
 	test('`view_show` off the workbench carries the project param', () => {
-		app.projects.add(info(ROOT, 'w'));
+		app.projects.add(create_project_info(ROOT));
 		state.page.route = { id: '/about' };
 		app.intents.view_show({ view: 'settings' });
 		assert.deepEqual(
@@ -209,8 +190,8 @@ describe('project_activate and view_show', () => {
 		state.page.route = { id: '/about' };
 		app.intents.tab_open({ tab: { kind: 'view', view: 'settings' } });
 		const pending = app.intents.path_open({ path: FILE });
-		await tick();
-		replies[0]!(opened(ROOT, 'w'));
+		await flush();
+		replies[0]!(opened());
 		assert.ok((await pending).ok);
 		assert.deepEqual(
 			navigation.goto.mock.calls.map((call) => new URL(call[0], 'http://localhost/').href),
@@ -233,8 +214,8 @@ describe('project_activate and view_show', () => {
 	test('`path_open` off the workbench that lands no file stays on the page', async () => {
 		state.page.route = { id: '/about' };
 		const pending = app.intents.path_open({ path: ROOT });
-		await tick();
-		replies[0]!(opened(ROOT, 'w'));
+		await flush();
+		replies[0]!(opened());
 		assert.ok((await pending).ok);
 		assert.strictEqual(navigation.goto.mock.calls.length, 0);
 	});

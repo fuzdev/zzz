@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import DiskfileView from '#lib/DiskfileView.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -10,9 +10,9 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 import type { EditorTab } from '#lib/editor_tab.svelte.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import { mount_in_app, textarea_of } from './mount_test_helpers.ts';
 
 /**
  * A tab's caret and selection kept across its view hiding and showing
@@ -34,7 +34,7 @@ let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
@@ -44,37 +44,15 @@ afterEach(() => {
 
 /** The active group's selected tab's view, as `DiskfileTabView` mounts it. */
 const render_selected = (): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const group = (): EditorTab => app.editor.active_group.selected_tab!;
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: {
-			app,
-			component: DiskfileView,
-			props: {
-				get tab() {
-					return group();
-				},
-				get diskfile() {
-					return group().diskfile;
-				}
-			}
+	const tab = (): EditorTab => app.editor.active_group.selected_tab!;
+	return mount_in_app(app, cleanups, DiskfileView, {
+		get tab() {
+			return tab();
+		},
+		get diskfile() {
+			return tab().diskfile;
 		}
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
-
-const textarea_of = (target: HTMLElement): HTMLTextAreaElement => {
-	const textarea = target.querySelector('textarea');
-	assert.ok(textarea);
-	return textarea;
+	}).target;
 };
 
 const select = (

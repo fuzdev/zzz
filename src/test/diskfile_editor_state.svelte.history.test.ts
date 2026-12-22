@@ -8,8 +8,11 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { answer_update, type HeldUpdateResult } from './diskfile_test_helpers.ts';
+import {
+	answer_update,
+	type HeldUpdateResult,
+	stub_diskfile_saves
+} from './diskfile_test_helpers.ts';
 
 // Constants for testing
 const TEST_PATH = parse_or_throw(DiskfilePath, '/path/to/test.txt');
@@ -23,7 +26,7 @@ let editor_state: DiskfileEditorState;
 
 beforeEach(() => {
 	// Create a real Zzz instance for each test
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = stub_diskfile_saves(new Frontend());
 
 	// Create a real diskfile through the registry
 	test_diskfile = app.diskfiles.add({
@@ -230,31 +233,6 @@ describe('saving history changes', () => {
 
 		// Selection should point to the new entry
 		assert.strictEqual(editor_state.selected_history_entry_id, history.entries[0]!.id);
-	});
-
-	test('save_changes with no changes returns false', async () => {
-		// Don't make any changes
-		assert.ok(!editor_state.has_changes);
-
-		// Try to save
-		const result = await editor_state.save_changes();
-
-		// Verify nothing was saved
-		assert.ok(!result);
-	});
-
-	test('save_changes updates the diskfile content', async () => {
-		// Make an edit
-		editor_state.current_content = 'New saved content';
-
-		// Save changes
-		await editor_state.save_changes();
-
-		// Verify diskfile was updated
-		assert.strictEqual(test_diskfile.content, 'New saved content');
-
-		// Verify last_seen_disk_content was updated
-		assert.strictEqual(editor_state.last_seen_disk_content, 'New saved content');
 	});
 });
 

@@ -9,7 +9,6 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePart } from '#lib/part.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
@@ -70,7 +69,7 @@ const snapshot_history = () =>
 	}));
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	diskfile = app.diskfiles.add({ path: PATH, source_dir: SOURCE_DIR, content: 'v1' });
 	editor_state = app.diskfiles.get_editor_state(diskfile);

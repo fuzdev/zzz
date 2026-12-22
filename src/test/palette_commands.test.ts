@@ -18,7 +18,6 @@ import {
 } from '#lib/palette_commands.ts';
 
 import { to_file_tab_address } from '#lib/tab_address.ts';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
@@ -30,7 +29,7 @@ const TXT = parse_or_throw(DiskfilePath, '/w/b.txt');
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 	write_diskfile(app, MD);
 	write_diskfile(app, TXT);
@@ -396,7 +395,7 @@ describe('the file mode', () => {
 	});
 
 	test('with no file indexed there is no "go to a file"', () => {
-		const empty = monkeypatch_zzz_for_tests(new Frontend());
+		const empty = new Frontend();
 		assert.notInclude(labels(create_palette_commands(empty, '/')), 'go to a file');
 		empty.dispose();
 	});

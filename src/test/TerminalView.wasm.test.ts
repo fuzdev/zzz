@@ -21,16 +21,11 @@ import {
 	load_test_ghostty_vt,
 	load_wrapped_ghostty_vt
 } from './fuz_terminal/ghostty_vt_test_helpers.ts';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { handle_keymap_keydown } from '#lib/keymap.ts';
-import {
-	calls_of,
-	flush,
-	result_ok,
-	stub_terminal_api,
-	type StubbedTerminalCall
-} from './terminal_test_helpers.ts';
+import { calls_of, stub_terminal_api, type StubbedTerminalCall } from './terminal_test_helpers.ts';
 import { ESC, CPR } from './fuz_terminal/vt_sequences.ts';
+import { flush } from './test_helpers.ts';
+import { result_ok } from './api_test_helpers.ts';
 
 let app: Frontend;
 let calls: Array<StubbedTerminalCall>;
@@ -39,7 +34,7 @@ const cleanups: Array<() => void> = [];
 beforeEach(() => {
 	// only timeouts: the module compiles and instantiates on the real event loop
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = stub_terminal_api(app);
 });
 
@@ -59,7 +54,7 @@ const create_running = (terminal_id: Uuid = create_uuid()): Terminal => {
 		'the start announces 0'
 	);
 	calls.splice(calls.indexOf(announce[0]!), 1);
-	announce[0]!.resolve(result_ok());
+	announce[0]!.resolve(result_ok(null));
 	return terminal;
 };
 
@@ -178,7 +173,7 @@ const sent_input = async (): Promise<string> => {
 			if (calls.includes(call)) {
 				input += call.input.data;
 				calls.splice(calls.indexOf(call), 1);
-				call.resolve(result_ok());
+				call.resolve(result_ok(null));
 			}
 		}
 	}
@@ -191,7 +186,7 @@ const acked = async (): Promise<Array<number>> => {
 	const acks = calls_of(calls, 'terminal_ack');
 	for (const call of acks) {
 		calls.splice(calls.indexOf(call), 1);
-		call.resolve(result_ok());
+		call.resolve(result_ok(null));
 	}
 	await flush();
 	return acks.map((c) => c.input.bytes);

@@ -11,7 +11,6 @@ import { to_diskfile_status } from '#lib/diskfile_helpers.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	answer_update,
 	content_hash,
@@ -34,13 +33,8 @@ let app: Frontend;
 let disk: FakeDisk;
 let diskfile: Diskfile;
 
-/** Saves through the fake disk — the real `Diskfiles.update`, which the monkeypatch stubs. */
-const use_real_update = (): void => {
-	delete (app.diskfiles as { update?: unknown }).update;
-};
-
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	diskfile = await disk.load(PATH, 'v1');
 });
@@ -60,7 +54,6 @@ describe('a draft', () => {
 	});
 
 	test('goes stale when the disk moves past its base, and is based on what an overwrite wrote', async () => {
-		use_real_update();
 		const editor_state = app.diskfiles.get_editor_state(diskfile);
 		editor_state.current_content = 'mine';
 		const draft = app.diskfiles.drafts.get(PATH)!;
@@ -411,7 +404,6 @@ describe('a draft whose project closed', () => {
 	});
 
 	test('a save queued behind one in flight is refused when the project closes meanwhile', async () => {
-		use_real_update();
 		app.scoped_dirs = ['/elsewhere/'];
 		app.projects.add({ root: SOURCE_DIR });
 		const editor_state = app.diskfiles.get_editor_state(diskfile);

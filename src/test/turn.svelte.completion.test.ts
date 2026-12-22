@@ -15,7 +15,6 @@ import type { CompletionResponse } from '#lib/completion_types.ts';
 import { create_frontend_action_handlers } from '#lib/frontend_action_handlers.ts';
 import type { FrontendActionHandlers } from '#lib/frontend_action_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { update_ok, seed_diskfile } from './diskfile_test_helpers.ts';
 
 type CompletionCreateHandlers = NonNullable<FrontendActionHandlers['completion_create']>;
@@ -26,7 +25,7 @@ let handlers: FrontendActionHandlers;
 let thread: Thread;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	handlers = create_frontend_action_handlers(app);
 	thread = app.threads.add_thread(new Thread({ app, json: { model_name: 'test-model' } }));
 });

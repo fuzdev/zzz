@@ -6,6 +6,7 @@
  * landed (`Projects.open_notice`).
  */
 
+import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
@@ -17,8 +18,8 @@ import ProjectsSidebarView from '#lib/ProjectsSidebarView.svelte';
 import LocationSync from '#lib/LocationSync.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { fake_history, fake_navigating, reset_fake_history } from './fake_app_state.svelte.ts';
+import { settle } from './mount_test_helpers.ts';
 
 vi.mock('$app/navigation', async () => {
 	const { fake_goto } = await import('./fake_app_state.svelte.ts');
@@ -48,14 +49,8 @@ const mount_at = (search: string, pathname: string = '/projects'): void => {
 	flushSync();
 };
 
-const tick = async (): Promise<void> => {
-	// an open settles a few turns after its reply: the intent, then the navigation check
-	for (let i = 0; i < 20; i++) await Promise.resolve();
-	flushSync();
-};
-
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.home_dir = HOME;
 	app.session_status = 'success';
 	opened = [];
@@ -101,7 +96,7 @@ describe('?open=, and the projects view', () => {
 	test('a file the open indexed opens in a tab, the param stripped, the projects not shown', async () => {
 		indexed.add('/home/me/dev/zzz/README.md');
 		mount_at('?open=%2Fhome%2Fme%2Fdev%2Fzzz%2FREADME.md');
-		await tick();
+		await settle();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/README.md']);
 		assert.deepEqual(selected, [['/home/me/dev/zzz/README.md', true]]);
 		assert.deepEqual(paths(), { paths: ['/'], index: 0 }, 'the param stripped in place');
@@ -111,7 +106,7 @@ describe('?open=, and the projects view', () => {
 
 	test('a directory, or a file the index skips, shows the projects view', async () => {
 		mount_at('?open=%2Fhome%2Fme%2Fdev%2Fzzz%2F');
-		await tick();
+		await settle();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/']);
 		assert.deepEqual(selected, []);
 		assert.deepEqual(tabs(), []);
@@ -120,22 +115,17 @@ describe('?open=, and the projects view', () => {
 	});
 
 	test('an open landing mid-navigation, ending before it, still replaces the entry', async () => {
-		let resolve_open!: () => void;
-		vi.mocked(app.projects.open).mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					resolve_open = () => resolve({ ok: true, value: { project: null } } as never);
-				})
-		);
+		const opening = create_deferred<never>();
+		vi.mocked(app.projects.open).mockReturnValue(opening.promise);
 		mount_at('?open=%2Fhome%2Fme%2Fdev%2Fzzz%2F');
-		await tick();
+		await settle();
 		assert.deepEqual(paths(), { paths: ['/'], index: 0 });
 		fake_navigating.type = 'link';
-		resolve_open();
-		await tick();
+		opening.resolve({ ok: true, value: { project: null } } as never);
+		await settle();
 		assert.isTrue(shows_projects());
 		fake_navigating.type = null;
-		await tick();
+		await settle();
 		assert.deepEqual(paths(), { paths: ['/'], index: 0 }, 'in place');
 	});
 
@@ -143,19 +133,19 @@ describe('?open=, and the projects view', () => {
 		app.session_status = 'pending';
 		app.home_dir = null;
 		mount_at('?open=~%2Fdev%2Fzzz%2F');
-		await tick();
+		await settle();
 		assert.deepEqual(opened, [], 'waits for the session');
 		assert.notInclude(target.textContent, "can't open", 'waiting, not refusing');
 		app.home_dir = HOME;
 		app.session_status = 'success';
 		flushSync();
-		await tick();
+		await settle();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/']);
 	});
 
 	test("another user's ~ is refused, saying why", async () => {
 		mount_at('?open=~other%2Fdev');
-		await tick();
+		await settle();
 		assert.deepEqual(opened, []);
 		assert.include(target.textContent, 'only your own "~" is expanded');
 		assert.isTrue(shows_projects(), 'the projects view says why');
@@ -169,7 +159,7 @@ describe('?open=, and the projects view', () => {
 		input.dispatchEvent(new Event('input'));
 		flushSync();
 		target.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-		await tick();
+		await settle();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/README.md']);
 		assert.deepEqual(selected, [['/home/me/dev/zzz/README.md', true]]);
 		assert.deepEqual(gone_to(), []);
@@ -182,7 +172,7 @@ describe('?open=, and the projects view', () => {
 		input.dispatchEvent(new Event('input'));
 		flushSync();
 		target.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-		await tick();
+		await settle();
 		assert.deepEqual(opened, ['/home/me/dev/zzz/']);
 		assert.deepEqual(selected, []);
 		assert.deepEqual(gone_to(), []);

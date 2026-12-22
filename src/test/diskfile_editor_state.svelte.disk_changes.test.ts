@@ -8,7 +8,7 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_diskfile_saves } from './diskfile_test_helpers.ts';
 
 // Constants for testing
 const TEST_PATH = parse_or_throw(DiskfilePath, '/path/to/test.txt');
@@ -22,7 +22,7 @@ let editor_state: DiskfileEditorState;
 
 beforeEach(() => {
 	// Create a real Zzz instance for each test
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = stub_diskfile_saves(new Frontend());
 
 	// Create a real diskfile through the registry
 	test_diskfile = app.diskfiles.add({

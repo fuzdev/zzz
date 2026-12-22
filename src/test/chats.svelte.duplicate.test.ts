@@ -6,19 +6,15 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Chat } from '#lib/chat.svelte.ts';
 import { to_duplicate_base_name } from '#lib/chats.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({
-			models: [
-				{ name: 'model_a', provider_name: 'claude' },
-				{ name: 'model_b', provider_name: 'chatgpt' }
-			]
-		})
-	);
+	app = new Frontend({
+		models: [
+			{ name: 'model_a', provider_name: 'claude' },
+			{ name: 'model_b', provider_name: 'chatgpt' }
+		]
+	});
 });
 
 const create_chat = (name: string): Chat => {

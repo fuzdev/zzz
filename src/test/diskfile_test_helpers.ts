@@ -1,8 +1,10 @@
-import { untrack } from 'svelte';
+import { flushSync, untrack } from 'svelte';
+import { assert } from 'vitest';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { hash_blake3 } from '@fuzdev/fuz_util/hash_blake3.ts';
 import type { JsonrpcErrorObject } from '@fuzdev/fuz_app/http/jsonrpc.ts';
+import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import {
 	DiskfilePath,
@@ -17,6 +19,8 @@ import type { Frontend } from '#lib/frontend.svelte.ts';
 import type { EditorTab } from '#lib/editor_tab.svelte.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
+import { stub_app_api, result_error, type ApiResult } from './api_test_helpers.ts';
+
 /**
  * A file's content hash as the backend computes it (`diskfile_read`'s
  * `hash`, `diskfile_update`'s): BLAKE3 of its UTF-8 bytes, bare lowercase hex.
@@ -28,6 +32,36 @@ export const update_ok = (content: string): { ok: true; value: { hash: string } 
 	ok: true,
 	value: { hash: content_hash(content) }
 });
+
+/** A `diskfile_read` success for a loaded text file. */
+export const read_ok = (contents: string): ApiResult<'diskfile_read'> => ({
+	ok: true,
+	value: {
+		contents,
+		unloaded_reason: null,
+		hash: content_hash(contents),
+		size: new TextEncoder().encode(contents).length,
+		ctime: 1,
+		mtime: 1
+	}
+});
+
+/**
+ * Replaces `app.diskfiles.update` with one that applies every save to the cell
+ * at its path and succeeds, whatever the cell's state or the `expected_hash`.
+ * `install_fake_disk` alone refuses a save as the backend does.
+ */
+export const stub_diskfile_saves = (app: Frontend): Frontend => {
+	app.diskfiles.update = (path, content) => {
+		const diskfile = app.diskfiles.peek(path);
+		if (diskfile) {
+			diskfile.content = content;
+			diskfile.content_hash = content_hash(content);
+		}
+		return Promise.resolve(update_ok(content));
+	};
+	return app;
+};
 
 /**
  * What a test answers a held `diskfile_update` with — success, whose hash
@@ -144,9 +178,8 @@ export interface FakeDisk {
 /**
  * Puts a `FakeDisk` behind `app`: replaces `app.api` with one answering
  * `diskfile_read`, `diskfile_update`, and `diskfile_create` from it — a test needing other
- * methods adds them. (`monkeypatch_zzz_for_tests` replaces
- * `Diskfiles.update` itself, so a test saving through this disk deletes
- * that stub.)
+ * methods adds them. Saves go through it unless `stub_diskfile_saves`
+ * replaced `Diskfiles.update`.
  */
 export const install_fake_disk = (
 	app: Frontend,
@@ -172,24 +205,21 @@ export const install_fake_disk = (
 		mtime: mtimes.get(path) ?? 1
 	});
 
-	(app as unknown as { api: unknown }).api = {
-		diskfile_read: async ({ path }: { path: string }) => {
+	stub_app_api(app, {
+		diskfile_read: async ({ path }) => {
 			reads.push(path);
 			if (held) await held;
 			const failure = failures.shift();
 			if (failure !== undefined) {
-				return { ok: false, error: { code: -32603, message: failure } };
+				return result_error(JSONRPC_ERROR_CODES.internal_error, failure);
 			}
 			if (!files.has(path)) {
 				// as the backend answers a missing file
-				return {
-					ok: false,
-					error: {
-						code: -32003,
-						message: `failed to read file: No such file or directory: ${path}`,
-						data: { reason: 'path_not_found' }
-					}
-				};
+				return result_error(
+					JSONRPC_ERROR_CODES.not_found,
+					`failed to read file: No such file or directory: ${path}`,
+					{ reason: 'path_not_found' }
+				);
 			}
 			const contents = files.get(path)!;
 			return {
@@ -204,21 +234,18 @@ export const install_fake_disk = (
 				}
 			};
 		},
-		diskfile_update: async (input: { path: string; content: string; expected_hash?: string }) => {
+		diskfile_update: async (input) => {
 			updates.push(input);
 			if (held_updates) await held_updates;
 			const { path, content, expected_hash } = input;
 			if (expected_hash !== undefined) {
 				const current = files.get(path);
 				if (current == null || content_hash(current) !== expected_hash) {
-					return {
-						ok: false,
-						error: {
-							code: -32004,
-							message: `failed to write file: File changed on disk since it was read: ${path}`,
-							data: { reason: 'disk_changed' }
-						}
-					};
+					return result_error(
+						JSONRPC_ERROR_CODES.conflict,
+						`failed to write file: File changed on disk since it was read: ${path}`,
+						{ reason: 'disk_changed' }
+					);
 				}
 			}
 			files.set(path, content);
@@ -226,25 +253,24 @@ export const install_fake_disk = (
 			mtimes.set(path, (mtimes.get(path) ?? 1) + 1);
 			return update_ok(content);
 		},
-		diskfile_create: (input: { path: string; content: string }) => {
+		diskfile_create: (input) => {
 			creates.push(input);
 			const { path, content } = input;
 			if (files.has(path)) {
-				return Promise.resolve({
-					ok: false,
-					error: {
-						code: -32004,
-						message: `failed to create file: File already exists: ${path}`,
-						data: { reason: 'already_exists' }
-					}
-				});
+				return Promise.resolve(
+					result_error(
+						JSONRPC_ERROR_CODES.conflict,
+						`failed to create file: File already exists: ${path}`,
+						{ reason: 'already_exists' }
+					)
+				);
 			}
 			files.set(path, content);
 			sizes.set(path, new TextEncoder().encode(content).length);
 			mtimes.set(path, (mtimes.get(path) ?? 1) + 1);
 			return Promise.resolve({ ok: true, value: null });
 		}
-	};
+	});
 
 	const write: FakeDisk['write'] = (path, contents, type) => {
 		files.set(path, contents);
@@ -302,6 +328,21 @@ export const install_fake_disk = (
 			};
 		}
 	};
+};
+
+/**
+ * An external write, as the filer broadcasts it (metadata only), with the
+ * read of the new content it sets off for a file held eagerly landed.
+ */
+export const write_externally = async (
+	disk: FakeDisk,
+	path: DiskfilePath,
+	contents: string | null
+): Promise<Diskfile> => {
+	const diskfile = await disk.load(path, contents);
+	await flush_reads();
+	flushSync();
+	return diskfile;
 };
 
 /**
@@ -365,4 +406,21 @@ export const with_file_tab = (
 		enumerable: true
 	});
 	return result;
+};
+
+/**
+ * The `ellipsis` element truncates a long path, so the unsaved and deleted
+ * markers sit after it, outside it, where truncation can't clip them.
+ */
+export const assert_markers_outside_truncation = (target: HTMLElement, path: string): void => {
+	const truncating = Array.from(target.querySelectorAll('.ellipsis'));
+	assert.strictEqual(truncating.length, 1, 'one truncating element');
+	assert.strictEqual(truncating[0]!.textContent.trim(), path, 'holding the path alone');
+	for (const marker of ['●', '(deleted)']) {
+		const el = Array.from(target.querySelectorAll('[aria-hidden="true"]')).find(
+			(e) => e.textContent.trim() === marker
+		);
+		assert.ok(el, `shows ${marker}`);
+		assert.isNull(el.closest('.ellipsis'), `${marker} is outside the truncation`);
+	}
 };

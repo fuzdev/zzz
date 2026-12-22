@@ -9,7 +9,6 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import DiskfileList from '#lib/DiskfileList.svelte';
 import DiskfilePickerDialog from '#lib/DiskfilePickerDialog.svelte';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
 
@@ -33,7 +32,7 @@ beforeEach(() => {
 	dialog_proto.close = function (this: HTMLDialogElement) {
 		this.open = false;
 	};
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/'; // so the rows show their paths relative, as `a.ts`
 });
 afterEach(() => {

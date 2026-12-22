@@ -11,21 +11,15 @@ import {
 	TERMINAL_NOT_FOUND_MESSAGE
 } from '#lib/terminal_helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import {
-	calls_of,
-	flush,
-	result_error,
-	result_ok,
-	stub_terminal_api,
-	type StubbedTerminalCall
-} from './terminal_test_helpers.ts';
+import { calls_of, stub_terminal_api, type StubbedTerminalCall } from './terminal_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { result_ok, result_error } from './api_test_helpers.ts';
 
 let app: Frontend;
 let calls: Array<StubbedTerminalCall>;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = stub_terminal_api(app);
 });
 
@@ -47,17 +41,17 @@ describe('Terminal.send_input', () => {
 		assert.strictEqual(sends().length, 1);
 		assert.strictEqual(sends()[0]!.input.data, 'a');
 
-		sends()[0]!.resolve(result_ok());
+		sends()[0]!.resolve(result_ok(null));
 		await flush();
 		assert.strictEqual(sends().length, 2);
 		assert.strictEqual(sends()[1]!.input.data, 'bc');
 
 		terminal.send_input('d');
 		assert.strictEqual(sends().length, 2);
-		sends()[1]!.resolve(result_ok());
+		sends()[1]!.resolve(result_ok(null));
 		await flush();
 		assert.strictEqual(sends()[2]!.input.data, 'd');
-		sends()[2]!.resolve(result_ok());
+		sends()[2]!.resolve(result_ok(null));
 		await flush();
 		assert.strictEqual(sends().length, 3);
 	});
@@ -67,7 +61,7 @@ describe('Terminal.send_input', () => {
 		const terminal = create_running(terminal_id);
 		terminal.send_input('x');
 		assert.strictEqual(sends()[0]!.input.terminal_id, terminal_id);
-		sends()[0]!.resolve(result_ok());
+		sends()[0]!.resolve(result_ok(null));
 		await flush();
 	});
 
@@ -97,7 +91,7 @@ describe('Terminal.send_input', () => {
 
 		terminal.send_input('b');
 		assert.strictEqual(sends()[1]!.input.data, 'b');
-		sends()[1]!.resolve(result_ok());
+		sends()[1]!.resolve(result_ok(null));
 		await flush();
 		assert.isNull(terminal.error_message);
 	});
@@ -136,7 +130,7 @@ describe('Terminal.send_input queue_overflow', () => {
 		assert.strictEqual(sends().length, 2);
 		assert.strictEqual(sends()[1]!.input.data, 'abc');
 
-		sends()[1]!.resolve(result_ok());
+		sends()[1]!.resolve(result_ok(null));
 		await flush();
 		assert.isNull(terminal.error_message);
 	});
@@ -190,7 +184,7 @@ describe('Terminal.resize', () => {
 		terminal.resize(100, 30);
 		terminal.resize(120, 40);
 		assert.strictEqual(resizes().length, 1);
-		resizes()[0]!.resolve(result_ok());
+		resizes()[0]!.resolve(result_ok(null));
 		await flush();
 		assert.strictEqual(resizes().length, 2);
 		assert.deepEqual(

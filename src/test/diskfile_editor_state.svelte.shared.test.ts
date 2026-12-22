@@ -7,7 +7,6 @@ import { DiskfileDirectoryPath, DiskfilePath, SerializableDisknode } from '#lib/
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
@@ -41,7 +40,7 @@ const upsert = async (path: DiskfilePath, contents: string): Promise<Diskfile> =
 };
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import { test, describe, beforeEach, assert } from 'vitest';
-import { wait } from '@fuzdev/fuz_util/async.ts';
+import { wait, create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
+import type { JsonrpcErrorCode } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { get_datetime_now } from '#lib/datetime.ts';
@@ -14,12 +15,13 @@ import { Turn } from '#lib/turn.svelte.ts';
 import type { CompletionResponse } from '#lib/completion_types.ts';
 import { BOTS_DEFAULT } from '#lib/config_defaults.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_app_api, result_ok } from './api_test_helpers.ts';
 
 const NAMER = BOTS_DEFAULT.namerbot;
 
 type NamerReply =
-	{ ok: true; name: string } | { ok: false; code: number; message: string; data?: unknown };
+	| { ok: true; name: string }
+	| { ok: false; code: JsonrpcErrorCode; message: string; data?: unknown };
 
 let app: Frontend;
 let namer_replies: Array<NamerReply>;
@@ -39,44 +41,39 @@ const create_claude_response = (text: string): CompletionResponse => ({
 });
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({
-			models: [
-				{ name: 'm', provider_name: 'claude' },
-				{ name: 'm_slow', provider_name: 'claude' },
-				{ name: 'm_gpt', provider_name: 'chatgpt' },
-				{ name: NAMER, provider_name: 'claude' }
-			]
-		})
-	);
+	app = new Frontend({
+		models: [
+			{ name: 'm', provider_name: 'claude' },
+			{ name: 'm_slow', provider_name: 'claude' },
+			{ name: 'm_gpt', provider_name: 'chatgpt' },
+			{ name: NAMER, provider_name: 'claude' }
+		]
+	});
 	namer_replies = [];
 	namer_calls = 0;
 	namer_providers = [];
 	hold_namer = null;
 	hold_slow = null;
-	(app as unknown as { api: unknown }).api = {
-		completion_create: async (input: {
-			completion_request: { model: string; provider_name: string };
-			_meta?: { progressToken: Uuid };
-		}) => {
+	stub_app_api(app, {
+		completion_create: async (input) => {
 			if (input.completion_request.model === NAMER) {
 				namer_calls++;
 				namer_providers.push(input.completion_request.provider_name);
 				if (hold_namer) await hold_namer;
 				const reply = namer_replies.shift() ?? { ok: true, name: 'named' };
 				return reply.ok
-					? { ok: true, value: { completion_response: create_claude_response(reply.name) } }
+					? result_ok({ completion_response: create_claude_response(reply.name) })
 					: { ok: false, error: { code: reply.code, message: reply.message, data: reply.data } };
 			}
 			if (input.completion_request.model === 'm_slow' && hold_slow) await hold_slow;
 			// the chat's own completion: settle the assistant turn with a reply
-			const turn = app.cell_registry.all.get(input._meta!.progressToken);
+			const turn = app.cell_registry.all.get(input._meta!.progressToken as Uuid);
 			assert(turn instanceof Turn);
 			turn.set_completion_text('reply');
 			turn.response = create_claude_response('reply');
-			return { ok: true, value: {} };
+			return result_ok({ completion_response: turn.response });
 		}
-	};
+	});
 });
 
 const create_chat = (name?: string, model_name = 'm'): Chat => {
@@ -208,13 +205,13 @@ describe('Chat auto-naming', () => {
 		for (let i = 0; i < CHAT_AUTONAME_ATTEMPTS_MAX; i++) namer_replies.push(transient());
 
 		// the fast thread's reply triggers naming, which fails before the slow threads reply
-		let release_slow!: () => void;
-		hold_slow = new Promise((r) => (release_slow = r));
+		const slow_reply = create_deferred<void>();
+		hold_slow = slow_reply.promise;
 		const sent = chat.send_to_all('hello');
 		await wait();
 		assert.strictEqual(namer_calls, 1);
 		assert.strictEqual(chat.init_name_status, 'initial');
-		release_slow();
+		slow_reply.resolve();
 		assert.strictEqual(await sent, 3);
 		await wait();
 		assert.strictEqual(namer_calls, 1, 'the slow replies of the same send do not retry');
@@ -236,13 +233,13 @@ describe('Chat auto-naming', () => {
 
 		// a failure landing after a rename made mid-request
 		const other = create_chat();
-		let release!: () => void;
-		hold_namer = new Promise((r) => (release = r));
+		const namer_reply = create_deferred<void>();
+		hold_namer = namer_reply.promise;
 		namer_replies.push(transient());
 		const sent = send(other);
 		await wait();
 		other.rename('also mine');
-		release();
+		namer_reply.resolve();
 		await sent;
 		await wait();
 		assert.strictEqual(other.init_name_error, null);
@@ -271,13 +268,13 @@ describe('Chat auto-naming', () => {
 
 	test('keeps a rename made while naming is in flight', async () => {
 		const chat = create_chat();
-		let release!: () => void;
-		hold_namer = new Promise((r) => (release = r));
+		const namer_reply = create_deferred<void>();
+		hold_namer = namer_reply.promise;
 		const sent = send(chat);
 		await wait();
 		assert.strictEqual(namer_calls, 1);
 		chat.rename('mine');
-		release();
+		namer_reply.resolve();
 		await sent;
 		await wait();
 		assert.strictEqual(chat.name, 'mine');
@@ -390,12 +387,12 @@ describe('Chat auto-naming across providers', () => {
 		namer_replies.push({ ok: true, name: 'from claude' });
 
 		// the other provider's reply lands first and is passed over
-		let release_slow!: () => void;
-		hold_slow = new Promise((r) => (release_slow = r));
+		const slow_reply = create_deferred<void>();
+		hold_slow = slow_reply.promise;
 		const sent = chat.send_to_all('hello');
 		await wait();
 		assert.strictEqual(namer_calls, 0);
-		release_slow();
+		slow_reply.resolve();
 		assert.strictEqual(await sent, 2);
 		await wait();
 		assert.deepEqual(namer_providers, ['claude']);

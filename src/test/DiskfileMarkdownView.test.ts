@@ -15,15 +15,22 @@ import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_
 import type { MarkdownViewMode } from '#lib/markdown_view_mode.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import {
-	flush_reads,
 	install_fake_disk,
 	open_file_tab,
 	with_file_tab,
-	type FakeDisk
+	type FakeDisk,
+	stub_diskfile_saves,
+	write_externally
 } from './diskfile_test_helpers.ts';
-import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
+import {
+	stub_element_animate,
+	mount_in_app,
+	type_into,
+	click_button,
+	allow_drawer_motion
+} from './mount_test_helpers.ts';
 
 /**
  * The markdown view is the editor view's twin over the same app-level state
@@ -46,7 +53,7 @@ beforeEach(() => {
 	// Ctrl+S is the workbench keymap's (`file_save`), which `Dashboard` runs on `window`
 	window.addEventListener('keydown', run_keymap, { capture: true });
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = stub_diskfile_saves(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
@@ -55,17 +62,6 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	restore_animate();
 });
-
-/**
- * An external write, as the filer broadcasts it (metadata only), with the
- * read of the new content it sets off for a file held eagerly landed.
- */
-const write_externally = async (path: DiskfilePath, contents: string | null): Promise<Diskfile> => {
-	const diskfile = await disk.load(path, contents);
-	await flush_reads();
-	flushSync();
-	return diskfile;
-};
 
 /** An external delete, as the filer broadcasts it. */
 const delete_externally = (path: DiskfilePath): void => {
@@ -86,31 +82,6 @@ const render = (component: Component<any>, props: Record<string, unknown>) => {
 		alert: () => target.querySelector<HTMLElement>('[role="alert"]'),
 		destroy
 	};
-};
-
-const type_into = (textarea: HTMLTextAreaElement, value: string): void => {
-	textarea.value = value;
-	textarea.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
-const click_button = (target: HTMLElement, text: string): void => {
-	const button = Array.from(target.querySelectorAll('button')).find(
-		(b) => to_visible_text(b) === text
-	);
-	assert.ok(button, `a "${text}" button`);
-	button.click();
-	flushSync();
-};
-
-/** Gives the drawer's panel a transition, as a browser with motion allowed computes it. */
-const allow_motion = (): void => {
-	const original = window.getComputedStyle.bind(window);
-	vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
-		el.classList.contains('details-drawer-panel')
-			? ({ transitionDuration: '0.2s' } as CSSStyleDeclaration)
-			: original(el, pseudo)
-	);
 };
 
 /** Toggles the details drawer's setting, as the files header's button does. */
@@ -215,7 +186,7 @@ describe('DiskfileMarkdownView', () => {
 		const a = await disk.load(PATH_A, 'v1');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		type_into(view.textarea()!, 'mine');
-		await write_externally(PATH_A, 'theirs');
+		await write_externally(disk, PATH_A, 'theirs');
 		flushSync();
 		const alert = view.alert();
 		assert.ok(alert);
@@ -532,7 +503,7 @@ describe('DiskfileMarkdownView outline and links', () => {
 		assert.notInclude(view.target.textContent, 'broken links', 'no section without any');
 		type_into(view.textarea()!, '[x](./x.md)');
 		assert.include(view.target.textContent, 'broken links');
-		await write_externally(parse_or_throw(DiskfilePath, '/w/x.md'), '');
+		await write_externally(disk, parse_or_throw(DiskfilePath, '/w/x.md'), '');
 		flushSync();
 		assert.notInclude(view.target.textContent, 'broken links');
 	});
@@ -723,7 +694,7 @@ describe('DiskfileMarkdownView source sync', () => {
 
 		// a disk change shows in the editor, LF, and leaves it clean
 		const CHANGED = CRLF_DOC.replace('one', 'uno');
-		await write_externally(PATH_A, CHANGED);
+		await write_externally(disk, PATH_A, CHANGED);
 		flushSync();
 		assert.strictEqual(view.textarea()!.value, DOC.replace('one', 'uno'));
 		assert.strictEqual(editor_state.current_content, CHANGED);
@@ -744,7 +715,7 @@ describe('DiskfileMarkdownView showing the disk version', () => {
 		const a = await disk.load(PATH_A, '# v1');
 		const view = render(DiskfileMarkdownView, { diskfile: a });
 		type_into(view.textarea()!, DRAFT);
-		await write_externally(PATH_A, DISK);
+		await write_externally(disk, PATH_A, DISK);
 		flushSync();
 		const editor_state = app.diskfiles.get_editor_state(a);
 		assert.isTrue(editor_state.has_conflict);
@@ -937,7 +908,11 @@ describe('DiskfileMarkdownView outline highlight', () => {
 		assert.deepEqual(lit(view.target), ['A*', 'B*!', 'C']);
 
 		// the content shifts down under a still scroll, so the view now shows A's intro
-		await write_externally(PATH_A, '# A\n\nmore intro\n\nintro\n\n## B\n\nbee\n\n# C\n\nsee\n');
+		await write_externally(
+			disk,
+			PATH_A,
+			'# A\n\nmore intro\n\nintro\n\n## B\n\nbee\n\n# C\n\nsee\n'
+		);
 		flushSync();
 		run_frames();
 		assert.deepEqual(lit(view.target), ['A*!', 'B', 'C']);
@@ -1055,7 +1030,7 @@ describe('DiskfileMarkdownView outline highlight', () => {
 	});
 
 	test('a closing drawer measures nothing as its content slides out', async () => {
-		allow_motion();
+		allow_drawer_motion();
 		const a = await disk.load(PATH_A, DOC);
 		set_mode(a, 'preview');
 		const view = render(DiskfileMarkdownView, { diskfile: a });

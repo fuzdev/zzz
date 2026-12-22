@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { test, beforeEach, describe, assert, vi } from 'vitest';
+import { test, beforeEach, describe, assert, vi, type Mock } from 'vitest';
 
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DISKFILE_CONTENT_NOT_LOADED_MESSAGE } from '#lib/diskfile_helpers.ts';
+import type { FrontendRpcApi } from '#lib/intent_spec.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_app_api } from './api_test_helpers.ts';
+import { update_ok } from './diskfile_test_helpers.ts';
 
 /**
  * A diskfile whose content can't be loaded (`content_status` `unloadable` —
@@ -20,7 +22,7 @@ const PATH = parse_or_throw(DiskfilePath, '/w/big.bin');
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
 let app: Frontend;
-let update: ReturnType<typeof vi.fn>;
+let update: Mock<FrontendRpcApi['diskfile_update']>;
 
 const add_diskfile = (content: string | null): Diskfile => {
 	const diskfile = app.diskfiles.add({ path: PATH, source_dir: SOURCE_DIR, content });
@@ -29,11 +31,9 @@ const add_diskfile = (content: string | null): Diskfile => {
 };
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
-	// the real `Diskfiles.update` (the monkeypatch stubs it), over a mocked API
-	delete (app.diskfiles as { update?: unknown }).update;
-	update = vi.fn(() => Promise.resolve({ ok: true, value: null }));
-	(app as any).api = { diskfile_update: update };
+	app = new Frontend();
+	update = vi.fn(({ content }) => Promise.resolve(update_ok(content)));
+	stub_app_api(app, { diskfile_update: update });
 });
 
 describe('a file whose content was not loaded', () => {

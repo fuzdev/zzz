@@ -8,25 +8,20 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { TERMINAL_PANEL_ATTRIBUTE } from '#lib/terminal_panel.ts';
 import { TERMINAL_DISPLAY_TEXT_MAX_LENGTH } from '#lib/action_specs.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import {
-	calls_of,
-	flush,
-	result_error,
-	result_ok,
-	stub_terminal_api,
-	type StubbedTerminalCall
-} from './terminal_test_helpers.ts';
+import { calls_of, stub_terminal_api, type StubbedTerminalCall } from './terminal_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { result_ok, result_error } from './api_test_helpers.ts';
 
 let app: Frontend;
 let calls: Array<StubbedTerminalCall>;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = stub_terminal_api(app);
 });
 
-const last_call = (method: string): StubbedTerminalCall => calls_of(calls, method).at(-1)!;
+const last_call = (method: StubbedTerminalCall['method']): StubbedTerminalCall =>
+	calls_of(calls, method).at(-1)!;
 
 describe('Terminals.create', () => {
 	test('adds a starting terminal, spawns a shell, then types the command', async () => {
@@ -290,7 +285,7 @@ describe('Terminals.restart', () => {
 		await restarting;
 		assert.strictEqual(calls_of(calls, 'terminal_data_send').length, 1);
 
-		old_send.resolve(result_ok());
+		old_send.resolve(result_ok(null));
 		await flush();
 		const new_send = last_call('terminal_data_send');
 		assert.notStrictEqual(new_send, old_send);

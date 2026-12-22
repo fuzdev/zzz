@@ -3,6 +3,7 @@
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, describe, beforeEach, assert } from 'vitest';
 import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
+import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
@@ -19,8 +20,8 @@ import {
 import { Prompt } from '#lib/prompt.svelte.ts';
 import { Part } from '#lib/part.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { content_hash, update_ok, seed_diskfile } from './diskfile_test_helpers.ts';
+import { update_ok, seed_diskfile, read_ok } from './diskfile_test_helpers.ts';
+import { stub_app_api, type ApiResult, result_error } from './api_test_helpers.ts';
 
 const TEST_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/test/');
 
@@ -60,7 +61,7 @@ let test_diskfiles: Map<DiskfilePath, Diskfile>;
 // Setup function to create a real Zzz instance and test diskfiles
 beforeEach(() => {
 	// Create a real Zzz instance
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	test_diskfiles = new Map();
 
 	// Create test diskfiles
@@ -552,8 +553,8 @@ describe('DiskfilePart content still loading', () => {
 
 	/** A prompt with a file part whose content isn't loaded, its read held by the test. */
 	const setup = () => {
-		const read = create_deferred<unknown>();
-		(app as unknown as { api: unknown }).api = { diskfile_read: () => read.promise };
+		const read = create_deferred<ApiResult<'diskfile_read'>>();
+		stub_app_api(app, { diskfile_read: () => read.promise });
 		app.diskfiles.add_initial([
 			{ id: LAZY_PATH, source_dir: TEST_DIR, size: 4, ctime: 1, mtime: 1 }
 		]);
@@ -569,17 +570,7 @@ describe('DiskfilePart content still loading', () => {
 		assert.isTrue(prompt.content_loading);
 
 		const loading = prompt.load_content();
-		read.resolve({
-			ok: true,
-			value: {
-				contents: 'lazy text',
-				unloaded_reason: null,
-				hash: content_hash('lazy text'),
-				size: 9,
-				ctime: 1,
-				mtime: 1
-			}
-		});
+		read.resolve(read_ok('lazy text'));
 		const content = await loading;
 		assert.include(content, 'lazy text');
 		assert.notInclude(content, DISKFILE_CONTENT_LOADING_PLACEHOLDER);
@@ -588,24 +579,14 @@ describe('DiskfilePart content still loading', () => {
 
 	test('load_content reads a failed file once more', async () => {
 		expect_logged_error('[diskfiles] reading /test/lazy.txt failed');
-		const answers = [
-			{ ok: false, error: { code: -32603, message: 'connection lost' } },
-			{
-				ok: true,
-				value: {
-					contents: 'lazy text',
-					unloaded_reason: null,
-					hash: content_hash('lazy text'),
-					size: 9,
-					ctime: 1,
-					mtime: 1
-				}
-			}
+		const answers: Array<ApiResult<'diskfile_read'>> = [
+			result_error(JSONRPC_ERROR_CODES.internal_error, 'connection lost'),
+			read_ok('lazy text')
 		];
 		let reads = 0;
-		(app as unknown as { api: unknown }).api = {
-			diskfile_read: () => Promise.resolve(answers[reads++])
-		};
+		stub_app_api(app, {
+			diskfile_read: () => Promise.resolve(answers[reads++]!)
+		});
 		app.diskfiles.add_initial([
 			{ id: LAZY_PATH, source_dir: TEST_DIR, size: 4, ctime: 1, mtime: 1 }
 		]);

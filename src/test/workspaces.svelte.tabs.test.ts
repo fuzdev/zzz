@@ -5,11 +5,10 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
 import { seed_diskfile } from './diskfile_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
 
 /** Each project's workspace has its own editor groups and tabs, swapped with it and parked on close. */
 
@@ -22,26 +21,13 @@ const A_X = at('/a/x.txt');
 const A_Y = at('/a/y.txt');
 const B_Z = at('/b/z.txt');
 
-const plain_info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
-	root,
-	name: root,
-	opened_at: '2026-12-05T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev: 1
-});
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/z/';
-	app.projects.add(plain_info(A));
-	app.projects.add(plain_info(B));
+	app.projects.add(create_project_info(A));
+	app.projects.add(create_project_info(B));
 	write_diskfile(app, A_X, A);
 	write_diskfile(app, A_Y, A);
 	write_diskfile(app, B_Z, B);
@@ -151,7 +137,7 @@ test('closing a project parks its workspace, tabs and layout, and reopening rest
 	await Promise.resolve();
 	assert.isFalse(app.diskfiles.is_acquired(A_X), 'a parked tab holds nothing');
 
-	app.projects.add(plain_info(A));
+	app.projects.add(create_project_info(A));
 	app.intents.project_activate({ root: A });
 	const restored = app.workspaces.get(A)!;
 	assert.strictEqual(restored.active_group.id, a_group_id);
@@ -164,7 +150,7 @@ test('closing a project parks its workspace, tabs and layout, and reopening rest
 test("each project's tab of a file keeps its own compare, under a nested root", () => {
 	const N = dir('/a/n/');
 	const N_F = at('/a/n/f.txt');
-	app.projects.add(plain_info(N));
+	app.projects.add(create_project_info(N));
 	write_diskfile(app, N_F, N);
 	app.intents.tab_open({ tab: { kind: 'file', path: N_F }, permanent: true });
 	const a_tab = app.editor.active_group.get({ kind: 'file', path: N_F })!;
@@ -187,8 +173,8 @@ test("parking a project's tabs keeps their view state for its reopen, while a pa
 	const Q = dir('/p/q/');
 	const Q_F = at('/p/q/f.txt');
 	const address = { kind: 'file', path: Q_F } as const;
-	app.projects.add(plain_info(P));
-	app.projects.add(plain_info(Q));
+	app.projects.add(create_project_info(P));
+	app.projects.add(create_project_info(Q));
 	const f = write_diskfile(app, Q_F, Q);
 	app.intents.project_activate({ root: Q });
 	app.intents.tab_open({ tab: address, permanent: true });
@@ -201,7 +187,7 @@ test("parking a project's tabs keeps their view state for its reopen, while a pa
 	app.projects.remove_by_root(Q);
 
 	assert.strictEqual(seed_diskfile(app, Q_F), f, 'the parent root still covers it');
-	app.projects.add(plain_info(Q));
+	app.projects.add(create_project_info(Q));
 	app.intents.project_activate({ root: Q });
 	const restored = app.editor.active_group.get(address)!;
 	assert.notStrictEqual(restored, tab, 'a new cell, from the parked JSON');
@@ -226,7 +212,7 @@ test("parking the shown project's workspace takes its shown tab's positions firs
 
 	app.projects.remove_by_root(A);
 
-	app.projects.add(plain_info(A));
+	app.projects.add(create_project_info(A));
 	app.intents.project_activate({ root: A });
 	const restored = app.editor.active_group.get({ kind: 'file', path: A_X })!;
 	assert.deepEqual(restored.text_position, position);
@@ -238,7 +224,7 @@ test("a rename follows a closed project's parked tab", () => {
 
 	app.editor.move_path(A_X, A_Y);
 
-	app.projects.add(plain_info(A));
+	app.projects.add(create_project_info(A));
 	app.intents.project_activate({ root: A });
 	assert.deepEqual(tab_paths(), [A_Y]);
 	assert.strictEqual(app.diskfiles.selected_path, A_Y);
@@ -251,7 +237,7 @@ test("a rename onto a parked tab's address keeps the tab already there", () => {
 
 	app.editor.move_path(A_X, A_Y);
 
-	app.projects.add(plain_info(A));
+	app.projects.add(create_project_info(A));
 	app.intents.project_activate({ root: A });
 	assert.deepEqual(tab_paths(), [A_Y]);
 	assert.strictEqual(app.diskfiles.selected_path, A_Y);

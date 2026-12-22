@@ -11,7 +11,6 @@ import { Part } from '#lib/part.svelte.ts';
 import { Thread } from '#lib/thread.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 let app: Frontend;
@@ -20,7 +19,7 @@ let restore_animate: () => void;
 
 beforeEach(() => {
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();

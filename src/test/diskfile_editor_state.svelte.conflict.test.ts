@@ -10,7 +10,6 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	answer_update,
 	flush_reads,
@@ -55,7 +54,7 @@ const defer_update = () => {
 };
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	diskfile = app.diskfiles.add({ path: PATH, source_dir: SOURCE_DIR, content: 'v1' });
 	editor_state = app.diskfiles.get_editor_state(diskfile);

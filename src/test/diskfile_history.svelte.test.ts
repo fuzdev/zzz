@@ -8,8 +8,6 @@ import { DiskfileHistory } from '#lib/diskfile_history.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 // Test data
 const TEST_PATH = parse_or_throw(DiskfilePath, '/path/to/file.txt');
 const TEST_CONTENT = 'Test content';
@@ -21,7 +19,7 @@ describe('DiskfileHistory', () => {
 
 	beforeEach(() => {
 		// Create a real Zzz instance for each test
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 
 		// Create a fresh history instance for each test with the real Zzz instance
 		history = new DiskfileHistory({

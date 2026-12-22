@@ -2,7 +2,8 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
-import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
+import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
+import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { flushSync } from 'svelte';
 
 import {
@@ -18,13 +19,15 @@ import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { confirm_unload_with_unsaved_changes, to_file_directories } from '#lib/diskfile_helpers.ts';
 
 import { to_file_tab_address } from '#lib/tab_address.ts';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
 	type FakeDisk,
-	seed_diskfile
+	seed_diskfile,
+	update_ok,
+	read_ok
 } from './diskfile_test_helpers.ts';
+import { result_error, stub_app_api } from './api_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/ws/');
 const PATH_A = parse_or_throw(DiskfilePath, '/ws/a.txt');
@@ -72,7 +75,7 @@ const count_by_path = (path: DiskfilePath): number => {
 };
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 
@@ -478,7 +481,6 @@ describe('delete with a tab keeps the file', () => {
 		assert.ok(a);
 		app.diskfiles.select(a.path, true);
 		const editor_state = app.diskfiles.get_editor_state(a);
-		delete (app.diskfiles as { update?: unknown }).update;
 		filer_change('delete', PATH_A);
 		assert.isFalse(editor_state.has_unsaved_edits);
 		assert.isTrue(editor_state.can_save);
@@ -964,16 +966,16 @@ describe('path_relative', () => {
 describe('create_file', () => {
 	test('creates in the active project through `diskfile_create`, never `diskfile_update`', async () => {
 		const calls: Array<[string, unknown]> = [];
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: (input: unknown) => {
 				calls.push(['diskfile_create', input]);
 				return Promise.resolve({ ok: true, value: null });
 			},
 			diskfile_update: (input: unknown) => {
 				calls.push(['diskfile_update', input]);
-				return Promise.resolve({ ok: true, value: null });
+				return Promise.resolve(update_ok(''));
 			}
-		};
+		});
 		app.zzz_dir = parse_or_throw(SerializableDisknode.def.source_dir, '/zzz/');
 		app.projects.add({ root: SOURCE_DIR });
 
@@ -989,12 +991,12 @@ describe('create_file', () => {
 		const calls: Array<unknown> = [];
 		const setup_registry = () => {
 			calls.length = 0;
-			(app as any).api = {
+			stub_app_api(app, {
 				diskfile_create: (input: unknown) => {
 					calls.push(input);
 					return Promise.resolve({ ok: true, value: null });
 				}
-			};
+			});
 			app.zzz_dir = parse_or_throw(SerializableDisknode.def.source_dir, '/zzz/');
 			return app.projects.add({ root: DEV, kind: 'registry', focused: [APP, SITE] });
 		};
@@ -1036,7 +1038,7 @@ describe('create_file', () => {
 		test('a folder whose files would be refused is refused too', async () => {
 			setup_registry();
 			const folders: Array<unknown> = [];
-			(app as any).api.directory_create = (input: unknown) => {
+			app.api.directory_create = (input: unknown) => {
 				folders.push(input);
 				return Promise.resolve({ ok: true, value: null });
 			};
@@ -1056,12 +1058,12 @@ describe('create_file', () => {
 
 	test('refuses when no project is open', async () => {
 		const calls: Array<unknown> = [];
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: (input: unknown) => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
 			}
-		};
+		});
 		app.zzz_dir = parse_or_throw(SerializableDisknode.def.source_dir, '/zzz/');
 		assert.isNull(app.diskfiles.new_files_dir);
 
@@ -1076,7 +1078,7 @@ describe('create_file', () => {
 
 	test('refuses a whitespace-only name without calling the backend', async () => {
 		const calls: Array<unknown> = [];
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: (input: unknown) => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
@@ -1085,7 +1087,7 @@ describe('create_file', () => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
 			}
-		};
+		});
 		app.projects.add({ root: SOURCE_DIR });
 
 		for (const create of [
@@ -1104,7 +1106,7 @@ describe('create_file', () => {
 
 	test('trims the name', async () => {
 		const calls: Array<unknown> = [];
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: (input: unknown) => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
@@ -1113,7 +1115,7 @@ describe('create_file', () => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
 			}
-		};
+		});
 		app.projects.add({ root: SOURCE_DIR });
 
 		await app.diskfiles.create_file(' new.txt\n');
@@ -1123,17 +1125,17 @@ describe('create_file', () => {
 	});
 
 	test('surfaces an existing file as "already exists"', async () => {
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: () =>
 				Promise.resolve({
 					ok: false,
 					error: {
-						code: -32004,
+						code: JSONRPC_ERROR_CODES.conflict,
 						message: 'failed to create file: Path already exists: /ws/taken.txt',
 						data: { reason: 'already_exists' }
 					}
 				})
-		};
+		});
 		app.projects.add({ root: SOURCE_DIR });
 
 		const error = await app.diskfiles.create_file('taken.txt').then(
@@ -1147,13 +1149,14 @@ describe('create_file', () => {
 
 describe('delete', () => {
 	test('throws the backend error when the delete fails', async () => {
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_delete: () =>
-				Promise.resolve({
-					ok: false,
-					error: { code: -32003, message: 'permission denied: /ws/a.txt' }
-				})
-		};
+				Promise.resolve(
+					result_error(JSONRPC_ERROR_CODES.forbidden, 'permission denied: /ws/a.txt', {
+						reason: 'permission_denied'
+					})
+				)
+		});
 
 		const error = await app.diskfiles.delete(PATH_A).then(
 			() => null,
@@ -1165,12 +1168,12 @@ describe('delete', () => {
 
 	test('resolves when the delete succeeds', async () => {
 		const calls: Array<unknown> = [];
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_delete: (input: unknown) => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
 			}
-		};
+		});
 
 		await app.diskfiles.delete(PATH_A);
 		assert.deepEqual(calls, [{ path: PATH_A }]);
@@ -1297,12 +1300,13 @@ describe('EditorArea.handle_modified', () => {
 
 describe('create_file selects the new file', () => {
 	const setup = (on_create?: () => void) => {
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: () => {
 				on_create?.();
 				return Promise.resolve({ ok: true, value: null });
-			}
-		};
+			},
+			diskfile_read: () => Promise.resolve(read_ok(''))
+		});
 		app.projects.add({ root: SOURCE_DIR });
 		app.diskfiles.add_initial([create_disknode(PATH_A)]);
 		const a = seed_diskfile(app, PATH_A);
@@ -1312,10 +1316,6 @@ describe('create_file selects the new file', () => {
 	};
 
 	test('when its `filer_change` arrives after the response', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		const a = setup();
 
 		await app.diskfiles.create_file('b.txt');
@@ -1334,10 +1334,6 @@ describe('create_file selects the new file', () => {
 	});
 
 	test('selecting a chat tab before it arrives keeps the chat selected', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		const a = setup();
 		const chat = app.chats.add();
 		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
@@ -1350,10 +1346,6 @@ describe('create_file selects the new file', () => {
 	});
 
 	test("a project switch before it arrives still opens it in the creating project's strip", async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		const a = setup();
 		const OTHER = parse_or_throw(DiskfileDirectoryPath, '/other/');
 		app.projects.add({ root: OTHER });
@@ -1378,13 +1370,13 @@ describe('create_file selects the new file', () => {
 	test('its project closed during the create, under a parent root, opens no tab', async () => {
 		const CHILD = parse_or_throw(DiskfileDirectoryPath, '/ws/c/');
 		const NEW = parse_or_throw(DiskfilePath, '/ws/c/n.txt');
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: () => {
 				filer_change('add', NEW);
 				app.projects.remove_by_root(CHILD);
 				return Promise.resolve({ ok: true, value: null });
 			}
-		};
+		});
 		app.projects.add({ root: SOURCE_DIR });
 		app.projects.add({ root: CHILD });
 		app.intents.project_activate({ root: CHILD });
@@ -1409,10 +1401,6 @@ describe('create_file selects the new file', () => {
 	});
 
 	test('only once — a later re-add of the path by another tool does not select it', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		const a = setup(() => filer_change('add', PATH_B));
 		await app.diskfiles.create_file('b.txt');
 		app.diskfiles.select(a.path);
@@ -1425,10 +1413,6 @@ describe('create_file selects the new file', () => {
 
 	for (const filename of ['./b.txt', 'sub/../b.txt', '/b.txt', 'sub//../b.txt']) {
 		test(`a name the backend normalizes (${filename}) is selected by its normalized path`, async () => {
-			allow_logged_error(
-				'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-				"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-			);
 			setup();
 
 			await app.diskfiles.create_file(filename);
@@ -1439,13 +1423,9 @@ describe('create_file selects the new file', () => {
 	}
 
 	test('a selection during the round trip keeps it, whenever the file arrives', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		for (const arrived_first of [false, true]) {
 			app.dispose();
-			app = monkeypatch_zzz_for_tests(new Frontend());
+			app = new Frontend();
 			disk = install_fake_disk(app, SOURCE_DIR);
 			let chat_id = null as Uuid | null;
 			setup(() => {
@@ -1469,10 +1449,6 @@ describe('create_file selects the new file', () => {
 	});
 
 	test('a selection away and back during the round trip keeps it', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		const a = setup(() => {
 			const chat = app.chats.add();
 			app.intents.tab_open({ tab: { kind: 'chat', id: chat.id }, permanent: true });
@@ -1489,10 +1465,6 @@ describe('create_file selects the new file', () => {
 	});
 
 	test('closing a tab that isn’t selected keeps the pending selection', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/b.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		setup();
 		app.diskfiles.add_initial([create_disknode(PATH_C)]);
 		app.diskfiles.select(PATH_C, true);
@@ -1531,7 +1503,7 @@ describe('create_file selects the new file', () => {
 		];
 		for (const [name, change_tab] of scenarios) {
 			app.dispose();
-			app = monkeypatch_zzz_for_tests(new Frontend());
+			app = new Frontend();
 			disk = install_fake_disk(app, SOURCE_DIR);
 			setup();
 			const a_tab = app.editor.active_group.selected_tab;
@@ -1567,10 +1539,6 @@ describe('create_file selects the new file', () => {
 	});
 
 	test('the next create replaces the pending selection', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /ws/c.txt failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		setup();
 		await app.diskfiles.create_file('b.txt');
 		await app.diskfiles.create_file('c.txt');
@@ -1585,10 +1553,10 @@ describe('create_file selects the new file', () => {
 
 	test('a failed create selects nothing', async () => {
 		const a = setup();
-		(app as any).api = {
+		stub_app_api(app, {
 			diskfile_create: () =>
 				Promise.resolve({ ok: false, error: { code: -32603, message: 'nope' } })
-		};
+		});
 
 		await app.diskfiles.create_file('b.txt').catch(() => {});
 		filer_change('add', PATH_B);
@@ -1600,12 +1568,12 @@ describe('create_file selects the new file', () => {
 describe('create_directory', () => {
 	test('creates in the active project', async () => {
 		const calls: Array<unknown> = [];
-		(app as any).api = {
+		stub_app_api(app, {
 			directory_create: (input: unknown) => {
 				calls.push(input);
 				return Promise.resolve({ ok: true, value: null });
 			}
-		};
+		});
 		app.projects.add({ root: SOURCE_DIR });
 
 		await app.diskfiles.create_directory('sub/dir');
@@ -1614,9 +1582,9 @@ describe('create_directory', () => {
 	});
 
 	test('refuses when no project is open', async () => {
-		(app as any).api = {
+		stub_app_api(app, {
 			directory_create: () => Promise.resolve({ ok: true, value: null })
-		};
+		});
 
 		const error = await app.diskfiles.create_directory('sub').then(
 			() => null,
@@ -1627,13 +1595,16 @@ describe('create_directory', () => {
 	});
 
 	test('throws the backend error instead of swallowing it', async () => {
-		(app as any).api = {
+		stub_app_api(app, {
 			directory_create: () =>
-				Promise.resolve({
-					ok: false,
-					error: { code: -32003, message: 'failed to create directory: permission denied' }
-				})
-		};
+				Promise.resolve(
+					result_error(
+						JSONRPC_ERROR_CODES.forbidden,
+						'failed to create directory: permission denied',
+						{ reason: 'permission_denied' }
+					)
+				)
+		});
 		app.projects.add({ root: SOURCE_DIR });
 
 		const error = await app.diskfiles.create_directory('sub').then(
@@ -1645,17 +1616,17 @@ describe('create_directory', () => {
 	});
 
 	test('surfaces a taken name as "already exists"', async () => {
-		(app as any).api = {
+		stub_app_api(app, {
 			directory_create: () =>
 				Promise.resolve({
 					ok: false,
 					error: {
-						code: -32004,
+						code: JSONRPC_ERROR_CODES.conflict,
 						message: 'failed to create directory: Path already exists: /ws/taken',
 						data: { reason: 'already_exists' }
 					}
 				})
-		};
+		});
 		app.projects.add({ root: SOURCE_DIR });
 
 		const error = await app.diskfiles.create_directory('taken').then(

@@ -21,8 +21,6 @@ import { Cell, type CellOptions } from '#lib/cell.svelte.ts';
 import { CellJson } from '#lib/cell_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 // Constants for testing
 const TEST_ID = create_uuid();
 const TEST_DATETIME = get_datetime_now();
@@ -54,7 +52,7 @@ let app: Frontend;
 
 beforeEach(() => {
 	// Create a real Zzz instance for each test
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	vi.clearAllMocks();
 });
 

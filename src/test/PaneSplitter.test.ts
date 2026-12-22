@@ -1,64 +1,51 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import PaneSplitter from '#lib/PaneSplitter.svelte';
 import type { PaneName } from '#lib/action_specs.ts';
 import { PANE_SIZES } from '#lib/workspace.svelte.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { type MountedInApp, mount_in_app } from './mount_test_helpers.ts';
 
 /** The splitter beside a side pane: keys and drags resize it through `pane_resize`. */
 
 let app: Frontend;
-let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
+let mounted: MountedInApp;
+const cleanups: Array<() => void> = [];
 let previews: Array<number | null>;
 /** The size the pane renders at, as `Dashboard` measures it — `null` for the app's own. */
 let rendered: number | null;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
-	target = document.createElement('div');
-	document.body.append(target);
+	app = new Frontend();
 	previews = [];
 	rendered = null;
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 });
 
 const render = (pane: PaneName): HTMLElement => {
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: {
-			app,
-			component: PaneSplitter,
-			props: {
-				pane,
-				get size() {
-					return (
-						rendered ??
-						(pane === 'sidebar'
-							? app.workspace.panes.sidebar.size
-							: pane === 'auxbar'
-								? app.workspace.panes.auxbar.size
-								: app.workspace.panes.panel.size)
-					);
-				},
-				label: `resize the ${pane}`,
-				onpreview: (w: number | null) => previews.push(w)
-			}
-		}
+	mounted = mount_in_app(app, cleanups, PaneSplitter, {
+		pane,
+		get size() {
+			return (
+				rendered ??
+				(pane === 'sidebar'
+					? app.workspace.panes.sidebar.size
+					: pane === 'auxbar'
+						? app.workspace.panes.auxbar.size
+						: app.workspace.panes.panel.size)
+			);
+		},
+		label: `resize the ${pane}`,
+		onpreview: (w: number | null) => previews.push(w)
 	});
-	flushSync();
-	const el = target.querySelector<HTMLElement>('[role="separator"]');
+	const el = mounted.target.querySelector<HTMLElement>('[role="separator"]');
 	assert.ok(el);
 	// jsdom has no pointer capture
 	el.setPointerCapture = () => undefined;
@@ -194,9 +181,7 @@ describe('PaneSplitter', () => {
 		const start = app.workspace.panes.sidebar.size;
 		pointer(el, 'pointerdown', 100);
 		pointer(el, 'pointermove', 140);
-		void unmount(mounted!);
-		mounted = null;
-		flushSync();
+		mounted.destroy();
 		assert.deepEqual(previews, [start + 40, null]);
 		assert.strictEqual(app.workspace.panes.sidebar.size, start);
 		assert.deepEqual(resizes(), []);

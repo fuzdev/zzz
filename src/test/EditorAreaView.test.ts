@@ -10,7 +10,6 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
 
@@ -66,7 +65,7 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(async () => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverFake);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	// a backend with a filesystem, so a file tab shows its file and nothing pings
 	app.capabilities.backend = {

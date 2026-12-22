@@ -16,7 +16,6 @@ import {
 	to_diskfile_index_mismatches
 } from '#lib/diskfiles.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
@@ -39,7 +38,7 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, REPO);
 	app.projects.add({
 		root: DEV_ROOT,

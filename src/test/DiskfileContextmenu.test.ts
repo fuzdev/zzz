@@ -13,16 +13,16 @@ import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 
 import DiskfileContextmenuHarness from './DiskfileContextmenuHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
-	content_hash,
 	install_fake_disk,
 	type FakeDisk,
 	open_file_tab,
-	seed_diskfile
+	seed_diskfile,
+	read_ok
 } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
+import { stub_app_api } from './api_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
@@ -33,7 +33,7 @@ const cleanups: Array<() => void> = [];
 // jsdom has no `ResizeObserver`, which the menu's size bindings use
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
@@ -146,22 +146,12 @@ describe('DiskfileContextmenu copy file content', () => {
 			configurable: true
 		});
 		const read_paths: Array<string> = [];
-		(app as unknown as { api: unknown }).api = {
+		stub_app_api(app, {
 			diskfile_read: ({ path }: { path: string }) => {
 				read_paths.push(path);
-				return Promise.resolve({
-					ok: true,
-					value: {
-						contents: 'lazy text',
-						unloaded_reason: null,
-						hash: content_hash('lazy text'),
-						size: 9,
-						ctime: 1,
-						mtime: 1
-					}
-				});
+				return Promise.resolve(read_ok('lazy text'));
 			}
-		};
+		});
 		const path = parse_or_throw(DiskfilePath, '/w/lazy.txt');
 		app.diskfiles.add_initial([{ id: path, source_dir: SOURCE_DIR, size: 9, ctime: 1, mtime: 1 }]);
 		const diskfile = seed_diskfile(app, path)!;
@@ -214,20 +204,9 @@ describe('DiskfileContextmenu copy file content', () => {
 			value: { writeText: write_text },
 			configurable: true
 		});
-		(app as unknown as { api: unknown }).api = {
-			diskfile_read: () =>
-				Promise.resolve({
-					ok: true,
-					value: {
-						contents: 'lazy text',
-						unloaded_reason: null,
-						hash: content_hash('lazy text'),
-						size: 9,
-						ctime: 1,
-						mtime: 1
-					}
-				})
-		};
+		stub_app_api(app, {
+			diskfile_read: () => Promise.resolve(read_ok('lazy text'))
+		});
 		const path = parse_or_throw(DiskfilePath, '/w/lazy.txt');
 		app.diskfiles.add_initial([{ id: path, source_dir: SOURCE_DIR, size: 9, ctime: 1, mtime: 1 }]);
 		const target = render(seed_diskfile(app, path)!);
@@ -259,24 +238,14 @@ describe('DiskfileContextmenu copy file content', () => {
 			configurable: true
 		});
 		let read_count = 0;
-		(app as unknown as { api: unknown }).api = {
+		stub_app_api(app, {
 			diskfile_read: () =>
 				Promise.resolve(
 					++read_count === 1
 						? { ok: false, error: { code: -32603, message: 'connection lost' } }
-						: {
-								ok: true,
-								value: {
-									contents: 'lazy text',
-									unloaded_reason: null,
-									hash: content_hash('lazy text'),
-									size: 9,
-									ctime: 1,
-									mtime: 1
-								}
-							}
+						: read_ok('lazy text')
 				)
-		};
+		});
 		const path = parse_or_throw(DiskfilePath, '/w/lazy.txt');
 		app.diskfiles.add_initial([{ id: path, source_dir: SOURCE_DIR, size: 9, ctime: 1, mtime: 1 }]);
 		const target = render(seed_diskfile(app, path)!);
@@ -333,22 +302,12 @@ describe('DiskfileContextmenu on a file nothing holds', () => {
 			configurable: true
 		});
 		const read_paths: Array<string> = [];
-		(app as unknown as { api: unknown }).api = {
+		stub_app_api(app, {
 			diskfile_read: ({ path }: { path: string }) => {
 				read_paths.push(path);
-				return Promise.resolve({
-					ok: true,
-					value: {
-						contents: 'lazy text',
-						unloaded_reason: null,
-						hash: content_hash('lazy text'),
-						size: 9,
-						ctime: 1,
-						mtime: 1
-					}
-				});
+				return Promise.resolve(read_ok('lazy text'));
 			}
-		};
+		});
 		const path = parse_or_throw(DiskfilePath, '/w/lazy.txt');
 		app.diskfiles.add_initial([{ id: path, source_dir: SOURCE_DIR, size: 9, ctime: 1, mtime: 1 }]);
 		const target = render({ path } as Diskfile);

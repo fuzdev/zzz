@@ -5,6 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 
 import PickerHarness from './PickerHarness.svelte';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { type_into } from './mount_test_helpers.ts';
 
 const cleanups: Array<() => void> = [];
 
@@ -52,12 +53,6 @@ const key = (input: HTMLInputElement, k: string): KeyboardEvent => {
 	return event;
 };
 
-const type = (input: HTMLInputElement, text: string): void => {
-	input.value = text;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
 const ITEMS = [{ id: 'alpha' }, { id: 'beta' }, { id: 'alphabet' }];
 
 describe('Picker active row', () => {
@@ -85,7 +80,7 @@ describe('Picker active row', () => {
 		key(input, 'ArrowUp');
 		key(input, 'ArrowUp');
 		assert.strictEqual(active_text(target), 'alphabet');
-		type(input, 'alph');
+		type_into(input, 'alph');
 		assert.strictEqual(active_text(target), 'alpha');
 		key(input, 'ArrowDown');
 		assert.strictEqual(active_text(target), 'alphabet');
@@ -99,7 +94,7 @@ describe('Picker active row', () => {
 		key(input, 'ArrowDown');
 		assert.isTrue(key(input, 'Enter').defaultPrevented);
 		assert.deepEqual(picked, ['beta']);
-		type(input, 'nothing');
+		type_into(input, 'nothing');
 		assert.isFalse(input.hasAttribute('aria-activedescendant'));
 		assert.isFalse(key(input, 'Enter').defaultPrevented);
 		assert.deepEqual(picked, ['beta']);

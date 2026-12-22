@@ -9,31 +9,21 @@ import { Thread } from '#lib/thread.svelte.ts';
 import { Turn } from '#lib/turn.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
 	type FakeDisk,
 	seed_diskfile
 } from './diskfile_test_helpers.ts';
+import { stub_pending_completions, type PendingCompletion } from './api_test_helpers.ts';
 
 let app: Frontend;
-let signals: Array<AbortSignal | undefined>;
+let calls: Array<PendingCompletion>;
 let thread: Thread;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] })
-	);
-	signals = [];
-	// a `completion_create` that stays in flight until aborted
-	(app as unknown as { api: unknown }).api = {
-		completion_create: (_input: unknown, options?: { signal?: AbortSignal }) =>
-			new Promise<void>((resolve) => {
-				signals.push(options?.signal);
-				options?.signal?.addEventListener('abort', () => resolve());
-			})
-	};
+	app = new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] });
+	calls = stub_pending_completions(app);
 	thread = app.threads.add_thread(new Thread({ app, json: { model_name: 'test-model' } }));
 });
 
@@ -78,13 +68,13 @@ describe('Turn.remove_part', () => {
 		// a user turn's part isn't streamed into
 		user_turn.remove_part(user_turn.part_ids[0]!);
 		assert.ok(thread.pending);
-		assert.ok(!signals[0]!.aborted);
+		assert.ok(!calls[0]!.signal!.aborted);
 
 		assert.ok(assistant_turn.remove_part(assistant_turn.completion_part!.id));
 
 		assert.ok(!thread.pending);
 		assert.ok(assistant_turn.cancelled);
-		assert.ok(signals[0]!.aborted);
+		assert.ok(calls[0]!.signal!.aborted);
 		assert.strictEqual(await sent, assistant_turn);
 	});
 
@@ -105,7 +95,7 @@ describe('Turn.remove_part', () => {
 
 		assert.ok(!idle_turn.cancelled);
 		assert.ok(thread.pending);
-		assert.ok(!signals[0]!.aborted);
+		assert.ok(!calls[0]!.signal!.aborted);
 		thread.cancel_pending();
 	});
 });

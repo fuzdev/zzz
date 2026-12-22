@@ -16,7 +16,6 @@ import {
 	type DiskfileTreeSource
 } from '#lib/diskfile_tree_state.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { outline, write_diskfile } from './diskfile_tree_test_helpers.ts';
 import { seed_diskfile } from './diskfile_test_helpers.ts';
 
@@ -264,7 +263,7 @@ describe('DiskfileTreeState', () => {
 	let app: Frontend;
 
 	beforeEach(() => {
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 		app.zzz_dir = '/w/';
 	});
 
@@ -680,7 +679,7 @@ describe('DiskfileTreeState', () => {
 
 describe('DiskfileTreeState.move_path', () => {
 	test("a renamed file's active row follows it, any other active row stays", () => {
-		const app = monkeypatch_zzz_for_tests(new Frontend());
+		const app = new Frontend();
 		const tree = app.diskfiles.explorer.tree;
 		tree.active_key = to_diskfile_tree_row_key('/w/', '/w/a/x.txt');
 		tree.move_path('/w/a/x.txt', '/w/a/y.txt');

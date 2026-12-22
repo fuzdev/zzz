@@ -9,7 +9,6 @@ import DiskfilePickerDialog, {
 	create_diskfile_picker_sorters
 } from '#lib/DiskfilePickerDialog.svelte';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub, write_diskfile } from './diskfile_tree_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
 
@@ -18,7 +17,7 @@ const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 interface FileSpec {

@@ -8,7 +8,6 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { Thread } from '#lib/thread.svelte.ts';
 import { Turn } from '#lib/turn.svelte.ts';
 import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
-import type { CompletionRequest } from '#lib/completion_types.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { create_frontend_action_handlers } from '#lib/frontend_action_handlers.ts';
 import type { FrontendActionHandlers } from '#lib/frontend_action_types.ts';
@@ -19,49 +18,22 @@ import {
 } from '@fuzdev/fuz_app/actions/transports_ws.ts';
 import { JSONRPC_ERROR_CODES, ThrownJsonrpcError } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { content_hash, seed_diskfile } from './diskfile_test_helpers.ts';
-
-/** A stubbed `completion_create` call, resolved manually by the test. */
-interface StubbedCall {
-	completion_request: CompletionRequest;
-	signal: AbortSignal | undefined;
-	resolve: () => void;
-}
+import { seed_diskfile, read_ok } from './diskfile_test_helpers.ts';
+import {
+	stub_pending_completions,
+	type PendingCompletion,
+	type ApiResult
+} from './api_test_helpers.ts';
 
 let app: Frontend;
-let calls: Array<StubbedCall>;
+let calls: Array<PendingCompletion>;
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/test/');
 const FILE_PATH = parse_or_throw(DiskfilePath, '/test/notes.txt');
 
-/**
- * Replaces `app.api` with a stub whose `completion_create` stays in flight until
- * the test resolves it — or until the caller aborts, mirroring the WS client.
- */
-const stub_api = (target: Frontend): void => {
-	(target as unknown as { api: unknown }).api = {
-		completion_create: (
-			input: { completion_request: CompletionRequest },
-			options?: { signal?: AbortSignal }
-		) =>
-			new Promise<void>((resolve) => {
-				calls.push({
-					completion_request: input.completion_request,
-					signal: options?.signal,
-					resolve
-				});
-				options?.signal?.addEventListener('abort', () => resolve());
-			})
-	};
-};
-
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] })
-	);
-	calls = [];
-	stub_api(app);
+	app = new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] });
+	calls = stub_pending_completions(app);
 });
 
 const create_thread = (): Thread =>
@@ -186,9 +158,7 @@ describe('a completion in flight when the socket drops', () => {
 		// a real `api` over the ws transport, on a connection that's up when the
 		// request goes out and then closes — fuz_app's client rejects in-flight
 		// requests on close (they can't be correlated after a reconnect)
-		const live = monkeypatch_zzz_for_tests(
-			new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] })
-		);
+		const live = new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] });
 		let reject_request: ((error: unknown) => void) | undefined;
 		const connection: WebsocketRpcConnection = {
 			connected: true,
@@ -233,13 +203,9 @@ describe('a completion in flight when the socket drops', () => {
 describe('a file part still loading when sent', () => {
 	/** A turn whose file part's content isn't loaded yet, its read held by the test. */
 	const setup = () => {
-		const read = create_deferred<unknown>();
+		const read = create_deferred<ApiResult<'diskfile_read'>>();
 		const read_paths: Array<string> = [];
-		(app.api as unknown as Record<string, unknown>).diskfile_read = ({
-			path
-		}: {
-			path: string;
-		}) => {
+		app.api.diskfile_read = ({ path }) => {
 			read_paths.push(path);
 			return read.promise;
 		};
@@ -262,17 +228,7 @@ describe('a file part still loading when sent', () => {
 		assert.strictEqual(calls.length, 0, 'waits for the content');
 		assert.deepEqual(read_paths, [FILE_PATH]);
 
-		read.resolve({
-			ok: true,
-			value: {
-				contents: 'file text',
-				unloaded_reason: null,
-				hash: content_hash('file text'),
-				size: 9,
-				ctime: 1,
-				mtime: 1
-			}
-		});
+		read.resolve(read_ok('file text'));
 		await wait();
 		assert.strictEqual(calls.length, 1);
 		assert.deepEqual(calls[0]!.completion_request.completion_messages, [
@@ -354,17 +310,7 @@ describe('a file part still loading when sent', () => {
 		const sent = thread.send_message('hi');
 		const assistant_turn = Array.from(thread.turns.by_id.values()).at(-1)!;
 		thread.cancel_pending();
-		read.resolve({
-			ok: true,
-			value: {
-				contents: 'file text',
-				unloaded_reason: null,
-				hash: content_hash('file text'),
-				size: 9,
-				ctime: 1,
-				mtime: 1
-			}
-		});
+		read.resolve(read_ok('file text'));
 		assert.strictEqual(await sent, assistant_turn);
 		assert.ok(assistant_turn.cancelled);
 		assert.strictEqual(calls.length, 0);
@@ -372,22 +318,12 @@ describe('a file part still loading when sent', () => {
 });
 
 describe('a file part whose read failed when sent', () => {
-	type ReadResult = { ok: true; value: unknown } | { ok: false; error: unknown };
+	type ReadResult = ApiResult<'diskfile_read'>;
 	const failed = (message: string): ReadResult => ({
 		ok: false,
 		error: { code: -32603, message }
 	});
-	const LOADED: ReadResult = {
-		ok: true,
-		value: {
-			contents: 'file text',
-			unloaded_reason: null,
-			hash: content_hash('file text'),
-			size: 9,
-			ctime: 1,
-			mtime: 1
-		}
-	};
+	const LOADED: ReadResult = read_ok('file text');
 	const OTHER_PATH = parse_or_throw(DiskfilePath, '/test/other.txt');
 
 	/**
@@ -398,11 +334,7 @@ describe('a file part whose read failed when sent', () => {
 		const answers: Array<(result: ReadResult) => void> = [];
 		const read_paths: Array<string> = [];
 		const seen: Set<string> = new Set();
-		(app.api as unknown as Record<string, unknown>).diskfile_read = ({
-			path
-		}: {
-			path: string;
-		}) => {
+		app.api.diskfile_read = ({ path }) => {
 			read_paths.push(path);
 			if (!seen.has(path)) {
 				seen.add(path);

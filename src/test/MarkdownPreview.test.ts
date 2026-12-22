@@ -18,7 +18,6 @@ import {
 
 import MdzCodeLinkHarness from './MdzCodeLinkHarness.svelte';
 import { create_reactive_props } from './reactive_test_helpers.svelte.ts';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
 
@@ -189,7 +188,7 @@ describe('MarkdownPreview in-zzz links', () => {
 	let disk: FakeDisk;
 
 	beforeEach(() => {
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 		disk = install_fake_disk(app, SOURCE_DIR);
 		app.zzz_dir = '/w/';
 	});

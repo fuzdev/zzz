@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
+import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { test, describe, assert, beforeEach, afterEach, vi } from 'vitest';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
@@ -11,7 +12,8 @@ import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
 
 import { FakeMediaRecorder, FakeStream } from './audio_capture_test_helpers.ts';
 import { FakeByteRoutes } from './byte_route_test_helpers.ts';
-import { flush, result_error, result_ok } from './terminal_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { stub_app_api, result_ok, result_error, type ApiResult } from './api_test_helpers.ts';
 
 const DIR = parse_or_throw(DiskfileDirectoryPath, '/w/');
 /** 2026-01-31 09:05:07 local time. */
@@ -35,8 +37,8 @@ interface Harness {
 		/** Set to make `get_user_media` reject, or to hold it open. */
 		get_user_media_override: (() => Promise<MediaStream>) | null;
 	};
-	finalize_result: unknown;
-	transcribe_result: unknown;
+	finalize_result: ApiResult<'media_finalize'> | Promise<ApiResult<'media_finalize'>>;
+	transcribe_result: ApiResult<'transcription_create'>;
 }
 
 let h: Harness;
@@ -85,16 +87,16 @@ beforeEach(() => {
 		now: () => clock.now
 	};
 	app.recorder.deps = deps;
-	(app as unknown as { api: unknown }).api = {
-		media_finalize: (input: { path: string }) => {
+	stub_app_api(app, {
+		media_finalize: (input) => {
 			finalized.push(input);
 			return Promise.resolve(harness.finalize_result);
 		},
-		transcription_create: (input: { path: string }) => {
+		transcription_create: (input) => {
 			transcribed.push(input);
 			return Promise.resolve(harness.transcribe_result);
 		}
-	};
+	});
 	h = Object.assign(harness, {
 		app,
 		recorder: app.recorder,
@@ -305,10 +307,8 @@ describe('Recorder.stop', () => {
 	});
 
 	test('stays stopping, and active, until the file is finalized', async () => {
-		let finish!: (result: unknown) => void;
-		h.finalize_result = new Promise((resolve) => {
-			finish = resolve;
-		});
+		const finalize = create_deferred<ApiResult<'media_finalize'>>();
+		h.finalize_result = finalize.promise;
 		await h.recorder.start(DIR);
 		const stopped = h.recorder.stop();
 		await flush();
@@ -318,7 +318,7 @@ describe('Recorder.stop', () => {
 		assert.ok(h.recorder.active);
 		assert.strictEqual(h.recorder.path, PATH);
 
-		finish(result_ok({ size: 1 }));
+		finalize.resolve(result_ok({ size: 1 }));
 		assert.strictEqual(await stopped, PATH);
 		assert.strictEqual(h.recorder.status, 'idle');
 		assert.ok(!h.recorder.active);
@@ -494,15 +494,13 @@ describe('Recorder failures and teardown', () => {
 	});
 
 	test('disposing while finalizing keeps nothing and transcribes nothing', async () => {
-		let finish!: (result: unknown) => void;
-		h.finalize_result = new Promise((resolve) => {
-			finish = resolve;
-		});
+		const finalize = create_deferred<ApiResult<'media_finalize'>>();
+		h.finalize_result = finalize.promise;
 		await h.recorder.start(DIR);
 		const stopped = h.recorder.stop();
 		await flush();
 		h.app.dispose();
-		finish(result_ok({ size: 1 }));
+		finalize.resolve(result_ok({ size: 1 }));
 		assert.strictEqual(await stopped, null);
 		await flush();
 		assert.deepEqual(h.transcribed, []);

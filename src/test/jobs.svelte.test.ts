@@ -8,7 +8,7 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 import type { JobSnapshot } from '#lib/job_types.ts';
 
-import { result_ok } from './terminal_test_helpers.ts';
+import { stub_app_api, result_ok } from './api_test_helpers.ts';
 
 const PATH_A = parse_or_throw(DiskfilePath, '/w/a.webm');
 const PATH_B = parse_or_throw(DiskfilePath, '/w/b.webm');
@@ -151,16 +151,16 @@ describe('Jobs actions', () => {
 	test('transcribe and cancel call the backend', async () => {
 		const calls: Array<[string, unknown]> = [];
 		const job_id: Uuid = create_uuid();
-		(app as unknown as { api: unknown }).api = {
-			transcription_create: (input: unknown) => {
+		stub_app_api(app, {
+			transcription_create: (input) => {
 				calls.push(['transcription_create', input]);
 				return Promise.resolve(result_ok({ job_id }));
 			},
-			job_cancel: (input: unknown) => {
+			job_cancel: (input) => {
 				calls.push(['job_cancel', input]);
 				return Promise.resolve(result_ok(null));
 			}
-		};
+		});
 		assert.deepEqual(await app.jobs.transcribe(PATH_A), { ok: true, value: { job_id } });
 		await app.jobs.transcribe(PATH_B, 'fr');
 		const job = app.jobs.receive_changed(create_snapshot({ job_id }));

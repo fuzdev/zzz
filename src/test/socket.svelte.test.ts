@@ -19,7 +19,7 @@ import { Socket } from '#lib/socket.svelte.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { HEARTBEAT_INTERVAL_BOUNDS, RECONNECT_DELAY_BOUNDS } from '#lib/socket_helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_app_api } from './api_test_helpers.ts';
 
 /**
  * Reconnect, close-code backoff, and heartbeat are tested in fuz_app's
@@ -42,12 +42,12 @@ describe('Socket', () => {
 	let app: Frontend;
 
 	beforeEach(() => {
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 
 		// Mock action API for testing
-		(app as any).api = {
+		stub_app_api(app, {
 			ping: vi.fn()
-		};
+		});
 
 		// Stub time so connection_duration derivations don't depend on real clock.
 		(app as any).time = {

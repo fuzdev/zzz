@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
 
 import { get_datetime_now } from '#lib/datetime.ts';
 import TurnListitem from '#lib/TurnListitem.svelte';
@@ -10,17 +9,15 @@ import { Thread } from '#lib/thread.svelte.ts';
 import type { Turn } from '#lib/turn.svelte.ts';
 import type { CompletionResponse } from '#lib/completion_types.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
-let cleanup: (() => void) | null = null;
+const cleanups: Array<() => void> = [];
 afterEach(() => {
-	cleanup?.();
-	cleanup = null;
+	for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
 const create_turn = (): { app: Frontend; turn: Turn } => {
-	const app = monkeypatch_zzz_for_tests(new Frontend());
+	const app = new Frontend();
 	const thread = app.threads.add_thread(new Thread({ app, json: { model_name: 'test-model' } }));
 	thread.add_user_turn('q');
 	return { app, turn: thread.add_assistant_turn('partial reply') };
@@ -37,20 +34,8 @@ const create_claude_response = (stop_reason: string): CompletionResponse => ({
 });
 
 /** Mounts `TurnListitem` for `turn` and returns its rendered text. */
-const render_text = (app: Frontend, turn: Turn): string => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const component = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: TurnListitem, props: { turn } }
-	});
-	flushSync();
-	cleanup = () => {
-		void unmount(component);
-		target.remove();
-	};
-	return target.textContent;
-};
+const render_text = (app: Frontend, turn: Turn): string =>
+	mount_in_app(app, cleanups, TurnListitem, { turn }).target.textContent;
 
 describe('TurnListitem', () => {
 	test('notes a truncated reply', () => {

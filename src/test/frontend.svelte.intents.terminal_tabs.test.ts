@@ -13,8 +13,8 @@ import type { TerminalTabAddress } from '#lib/action_specs.ts';
 import { to_editor_tab_kind } from '#lib/editor_tab_kinds.ts';
 import { from_url_tab_address, to_url_tab_address } from '#lib/location.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
 
 /**
  * Terminal tabs: a terminal's one view is the panel's or an editor tab's —
@@ -30,7 +30,7 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	await disk.load(A, '# a\n');
 	await disk.load(B, 'b');
@@ -212,19 +212,7 @@ describe('a terminal tab', () => {
 		assert.strictEqual(app.workspace, app.workspaces.unscoped);
 		app.intents.terminal_move({ id: t1.id, to: 'editor' });
 		assert.deepEqual(app.terminals.in_panel, []);
-		const root = parse_or_throw(DiskfileDirectoryPath, '/r/');
-		app.projects.add({
-			root,
-			name: 'r',
-			opened_at: '2026-12-06T00:00:00.000Z',
-			kind: 'plain_dir',
-			registry_path: null,
-			fallback: null,
-			entries: [],
-			focused: [root],
-			ignored: {},
-			rev: 1
-		});
+		app.projects.add(create_project_info('/r/'));
 		assert.notStrictEqual(app.workspace, app.workspaces.unscoped, 'a project shows');
 		assert.deepEqual(app.terminals.in_panel, [t1], 'the hidden window’s tab is out of reach');
 		app.workspace.panes.panel.show = false;
@@ -238,29 +226,17 @@ describe('a terminal tab', () => {
 
 	test('a project restored while the no-project window hides: a stale hidden tab never wins', () => {
 		const t1 = add_terminal('one');
-		const info = (root: DiskfileDirectoryPath) => ({
-			root,
-			name: root,
-			opened_at: '2026-12-06T00:00:00.000Z',
-			kind: 'plain_dir' as const,
-			registry_path: null,
-			fallback: null,
-			entries: [],
-			focused: [root],
-			ignored: {},
-			rev: 1
-		});
 		const p1 = parse_or_throw(DiskfileDirectoryPath, '/p1/');
 		const p2 = parse_or_throw(DiskfileDirectoryPath, '/p2/');
 		// P2's workspace parks with the terminal in a tab
-		app.projects.add(info(p2));
+		app.projects.add(create_project_info(p2));
 		app.intents.terminal_move({ id: t1.id, to: 'editor' });
 		app.projects.remove_by_root(p2);
 		assert.strictEqual(app.workspace, app.workspaces.unscoped);
 		// moved into the shown no-project window, then two projects open, P2 restored
 		app.intents.terminal_move({ id: t1.id, to: 'editor' });
-		app.projects.add(info(p1));
-		app.projects.add(info(p2));
+		app.projects.add(create_project_info(p1));
+		app.projects.add(create_project_info(p2));
 		app.projects.activate_root(p2);
 		const shown = app.workspace;
 		assert.strictEqual(shown.root, p2);

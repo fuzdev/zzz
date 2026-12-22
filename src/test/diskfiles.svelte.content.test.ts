@@ -22,7 +22,8 @@ import {
 import { HISTORY_LABEL_DISK_CHANGE } from '#lib/diskfile_editor_state.svelte.ts';
 
 import { run_in_effect } from './reactive_test_helpers.svelte.ts';
-import { content_hash, open_file_tab, seed_diskfile } from './diskfile_test_helpers.ts';
+import { content_hash, open_file_tab, seed_diskfile, update_ok } from './diskfile_test_helpers.ts';
+import { stub_app_api, type ApiResult } from './api_test_helpers.ts';
 
 /**
  * Contents on demand: a diskfile seeded from a disknode (metadata only) is
@@ -46,23 +47,11 @@ const metadata = (path: DiskfilePath, mtime = 1): SerializableDisknode => ({
 	mtime
 });
 
-type ReadResult =
-	| {
-			ok: true;
-			value: {
-				contents: string | null;
-				unloaded_reason: DiskfileUnloadedReason | null;
-				hash: string | null;
-				size: number;
-				ctime: number | null;
-				mtime: number | null;
-			};
-	  }
-	| { ok: false; error: { code: number; message: string } };
+type ReadResult = ApiResult<'diskfile_read'>;
 
 /** A `diskfile_read` in flight, settled by the test. */
 interface PendingRead {
-	path: DiskfilePath;
+	path: string;
 	deferred: Deferred<ReadResult>;
 }
 
@@ -72,19 +61,17 @@ let reads: Array<PendingRead>;
 beforeEach(() => {
 	app = new Frontend();
 	reads = [];
-	(app as unknown as { api: unknown }).api = {
-		diskfile_read: ({ path }: { path: DiskfilePath }) => {
+	stub_app_api(app, {
+		diskfile_read: ({ path }) => {
 			const deferred = create_deferred<ReadResult>();
 			reads.push({ path, deferred });
 			return deferred.promise;
 		}
-	};
+	});
 });
 afterEach(() => {
 	vi.restoreAllMocks();
 });
-
-/** Lets queued reads start and landed ones apply. */
 
 const read_ok = (contents: string | null, unloaded_reason: DiskfileUnloadedReason | null = null) =>
 	({
@@ -102,7 +89,7 @@ const read_ok = (contents: string | null, unloaded_reason: DiskfileUnloadedReaso
 const read_error = (message: string) => ({ ok: false, error: { code: -32603, message } }) as const;
 
 /** Settles the oldest unsettled read of `path` and lets it apply. */
-const answer = async (path: DiskfilePath, result: ReadResult): Promise<void> => {
+const answer = async (path: string, result: ReadResult): Promise<void> => {
 	const index = reads.findIndex((read) => read.path === path);
 	assert.ok(index !== -1, `a read of ${path} is in flight`);
 	const [read] = reads.splice(index, 1);
@@ -656,8 +643,8 @@ describe('the markdown view mode', () => {
 
 describe('saving', () => {
 	test('Diskfiles.update refuses while the content is loading', async () => {
-		const update = vi.fn(() => Promise.resolve({ ok: true, value: null }));
-		(app.api as unknown as Record<string, unknown>).diskfile_update = update;
+		const update = vi.fn(() => Promise.resolve(update_ok('over it')));
+		app.api.diskfile_update = update;
 		app.diskfiles.add_initial([metadata(PATH_A)]);
 		void app.diskfiles.ensure_content(get(PATH_A));
 
@@ -757,9 +744,7 @@ describe('ensure_content in an $effect', () => {
 		app.diskfiles.remove_by_path(PATH_A);
 		let read_count = 0;
 		const read = app.api.diskfile_read;
-		(app.api as unknown as Record<string, unknown>).diskfile_read = (input: {
-			path: DiskfilePath;
-		}) => {
+		app.api.diskfile_read = (input) => {
 			read_count++;
 			return read(input);
 		};

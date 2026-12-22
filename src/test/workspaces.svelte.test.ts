@@ -5,12 +5,13 @@ import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { PANE_SIZES } from '#lib/workspace.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 import { is_terminal_listed, to_terminal_project_root } from '#lib/terminals.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { calls_of, flush, result_ok, stub_terminal_api } from './terminal_test_helpers.ts';
+import { calls_of, stub_terminal_api } from './terminal_test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { result_ok } from './api_test_helpers.ts';
 
 /** The window's workspace per project: layout, explorer, and the panel's terminals swap with it. */
 
@@ -19,23 +20,10 @@ const dir = (path: string): DiskfileDirectoryPath => parse_or_throw(DiskfileDire
 const A = dir('/a/');
 const B = dir('/b/');
 
-const plain_info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
-	root,
-	name: root,
-	opened_at: '2026-12-05T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev: 1
-});
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/z/';
 });
 afterEach(() => {
@@ -50,7 +38,7 @@ describe('the workspace', () => {
 		app.intents.diskfile_details_toggle({ show: false });
 		app.intents.diff_split_toggle({ split: true });
 		app.intents.explorer_mode_set({ mode: 'tree' });
-		app.projects.add(plain_info(A));
+		app.projects.add(create_project_info(A));
 		const workspace = app.workspaces.get(A)!;
 		assert.strictEqual(app.workspace, workspace, 'the active project’s');
 		assert.notStrictEqual(workspace, app.workspaces.unscoped);
@@ -63,8 +51,8 @@ describe('the workspace', () => {
 	});
 
 	test('each project keeps its own layout, and switching project swaps it', () => {
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B)); // copies A's, which is still the shown one
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B)); // copies A's, which is still the shown one
 		assert.strictEqual(app.workspace.root, A);
 
 		app.intents.nav_toggle({ show: false });
@@ -104,8 +92,8 @@ describe('the workspace', () => {
 	});
 
 	test('closing a project drops its workspace, the window showing the next project’s', () => {
-		const a = app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		const a = app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		app.projects.remove(a.id);
 		assert.isUndefined(app.workspaces.get(A));
 		assert.strictEqual(app.workspace, app.workspaces.get(B));
@@ -118,7 +106,7 @@ describe('the workspace', () => {
 	});
 
 	test('closing a project never shown leaves the window’s layout as it is', () => {
-		app.projects.add(plain_info(A), { activate: false }); // another window's open, say
+		app.projects.add(create_project_info(A), { activate: false }); // another window's open, say
 		assert.strictEqual(app.workspace, app.workspaces.unscoped);
 		app.intents.panel_toggle({ show: true });
 		app.projects.remove(app.projects.get_by_root(A)!.id);
@@ -128,8 +116,8 @@ describe('the workspace', () => {
 
 describe('the explorer', () => {
 	test('lists and shows as roots the app directory and the active project alone', () => {
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		write_diskfile(app, '/a/x.md', A);
 		write_diskfile(app, '/b/y.md', B);
 		write_diskfile(app, '/z/z.md', '/z/');
@@ -161,8 +149,8 @@ describe('the explorer', () => {
 	});
 
 	test('a held file under no open root stays in every project’s list', () => {
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		write_diskfile(app, '/gone/kept.md', '/gone/'); // a closed project's kept draft, say
 		assert.isTrue(app.diskfiles.explorer_listed.some((record) => record.id === '/gone/kept.md'));
 		app.intents.project_activate({ root: B });
@@ -170,8 +158,8 @@ describe('the explorer', () => {
 	});
 
 	test('each workspace keeps its tree’s expanded folders and active row', () => {
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		write_diskfile(app, '/a/d/x.md', A);
 		write_diskfile(app, '/b/e/y.md', B);
 		const { tree } = app.diskfiles.explorer;
@@ -218,8 +206,8 @@ describe('the panel’s terminals', () => {
 	});
 
 	test('the panel lists the active project’s and no project’s, each workspace its own shown one', () => {
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		const a1 = app.terminals.add({ command: 'a1', cwd: '/a', status: 'exited' });
 		const b1 = app.terminals.add({ command: 'b1', cwd: '/b/sub', status: 'exited' });
 		const none = app.terminals.add({ command: 'none', status: 'exited' });
@@ -250,8 +238,8 @@ describe('the panel’s terminals', () => {
 		stub_terminal_api(app);
 		const registry = dir('/dev/');
 		const repo = dir('/dev/zzz/');
-		app.projects.add(plain_info(registry));
-		app.projects.add(plain_info(repo));
+		app.projects.add(create_project_info(registry));
+		app.projects.add(create_project_info(repo));
 		const { id } = app.intents.terminal_open({ cwd: '/dev/zzz' });
 		const terminal = app.terminals.items.get(id!)!;
 		assert.strictEqual(app.projects.active?.root, registry, 'no switch');
@@ -262,8 +250,8 @@ describe('the panel’s terminals', () => {
 
 	test('showing another project’s terminal switches to its project', () => {
 		stub_terminal_api(app);
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		app.intents.project_activate({ root: B });
 		const b1 = app.terminals.add({ command: 'b1', cwd: '/b', status: 'exited' });
 		app.intents.terminal_select({ id: b1.id });
@@ -278,8 +266,8 @@ describe('the panel’s terminals', () => {
 
 	test('removing the shown terminal shows the next listed one, skipping another project’s', async () => {
 		stub_terminal_api(app);
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		const a1 = app.terminals.add({ command: 'a1', cwd: '/a', status: 'exited' });
 		app.terminals.add({ command: 'b1', cwd: '/b', status: 'exited' });
 		const a2 = app.terminals.add({ command: 'a2', cwd: '/a', status: 'exited' });
@@ -291,8 +279,8 @@ describe('the panel’s terminals', () => {
 
 	test('a preset runs once per project — the project its terminal starts in', async () => {
 		const calls = stub_terminal_api(app);
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		const preset = app.terminal_presets.add({ name: 'dev', command: 'gro', args: ['dev'] });
 		const spawn = async (): Promise<void> => {
 			calls_of(calls, 'terminal_create')
@@ -337,8 +325,8 @@ describe('the panel’s terminals', () => {
 		// run with no project open: in the daemon's folder
 		const { id: unrooted } = app.intents.terminal_preset_run({ preset_id: preset.id });
 		await spawn();
-		app.projects.add(plain_info(A));
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		const { id: in_a } = app.intents.terminal_preset_run({ preset_id: preset.id });
 		await spawn();
 		assert.notStrictEqual(in_a, unrooted, 'A runs its own');

@@ -5,12 +5,10 @@ import { test, describe, beforeEach, assert } from 'vitest';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { TERMINAL_PRESETS_DEFAULT, TerminalPresets } from '#lib/terminal_presets.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 describe('TerminalPresets', () => {

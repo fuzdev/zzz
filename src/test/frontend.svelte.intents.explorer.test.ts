@@ -6,7 +6,6 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
 import { open_file_tab } from './diskfile_test_helpers.ts';
 
@@ -18,7 +17,7 @@ const NONE = parse_or_throw(DiskfilePath, '/w/none.md');
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = SOURCE_DIR;
 	write_diskfile(app, MD);
 	write_diskfile(app, TXT);

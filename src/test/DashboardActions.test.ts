@@ -7,7 +7,7 @@ import DashboardActions from '#lib/DashboardActions.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { nav_toggle_action_spec } from '#lib/action_specs.ts';
 
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 /**
@@ -22,7 +22,7 @@ let restore_animate: () => void;
 
 beforeEach(() => {
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();

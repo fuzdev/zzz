@@ -11,7 +11,6 @@ import { Turn } from '#lib/turn.svelte.ts';
 import TurnContextmenu from '#lib/TurnContextmenu.svelte';
 
 import ContextmenuHarness from './ContextmenuHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
@@ -23,9 +22,7 @@ const cleanups: Array<() => void> = [];
 // jsdom has no `ResizeObserver`, which the menu's size bindings use
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] })
-	);
+	app = new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] });
 	app.zzz_dir = '/w/';
 	disk = install_fake_disk(app, '/w/');
 });

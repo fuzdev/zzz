@@ -15,14 +15,12 @@ import type { TabAddress } from '#lib/action_specs.ts';
 
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_app_api, result_ok } from './api_test_helpers.ts';
 
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({ models: [{ name: 'm', provider_name: 'claude' }] })
-	);
+	app = new Frontend({ models: [{ name: 'm', provider_name: 'claude' }] });
 });
 
 afterEach(() => {
@@ -110,9 +108,9 @@ describe('chat and view tabs', () => {
 	});
 
 	test("sending in a chat keeps its preview tab, as an edit keeps a file's", async () => {
-		(app as unknown as { api: unknown }).api = {
-			completion_create: async (input: { _meta?: { progressToken: Uuid } }) => {
-				const turn = app.cell_registry.all.get(input._meta!.progressToken);
+		stub_app_api(app, {
+			completion_create: async (input) => {
+				const turn = app.cell_registry.all.get(input._meta!.progressToken as Uuid);
 				assert(turn instanceof Turn);
 				turn.set_completion_text('reply');
 				turn.response = {
@@ -124,9 +122,9 @@ describe('chat and view tabs', () => {
 						value: { content: [{ type: 'text', text: 'reply' }], stop_reason: 'end_turn' }
 					}
 				};
-				return { ok: true, value: {} };
+				return result_ok({ completion_response: turn.response });
 			}
-		};
+		});
 		const chat = app.chats.add();
 		chat.add_thread(app.models.find_by_name('m')!);
 		app.intents.tab_open({ tab: { kind: 'chat', id: chat.id } });

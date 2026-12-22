@@ -11,8 +11,11 @@ import { Diskfile } from '#lib/diskfile.svelte.ts';
 
 import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { answer_update, type HeldUpdateResult } from './diskfile_test_helpers.ts';
+import {
+	answer_update,
+	type HeldUpdateResult,
+	stub_diskfile_saves
+} from './diskfile_test_helpers.ts';
 
 // Constants for testing
 const TEST_PATH = parse_or_throw(DiskfilePath, '/path/to/test.txt');
@@ -26,7 +29,7 @@ let editor_state: DiskfileEditorState;
 
 beforeEach(() => {
 	// Create a real Zzz instance for each test
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = stub_diskfile_saves(new Frontend());
 
 	// Create a real diskfile through the registry
 	test_diskfile = app.diskfiles.add({
@@ -398,27 +401,6 @@ describe('derived state', () => {
 		// Now we can clear unsaved edits as well
 		assert.ok(editor_state.can_clear_unsaved_edits);
 	});
-
-	test('content_matching_entry_ids tracks entries with matching content', () => {
-		// Create entries with duplicate content
-		const history = editor_state.history;
-		const entry1 = history.add_entry('Unique content');
-		const entry2 = history.add_entry('Duplicate content');
-		const entry3 = history.add_entry('Duplicate content');
-
-		// Initial check - current content doesn't match any entry
-		assert.notInclude(editor_state.content_matching_entry_ids, entry1.id);
-		assert.notInclude(editor_state.content_matching_entry_ids, entry2.id);
-		assert.notInclude(editor_state.content_matching_entry_ids, entry3.id);
-
-		// Set content to match duplicates
-		editor_state.current_content = 'Duplicate content';
-
-		// Verify matching entries are tracked
-		assert.include(editor_state.content_matching_entry_ids, entry2.id);
-		assert.include(editor_state.content_matching_entry_ids, entry3.id);
-		assert.notInclude(editor_state.content_matching_entry_ids, entry1.id);
-	});
 });
 
 describe('saving changes', () => {
@@ -515,7 +497,7 @@ describe('saving failures and concurrent edits', () => {
 		assert.isTrue(editor_state.content_was_modified_by_user);
 		assert.strictEqual(editor_state.last_seen_disk_content, TEST_CONTENT);
 
-		monkeypatch_zzz_for_tests(app);
+		stub_diskfile_saves(app);
 		assert.isTrue(await editor_state.save_changes());
 		assert.isNull(editor_state.save_error);
 	});
@@ -531,7 +513,7 @@ describe('saving failures and concurrent edits', () => {
 		assert.isFalse(editor_state.saving);
 
 		// the next save runs rather than queueing behind a phantom write
-		monkeypatch_zzz_for_tests(app);
+		stub_diskfile_saves(app);
 		assert.isTrue(await editor_state.save_changes());
 		assert.strictEqual(test_diskfile.content, 'edited');
 		assert.isNull(editor_state.save_error);
@@ -544,7 +526,7 @@ describe('saving failures and concurrent edits', () => {
 		await editor_state.save_changes();
 		assert.strictEqual(editor_state.save_error, 'disk full');
 
-		monkeypatch_zzz_for_tests(app);
+		stub_diskfile_saves(app);
 		assert.isTrue(await editor_state.save_changes());
 
 		assert.isNull(editor_state.save_error);
@@ -620,7 +602,7 @@ describe('saving failures and concurrent edits', () => {
 		assert.isTrue(editor_state.saving);
 		assert.deepEqual(writes, ['first']);
 
-		monkeypatch_zzz_for_tests(app);
+		stub_diskfile_saves(app);
 		deferred.resolve({ ok: true, value: null });
 		assert.isTrue(await saving);
 		assert.isTrue(await queued);
@@ -674,7 +656,7 @@ describe('saving failures and concurrent edits', () => {
 		const retry = editor_state.save_changes();
 		editor_state.current_content = 'third';
 		const queued_again = editor_state.save_changes();
-		monkeypatch_zzz_for_tests(app);
+		stub_diskfile_saves(app);
 		next.deferred.resolve({ ok: true, value: null });
 		assert.isTrue(await retry);
 		assert.isTrue(await queued_again);

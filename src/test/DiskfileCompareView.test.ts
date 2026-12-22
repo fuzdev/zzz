@@ -12,15 +12,21 @@ import { DiskfilePart } from '#lib/part.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
 	open_file_tab,
 	with_file_tab,
-	type FakeDisk
+	type FakeDisk,
+	write_externally
 } from './diskfile_test_helpers.ts';
-import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
+import {
+	stub_element_animate,
+	mount_in_app,
+	type_into,
+	textarea_of
+} from './mount_test_helpers.ts';
 
 /**
  * The file views show a diff (`DiskfileCompareView`) in place of the editor
@@ -40,7 +46,7 @@ let restore_animate: () => void;
 
 beforeEach(() => {
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
@@ -51,18 +57,6 @@ afterEach(() => {
 
 const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement =>
 	mount_in_app(app, cleanups, component, with_file_tab(app, props)).target;
-
-const textarea_of = (target: HTMLElement): HTMLTextAreaElement => {
-	const textarea = target.querySelector('textarea');
-	assert.ok(textarea, 'renders a textarea');
-	return textarea;
-};
-
-const type_into = (textarea: HTMLTextAreaElement, value: string): void => {
-	textarea.value = value;
-	textarea.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
 
 const find_buttons = (target: HTMLElement, text: string): Array<HTMLButtonElement> =>
 	Array.from(target.querySelectorAll('button')).filter((b) => to_visible_text(b) === text);
@@ -148,9 +142,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'v1');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'mine');
-		await disk.load(PATH_TXT, 'theirs');
-		await flush_reads();
-		flushSync();
+		await write_externally(disk, PATH_TXT, 'theirs');
 		const alert = target.querySelector('[role="alert"]');
 		assert.ok(alert);
 
@@ -171,9 +163,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'v1');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'mine');
-		await disk.load(PATH_TXT, 'theirs');
-		await flush_reads();
-		flushSync();
+		await write_externally(disk, PATH_TXT, 'theirs');
 		const alert = target.querySelector<HTMLElement>('[role="alert"]');
 		assert.ok(alert);
 		click(find_buttons(alert, 'compare')[0]);
@@ -193,9 +183,7 @@ describe('the compare view', () => {
 		const editor_state = app.diskfiles.get_editor_state(a);
 		const older = editor_state.history.add_entry('older');
 		type_into(textarea_of(target), 'mine');
-		await disk.load(PATH_TXT, 'theirs');
-		await flush_reads();
-		flushSync();
+		await write_externally(disk, PATH_TXT, 'theirs');
 		app.intents.file_compare_set({ tab: TAB_TXT, base: older.id });
 		flushSync();
 		const alert = target.querySelector<HTMLElement>('[role="alert"]');
@@ -216,9 +204,7 @@ describe('the compare view', () => {
 		const a = await disk.load(PATH_TXT, 'v1');
 		const target = render(DiskfileEditorView, { diskfile: a });
 		type_into(textarea_of(target), 'mine');
-		await disk.load(PATH_TXT, 'theirs');
-		await flush_reads();
-		flushSync();
+		await write_externally(disk, PATH_TXT, 'theirs');
 		const alert = target.querySelector<HTMLElement>('[role="alert"]');
 		assert.ok(alert);
 		// jsdom applies no stylesheet, so record whether the textarea was still in the hidden subtree
@@ -373,9 +359,7 @@ describe('the compare view', () => {
 		await flush_reads();
 		flushSync();
 		type_into(textarea_of(target), 'mine');
-		await disk.load(PATH_TXT, 'theirs');
-		await flush_reads();
-		flushSync();
+		await write_externally(disk, PATH_TXT, 'theirs');
 		assert.ok(target.querySelector('[role="alert"]'), 'in conflict');
 		assert.lengthOf(find_buttons(target, 'compare'), 0);
 	});

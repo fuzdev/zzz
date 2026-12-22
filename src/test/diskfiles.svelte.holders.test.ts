@@ -16,7 +16,6 @@ import type { DiskfileEditorState } from '#lib/diskfile_editor_state.svelte.ts';
 import { Part } from '#lib/part.svelte.ts';
 import { to_diskfile_index_mismatches } from '#lib/diskfiles.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { read_in_derived, run_in_effect } from './reactive_test_helpers.svelte.ts';
 
@@ -34,9 +33,8 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, DEV);
-	delete (app.diskfiles as unknown as { update?: unknown }).update;
 });
 
 const microtask = (): Promise<void> => new Promise((resolve) => queueMicrotask(resolve));

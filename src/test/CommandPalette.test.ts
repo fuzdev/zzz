@@ -11,9 +11,8 @@ import { PALETTE_FILES_MAX } from '#lib/palette_commands.ts';
 
 import CommandPaletteSiblingHarness from './CommandPaletteSiblingHarness.svelte';
 import { palette_close_trigger } from './palette_close_trigger.svelte.ts';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
-import { mount_in_app } from './mount_test_helpers.ts';
+import { mount_in_app, type_into } from './mount_test_helpers.ts';
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
@@ -36,7 +35,7 @@ beforeEach(() => {
 	dialog_proto.close = function (this: HTMLDialogElement) {
 		this.open = false;
 	};
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 	write_diskfile(app, MD);
 });
@@ -73,12 +72,6 @@ const active_label = (target: HTMLElement): string | undefined => {
 		?.textContent.trim();
 };
 
-const type = (input: HTMLInputElement, text: string): void => {
-	input.value = text;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
 const key = (input: HTMLInputElement, k: string, init: KeyboardEventInit = {}): KeyboardEvent => {
 	const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
 	input.dispatchEvent(event);
@@ -106,7 +99,7 @@ describe('CommandPalette', () => {
 		const target = render();
 		open();
 		const input = get_input(target);
-		type(input, 'the file');
+		type_into(input, 'the file');
 		assert.deepEqual(
 			options(target).map((o) => o.textContent.trim()),
 			['show the files as a list', 'hide the file details']
@@ -119,7 +112,7 @@ describe('CommandPalette', () => {
 		key(input, 'ArrowUp');
 		assert.strictEqual(active_label(target), 'hide the file details');
 		// typing again starts from the top
-		type(input, 'the fil');
+		type_into(input, 'the fil');
 		assert.strictEqual(active_label(target), 'show the files as a list');
 	});
 
@@ -127,7 +120,7 @@ describe('CommandPalette', () => {
 		const target = render();
 		open();
 		const input = get_input(target);
-		type(input, 'show the auxbar');
+		type_into(input, 'show the auxbar');
 		assert.isTrue(key(input, 'Enter').defaultPrevented);
 		assert.isFalse(app.ui.show_palette);
 		assert.isTrue(app.workspace.panes.auxbar.show);
@@ -162,7 +155,7 @@ describe('CommandPalette', () => {
 		const target = render();
 		open();
 		const input = get_input(target);
-		type(input, 'nothing like this');
+		type_into(input, 'nothing like this');
 		assert.strictEqual(options(target).length, 0);
 		const list = target.querySelector('[role="listbox"]');
 		assert.ok(list);
@@ -231,7 +224,7 @@ describe('CommandPalette', () => {
 		const surface = input.parentElement!;
 		assert.isTrue(mousedown(surface), 'the padding');
 		assert.isFalse(mousedown(input), 'the input’s own, so a caret or a selection can be placed');
-		type(input, 'nothing like this');
+		type_into(input, 'nothing like this');
 		const note = Array.from(surface.querySelectorAll('p')).find((p) =>
 			p.textContent.includes('[no matching commands]')
 		);
@@ -244,7 +237,7 @@ describe('CommandPalette', () => {
 		open();
 		const list = target.querySelector<HTMLElement>('[role="listbox"]')!;
 		list.scrollTop = 120;
-		type(get_input(target), 'go to a file');
+		type_into(get_input(target), 'go to a file');
 		assert.strictEqual(list.scrollTop, 0, 'typing');
 		list.scrollTop = 120;
 		key(get_input(target), 'Enter');
@@ -258,7 +251,7 @@ describe('CommandPalette', () => {
 		const target = render();
 		open();
 		const input = get_input(target);
-		type(input, 'go to a file');
+		type_into(input, 'go to a file');
 		key(input, 'Enter');
 		assert.isTrue(app.ui.show_palette, 'kept open');
 		assert.strictEqual(input.value, '');
@@ -277,17 +270,17 @@ describe('CommandPalette', () => {
 		);
 
 		open();
-		type(get_input(target), 'go to a file');
+		type_into(get_input(target), 'go to a file');
 		key(get_input(target), 'Enter');
 		assert.isTrue(key(get_input(target), 'Backspace').defaultPrevented);
 		assert.strictEqual(get_input(target).getAttribute('aria-label'), 'command');
 		// a held Backspace that emptied the filter stays in the file mode
-		type(get_input(target), 'go to a file');
+		type_into(get_input(target), 'go to a file');
 		key(get_input(target), 'Enter');
 		assert.isTrue(key(get_input(target), 'Backspace', { repeat: true }).defaultPrevented);
 		assert.strictEqual(get_input(target).getAttribute('aria-label'), 'file');
 		// Backspace with text in the filter is the input's
-		type(get_input(target), 'x');
+		type_into(get_input(target), 'x');
 		assert.isFalse(key(get_input(target), 'Backspace').defaultPrevented);
 	});
 
@@ -295,14 +288,14 @@ describe('CommandPalette', () => {
 		for (let i = 0; i <= PALETTE_FILES_MAX; i++) write_diskfile(app, `/w/many/f${i}.txt`);
 		const target = render();
 		open();
-		type(get_input(target), 'go to a file');
+		type_into(get_input(target), 'go to a file');
 		key(get_input(target), 'Enter');
-		type(get_input(target), 'many');
+		type_into(get_input(target), 'many');
 		assert.include(
 			target.querySelector('[role="status"]')?.textContent,
 			`the first ${PALETTE_FILES_MAX} of ${PALETTE_FILES_MAX + 1} files`
 		);
-		type(get_input(target), 'nothing like this');
+		type_into(get_input(target), 'nothing like this');
 		assert.include(target.textContent, '[no matching files]');
 	});
 
@@ -349,7 +342,7 @@ describe('CommandPalette', () => {
 	test('reopening starts afresh', () => {
 		const target = render();
 		open();
-		type(get_input(target), 'the file');
+		type_into(get_input(target), 'the file');
 		key(get_input(target), 'ArrowDown');
 		app.intents.palette_toggle({ show: false });
 		flushSync();
@@ -361,10 +354,10 @@ describe('CommandPalette', () => {
 	test("a command shows its intent's chords, and a command with none shows none", () => {
 		const target = render();
 		open();
-		type(get_input(target), 'the auxbar');
+		type_into(get_input(target), 'the auxbar');
 		const [option] = options(target);
 		assert.strictEqual(option?.querySelector('kbd')?.textContent, '~');
-		type(get_input(target), 'the file details');
+		type_into(get_input(target), 'the file details');
 		const [none] = options(target);
 		assert.ok(none, 'a command matches');
 		assert.isNull(none.querySelector('kbd'));

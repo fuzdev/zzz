@@ -12,7 +12,6 @@ import { to_file_tab_address } from '#lib/tab_address.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 
 import { create_reactive_props } from './reactive_test_helpers.svelte.ts';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
@@ -29,7 +28,7 @@ let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {

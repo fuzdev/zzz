@@ -7,41 +7,44 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
-import type {
-	ProjectOpenOutput,
-	RepoFilesOutput,
-	RepoFocusOutput,
-	RepoUnfocusOutput,
-	SessionLoadData
-} from '#lib/action_specs.ts';
+import type { SessionLoadData } from '#lib/action_specs.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
+import type { FrontendRpcApi } from '#lib/intent_spec.ts';
 
-import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
-import { content_hash, encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { encode_snapshot_files, seed_diskfile, read_ok } from './diskfile_test_helpers.ts';
+import {
+	APP,
+	DEV,
+	SITE,
+	create_dev_registry_info,
+	create_project_info
+} from './project_test_helpers.ts';
+import { create_session_data, receive_project_change } from './session_test_helpers.ts';
+import {
+	stub_app_api,
+	FAKE_WORKSPACE_API,
+	type ApiResult,
+	result_error
+} from './api_test_helpers.ts';
 
-const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
-const APP = parse_or_throw(DiskfileDirectoryPath, '/dev/app/');
-const SITE = parse_or_throw(DiskfileDirectoryPath, '/dev/site/');
 const README = parse_or_throw(DiskfilePath, '/dev/README.md');
 const APP_A = parse_or_throw(DiskfilePath, '/dev/app/a.txt');
 const SITE_A = parse_or_throw(DiskfilePath, '/dev/site/a.txt');
 const SITE_B = parse_or_throw(DiskfilePath, '/dev/site/b.txt');
 const SITE_C = parse_or_throw(DiskfilePath, '/dev/site/c.txt');
 
-type Reply<T> =
-	{ ok: true; value: T } | { ok: false; error: { code: number; message: string; data?: unknown } };
-
 /** A pending request, resolved by the test. */
-interface Call<T> {
-	input: { root?: string; dir?: string; path?: string };
-	resolve: (result: Reply<T>) => void;
+interface Call<TMethod extends keyof FrontendRpcApi> {
+	input: Parameters<FrontendRpcApi[TMethod]>[0];
+	resolve: (result: ApiResult<TMethod>) => void;
 }
 
 let app: Frontend;
-let focus_calls: Array<Call<RepoFocusOutput>>;
-let unfocus_calls: Array<Call<RepoUnfocusOutput>>;
-let open_calls: Array<Call<ProjectOpenOutput>>;
-let files_calls: Array<Call<RepoFilesOutput>>;
+let focus_calls: Array<Call<'repo_focus'>>;
+let unfocus_calls: Array<Call<'repo_unfocus'>>;
+let open_calls: Array<Call<'project_open'>>;
+let files_calls: Array<Call<'repo_files'>>;
 let session: SessionLoadData;
 let session_loads: number;
 
@@ -53,52 +56,22 @@ const node = (path: DiskfilePath): SerializableDisknode => ({
 	mtime: 1
 });
 
-/**
- * The registry project at `/dev/` with `app` and `site` present, focusing
- * `focused`, as the daemon stamped it at `rev`.
- */
-const registry_info = (focused: Array<DiskfileDirectoryPath>, rev = 1): ProjectInfoJson => ({
-	root: DEV,
-	name: 'dev',
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind: 'registry',
-	registry_path: parse_or_throw(DiskfilePath, '/dev/repos.toml'),
-	fallback: null,
-	entries: [
-		{ key: 'app', kind: 'repo', dir: APP, state: 'present' },
-		{ key: 'site', kind: 'repo', dir: SITE, state: 'present' }
-	],
-	focused,
-	ignored: {},
-	rev
-});
-
 const pending =
-	<T>(calls: Array<Call<T>>) =>
-	(input: Call<T>['input']) =>
-		new Promise<Reply<T>>((resolve) => calls.push({ input, resolve }));
+	<TMethod extends keyof FrontendRpcApi>(calls: Array<Call<TMethod>>) =>
+	(input: Call<TMethod>['input']) =>
+		new Promise<ApiResult<TMethod>>((resolve) => calls.push({ input, resolve }));
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	focus_calls = [];
 	unfocus_calls = [];
 	open_calls = [];
 	files_calls = [];
 	session_loads = 0;
-	session = {
-		zzz_dir: parse_or_throw(DiskfileDirectoryPath, '/zzz/'),
-		scoped_dirs: [],
-		home_dir: null,
-		files: [],
-		file_roots: [parse_or_throw(DiskfileDirectoryPath, '/zzz/'), DEV],
-		provider_status: [],
-		projects: [],
-		terminals: [],
-		jobs: [],
-		projects_rev: 1,
-		server_instance_id: create_uuid()
-	};
-	(app as unknown as { api: unknown }).api = {
+	session = create_session_data({
+		file_roots: [parse_or_throw(DiskfileDirectoryPath, '/zzz/'), DEV]
+	});
+	stub_app_api(app, {
 		...FAKE_WORKSPACE_API,
 		repo_focus: pending(focus_calls),
 		repo_unfocus: pending(unfocus_calls),
@@ -108,39 +81,17 @@ beforeEach(() => {
 			session_loads++;
 			return Promise.resolve({ ok: true, value: { data: session } });
 		},
-		diskfile_read: () =>
-			Promise.resolve({
-				ok: true,
-				value: {
-					contents: 'x',
-					unloaded_reason: null,
-					hash: content_hash('x'),
-					size: 1,
-					ctime: 1,
-					mtime: 1
-				}
-			})
-	};
+		diskfile_read: () => Promise.resolve(read_ok('x'))
+	});
 });
 
 afterEach(() => {
 	app.dispose();
 });
 
-const flush = async (): Promise<void> => {
-	for (let i = 0; i < 10; i++) await Promise.resolve();
-};
-
-/** Delivers a `project_changed` update through the real handler. */
-const receive_update = (project: ProjectInfoJson): void => {
-	(app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }).receive(
-		{ data: { input: { type: 'update', project } } }
-	);
-};
-
 /** The registry open with `focused` at rev 1, its files known here. */
 const setup = (focused: Array<DiskfileDirectoryPath>, files: Array<DiskfilePath>): void => {
-	app.projects.add(registry_info(focused));
+	app.projects.add(create_dev_registry_info(focused));
 	app.diskfiles.add_initial(files.map(node));
 };
 
@@ -154,25 +105,12 @@ const edit = async (path: DiskfilePath): Promise<void> => {
 };
 
 /** The plain checkout at `SITE`, resynced `resyncs` times, as stamped at `rev`. */
-const checkout = (rev: number, resyncs: number): ProjectInfoJson => ({
-	root: SITE,
-	name: 'site',
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind: 'git_repo',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [SITE],
-	ignored: { [SITE]: { paths: [], nested: [], resyncs } },
-	rev
-});
-
-/** Delivers a `project_changed` close through the real handler. */
-const receive_close = (project: ProjectInfoJson): void => {
-	(app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }).receive(
-		{ data: { input: { type: 'close', project } } }
-	);
-};
+const checkout = (rev: number, resyncs: number): ProjectInfoJson =>
+	create_project_info(SITE, {
+		kind: 'git_repo',
+		ignored: { [SITE]: { paths: [], nested: [], resyncs } },
+		rev
+	});
 
 /** Answers the own open `open_calls[i]` with `project` and `files`, focusing `SITE`. */
 const reply_open = (i: number, project: ProjectInfoJson, files: Array<DiskfilePath>): void => {
@@ -198,7 +136,7 @@ describe('Projects.focus_repo', () => {
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([SITE], 2),
+				project: create_dev_registry_info([SITE], 2),
 				files: encode_snapshot_files([node(README), node(SITE_A)]),
 				watch_status: 'degraded'
 			}
@@ -216,12 +154,12 @@ describe('Projects.focus_repo', () => {
 	test('its own notification before the reply needs no fetch', async () => {
 		setup([], [README]);
 		const focused = app.projects.focus_repo(DEV, SITE);
-		receive_update(registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
 		assert.strictEqual(files_calls.length, 0, 'deferred while the focus is in flight');
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([SITE], 2),
+				project: create_dev_registry_info([SITE], 2),
 				files: encode_snapshot_files([node(SITE_A)]),
 				watch_status: 'full'
 			}
@@ -236,12 +174,12 @@ describe('Projects.focus_repo', () => {
 	test('a reply older than the state held applies neither, and what it would carry is pulled', async () => {
 		setup([], [README]);
 		const focused = app.projects.focus_repo(DEV, SITE);
-		receive_update(registry_info([SITE], 2)); // its own
-		receive_update(registry_info([APP, SITE], 3)); // another client's, after it
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2)); // its own
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 3)); // another client's, after it
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([SITE], 2),
+				project: create_dev_registry_info([SITE], 2),
 				files: encode_snapshot_files([node(SITE_A)]),
 				watch_status: 'full'
 			}
@@ -251,7 +189,7 @@ describe('Projects.focus_repo', () => {
 		assert.deepEqual(result.value?.focused, [APP, SITE], 'the newer state stands');
 		assert.ok(!seed_diskfile(app, SITE_A), "the older reply's files aren't applied");
 		assert.deepEqual(
-			files_calls.map((c) => c.input).sort((a, b) => a.dir!.localeCompare(b.dir!)),
+			files_calls.map((c) => c.input).sort((a, b) => a.dir.localeCompare(b.dir)),
 			[
 				{ root: DEV, dir: APP },
 				{ root: DEV, dir: SITE }
@@ -264,7 +202,7 @@ describe('Projects.focus_repo', () => {
 	test('a file kept for its draft while unfocused that the reply lacks is flagged deleted', async () => {
 		setup([SITE], [SITE_A, SITE_B]);
 		await edit(SITE_B);
-		receive_update(registry_info([], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([], 2));
 		const b = seed_diskfile(app, SITE_B);
 		assert.ok(b);
 		assert.isFalse(b.deleted_on_disk);
@@ -273,7 +211,7 @@ describe('Projects.focus_repo', () => {
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([SITE], 3),
+				project: create_dev_registry_info([SITE], 3),
 				files: encode_snapshot_files([node(SITE_A)]),
 				watch_status: 'full'
 			}
@@ -309,7 +247,7 @@ describe('Projects.unfocus_repo', () => {
 		const unfocused = app.projects.unfocus_repo(DEV, SITE);
 		assert.deepEqual(unfocus_calls[0]!.input, { root: DEV, dir: SITE });
 		assert.isTrue(app.projects.pending_repos.has(SITE));
-		unfocus_calls[0]!.resolve({ ok: true, value: { project: registry_info([APP], 2) } });
+		unfocus_calls[0]!.resolve({ ok: true, value: { project: create_dev_registry_info([APP], 2) } });
 		const result = await unfocused;
 		assert.ok(result.ok);
 		assert.deepEqual(result.value?.focused, [APP]);
@@ -337,14 +275,14 @@ describe('Projects.unfocus_repo', () => {
 	test("a nested registry's loose files stay, indexed at its top level", async () => {
 		// a registry rooted at `site`, open beside `/dev/`, indexes its loose files
 		app.projects.add({
-			...registry_info([]),
+			...create_dev_registry_info([]),
 			root: SITE,
 			name: 'site',
 			entries: []
 		});
 		setup([SITE], [SITE_A, parse_or_throw(DiskfilePath, '/dev/site/sub/x.txt')]);
 		const unfocused = app.projects.unfocus_repo(DEV, SITE);
-		unfocus_calls[0]!.resolve({ ok: true, value: { project: registry_info([], 2) } });
+		unfocus_calls[0]!.resolve({ ok: true, value: { project: create_dev_registry_info([], 2) } });
 		assert.ok((await unfocused).ok);
 		assert.ok(seed_diskfile(app, SITE_A), 'a loose file of the nested registry');
 		assert.ok(
@@ -359,12 +297,12 @@ describe('Projects.unfocus_repo', () => {
 		const unfocused = app.projects.unfocus_repo(DEV, SITE);
 		// another client focuses `site` again after the unfocus (rev 2); its
 		// notification lands first here, the unfocus's own late
-		receive_update(registry_info([APP, SITE], 3));
-		unfocus_calls[0]!.resolve({ ok: true, value: { project: registry_info([APP], 2) } });
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 3));
+		unfocus_calls[0]!.resolve({ ok: true, value: { project: create_dev_registry_info([APP], 2) } });
 		const result = await unfocused;
 		assert.ok(result.ok);
 		assert.deepEqual(result.value?.focused, [APP, SITE]);
-		receive_update(registry_info([APP], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([APP], 2));
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [APP, SITE]);
 		assert.ok(seed_diskfile(app, SITE_A), 'not released by the older state');
 		assert.strictEqual(session_loads, 0);
@@ -374,7 +312,7 @@ describe('Projects.unfocus_repo', () => {
 		setup([SITE], [README, SITE_A]);
 		const unfocused = app.projects.unfocus_repo(DEV, SITE);
 		// another client focused `app` (rev 2), its notification never reached here
-		unfocus_calls[0]!.resolve({ ok: true, value: { project: registry_info([APP], 3) } });
+		unfocus_calls[0]!.resolve({ ok: true, value: { project: create_dev_registry_info([APP], 3) } });
 		assert.ok((await unfocused).ok);
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -395,7 +333,7 @@ describe('Projects.unfocus_repo', () => {
 		app.scoped_dirs = [SITE];
 		setup([SITE], [SITE_A]);
 		const unfocused = app.projects.unfocus_repo(DEV, SITE);
-		unfocus_calls[0]!.resolve({ ok: true, value: { project: registry_info([], 2) } });
+		unfocus_calls[0]!.resolve({ ok: true, value: { project: create_dev_registry_info([], 2) } });
 		assert.ok((await unfocused).ok);
 		assert.ok(seed_diskfile(app, SITE_A));
 	});
@@ -405,7 +343,7 @@ describe('a remote unfocus', () => {
 	test("releases the repo's files here without a resync, keeping drafts unflagged", async () => {
 		setup([APP, SITE], [APP_A, SITE_A, SITE_B]);
 		await edit(SITE_B);
-		receive_update(registry_info([APP], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([APP], 2));
 		await flush();
 		assert.strictEqual(session_loads, 0);
 		assert.ok(!seed_diskfile(app, SITE_A));
@@ -419,13 +357,13 @@ describe('a remote unfocus', () => {
 		app.diskfiles.select(c.path, true);
 		await edit(SITE_B);
 		const opened = app.projects.open(APP);
-		receive_update(registry_info([APP], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([APP], 2));
 		assert.ok(!seed_diskfile(app, SITE_A), 'released by the newer state');
 		// the open changed nothing, so its reply is the state before the unfocus
 		open_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([APP, SITE], 1),
+				project: create_dev_registry_info([APP, SITE], 1),
 				focus: APP,
 				files: encode_snapshot_files([node(APP_A), node(SITE_A)]),
 				watch_status: 'full',
@@ -445,9 +383,9 @@ describe('a remote unfocus', () => {
 	test('a focus dropped because its entry went missing is released, flagging drafts uncovered', async () => {
 		setup([APP, SITE], [APP_A, SITE_A, SITE_B]);
 		await edit(SITE_B);
-		const missing = registry_info([APP], 2);
+		const missing = create_dev_registry_info([APP], 2);
 		missing.entries[1] = { ...missing.entries[1]!, state: 'missing' };
-		receive_update(missing);
+		receive_project_change(app, 'update', missing);
 		await flush();
 		assert.strictEqual(session_loads, 0);
 		assert.ok(!seed_diskfile(app, SITE_A));
@@ -463,19 +401,19 @@ describe('a remote unfocus', () => {
 		async (how) => {
 			setup([APP, SITE], [APP_A, SITE_A, SITE_B]);
 			await edit(SITE_B);
-			receive_update(registry_info([APP], 2));
+			receive_project_change(app, 'update', create_dev_registry_info([APP], 2));
 			await flush();
 			const b = seed_diskfile(app, SITE_B);
 			assert.ok(b, 'unfocused, kept for its draft');
 			assert.isFalse(b.uncovered, 'kept as it is while its repo is listed');
 
-			const next = registry_info([APP], 3);
+			const next = create_dev_registry_info([APP], 3);
 			if (how === 'left the registry') {
 				next.entries = next.entries.slice(0, 1);
 			} else {
 				next.entries[1] = { ...next.entries[1]!, state: 'missing' };
 			}
-			receive_update(next);
+			receive_project_change(app, 'update', next);
 			await flush();
 			assert.strictEqual(seed_diskfile(app, SITE_B), b);
 			assert.isTrue(b.uncovered, 'no longer an unfocused repo of an open project');
@@ -496,7 +434,7 @@ describe('a remote unfocus', () => {
 describe('a remote focus', () => {
 	test("pulls the repo's files alone, reconciled around filer changes, without a resync", async () => {
 		setup([], [README, SITE_C]);
-		receive_update(registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [SITE]);
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -526,14 +464,14 @@ describe('a remote focus', () => {
 
 	test('an older notification changes nothing and fetches nothing', () => {
 		setup([SITE], [README]);
-		receive_update(registry_info([APP, SITE], 1));
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 1));
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [SITE]);
 		assert.strictEqual(files_calls.length, 0);
 	});
 
 	test('a pull answered `repo_not_focused` is left to the change that dropped it', async () => {
 		setup([], [README]);
-		receive_update(registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
 		files_calls[0]!.resolve({
 			ok: false,
 			error: {
@@ -549,8 +487,8 @@ describe('a remote focus', () => {
 
 	test('a pull whose focus dropped here meanwhile applies nothing', async () => {
 		setup([], [README]);
-		receive_update(registry_info([SITE], 2));
-		receive_update(registry_info([], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([], 3));
 		files_calls[0]!.resolve({
 			ok: true,
 			value: { files: encode_snapshot_files([node(SITE_A)]), watch_status: 'full', rev: 2 }
@@ -562,9 +500,9 @@ describe('a remote focus', () => {
 
 	test('a pull of an earlier focus of the repo, landing after a later one, is dropped', async () => {
 		setup([], [README]);
-		receive_update(registry_info([SITE], 2));
-		receive_update(registry_info([], 3));
-		receive_update(registry_info([SITE], 4));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 4));
 		assert.strictEqual(files_calls.length, 2);
 		// a file created while the repo was unfocused, which the later pull has
 		const created = parse_or_throw(DiskfilePath, '/dev/site/new.txt');
@@ -588,8 +526,8 @@ describe('a remote focus', () => {
 
 	test("a later focus of another repo leaves an earlier one's pull in flight to apply", async () => {
 		setup([], [README]);
-		receive_update(registry_info([SITE], 2));
-		receive_update(registry_info([APP, SITE], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 3));
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
 			[
@@ -608,7 +546,7 @@ describe('a remote focus', () => {
 
 	test('a pull that fails otherwise resyncs', async () => {
 		setup([], [README]);
-		receive_update(registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
 		files_calls[0]!.resolve({
 			ok: false,
 			error: { code: JSONRPC_ERROR_CODES.internal_error, message: 'boom' }
@@ -624,7 +562,7 @@ describe('a remote focus', () => {
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([APP, SITE], 3),
+				project: create_dev_registry_info([APP, SITE], 3),
 				files: encode_snapshot_files([node(APP_A)]),
 				watch_status: 'full'
 			}
@@ -642,8 +580,8 @@ describe('a remote focus', () => {
 		await flush();
 		assert.ok(seed_diskfile(app, SITE_A));
 		// the notifications landing late fetch nothing more
-		receive_update(registry_info([SITE], 2));
-		receive_update(registry_info([APP, SITE], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 3));
 		assert.strictEqual(files_calls.length, 1);
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [APP, SITE]);
 		assert.strictEqual(session_loads, 0);
@@ -653,13 +591,13 @@ describe('a remote focus', () => {
 		setup([], [README]);
 		const focused = app.projects.focus_repo(DEV, APP);
 		// another client focuses `site`, then this focus's own notification lands
-		receive_update(registry_info([SITE], 2));
-		receive_update(registry_info([APP, SITE], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 3));
 		assert.strictEqual(files_calls.length, 0, 'deferred while the focus is in flight');
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: registry_info([APP, SITE], 3),
+				project: create_dev_registry_info([APP, SITE], 3),
 				files: encode_snapshot_files([node(APP_A)]),
 				watch_status: 'full'
 			}
@@ -681,7 +619,7 @@ describe('a remote focus', () => {
 });
 
 describe('a resync of a focused repo', () => {
-	/** `registry_info` with `ignored` for `SITE`. */
+	/** `create_dev_registry_info` with `ignored` for `SITE`. */
 	const with_ignored = (
 		info: ProjectInfoJson,
 		paths: Array<string>,
@@ -689,11 +627,15 @@ describe('a resync of a focused repo', () => {
 	): ProjectInfoJson => ({ ...info, ignored: { [SITE]: { paths, nested: [], resyncs } } });
 
 	test("pulls the repo whole: what's now ignored pruned, what's no longer ignored added", async () => {
-		app.projects.add(with_ignored(registry_info([SITE]), ['c.txt'], 0));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), ['c.txt'], 0));
 		app.diskfiles.add_initial([README, SITE_A, SITE_B].map(node));
 		// `b.txt` newly ignored and `c.txt` un-ignored, past what the daemon
 		// sends per file
-		receive_update(with_ignored(registry_info([SITE], 2), ['b.txt'], 1));
+		receive_project_change(
+			app,
+			'update',
+			with_ignored(create_dev_registry_info([SITE], 2), ['b.txt'], 1)
+		);
 		assert.deepEqual(app.projects.get_by_root(DEV)?.ignored[SITE], {
 			paths: ['b.txt'],
 			nested: [],
@@ -720,15 +662,19 @@ describe('a resync of a focused repo', () => {
 	});
 
 	test('a change of the paths alone pulls nothing: its changes were sent per file', () => {
-		app.projects.add(with_ignored(registry_info([SITE]), [], 0));
-		receive_update(with_ignored(registry_info([SITE], 2), ['x.log', 'out/'], 0));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), [], 0));
+		receive_project_change(
+			app,
+			'update',
+			with_ignored(create_dev_registry_info([SITE], 2), ['x.log', 'out/'], 0)
+		);
 		assert.deepEqual(app.projects.get_by_root(DEV)?.ignored[SITE]?.paths, ['x.log', 'out/']);
 		assert.strictEqual(files_calls.length, 0);
 	});
 
 	test('the entry going (git falling back to fixed names) pulls', () => {
-		app.projects.add(with_ignored(registry_info([SITE]), ['b.txt'], 0));
-		receive_update(registry_info([SITE], 2));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), ['b.txt'], 0));
+		receive_project_change(app, 'update', create_dev_registry_info([SITE], 2));
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
 			[{ root: DEV, dir: SITE }]
@@ -736,19 +682,23 @@ describe('a resync of a focused repo', () => {
 	});
 
 	test('an older resync changes nothing and fetches nothing', () => {
-		app.projects.add(with_ignored(registry_info([SITE], 3), ['b.txt'], 2));
-		receive_update(with_ignored(registry_info([SITE], 2), [], 1));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE], 3), ['b.txt'], 2));
+		receive_project_change(app, 'update', with_ignored(create_dev_registry_info([SITE], 2), [], 1));
 		assert.strictEqual(app.projects.get_by_root(DEV)?.ignored[SITE]?.resyncs, 2);
 		assert.strictEqual(files_calls.length, 0);
 	});
 
 	test('a pull read before a later resync is dropped, whatever order the pulls land in', async () => {
-		app.projects.add(with_ignored(registry_info([SITE]), [], 0));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), [], 0));
 		app.diskfiles.add_initial([README, SITE_A].map(node));
 		// un-ignored past what the daemon sends per file, then ignored again
 		// while the first pull is in flight
-		receive_update(with_ignored(registry_info([SITE], 2), [], 1));
-		receive_update(with_ignored(registry_info([SITE], 3), ['b.txt'], 2));
+		receive_project_change(app, 'update', with_ignored(create_dev_registry_info([SITE], 2), [], 1));
+		receive_project_change(
+			app,
+			'update',
+			with_ignored(create_dev_registry_info([SITE], 3), ['b.txt'], 2)
+		);
 		assert.strictEqual(files_calls.length, 2);
 		files_calls[1]!.resolve({
 			ok: true,
@@ -770,15 +720,19 @@ describe('a resync of a focused repo', () => {
 	});
 
 	test('during an own focus, pulls once it settles — unless the reply covers the repo', async () => {
-		app.projects.add(with_ignored(registry_info([SITE]), [], 0));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), [], 0));
 		app.diskfiles.add_initial([README, SITE_A].map(node));
 		const focusing = app.projects.focus_repo(DEV, APP);
-		receive_update(with_ignored(registry_info([APP, SITE], 2), [], 1));
+		receive_project_change(
+			app,
+			'update',
+			with_ignored(create_dev_registry_info([APP, SITE], 2), [], 1)
+		);
 		assert.strictEqual(files_calls.length, 0, 'held while the focus is in flight');
 		focus_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: with_ignored(registry_info([APP, SITE], 2), [], 1),
+				project: with_ignored(create_dev_registry_info([APP, SITE], 2), [], 1),
 				files: encode_snapshot_files([node(APP_A)]),
 				watch_status: 'full'
 			}
@@ -794,7 +748,7 @@ describe('a resync of a focused repo', () => {
 	test('a resynced plain checkout pulls its root, not the session', async () => {
 		app.projects.add(checkout(1, 0));
 		app.diskfiles.add_initial([SITE_A].map(node));
-		receive_update(checkout(2, 1));
+		receive_project_change(app, 'update', checkout(2, 1));
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
 			[{ root: SITE, dir: SITE }]
@@ -806,7 +760,7 @@ describe('a resync of a focused repo', () => {
 	/** An own open of a path in `SITE` whose reply carries `project`. */
 	const open_with_reply = async (project: ProjectInfoJson): Promise<void> => {
 		const opening = app.projects.open(SITE_A);
-		receive_update(with_ignored(registry_info([SITE], 2), [], 1));
+		receive_project_change(app, 'update', with_ignored(create_dev_registry_info([SITE], 2), [], 1));
 		assert.strictEqual(files_calls.length, 0, 'held while the open is in flight');
 		open_calls[0]!.resolve({
 			ok: true,
@@ -824,18 +778,18 @@ describe('a resync of a focused repo', () => {
 	};
 
 	test('an own reply covering the resynced repo at its rev settles it: no pull', async () => {
-		app.projects.add(with_ignored(registry_info([SITE]), [], 0));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), [], 0));
 		app.diskfiles.add_initial([README, SITE_A].map(node));
-		await open_with_reply(with_ignored(registry_info([SITE], 2), [], 1));
+		await open_with_reply(with_ignored(create_dev_registry_info([SITE], 2), [], 1));
 		assert.ok(seed_diskfile(app, SITE_B), 'the reply carried the files');
 		assert.strictEqual(files_calls.length, 0);
 		assert.strictEqual(session_loads, 0);
 	});
 
 	test('an own reply covering the resynced repo at an older rev is dropped: the pull goes out', async () => {
-		app.projects.add(with_ignored(registry_info([SITE]), [], 0));
+		app.projects.add(with_ignored(create_dev_registry_info([SITE]), [], 0));
 		app.diskfiles.add_initial([README, SITE_A].map(node));
-		await open_with_reply(with_ignored(registry_info([SITE], 1), [], 0));
+		await open_with_reply(with_ignored(create_dev_registry_info([SITE], 1), [], 0));
 		assert.ok(!seed_diskfile(app, SITE_B), "the older reply's files aren't applied");
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -848,12 +802,12 @@ describe('a resync of a focused repo', () => {
 describe('a checkout new here, once its files arrive', () => {
 	test('settled by its own open reply, a later resync pulls its root', async () => {
 		const opening = app.projects.open(SITE_A);
-		receive_update(checkout(5, 0)); // its own notification first: new here
+		receive_project_change(app, 'update', checkout(5, 0)); // its own notification first: new here
 		reply_open(0, checkout(5, 0), [SITE_A]);
 		await opening;
 		await flush();
 		assert.strictEqual(session_loads, 0);
-		receive_update(checkout(6, 1));
+		receive_project_change(app, 'update', checkout(6, 1));
 		await flush();
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -867,15 +821,15 @@ describe('a checkout new here, once its files arrive', () => {
 		session.projects_rev = 5;
 		session.file_roots = [parse_or_throw(DiskfileDirectoryPath, '/zzz/'), SITE];
 		const opening = app.projects.open(parse_or_throw(DiskfilePath, '/elsewhere/x'));
-		receive_update(checkout(5, 0));
+		receive_project_change(app, 'update', checkout(5, 0));
 		app.resync_session();
 		await flush();
 		assert.strictEqual(session_loads, 1);
-		open_calls[0]!.resolve({ ok: false, error: { code: -32000, message: 'nope' } });
+		open_calls[0]!.resolve(result_error(JSONRPC_ERROR_CODES.internal_error, 'nope'));
 		await opening;
 		await flush();
 		assert.strictEqual(session_loads, 1, 'the snapshot settled it');
-		receive_update(checkout(6, 1));
+		receive_project_change(app, 'update', checkout(6, 1));
 		await flush();
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -886,15 +840,15 @@ describe('a checkout new here, once its files arrive', () => {
 
 	test('closed while held, then reopened by its own reply, a later resync pulls its root', async () => {
 		const opening = app.projects.open(SITE_A);
-		receive_update(checkout(5, 0));
-		receive_close(checkout(6, 0));
+		receive_project_change(app, 'update', checkout(5, 0));
+		receive_project_change(app, 'close', checkout(6, 0));
 		assert.ok(!app.projects.get_by_root(SITE));
 		reply_open(0, checkout(7, 0), [SITE_A]);
 		await opening;
 		await flush();
 		assert.ok(app.projects.get_by_root(SITE));
 		const loads = session_loads;
-		receive_update(checkout(8, 1));
+		receive_project_change(app, 'update', checkout(8, 1));
 		await flush();
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -907,7 +861,7 @@ describe('a checkout new here, once its files arrive', () => {
 		app.resync_session();
 		await flush();
 		const opening = app.projects.open(parse_or_throw(DiskfilePath, '/elsewhere/x'));
-		receive_update(checkout(5, 0));
+		receive_project_change(app, 'update', checkout(5, 0));
 		session = {
 			...session,
 			projects: [checkout(2, 0)],
@@ -917,11 +871,11 @@ describe('a checkout new here, once its files arrive', () => {
 		};
 		app.resync_session();
 		await flush();
-		open_calls[0]!.resolve({ ok: false, error: { code: -32000, message: 'nope' } });
+		open_calls[0]!.resolve(result_error(JSONRPC_ERROR_CODES.internal_error, 'nope'));
 		await opening;
 		await flush();
 		const loads = session_loads;
-		receive_update(checkout(3, 1));
+		receive_project_change(app, 'update', checkout(3, 1));
 		await flush();
 		assert.deepEqual(
 			files_calls.map((c) => c.input),
@@ -934,10 +888,10 @@ describe('a checkout new here, once its files arrive', () => {
 		session.projects = [checkout(5, 0)];
 		session.projects_rev = 5;
 		session.file_roots = [parse_or_throw(DiskfileDirectoryPath, '/zzz/'), SITE];
-		receive_update(checkout(5, 0));
+		receive_project_change(app, 'update', checkout(5, 0));
 		await flush();
 		assert.strictEqual(session_loads, 1);
-		receive_update(checkout(6, 1));
+		receive_project_change(app, 'update', checkout(6, 1));
 		await flush();
 		assert.deepEqual(
 			files_calls.map((c) => c.input),

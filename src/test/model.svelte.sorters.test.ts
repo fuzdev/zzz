@@ -3,8 +3,6 @@ import { test, assert } from 'vitest';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { model_sorters, type ModelJsonInput } from '#lib/model.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 const MODELS: Array<ModelJsonInput> = [
 	{ name: 'gpt_b', provider_name: 'chatgpt' },
 	{ name: 'claude_b', provider_name: 'claude' },
@@ -16,7 +14,7 @@ const MODELS: Array<ModelJsonInput> = [
 
 /** Loads `MODELS` into a fresh app, as a reload does, and sorts them by `key`. */
 const load_and_sort = (key: string): Array<string> => {
-	const app = monkeypatch_zzz_for_tests(new Frontend({ models: MODELS }));
+	const app = new Frontend({ models: MODELS });
 	const sorter = model_sorters.find((s) => s.key === key);
 	assert.ok(sorter, key);
 	return app.models.ordered_by_name

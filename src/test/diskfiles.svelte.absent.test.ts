@@ -9,7 +9,8 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { EDITOR_TAB_KINDS } from '#lib/editor_tab_kinds.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import { content_hash, open_file_tab } from './diskfile_test_helpers.ts';
+import { open_file_tab, read_ok } from './diskfile_test_helpers.ts';
+import { stub_app_api, type ApiResult } from './api_test_helpers.ts';
 
 /**
  * A file tab with no file here: `Diskfiles.check_absent` asks `diskfile_read`
@@ -19,35 +20,21 @@ import { content_hash, open_file_tab } from './diskfile_test_helpers.ts';
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/ws/');
 const PATH = parse_or_throw(DiskfilePath, '/ws/gone.txt');
 
-type ReadResult =
-	| { ok: true; value: Record<string, unknown> }
-	| { ok: false; error: { code: number; message: string; data?: { reason: string } } };
+type ReadResult = ApiResult<'diskfile_read'>;
 
 let app: Frontend;
-let reads: Array<{ path: DiskfilePath; deferred: Deferred<ReadResult> }>;
+let reads: Array<{ path: string; deferred: Deferred<ReadResult> }>;
 
 beforeEach(() => {
 	app = new Frontend();
 	reads = [];
-	(app as unknown as { api: unknown }).api = {
-		diskfile_read: ({ path }: { path: DiskfilePath }) => {
+	stub_app_api(app, {
+		diskfile_read: ({ path }) => {
 			const deferred = create_deferred<ReadResult>();
 			reads.push({ path, deferred });
 			return deferred.promise;
 		}
-	};
-});
-
-const read_ok = (contents: string): ReadResult => ({
-	ok: true,
-	value: {
-		contents,
-		unloaded_reason: null,
-		hash: content_hash(contents),
-		size: contents.length,
-		ctime: 1,
-		mtime: 1
-	}
+	});
 });
 
 const refused = (reason: string | null, message = 'refused'): ReadResult => ({

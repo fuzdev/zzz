@@ -7,19 +7,15 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 import type { DiskfilePart } from '#lib/part.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(
-		new Frontend({
-			models: [
-				{ name: 'model_a', provider_name: 'claude' },
-				{ name: 'model_b', provider_name: 'claude' }
-			]
-		})
-	);
+	app = new Frontend({
+		models: [
+			{ name: 'model_a', provider_name: 'claude' },
+			{ name: 'model_b', provider_name: 'claude' }
+		]
+	});
 });
 
 describe('name indexes follow renames', () => {

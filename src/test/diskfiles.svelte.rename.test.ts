@@ -9,13 +9,13 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import type { DiskfilePart } from '#lib/part.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
 	open_file_tab,
 	type FakeDisk
 } from './diskfile_test_helpers.ts';
+import { type ApiResult } from './api_test_helpers.ts';
 
 /**
  * A rename moves everything here that follows a file — its cell, draft,
@@ -28,9 +28,7 @@ const A = at('/w/a.txt');
 const B = at('/w/b.txt');
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
-type RenameReply =
-	| { ok: true; value: { renamed: Array<{ path: DiskfilePath; new_path: DiskfilePath }> } }
-	| { ok: false; error: { code: number; message: string; data?: { reason: string } } };
+type RenameReply = ApiResult<'diskfile_rename'>;
 
 let app: Frontend;
 let disk: FakeDisk;
@@ -39,15 +37,12 @@ let reply: Deferred<RenameReply>;
 let calls: Array<{ path: string; name: string }>;
 
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	diskfile = await disk.load(A, 'text');
 	calls = [];
 	reply = create_deferred<RenameReply>();
-	(app.api as unknown as Record<string, unknown>).diskfile_rename = (input: {
-		path: string;
-		name: string;
-	}) => {
+	app.api.diskfile_rename = (input) => {
 		calls.push(input);
 		return reply.promise;
 	};
@@ -116,11 +111,11 @@ describe('Diskfiles.rename', () => {
 
 	test('the filer first, in either order: nothing reads as deleted', async () => {
 		for (const delete_first of [true, false]) {
-			app = monkeypatch_zzz_for_tests(new Frontend());
+			app = new Frontend();
 			disk = install_fake_disk(app, SOURCE_DIR);
 			diskfile = await disk.load(A, 'text');
 			reply = create_deferred<RenameReply>();
-			(app.api as unknown as Record<string, unknown>).diskfile_rename = () => reply.promise;
+			app.api.diskfile_rename = () => reply.promise;
 			const { draft_id, part } = open_with_draft();
 
 			const renaming = app.diskfiles.rename(A, 'b.txt');
@@ -198,7 +193,6 @@ describe('Diskfiles.rename', () => {
 	});
 
 	test('a save during the rename waits, then writes at the new path', async () => {
-		delete (app.diskfiles as { update?: unknown }).update;
 		app.diskfiles.select(A, true);
 		const editor_state = app.diskfiles.get_editor_state(diskfile);
 		editor_state.current_content = 'edited';

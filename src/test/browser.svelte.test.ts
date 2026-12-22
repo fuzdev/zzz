@@ -6,12 +6,10 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { Browser } from '#routes/tabs/browser.svelte.ts';
 import { sample_tabs } from '#routes/tabs/sample_tabs.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 describe('Browser json', () => {
@@ -32,7 +30,7 @@ describe('Browser json', () => {
 		browser.browserified = true;
 		const json = browser.to_json();
 
-		const restored = new Browser({ app: monkeypatch_zzz_for_tests(new Frontend()), json });
+		const restored = new Browser({ app: new Frontend(), json });
 		assert.deepEqual(restored.to_json(), json);
 		assert.deepEqual(
 			restored.tabs.ordered_tabs.map((tab) => tab.id),

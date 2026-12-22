@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
 
 import { test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
-import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
-import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 import ProjectList from '#lib/ProjectList.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * The project list — the status bar's switcher: the open projects, which
@@ -25,25 +23,17 @@ vi.mock('$app/state', () => ({
 
 let app: Frontend;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null = null;
+const cleanups: Array<() => void> = [];
 let picks: number;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
-	target = document.createElement('div');
-	document.body.append(target);
+	app = new Frontend();
 	picks = 0;
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: ProjectList, props: { onpick: () => picks++ } }
-	});
-	flushSync();
+	target = mount_in_app(app, cleanups, ProjectList, { onpick: () => picks++ }).target;
 });
 
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	mounted = null;
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 });
 
@@ -70,19 +60,6 @@ test('a modified click is the browser’s, and still picks', () => {
 	assert.strictEqual(picks, 1);
 });
 
-const plain_info = (root: string, name: string): ProjectInfoJson => ({
-	root: parse_or_throw(DiskfileDirectoryPath, root),
-	name,
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [parse_or_throw(DiskfileDirectoryPath, root)],
-	ignored: {},
-	rev: 1
-});
-
 const project_buttons = (): Array<HTMLButtonElement> =>
 	Array.from(target.querySelectorAll<HTMLButtonElement>('li button'));
 
@@ -91,8 +68,8 @@ test('says so when no project is open', () => {
 });
 
 test('lists the open projects and switches the active one', () => {
-	const a = app.projects.add(plain_info('/w/a/', 'a'));
-	const b = app.projects.add(plain_info('/w/b/', 'b'));
+	const a = app.projects.add(create_project_info('/w/a/'));
+	const b = app.projects.add(create_project_info('/w/b/'));
 	app.projects.activate(a.id);
 	flushSync();
 
@@ -125,7 +102,7 @@ test('lists the open projects and switches the active one', () => {
 });
 
 test('marks a project whose watches are degraded', () => {
-	const a = app.projects.add(plain_info('/w/a/', 'a'));
+	const a = app.projects.add(create_project_info('/w/a/'));
 	a.watch_status = 'degraded';
 	flushSync();
 	assert.strictEqual(to_visible_text(project_buttons()[0]!), 'a /w/a polled');

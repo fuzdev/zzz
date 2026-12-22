@@ -10,8 +10,6 @@ import { Sortable, type Sorter, sort_by_text, sort_by_numeric } from '#lib/sorta
 import { Cell } from '#lib/cell.svelte.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 // Create a schema for our test cell
 const TestCellSchema = strip_object({
 	id: UuidWithDefault,
@@ -56,7 +54,7 @@ describe('Sortable', () => {
 
 	beforeEach(() => {
 		// Setup a real Zzz instance for testing
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 
 		// Create test items with intentional name collisions to test stable sorting
 		items = [

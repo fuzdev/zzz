@@ -9,7 +9,6 @@ import { DiskfilePath } from '#lib/diskfile_types.ts';
 import type { EditorGroup } from '#lib/editor_group.svelte.ts';
 import { EDITOR_GROUP_SIZE_MIN, normalize_group_sizes } from '#lib/workspace.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, seed_diskfile, type FakeDisk } from './diskfile_test_helpers.ts';
 
 const SOURCE_DIR = '/w/';
@@ -21,7 +20,7 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	await disk.load(A, '# a\n');
 	await disk.load(B, 'b');
@@ -93,8 +92,7 @@ describe('group_split', () => {
 			{ group: null },
 			'no tab at the address'
 		);
-		const fresh = new Frontend();
-		const empty = monkeypatch_zzz_for_tests(fresh);
+		const empty = new Frontend();
 		assert.deepEqual(empty.intents.group_split(), { group: null }, 'an empty group');
 		assert.strictEqual(empty.workspace.groups.length, 1);
 		empty.dispose();

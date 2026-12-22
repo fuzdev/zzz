@@ -1,38 +1,25 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
 
 import ActionList from '#lib/ActionList.svelte';
 import type { Action } from '#lib/action.svelte.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
+import { mount_in_app } from './mount_test_helpers.ts';
 
-let cleanup: (() => void) | null = null;
+const cleanups: Array<() => void> = [];
 afterEach(() => {
-	cleanup?.();
-	cleanup = null;
+	for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
 /** Mounts `ActionList` and returns the actions its rendered items select. */
 const mount_listed_actions = (app: Frontend, limit: number): Set<Action> => {
 	const selected: Set<Action> = new Set();
-	const target = document.createElement('div');
-	document.body.append(target);
-	const component = mount(FrontendContextHarness, {
-		target,
-		props: {
-			app,
-			component: ActionList,
-			props: { limit, onselect: (a: Action) => selected.add(a) }
-		}
+	const { target } = mount_in_app(app, cleanups, ActionList, {
+		limit,
+		onselect: (a: Action) => selected.add(a)
 	});
-	flushSync();
-	cleanup = () => {
-		void unmount(component);
-		target.remove();
-	};
 	for (const button of target.querySelectorAll('button')) button.click();
 	return selected;
 };

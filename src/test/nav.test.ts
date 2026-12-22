@@ -5,8 +5,6 @@ import { describe, test, assert, beforeEach, vi } from 'vitest';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { create_sidebar_link_onclick, create_view_link_onclick } from '#lib/nav.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/jobs'), route: { id: '/jobs' } }
@@ -15,7 +13,7 @@ vi.mock('$app/state', () => ({
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 const click = (init: MouseEventInit = {}): MouseEvent => {

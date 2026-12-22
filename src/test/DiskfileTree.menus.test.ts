@@ -10,7 +10,6 @@ import { DiskfilePath } from '#lib/diskfile_types.ts';
 import { EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT } from '#lib/diskfile_tree_state.svelte.ts';
 
 import EditorTabListitemHarness from './EditorTabListitemHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	ResizeObserverStub,
 	mount_explorer,
@@ -44,7 +43,7 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 	copied = [];
 	Object.defineProperty(navigator, 'clipboard', {

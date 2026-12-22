@@ -202,7 +202,8 @@ const find_menuitem = (label: string): HTMLElement => {
 	return item;
 };
 
-const tick = async (): Promise<void> => {
+/** Lets a menu's or the inline input's async work land. */
+export const tick = async (): Promise<void> => {
 	await wait();
 	flushSync();
 };
@@ -217,4 +218,30 @@ export const open_submenu = async (label: string): Promise<void> => {
 export const choose_menuitem = async (label: string): Promise<void> => {
 	find_menuitem(label).click();
 	await tick();
+};
+
+/** The tree's inline input — a create's or a rename's name — `null` when there is none. */
+export const find_inline_input = (target: HTMLElement): HTMLInputElement | null =>
+	target.querySelector<HTMLInputElement>('[role="tree"] input');
+
+export const inline_input = (target: HTMLElement): HTMLInputElement => {
+	const input = find_inline_input(target);
+	assert.ok(input, 'the inline input');
+	return input;
+};
+
+/** A refused commit's reason, announced at once. */
+export const inline_alert_text = (target: HTMLElement): string | undefined =>
+	target.querySelector('[role="tree"] [role="alert"]')?.textContent.trim();
+
+/**
+ * A name's problem as it's typed, in the polite region — `undefined` when it's empty or holds a
+ * refused commit's alert. The region itself is always there, never hidden.
+ */
+export const inline_polite_text = (target: HTMLElement): string | undefined => {
+	const region = target.querySelector<HTMLElement>('[role="tree"] [aria-live="polite"]');
+	assert.ok(region, 'the polite region, always present');
+	assert.isFalse(region.hidden);
+	if (region.querySelector('[role="alert"]')) return undefined;
+	return region.textContent.trim() || undefined;
 };

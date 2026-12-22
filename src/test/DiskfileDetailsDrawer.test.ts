@@ -15,9 +15,8 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { SerializableDisknode } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test_helpers.ts';
-import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
+import { stub_element_animate, mount_in_app, allow_drawer_motion } from './mount_test_helpers.ts';
 
 /**
  * Every file view's details sit in one drawer, which follows the app-wide
@@ -35,7 +34,7 @@ let restore_animate: () => void;
 
 beforeEach(() => {
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
@@ -76,16 +75,6 @@ const panel = (target: HTMLElement): HTMLElement => {
 	return el;
 };
 
-/** Gives the drawer's panel a transition, as a browser with motion allowed computes it. */
-const allow_motion = (): void => {
-	const original = window.getComputedStyle.bind(window);
-	vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
-		el.classList.contains('details-drawer-panel')
-			? ({ transitionDuration: '0.2s' } as CSSStyleDeclaration)
-			: original(el, pseudo)
-	);
-};
-
 const end_transition = (el: Element, property_name = 'transform', type = 'transitionend'): void => {
 	const event = new Event(type, { bubbles: true });
 	Object.defineProperty(event, 'propertyName', { value: property_name });
@@ -123,7 +112,7 @@ describe('DiskfileDetailsDrawer', () => {
 	});
 
 	test('opening takes the flow at once, and the content, mounted off the edge, slides in', () => {
-		allow_motion();
+		allow_drawer_motion();
 		const view = render_drawer();
 		toggle();
 		end_transition(panel(view.target));
@@ -143,7 +132,7 @@ describe('DiskfileDetailsDrawer', () => {
 	});
 
 	test('closing leaves the flow at once, and the content stays, inert, until its own slide ends', () => {
-		allow_motion();
+		allow_drawer_motion();
 		const view = render_drawer();
 
 		toggle();
@@ -168,7 +157,7 @@ describe('DiskfileDetailsDrawer', () => {
 	});
 
 	test('reopening mid-close keeps the content, usable at once, sliding back from where it is', () => {
-		allow_motion();
+		allow_drawer_motion();
 		const view = render_drawer();
 		const original = panel(view.target);
 		toggle();
@@ -188,7 +177,7 @@ describe('DiskfileDetailsDrawer', () => {
 	});
 
 	test("closing during the open's slide keeps the content for the close's own", () => {
-		allow_motion();
+		allow_drawer_motion();
 		const view = render_drawer();
 		toggle();
 		end_transition(panel(view.target));

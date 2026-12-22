@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 
 import { test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Model } from '#lib/model.svelte.ts';
 import ModelLink from '#lib/ModelLink.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { fake_page } from './fake_app_state.svelte.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /** A model's link: its href and highlight are the location `LocationSync` writes. */
 
@@ -20,29 +19,21 @@ vi.mock('$app/state', async () => {
 
 let app: Frontend;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null = null;
+const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
-	target = document.createElement('div');
-	document.body.append(target);
+	app = new Frontend();
 });
 
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	mounted = null;
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	fake_page.url = new URL('http://localhost/');
 });
 
 const mount_link = (name: string): HTMLAnchorElement => {
 	const model = new Model({ app, json: { name, provider_name: 'claude' } });
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: ModelLink, props: { model } }
-	});
-	flushSync();
+	target = mount_in_app(app, cleanups, ModelLink, { model }).target;
 	const a = target.querySelector('a');
 	assert.ok(a);
 	return a;

@@ -986,7 +986,9 @@ declares it — `expect_logged_error(pattern)` for the error it provokes,
 silence `console.error` with a spy.
 `src/test/log_off.ts`, beside it, turns every `Logger` off, so no test spies on
 `console.log` to quiet it. The DOM tests mount through `mount_in_app`
-(`mount_test_helpers.ts`), and the cross-backend suites share
+(`mount_test_helpers.ts`), a test answers for the daemon with `stub_app_api`
+(`api_test_helpers.ts`), typed by the real client, or `install_fake_disk`
+(`diskfile_test_helpers.ts`), and the cross-backend suites share
 `cross_backend/zzz_cross_helpers.ts`.
 
 ```bash

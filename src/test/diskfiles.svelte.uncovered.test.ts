@@ -8,7 +8,6 @@ import { to_diskfile_status } from '#lib/diskfile_helpers.ts';
 import { SAVE_ERROR_RECREATES } from '#lib/diskfile_editor_state.svelte.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
@@ -35,10 +34,8 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, DEV);
-	// save through the fake disk
-	delete (app.diskfiles as unknown as { update?: unknown }).update;
 });
 
 const add_registry_with_repo = (): void => {

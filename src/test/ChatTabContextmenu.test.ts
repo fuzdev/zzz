@@ -9,7 +9,6 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { ChatTabAddress } from '#lib/action_specs.ts';
 
 import ContextmenuHarness from './ContextmenuHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
 
@@ -18,7 +17,7 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();

@@ -1,17 +1,26 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
+import type { RepoStatusJson } from '#lib/action_specs.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import type { ProjectInfoJson } from '#lib/project_types.ts';
 import ProjectsSidebarView from '#lib/ProjectsSidebarView.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
+import {
+	APP,
+	DEV,
+	SITE,
+	create_dev_registry_info,
+	create_project_info
+} from './project_test_helpers.ts';
+import { settle, mount_in_app } from './mount_test_helpers.ts';
+import { stub_app_api, type ApiResult } from './api_test_helpers.ts';
 
 /** The projects view's per-entry focus and unfocus buttons for a registry project. */
 
@@ -20,73 +29,39 @@ vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/projects'), route: { id: '/projects' } }
 }));
 
-const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
-const APP = parse_or_throw(DiskfileDirectoryPath, '/dev/app/');
-const SITE = parse_or_throw(DiskfileDirectoryPath, '/dev/site/');
-
-const registry_info = (focused: Array<DiskfileDirectoryPath>, rev = 1): ProjectInfoJson => ({
-	root: DEV,
-	name: 'dev',
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind: 'registry',
-	registry_path: parse_or_throw(DiskfilePath, '/dev/repos.toml'),
-	fallback: null,
-	entries: [
-		{ key: 'app', kind: 'repo', dir: APP, state: 'present' },
-		{ key: 'site', kind: 'repo', dir: SITE, state: 'present' },
-		{
-			key: 'gone',
-			kind: 'repo',
-			dir: parse_or_throw(DiskfileDirectoryPath, '/dev/gone/'),
-			state: 'missing'
-		},
-		{
-			key: 'keys',
-			kind: 'reference',
-			dir: parse_or_throw(DiskfileDirectoryPath, '/dev/keys/'),
-			state: 'refused',
-			reason: 'entry_not_confined'
-		}
-	],
-	focused,
-	ignored: {},
-	rev
-});
-
-type Reply = { ok: true; value: unknown } | { ok: false; error: { code: number; message: string } };
-
 let app: Frontend;
-let calls: Array<{ method: string; input: unknown; resolve: (result: Reply) => void }>;
+type HeldMethod = 'repo_focus' | 'repo_unfocus' | 'project_open';
+let calls: Array<{
+	method: HeldMethod;
+	input: unknown;
+	resolve: (result: ApiResult<HeldMethod>) => void;
+}>;
 /** The status polls, apart from `calls`: the page starts one per registry. */
-let status_calls: Array<{ input: unknown; resolve: (result: Reply) => void }>;
+let status_calls: Array<{ input: unknown; resolve: (result: ApiResult<'project_status'>) => void }>;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount>;
+const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = [];
 	status_calls = [];
-	const pending = (method: string) => (input: unknown) =>
-		new Promise<Reply>((resolve) => calls.push({ method, input, resolve }));
-	(app as unknown as { api: unknown }).api = {
+	const pending =
+		<TMethod extends HeldMethod>(method: TMethod) =>
+		(input: unknown): Promise<ApiResult<TMethod>> =>
+			new Promise((resolve) =>
+				calls.push({ method, input, resolve: resolve as (typeof calls)[number]['resolve'] })
+			);
+	stub_app_api(app, {
 		repo_focus: pending('repo_focus'),
 		repo_unfocus: pending('repo_unfocus'),
 		project_open: pending('project_open'),
-		project_status: (input: unknown) =>
-			new Promise<Reply>((resolve) => status_calls.push({ input, resolve }))
-	};
-	app.projects.add(registry_info([APP]));
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: ProjectsSidebarView, props: {} }
+		project_status: (input) => new Promise((resolve) => status_calls.push({ input, resolve }))
 	});
-	flushSync();
+	app.projects.add(create_dev_registry_info([APP]));
+	target = mount_in_app(app, cleanups, ProjectsSidebarView).target;
 });
 afterEach(() => {
-	void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	vi.restoreAllMocks();
 });
@@ -104,12 +79,6 @@ const entry_button = (dir: string): HTMLButtonElement => {
 	return button;
 };
 
-const tick = async (): Promise<void> => {
-	// an open settles a few turns after its reply: the intent, then the navigation check
-	for (let i = 0; i < 20; i++) await Promise.resolve();
-	flushSync();
-};
-
 describe('a registry project on the projects view', () => {
 	test('lists each entry: present ones with a focus toggle, the rest with why not', () => {
 		assert.deepEqual(entry_texts(), [
@@ -125,7 +94,7 @@ describe('a registry project on the projects view', () => {
 			status_calls.map((c) => c.input),
 			[{ root: DEV }]
 		);
-		const at_rest = {
+		const at_rest: Omit<RepoStatusJson, 'key'> = {
 			state: 'ok',
 			probing: false,
 			probed_at: 1,
@@ -150,7 +119,7 @@ describe('a registry project on the projects view', () => {
 				]
 			}
 		});
-		await tick();
+		await settle();
 		assert.deepEqual(entry_texts().slice(0, 3), [
 			'app/ unfocus 2 unstaged',
 			'site/ focus clean',
@@ -186,7 +155,7 @@ describe('a registry project on the projects view', () => {
 				]
 			}
 		});
-		await tick();
+		await settle();
 		assert.deepEqual(entry_texts().slice(0, 2), [
 			'app/ unfocus origin mismatch …',
 			'site/ focus not cloned'
@@ -204,17 +173,17 @@ describe('a registry project on the projects view', () => {
 		assert.strictEqual(to_visible_text(entry_button('site/')), 'focusing…');
 		calls[0]!.resolve({
 			ok: true,
-			value: { project: registry_info([APP, SITE], 2), files: [], watch_status: 'full' }
+			value: { project: create_dev_registry_info([APP, SITE], 2), files: [], watch_status: 'full' }
 		});
-		await tick();
+		await settle();
 		assert.deepEqual(entry_texts().slice(0, 2), ['app/ unfocus …', 'site/ unfocus …']);
 
 		entry_button('app/').click();
 		flushSync();
 		assert.deepEqual(calls[1]!.method, 'repo_unfocus');
 		assert.strictEqual(to_visible_text(entry_button('app/')), 'unfocusing…');
-		calls[1]!.resolve({ ok: true, value: { project: registry_info([SITE], 3) } });
-		await tick();
+		calls[1]!.resolve({ ok: true, value: { project: create_dev_registry_info([SITE], 3) } });
+		await settle();
 		assert.deepEqual(entry_texts().slice(0, 2), ['app/ focus …', 'site/ unfocus …']);
 	});
 
@@ -224,7 +193,7 @@ describe('a registry project on the projects view', () => {
 			ok: false,
 			error: { code: JSONRPC_ERROR_CODES.not_found, message: 'failed to focus repo: gone' }
 		});
-		await tick();
+		await settle();
 		assert.include(
 			to_visible_text(target),
 			'failed to focus /dev/site: failed to focus repo: gone'
@@ -235,18 +204,8 @@ describe('a registry project on the projects view', () => {
 const LOOSE = parse_or_throw(DiskfileDirectoryPath, '/dev/loose/');
 
 /** A checkout opened under the registry at `/dev/`, which passed it over. */
-const fallback_info = (fallback: ProjectInfoJson['fallback'], rev = 1): ProjectInfoJson => ({
-	root: LOOSE,
-	name: 'loose',
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind: 'git_repo',
-	registry_path: null,
-	fallback,
-	entries: [],
-	focused: [LOOSE],
-	ignored: {},
-	rev
-});
+const fallback_info = (fallback: ProjectInfoJson['fallback']): ProjectInfoJson =>
+	create_project_info(LOOSE, { kind: 'git_repo', fallback });
 
 /** The projects listed, each row's text as it reads. */
 const project_texts = (): Array<string> =>
@@ -286,7 +245,7 @@ describe('a project opened past a registry on the projects view', () => {
 		input.dispatchEvent(new Event('input'));
 		flushSync();
 		target.querySelector('form')!.requestSubmit();
-		await tick();
+		await settle();
 		assert.deepEqual(
 			calls.map((c) => [c.method, c.input]),
 			[['project_open', { path: '/dev/loose/src' }]]
@@ -302,7 +261,7 @@ describe('a project opened past a registry on the projects view', () => {
 				opened: true
 			}
 		});
-		await tick();
+		await settle();
 		assert.include(
 			to_visible_text(target),
 			'Opened /dev/loose/src, rooted at /dev/loose — a git checkout; /dev/repos.toml lists no cloned repo holding it.'
@@ -321,12 +280,12 @@ describe('a project opened past a registry on the projects view', () => {
 		input.dispatchEvent(new Event('input'));
 		flushSync();
 		target.querySelector('form')!.requestSubmit();
-		await tick();
+		await settle();
 		calls[0]!.resolve({
 			ok: false,
 			error: { code: JSONRPC_ERROR_CODES.invalid_params, message: 'path not allowed' }
 		});
-		await tick();
+		await settle();
 		assert.include(to_visible_text(target), 'path not allowed');
 		const entry = app.recent_intents.entries.at(-1);
 		assert.ok(entry);

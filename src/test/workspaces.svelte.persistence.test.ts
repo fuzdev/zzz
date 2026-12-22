@@ -3,12 +3,12 @@
 import { test, describe, beforeEach, afterEach, assert, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
-import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
+import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
+import { parse_or_throw, type InferInput } from '@fuzdev/fuz_schema/schema.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 import type { SavedWorkspace, WorkspaceSaveInput } from '#lib/action_specs.ts';
 import { Workspace } from '#lib/workspace.svelte.ts';
 import { WORKSPACE_SAVE_DEBOUNCE } from '#lib/workspaces.svelte.ts';
@@ -20,8 +20,9 @@ import {
 import WorkspaceSync from '#lib/WorkspaceSync.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import { flush } from './terminal_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { stub_app_api, result_error } from './api_test_helpers.ts';
 
 /**
  * The saved workspaces: the snapshot a workspace saves and resumes as, the
@@ -36,24 +37,11 @@ const B = dir('/b/');
 const A_FILE = file('/a/x.md');
 const A_OTHER = file('/a/y.md');
 
-const plain_info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
-	root,
-	name: root,
-	opened_at: '2026-12-06T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev: 1
-});
-
 /** A fake daemon's saved workspaces, by root (`''` for `null`), with each call recorded. */
 interface FakeDaemon {
 	saved: Map<string, SavedWorkspace>;
-	loads: Array<DiskfileDirectoryPath | null>;
-	saves: Array<WorkspaceSaveInput>;
+	loads: Array<string | null>;
+	saves: Array<InferInput<typeof WorkspaceSaveInput>>;
 	/** When set, each load waits for the test to call it. */
 	hold: Array<() => void> | null;
 	fail_loads: boolean;
@@ -62,38 +50,38 @@ interface FakeDaemon {
 let app: Frontend;
 let daemon: FakeDaemon;
 
-const key = (root: DiskfileDirectoryPath | null): string => root ?? '';
+const key = (root: string | null): string => root ?? '';
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/z/';
 	daemon = { saved: new Map(), loads: [], saves: [], hold: null, fail_loads: false };
-	(app as unknown as { api: unknown }).api = {
-		workspace_load: async ({ root }: { root: DiskfileDirectoryPath | null }) => {
+	stub_app_api(app, {
+		workspace_load: async ({ root }) => {
 			daemon.loads.push(root);
 			if (daemon.hold) await new Promise<void>((resolve) => daemon.hold!.push(resolve));
-			if (daemon.fail_loads) return { ok: false, error: { code: -32603, message: 'down' } };
+			if (daemon.fail_loads) return result_error(JSONRPC_ERROR_CODES.internal_error, 'down');
 			return { ok: true, value: { workspace: daemon.saved.get(key(root)) ?? null } };
 		},
-		workspace_save: (input: WorkspaceSaveInput) => {
+		workspace_save: (input) => {
 			daemon.saves.push(input);
 			daemon.saved.set(key(input.root), { version: input.version, data: input.data });
 			return Promise.resolve({ ok: true, value: null });
 		},
 		// `Projects.open`'s, for the open that awaits the resume
-		project_open: ({ path }: { path: DiskfileDirectoryPath }) =>
+		project_open: ({ path }) =>
 			Promise.resolve({
 				ok: true,
 				value: {
-					project: plain_info(path),
+					project: create_project_info(dir(path)),
 					focus: null,
 					opened: true,
 					refused: [],
-					watch_status: 'watching',
+					watch_status: 'full',
 					files: []
 				}
 			})
-	};
+	});
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -197,7 +185,7 @@ describe('the snapshot', () => {
 		);
 		assert.isNull(snapshot.workspace.active_group_id, 'its active group gone, the first');
 		// a reload: the cells are made again in another page
-		const reloaded = monkeypatch_zzz_for_tests(new Frontend());
+		const reloaded = new Frontend();
 		const saved = { version: WORKSPACE_SNAPSHOT_VERSION, data: snapshot };
 		const json = from_saved_workspace(reloaded, saved);
 		assert.ok(json);
@@ -252,7 +240,7 @@ describe('the snapshot', () => {
 		);
 		assert.strictEqual(saved_group.selected_tab_id, group.get({ kind: 'terminal', id: gone })?.id);
 
-		const reloaded = monkeypatch_zzz_for_tests(new Frontend());
+		const reloaded = new Frontend();
 		const adopted = reloaded.terminals.add({ command: 'sh', terminal_id: running_id });
 		const json = from_saved_workspace(reloaded, {
 			version: WORKSPACE_SNAPSHOT_VERSION,
@@ -268,7 +256,7 @@ describe('the snapshot', () => {
 
 	test('a terminal tab or the panel’s pick, restarting, keeps its last daemon id', () => {
 		// the new process's spawn never answers: the terminal stays restarting
-		(app.api as unknown as Record<string, unknown>).terminal_create = () => new Promise(() => {});
+		app.api.terminal_create = () => new Promise(() => {});
 		const terminal_id = create_uuid();
 		const terminal = app.terminals.add({ command: 'sh', status: 'exited', terminal_id });
 		app.intents.tab_open({ tab: { kind: 'terminal', id: terminal.id } });
@@ -300,7 +288,7 @@ describe('the resume', () => {
 	test('starts with the session: the window’s and each open project’s, the URL waiting meanwhile', async () => {
 		save_a_workspace(null);
 		save_a_workspace(A);
-		app.projects.add(plain_info(A));
+		app.projects.add(create_project_info(A));
 		daemon.hold = [];
 		assert.deepEqual(daemon.loads, [], 'nothing before the session');
 		app.workspaces.start_persistence();
@@ -381,7 +369,7 @@ describe('the resume', () => {
 
 		daemon.fail_loads = true;
 		expect_logged_error('[workspaces] failed to load the saved workspace');
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(B));
 		await vi.advanceTimersByTimeAsync(0);
 		const b = app.workspaces.get(B)!;
 		assert.strictEqual(app.workspaces.resume_status_of(b), 'failed');
@@ -406,7 +394,7 @@ describe('the resume, closed and reopened', () => {
 		// its load failed: closed, then reopened
 		daemon.fail_loads = true;
 		expect_logged_error('[workspaces] failed to load the saved workspace');
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(B));
 		await vi.advanceTimersByTimeAsync(0);
 		app.workspaces.remove(B);
 		daemon.fail_loads = false;
@@ -431,7 +419,7 @@ describe('the resume, closed and reopened', () => {
 	test('a workspace that resumed parks trusted: its reopen loads nothing', async () => {
 		vi.useFakeTimers();
 		app.workspaces.start_persistence();
-		app.projects.add(plain_info(A));
+		app.projects.add(create_project_info(A));
 		await vi.advanceTimersByTimeAsync(0);
 		const loads = daemon.loads.length;
 		app.workspaces.remove(A);
@@ -523,7 +511,7 @@ describe('the retry and the dispose', () => {
 		app.workspaces.start_persistence();
 		daemon.fail_loads = true;
 		expect_logged_error('[workspaces] failed to load the saved workspace');
-		app.projects.add(plain_info(B));
+		app.projects.add(create_project_info(B));
 		await vi.advanceTimersByTimeAsync(0);
 		app.workspaces.get(B)!.resize_pane('panel', 300);
 		app.workspaces.remove(B);
@@ -544,9 +532,8 @@ describe('the retry and the dispose', () => {
 		vi.useFakeTimers();
 		app.workspaces.start_persistence();
 		await vi.advanceTimersByTimeAsync(0);
-		const api = app.api as unknown as Record<string, unknown>;
 		// the first call rejects
-		api.workspace_save = (input: WorkspaceSaveInput) => {
+		app.api.workspace_save = (input) => {
 			daemon.saves.push(input);
 			if (daemon.saves.length === 1) return Promise.reject(new Error('transport exploded'));
 			return Promise.resolve({ ok: true, value: null });
@@ -626,8 +613,7 @@ describe('the save', () => {
 		app.workspaces.start_persistence();
 		await vi.advanceTimersByTimeAsync(0);
 		const resolves: Array<() => void> = [];
-		const api = app.api as unknown as Record<string, unknown>;
-		api.workspace_save = (input: WorkspaceSaveInput) => {
+		app.api.workspace_save = (input) => {
 			daemon.saves.push(input);
 			return new Promise((resolve) => resolves.push(() => resolve({ ok: true, value: null })));
 		};
@@ -684,7 +670,7 @@ describe('the save', () => {
 	test('a project closing saves its workspace at once, as it parks', async () => {
 		vi.useFakeTimers();
 		app.workspaces.start_persistence();
-		app.projects.add(plain_info(A));
+		app.projects.add(create_project_info(A));
 		await vi.advanceTimersByTimeAsync(0);
 		app.workspaces.get(A)!.active_group.open({ kind: 'file', path: A_OTHER });
 		app.workspaces.remove(A);

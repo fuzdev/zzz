@@ -2,14 +2,12 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { wait } from '@fuzdev/fuz_util/async.ts';
 import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { SerializableDisknode } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	ResizeObserverStub,
 	click,
@@ -23,8 +21,14 @@ import {
 	open_submenu,
 	press,
 	row_texts,
-	tree_el
+	tree_el,
+	find_inline_input,
+	inline_alert_text,
+	inline_input,
+	inline_polite_text,
+	tick
 } from './diskfile_tree_test_helpers.ts';
+import { type_into } from './mount_test_helpers.ts';
 
 /**
  * The file tree's inline create, driven as a user would: started from a
@@ -37,7 +41,7 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 });
 afterEach(() => {
@@ -50,11 +54,6 @@ const write = (path: string, source_dir?: string): Diskfile =>
 	write_diskfile(app, path, source_dir);
 const render_tree = (): HTMLElement => mount_tree(app, cleanups).target;
 
-const tick = async (): Promise<void> => {
-	await wait();
-	flushSync();
-};
-
 /** Starts a create from `row`'s folder menu, returning the input. */
 const start = async (
 	target: HTMLElement,
@@ -64,35 +63,7 @@ const start = async (
 	assert.isTrue(open_contextmenu(find_row(target, row)));
 	await open_submenu('folder');
 	await choose_menuitem(entry);
-	return create_input(target);
-};
-
-const create_input = (target: HTMLElement): HTMLInputElement => {
-	const input = target.querySelector<HTMLInputElement>('[role="tree"] input');
-	assert.ok(input, 'the inline input');
-	return input;
-};
-
-const type = (input: HTMLInputElement, value: string): void => {
-	input.value = value;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
-/** A refused commit's reason, announced at once. */
-const alert_text = (target: HTMLElement): string | undefined =>
-	target.querySelector('[role="tree"] [role="alert"]')?.textContent.trim();
-
-/**
- * A name's problem as it's typed, in the polite region — `undefined` when it's empty or holds a
- * refused commit's alert. The region itself is always there, never hidden.
- */
-const polite_text = (target: HTMLElement): string | undefined => {
-	const region = target.querySelector<HTMLElement>('[role="tree"] [aria-live="polite"]');
-	assert.ok(region, 'the polite region, always present');
-	assert.isFalse(region.hidden);
-	if (region.querySelector('[role="alert"]')) return undefined;
-	return region.textContent.trim() || undefined;
+	return inline_input(target);
 };
 
 const spy_create_file = () =>
@@ -108,14 +79,14 @@ describe('the inline create', () => {
 		assert.strictEqual(document.activeElement, input);
 		assert.strictEqual(input.getAttribute('aria-label'), 'new file name in /w/a/');
 
-		type(input, 'new.md');
+		type_into(input, 'new.md');
 		assert.isTrue(press(target, 'Enter', input));
 		await tick();
 		assert.deepEqual(
 			create_file_at.mock.calls.map((call) => call[0]),
 			['/w/a/new.md']
 		);
-		assert.isNull(target.querySelector('[role="tree"] input'), 'the input is gone');
+		assert.isNull(find_inline_input(target), 'the input is gone');
 		assert.strictEqual(document.activeElement, tree_el(target), 'focus is back on the tree');
 	});
 
@@ -124,7 +95,7 @@ describe('the inline create', () => {
 		const create_file_at = spy_create_file();
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'new.md');
+		type_into(input, 'new.md');
 		assert.isTrue(press(target, 'Escape', input));
 		await tick();
 		assert.deepEqual(create_file_at.mock.calls, []);
@@ -138,30 +109,30 @@ describe('the inline create', () => {
 		const create_file_at = spy_create_file();
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		assert.isUndefined(polite_text(target), 'nothing while empty');
+		assert.isUndefined(inline_polite_text(target), 'nothing while empty');
 
-		type(input, 'sub/');
-		assert.isUndefined(polite_text(target), 'a trailing slash is a name on its way');
+		type_into(input, 'sub/');
+		assert.isUndefined(inline_polite_text(target), 'a trailing slash is a name on its way');
 		assert.strictEqual(input.getAttribute('aria-invalid'), 'false');
 
-		type(input, '../x.md');
-		assert.include(polite_text(target), 'must stay inside the directory');
-		assert.isUndefined(alert_text(target), 'not an alert while typing');
+		type_into(input, '../x.md');
+		assert.include(inline_polite_text(target), 'must stay inside the directory');
+		assert.isUndefined(inline_alert_text(target), 'not an alert while typing');
 		assert.strictEqual(input.getAttribute('aria-invalid'), 'true');
 		const described_by = input.getAttribute('aria-describedby');
 		assert.ok(described_by);
 		assert.include(document.getElementById(described_by)?.textContent, 'must stay inside');
 
-		type(input, 'sub/');
+		type_into(input, 'sub/');
 		press(target, 'Enter', input);
 		await tick();
-		assert.include(alert_text(target), 'file name must end with a file name');
+		assert.include(inline_alert_text(target), 'file name must end with a file name');
 		assert.deepEqual(create_file_at.mock.calls, []);
 		assert.strictEqual(document.activeElement, input, 'the input stays, focused');
 
-		type(input, 'sub/ok.md');
-		assert.isUndefined(alert_text(target));
-		assert.isUndefined(polite_text(target));
+		type_into(input, 'sub/ok.md');
+		assert.isUndefined(inline_alert_text(target));
+		assert.isUndefined(inline_polite_text(target));
 		assert.strictEqual(input.getAttribute('aria-invalid'), 'false');
 	});
 
@@ -172,15 +143,15 @@ describe('the inline create', () => {
 		);
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'x.md');
+		type_into(input, 'x.md');
 		press(target, 'Enter', input);
 		await tick();
-		assert.strictEqual(alert_text(target), 'already exists');
-		assert.strictEqual(create_input(target), input);
+		assert.strictEqual(inline_alert_text(target), 'already exists');
+		assert.strictEqual(inline_input(target), input);
 		assert.strictEqual(document.activeElement, input);
 
-		type(input, 'y.md');
-		assert.isUndefined(alert_text(target), 'typing clears it');
+		type_into(input, 'y.md');
+		assert.isUndefined(inline_alert_text(target), 'typing clears it');
 	});
 
 	test('the tree leaves the input’s keys and clicks to it', async () => {
@@ -201,7 +172,7 @@ describe('the inline create', () => {
 		input.dispatchEvent(click);
 		flushSync();
 		assert.isFalse(click.defaultPrevented);
-		assert.strictEqual(create_input(target), input);
+		assert.strictEqual(inline_input(target), input);
 	});
 
 	test('leaving the input creates a valid name, and drops a blank one', async () => {
@@ -216,24 +187,24 @@ describe('the inline create', () => {
 		header_button.focus();
 		await tick();
 		assert.deepEqual(create_file_at.mock.calls, [], 'blank: nothing');
-		assert.isNull(target.querySelector('[role="tree"] input'));
+		assert.isNull(find_inline_input(target));
 
 		input = await start(target, 'a', 'new file…');
-		type(input, 'sub/');
+		type_into(input, 'sub/');
 		header_button.focus();
 		await tick();
 		assert.deepEqual(create_file_at.mock.calls, [], 'refused: nothing');
-		assert.isNull(target.querySelector('[role="tree"] input'));
+		assert.isNull(find_inline_input(target));
 
 		input = await start(target, 'a', 'new file…');
-		type(input, 'left.md');
+		type_into(input, 'left.md');
 		header_button.focus();
 		await tick();
 		assert.deepEqual(
 			create_file_at.mock.calls.map((call) => call[0]),
 			['/w/a/left.md']
 		);
-		assert.isNull(target.querySelector('[role="tree"] input'));
+		assert.isNull(find_inline_input(target));
 		assert.strictEqual(document.activeElement, header_button, 'focus stays where it went');
 	});
 
@@ -245,7 +216,7 @@ describe('the inline create', () => {
 		const target = render_tree();
 		const input = await start(target, 'a', 'new folder…');
 		assert.strictEqual(input.getAttribute('aria-label'), 'new folder name in /w/a/');
-		type(input, 'p/q');
+		type_into(input, 'p/q');
 		press(target, 'Enter', input);
 		await tick();
 		assert.deepEqual(
@@ -265,11 +236,11 @@ describe('the inline create', () => {
 		const target = render_tree();
 		target.querySelector<HTMLButtonElement>('button[title="create file in /ws/"]')!.click();
 		flushSync();
-		const input = create_input(target);
+		const input = inline_input(target);
 		assert.strictEqual(input.getAttribute('aria-label'), 'new file name in /ws/');
 		assert.strictEqual(document.activeElement, input);
 		assert.deepEqual(row_texts(target), ['/w/', '/ws/', '', 'a.md']);
-		type(input, 'b.md');
+		type_into(input, 'b.md');
 		press(target, 'Enter', input);
 		await tick();
 		assert.deepEqual(
@@ -290,9 +261,9 @@ describe('the inline create', () => {
 		const target = render_tree();
 		target.querySelector<HTMLButtonElement>('button[title="create file in /dev/app/"]')!.click();
 		flushSync();
-		const input = create_input(target);
+		const input = inline_input(target);
 		assert.strictEqual(input.getAttribute('aria-label'), 'new file name in /dev/app/');
-		type(input, 'c.md');
+		type_into(input, 'c.md');
 		press(target, 'Enter', input);
 		await tick();
 		assert.deepEqual(
@@ -311,16 +282,16 @@ describe('the inline create', () => {
 			'button[aria-label="collapse all folders"]'
 		)!;
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'x.md');
+		type_into(input, 'x.md');
 		press(target, 'Enter', input);
 		await tick();
-		assert.strictEqual(alert_text(target), 'already exists');
+		assert.strictEqual(inline_alert_text(target), 'already exists');
 
 		header_button.focus();
 		await tick();
 		assert.strictEqual(create_file_at.mock.calls.length, 1, 'sent once');
-		assert.isNull(target.querySelector('[role="tree"] input'), 'dropped');
-		assert.isUndefined(alert_text(target), 'its box with it');
+		assert.isNull(find_inline_input(target), 'dropped');
+		assert.isUndefined(inline_alert_text(target), 'its box with it');
 	});
 
 	test('a create resolving after the user moved focus on leaves focus there', async () => {
@@ -337,13 +308,13 @@ describe('the inline create', () => {
 			'button[aria-label="collapse all folders"]'
 		)!;
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'slow.md');
+		type_into(input, 'slow.md');
 		press(target, 'Enter', input);
 		header_button.focus();
 		await tick();
 		resolve_create();
 		await tick();
-		assert.isNull(target.querySelector('[role="tree"] input'));
+		assert.isNull(find_inline_input(target));
 		assert.strictEqual(document.activeElement, header_button, 'not pulled back to the tree');
 	});
 
@@ -362,7 +333,7 @@ describe('the inline create', () => {
 		assert.isUndefined(note());
 
 		let input = await start(target, 'a', 'new file…');
-		type(input, 'node_modules/x.js');
+		type_into(input, 'node_modules/x.js');
 		press(target, 'Enter', input);
 		await tick();
 		assert.strictEqual(
@@ -371,7 +342,7 @@ describe('the inline create', () => {
 		);
 		// a file named like an ignored folder is skipped too
 		input = await start(target, 'a', 'new file…');
-		type(input, 'dist');
+		type_into(input, 'dist');
 		press(target, 'Enter', input);
 		await tick();
 		assert.include(note(), 'skips "dist"');
@@ -387,7 +358,7 @@ describe('the inline create', () => {
 		assert.isUndefined(note(), 'dismissed');
 
 		input = await start(target, 'a', 'new file…');
-		type(input, '.git');
+		type_into(input, '.git');
 		press(target, 'Enter', input);
 		await tick();
 		assert.ok(note());
@@ -406,7 +377,7 @@ describe('the inline create', () => {
 		);
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'y.md');
+		type_into(input, 'y.md');
 		press(target, 'Enter', input);
 		flushSync();
 		// its folder collapsed in flight: the input is dropped
@@ -415,7 +386,7 @@ describe('the inline create', () => {
 		assert.ok(folder?.kind === 'dir');
 		tree.set_expanded(folder, false);
 		flushSync();
-		assert.isNull(target.querySelector('[role="tree"] input'));
+		assert.isNull(find_inline_input(target));
 		reject(new Error('already exists'));
 		await tick();
 		assert.strictEqual(
@@ -428,13 +399,13 @@ describe('the inline create', () => {
 		write('/w/a/x.md');
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'later.md');
+		type_into(input, 'later.md');
 		mode_button(target).click();
 		flushSync();
 		assert.isNull(app.diskfiles.explorer.tree.naming);
 		mode_button(target).click();
 		flushSync();
-		assert.isNull(target.querySelector('[role="tree"] input'), 'not back with the tree');
+		assert.isNull(find_inline_input(target), 'not back with the tree');
 	});
 
 	test('an input scrolled out and back takes focus again — unless focus moved on meanwhile', async () => {
@@ -452,11 +423,11 @@ describe('the inline create', () => {
 		};
 
 		let input = await start(target, 'a', 'new file…');
-		type(input, 'kept.md');
+		type_into(input, 'kept.md');
 		scroll_to(1000);
-		assert.isNull(target.querySelector('[role="tree"] input'), 'scrolled out, unmounted');
+		assert.isNull(find_inline_input(target), 'scrolled out, unmounted');
 		scroll_to(0);
-		input = create_input(target);
+		input = inline_input(target);
 		assert.strictEqual(document.activeElement, input, 'focus lost: it takes it again');
 		assert.strictEqual(input.value, 'kept.md');
 
@@ -464,7 +435,7 @@ describe('the inline create', () => {
 		header_button.focus();
 		scroll_to(0);
 		assert.isNull(app.diskfiles.explorer.tree.naming, 'focus moved on: it ends');
-		assert.isNull(target.querySelector('[role="tree"] input'));
+		assert.isNull(find_inline_input(target));
 		assert.strictEqual(document.activeElement, header_button);
 	});
 
@@ -472,7 +443,7 @@ describe('the inline create', () => {
 		write('/w/a/x.md');
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'later.md');
+		type_into(input, 'later.md');
 		// collapsing its folder from the code, with focus still in the input
 		app.diskfiles.explorer.tree.collapse_all();
 		flushSync();
@@ -481,7 +452,7 @@ describe('the inline create', () => {
 		assert.ok(root_row?.kind === 'root');
 		app.diskfiles.explorer.tree.expand_all_below(root_row);
 		flushSync();
-		assert.isNull(target.querySelector('[role="tree"] input'), 'it doesn’t reappear');
+		assert.isNull(find_inline_input(target), 'it doesn’t reappear');
 	});
 
 	test('a second create in the same folder gets a fresh, focused input', async () => {
@@ -490,15 +461,15 @@ describe('the inline create', () => {
 		const target = render_tree();
 		target.querySelector<HTMLButtonElement>('button[title="create file in /ws/"]')!.click();
 		flushSync();
-		const first = create_input(target);
-		type(first, 'half');
+		const first = inline_input(target);
+		type_into(first, 'half');
 		const folder_button = target.querySelector<HTMLButtonElement>(
 			'button[title="create folder in /ws/"]'
 		)!;
 		folder_button.focus();
 		folder_button.click();
 		flushSync();
-		const second = create_input(target);
+		const second = inline_input(target);
 		assert.strictEqual(second.getAttribute('aria-label'), 'new folder name in /ws/');
 		assert.strictEqual(document.activeElement, second, 'focused, not left on the button');
 		assert.strictEqual(second.value, '');
@@ -510,7 +481,7 @@ describe('the inline create', () => {
 		spy_create_file();
 		const target = render_tree();
 		const input = await start(target, 'a', 'new file…');
-		type(input, 'dist');
+		type_into(input, 'dist');
 		press(target, 'Enter', input);
 		await tick();
 		const dismiss = target.querySelector<HTMLButtonElement>('[role="status"] button');

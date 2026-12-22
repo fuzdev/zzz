@@ -9,7 +9,6 @@ import type { PartUnion } from '#lib/part.svelte.ts';
 import PartContextmenu from '#lib/PartContextmenu.svelte';
 
 import ContextmenuHarness from './ContextmenuHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
@@ -21,7 +20,7 @@ const cleanups: Array<() => void> = [];
 // jsdom has no `ResizeObserver`, which the menu's size bindings use
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, '/w/');
 });
 afterEach(() => {

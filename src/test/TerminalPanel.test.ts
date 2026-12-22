@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, tick, unmount } from 'svelte';
+import { flushSync, tick } from 'svelte';
 import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import TerminalPanelHarness from './TerminalPanelHarness.svelte';
 import { create_test_fuz_terminal_deps } from './fuz_terminal/fuz_terminal_test_helpers.ts';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 // the views never get their module: they stay loading, which is all the panel needs of them
 vi.mock('#lib/fuz_terminal_module.ts', () => ({
@@ -23,12 +23,12 @@ vi.mock('#lib/fuz_terminal_module.ts', () => ({
 
 let app: Frontend;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
+const cleanups: Array<() => void> = [];
 /** The methods that reached the peer. */
 let sent: Array<string>;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	sent = [];
 	const peer = app.peer as unknown as { send: (...args: Array<unknown>) => unknown };
 	const send = peer.send.bind(peer);
@@ -37,13 +37,9 @@ beforeEach(() => {
 		if (message?.method) sent.push(message.method);
 		return send(...args);
 	};
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 });
 
@@ -55,11 +51,7 @@ const allow_spawn_failure = (): void => {
 
 const mount_panel = (): void => {
 	const deps = create_test_fuz_terminal_deps(() => new Promise(() => {}));
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: TerminalPanelHarness, props: { deps } }
-	});
-	flushSync();
+	target = mount_in_app(app, cleanups, TerminalPanelHarness, { deps }).target;
 };
 
 const button_by_label = (label: string): HTMLButtonElement =>
@@ -117,20 +109,8 @@ describe('the terminal panel', () => {
 	});
 
 	test('the panel lists the active project’s terminals, every view still mounted; a switch swaps them', () => {
-		const project = (root: string): ProjectInfoJson => ({
-			root: parse_or_throw(DiskfileDirectoryPath, root),
-			name: root,
-			opened_at: '2026-12-05T00:00:00.000Z',
-			kind: 'plain_dir',
-			registry_path: null,
-			fallback: null,
-			entries: [],
-			focused: [parse_or_throw(DiskfileDirectoryPath, root)],
-			ignored: {},
-			rev: 1
-		});
-		app.projects.add(project('/a/'));
-		app.projects.add(project('/b/'));
+		app.projects.add(create_project_info('/a/'));
+		app.projects.add(create_project_info('/b/'));
 		app.terminals.add({ command: 'a', cwd: '/a', status: 'exited' });
 		const b = app.terminals.add({ command: 'b', cwd: '/b', status: 'exited' });
 		app.terminals.add({ command: 'none', status: 'exited' });
@@ -153,7 +133,7 @@ describe('the terminal panel', () => {
 		]);
 		assert.notInclude(to_visible_text(target), 'no terminals');
 
-		app.projects.add(project('/c/'));
+		app.projects.add(create_project_info('/c/'));
 		app.intents.project_activate({ root: parse_or_throw(DiskfileDirectoryPath, '/c/') });
 		flushSync();
 		assert.deepEqual(rows(), ['$ none, exited ?'], 'only no project’s');

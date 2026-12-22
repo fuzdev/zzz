@@ -13,8 +13,6 @@ import { Action } from '#lib/action.svelte.ts';
 import { palette_toggle_action_spec } from '#lib/action_specs.ts';
 import { ACTION_PAYLOAD_BUDGET, is_action_payload_omitted } from '#lib/action_helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 const environment: ActionEventEnvironment = {
 	executor: 'frontend',
 	lookup_action_handler: () => undefined,
@@ -25,7 +23,7 @@ const environment: ActionEventEnvironment = {
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 describe('listen_to_action_event', () => {

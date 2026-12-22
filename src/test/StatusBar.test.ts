@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
@@ -13,12 +13,11 @@ import {
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson, ProjectKind } from '#lib/project_types.ts';
 import StatusBar from '#lib/StatusBar.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
-import { stub_element_animate } from './mount_test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
 
 /** The status bar: the toggles, the project switcher, git, jobs, and the connection. */
 
@@ -28,38 +27,21 @@ vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/files'), route: { id: '/files' } }
 }));
 
-const project_info = (root: string, name: string, kind: ProjectKind): ProjectInfoJson => ({
-	root: parse_or_throw(DiskfileDirectoryPath, root),
-	name,
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind,
-	registry_path: kind === 'registry' ? parse_or_throw(DiskfilePath, `${root}repos.toml`) : null,
-	fallback: null,
-	entries: [],
-	focused: [parse_or_throw(DiskfileDirectoryPath, root)],
-	ignored: {},
-	rev: 1
-});
-
 let app: Frontend;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
+const cleanups: Array<() => void> = [];
 let project_status_sends: number;
 let project_status_params: Array<unknown>;
 
 const mount_bar = (): void => {
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: StatusBar, props: {} }
-	});
-	flushSync();
+	target = mount_in_app(app, cleanups, StatusBar).target;
 };
 
 let restore_animate: () => void;
 
 beforeEach(() => {
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	project_status_sends = 0;
 	project_status_params = [];
 	// the real `app.api`: count what reaches the peer, which fails each for want of a transport
@@ -73,13 +55,9 @@ beforeEach(() => {
 		}
 		return send(...args);
 	};
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	restore_animate();
 });
@@ -120,8 +98,8 @@ describe('the status bar', () => {
 		app.terminals.add({ command: 'b', status: 'running' });
 		app.terminals.add({ command: 'c', status: 'exited' });
 		// another project's running terminal isn't this window's to count
-		app.projects.add(project_info('/a/', 'a', 'plain_dir'));
-		app.projects.add(project_info('/b/', 'b', 'plain_dir'));
+		app.projects.add(create_project_info('/a/'));
+		app.projects.add(create_project_info('/b/'));
 		app.terminals.add({ command: 'd', cwd: '/b', status: 'running' });
 		flushSync();
 		assert.strictEqual(toggle.textContent.trim(), '2');
@@ -162,7 +140,7 @@ describe('the status bar', () => {
 	test('offers a project the URL named and the window didn’t open, reopening it through path_open', async () => {
 		mount_bar();
 		const open = vi.spyOn(app.projects, 'open').mockImplementation(() => {
-			const project = app.projects.add(project_info('/w/b/', 'b', 'plain_dir'), {
+			const project = app.projects.add(create_project_info('/w/b/'), {
 				activate: false
 			});
 			return Promise.resolve({
@@ -208,8 +186,8 @@ describe('the status bar', () => {
 	test('the switcher names the active project and lists the open ones to switch', async () => {
 		mount_bar();
 		assert.include(to_visible_text(bar()), 'no project');
-		const a = app.projects.add(project_info('/w/a/', 'a', 'plain_dir'));
-		const b = app.projects.add(project_info('/w/b/', 'b', 'plain_dir'));
+		const a = app.projects.add(create_project_info('/w/a/'));
+		const b = app.projects.add(create_project_info('/w/b/'));
 		app.projects.activate(a.id);
 		flushSync();
 		const switcher = target.querySelector<HTMLButtonElement>('button[title^="/w/a — "]')!;
@@ -235,14 +213,14 @@ describe('the status bar', () => {
 			'no transport available',
 			'the test runs without a transport, so the poll it sends fails'
 		);
-		const plain = app.projects.add(project_info('/w/plain/', 'plain', 'plain_dir'));
+		const plain = app.projects.add(create_project_info('/w/plain/'));
 		app.projects.activate(plain.id);
 		const actions_before = app.actions.items.size;
 		mount_bar();
 		await Promise.resolve();
 		assert.strictEqual(project_status_sends, 0, 'a plain directory has no repo');
 
-		const checkout = app.projects.add(project_info('/w/repo/', 'repo', 'git_repo'));
+		const checkout = app.projects.add(create_project_info('/w/repo/', { kind: 'git_repo' }));
 		app.projects.activate(checkout.id);
 		flushSync();
 		await vi.waitUntil(() => project_status_sends > 0);
@@ -258,7 +236,10 @@ describe('the status bar', () => {
 			'no transport available',
 			'the test runs without a transport, so the poll it sends fails'
 		);
-		const info = project_info('/w/dev/', 'dev', 'registry');
+		const info = create_project_info('/w/dev/', {
+			kind: 'registry',
+			registry_path: parse_or_throw(DiskfilePath, '/w/dev/repos.toml')
+		});
 		const app_dir = parse_or_throw(DiskfileDirectoryPath, '/w/dev/app/');
 		const entries = [
 			{ key: 'app', kind: 'repo' as const, dir: app_dir, state: 'present' as const },

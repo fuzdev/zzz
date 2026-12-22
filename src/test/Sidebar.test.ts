@@ -6,7 +6,7 @@ import { flushSync } from 'svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import Sidebar from '#lib/Sidebar.svelte';
 
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import {
 	ResizeObserverStub,
 	click,
@@ -29,7 +29,7 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 	// a backend with a filesystem, so the explorer shows
 	app.capabilities.backend = {

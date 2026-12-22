@@ -8,7 +8,6 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, seed_diskfile, type FakeDisk } from './diskfile_test_helpers.ts';
 
 const SOURCE_DIR = '/w/';
@@ -21,7 +20,7 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	await disk.load(A, '# a\n\n## heading\n');
 	await disk.load(B, 'b');

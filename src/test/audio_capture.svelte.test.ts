@@ -11,7 +11,7 @@ import {
 } from '#lib/audio_capture.svelte.ts';
 
 import { FakeMediaRecorder, FakeStream } from './audio_capture_test_helpers.ts';
-import { flush } from './terminal_test_helpers.ts';
+import { flush } from './test_helpers.ts';
 
 /** A sink that keeps chunk sizes in memory — no app, no backend. */
 class MemorySink implements AudioCaptureSink {

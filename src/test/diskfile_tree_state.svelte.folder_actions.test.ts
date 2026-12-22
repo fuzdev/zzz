@@ -2,7 +2,6 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, afterEach, describe, assert, vi } from 'vitest';
-import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -13,8 +12,9 @@ import {
 	type DiskfileTreeDirRow
 } from '#lib/diskfile_tree_state.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { outline, write_diskfile } from './diskfile_tree_test_helpers.ts';
+import { stub_app_api } from './api_test_helpers.ts';
+import { read_ok } from './diskfile_test_helpers.ts';
 
 /**
  * What a folder row's contextmenu drives on `DiskfileTreeState`: expanding and
@@ -24,7 +24,7 @@ import { outline, write_diskfile } from './diskfile_tree_test_helpers.ts';
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 });
 afterEach(() => {
@@ -34,11 +34,12 @@ afterEach(() => {
 const write = (path: string, source_dir?: string): Diskfile =>
 	write_diskfile(app, path, source_dir);
 
-/** Stands in for the backend's `diskfile_create`, which succeeds. */
+/** Stands in for the backend's `diskfile_create`, which succeeds, and the read of the new file. */
 const stub_diskfile_create = (): void => {
-	(app as unknown as { api: unknown }).api = {
-		diskfile_create: () => Promise.resolve({ ok: true, value: null })
-	};
+	stub_app_api(app, {
+		diskfile_create: () => Promise.resolve({ ok: true, value: null }),
+		diskfile_read: () => Promise.resolve(read_ok(''))
+	});
 };
 
 const dir_row = (path: string, root: string = '/w/'): DiskfileTreeDirRow => {
@@ -267,10 +268,6 @@ describe('the inline create', () => {
 	});
 
 	test('a created file is revealed when its change arrives', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /w/a/b/new.md failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		write('/w/a/x.md');
 		stub_diskfile_create();
 		const { tree } = app.diskfiles.explorer;
@@ -310,10 +307,6 @@ describe('the inline create', () => {
 	});
 
 	test('a created file arriving while a newer input is open isn’t revealed', async () => {
-		allow_logged_error(
-			'[diskfiles] reading /w/a/new.md failed: this.app.api.diskfile_read is not a function',
-			"the test's api fake has no `diskfile_read`, so the read a new file starts fails"
-		);
 		write('/w/a/x.md');
 		write('/w/b/y.md');
 		stub_diskfile_create();

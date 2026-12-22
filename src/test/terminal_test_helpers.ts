@@ -1,19 +1,16 @@
 import type { Frontend } from '#lib/frontend.svelte.ts';
 
+import { stub_app_api, type ApiResult } from './api_test_helpers.ts';
+
+type TerminalMethod =
+	'terminal_create' | 'terminal_data_send' | 'terminal_resize' | 'terminal_ack' | 'terminal_close';
+
 /** A stubbed terminal RPC call, settled manually by the test. */
 export interface StubbedTerminalCall {
-	method: string;
+	method: TerminalMethod;
 	input: any;
-	resolve: (result: unknown) => void;
+	resolve: (result: ApiResult<TerminalMethod>) => void;
 }
-
-export const TERMINAL_API_METHODS = [
-	'terminal_create',
-	'terminal_data_send',
-	'terminal_resize',
-	'terminal_ack',
-	'terminal_close'
-] as const;
 
 /**
  * Replaces `app.api` with stubs for the terminal methods that stay in flight
@@ -23,32 +20,23 @@ export const TERMINAL_API_METHODS = [
  */
 export const stub_terminal_api = (app: Frontend): Array<StubbedTerminalCall> => {
 	const calls: Array<StubbedTerminalCall> = [];
-	const api: Record<string, (input: unknown) => Promise<unknown>> = {};
-	for (const method of TERMINAL_API_METHODS) {
-		api[method] = (input) =>
+	const pending =
+		<TMethod extends TerminalMethod>(method: TMethod) =>
+		(input: unknown): Promise<ApiResult<TMethod>> =>
 			new Promise((resolve) => {
-				calls.push({ method, input, resolve });
+				calls.push({ method, input, resolve: resolve as StubbedTerminalCall['resolve'] });
 			});
-	}
-	(app as unknown as { api: unknown }).api = api;
+	stub_app_api(app, {
+		terminal_create: pending('terminal_create'),
+		terminal_data_send: pending('terminal_data_send'),
+		terminal_resize: pending('terminal_resize'),
+		terminal_ack: pending('terminal_ack'),
+		terminal_close: pending('terminal_close')
+	});
 	return calls;
-};
-
-export const result_ok = (value: unknown = null): unknown => ({ ok: true, value });
-
-export const result_error = (code: number, message: string): unknown => ({
-	ok: false,
-	error: { code, message }
-});
-
-/** Lets pending promise continuations run. */
-export const flush = async (): Promise<void> => {
-	for (let i = 0; i < 10; i++) {
-		await Promise.resolve();
-	}
 };
 
 export const calls_of = (
 	calls: Array<StubbedTerminalCall>,
-	method: string
+	method: TerminalMethod
 ): Array<StubbedTerminalCall> => calls.filter((c) => c.method === method);

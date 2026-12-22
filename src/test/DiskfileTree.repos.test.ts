@@ -6,10 +6,7 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { RepoFocusOutput, RepoUnfocusOutput } from '#lib/action_specs.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	ResizeObserverStub,
 	mount_tree,
@@ -26,6 +23,9 @@ import {
 	row_texts
 } from './diskfile_tree_test_helpers.ts';
 import { encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
+import { APP, DEV, SITE, create_dev_registry_info } from './project_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { stub_app_api, type ApiResult } from './api_test_helpers.ts';
 
 /**
  * A registry project's repos in the file tree: focused ones as folders,
@@ -39,59 +39,22 @@ vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/files'), route: { id: '/files' } }
 }));
 
-const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
-const APP = parse_or_throw(DiskfileDirectoryPath, '/dev/app/');
-const SITE = parse_or_throw(DiskfileDirectoryPath, '/dev/site/');
-
-type Reply<T> = { ok: true; value: T } | { ok: false; error: { code: number; message: string } };
-
 let app: Frontend;
-let focus_calls: Array<{ input: unknown; resolve: (result: Reply<RepoFocusOutput>) => void }>;
-let unfocus_calls: Array<{ input: unknown; resolve: (result: Reply<RepoUnfocusOutput>) => void }>;
+let focus_calls: Array<{ input: unknown; resolve: (result: ApiResult<'repo_focus'>) => void }>;
+let unfocus_calls: Array<{ input: unknown; resolve: (result: ApiResult<'repo_unfocus'>) => void }>;
 const cleanups: Array<() => void> = [];
-
-/** The registry at `/dev/`: `app` and `site` present, `gone` missing, `keys` refused. */
-const registry_info = (focused: Array<DiskfileDirectoryPath>, rev = 1): ProjectInfoJson => ({
-	root: DEV,
-	name: 'dev',
-	opened_at: '2026-11-16T00:00:00.000Z',
-	kind: 'registry',
-	registry_path: parse_or_throw(DiskfilePath, '/dev/repos.toml'),
-	fallback: null,
-	entries: [
-		{ key: 'app', kind: 'repo', dir: APP, state: 'present' },
-		{ key: 'site', kind: 'repo', dir: SITE, state: 'present' },
-		{
-			key: 'gone',
-			kind: 'repo',
-			dir: parse_or_throw(DiskfileDirectoryPath, '/dev/gone/'),
-			state: 'missing'
-		},
-		{
-			key: 'keys',
-			kind: 'reference',
-			dir: parse_or_throw(DiskfileDirectoryPath, '/dev/keys/'),
-			state: 'refused',
-			reason: 'entry_not_confined'
-		}
-	],
-	focused,
-	ignored: {},
-	rev
-});
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = parse_or_throw(DiskfileDirectoryPath, '/zzz/');
 	focus_calls = [];
 	unfocus_calls = [];
-	(app as unknown as { api: unknown }).api = {
-		repo_focus: (input: unknown) => new Promise((resolve) => focus_calls.push({ input, resolve })),
-		repo_unfocus: (input: unknown) =>
-			new Promise((resolve) => unfocus_calls.push({ input, resolve }))
-	};
-	app.projects.add(registry_info([APP]));
+	stub_app_api(app, {
+		repo_focus: (input) => new Promise((resolve) => focus_calls.push({ input, resolve })),
+		repo_unfocus: (input) => new Promise((resolve) => unfocus_calls.push({ input, resolve }))
+	});
+	app.projects.add(create_dev_registry_info([APP]));
 	write_diskfile(app, '/dev/README.md', DEV);
 	write_diskfile(app, '/dev/app/src/a.ts', APP);
 });
@@ -115,16 +78,12 @@ const dev_outline = (): Array<string> => {
 	return rows.slice(rows.indexOf('- /dev/'));
 };
 
-const tick = async (): Promise<void> => {
-	for (let i = 0; i < 10; i++) await Promise.resolve();
-};
-
 /** Answers the pending `repo_focus` of `site` as the daemon would. */
 const focus_site = async (): Promise<void> => {
 	focus_calls.at(-1)!.resolve({
 		ok: true,
 		value: {
-			project: registry_info([APP, SITE], 2),
+			project: create_dev_registry_info([APP, SITE], 2),
 			files: encode_snapshot_files([
 				{
 					id: parse_or_throw(DiskfilePath, '/dev/site/s.md'),
@@ -137,7 +96,7 @@ const focus_site = async (): Promise<void> => {
 			watch_status: 'full'
 		}
 	});
-	await tick();
+	await flush();
 };
 
 describe('a registry root', () => {
@@ -198,7 +157,7 @@ describe('focusing a lazy row', () => {
 		assert.deepEqual(dev_outline().slice(2, 4), ['  - site', '    s.md']);
 
 		// unfocused again, elsewhere
-		app.projects.receive_remote_change(registry_info([APP], 3));
+		app.projects.receive_remote_change(create_dev_registry_info([APP], 3));
 		click(find_row(target, 'site'));
 		assert.strictEqual(focus_calls.length, 2);
 	});
@@ -210,7 +169,7 @@ describe('focusing a lazy row', () => {
 			ok: false,
 			error: { code: JSONRPC_ERROR_CODES.not_found, message: 'failed to focus repo: gone' }
 		});
-		await tick();
+		await flush();
 		assert.include(target.querySelector('[role="status"]')!.textContent, 'couldn’t focus site');
 		assert.deepEqual(dev_outline().slice(2, 3), ['  ~ site']);
 		assert.isFalse(app.diskfiles.explorer.tree.expanded.has(SITE));
@@ -266,8 +225,8 @@ describe('the repo contextmenus', () => {
 			[{ root: DEV, dir: APP }]
 		);
 		assert.strictEqual(find_row(target, 'app unfocusing…').getAttribute('aria-busy'), 'true');
-		unfocus_calls[0]!.resolve({ ok: true, value: { project: registry_info([], 3) } });
-		await tick();
+		unfocus_calls[0]!.resolve({ ok: true, value: { project: create_dev_registry_info([], 3) } });
+		await flush();
 		assert.deepEqual(dev_outline(), ['- /dev/', '  ~ app', '  ~ site', '  README.md']);
 		assert.ok(!seed_diskfile(app, parse_or_throw(DiskfilePath, '/dev/app/src/a.ts')));
 	});

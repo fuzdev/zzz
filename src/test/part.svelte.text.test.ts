@@ -8,8 +8,6 @@ import { get_datetime_now } from '#lib/datetime.ts';
 import { estimate_token_count } from '#lib/helpers.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 // Test suite variables
 let app: Frontend;
 
@@ -34,7 +32,7 @@ function test() {
 // Setup function to create a real Zzz instance
 beforeEach(() => {
 	// Create a real Zzz instance
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 describe('TextPart initialization', () => {
@@ -207,22 +205,6 @@ describe('TextPart serialization', () => {
 });
 
 describe('TextPart content modification', () => {
-	test('update_content method directly updates content', () => {
-		const part = app.cell_registry.instantiate('TextPart', {
-			type: 'text',
-			content: TEST_CONTENT.INITIAL
-		});
-
-		// Initial state
-		assert.strictEqual(part.content, TEST_CONTENT.INITIAL);
-
-		// Update content using assignment
-		part.content = TEST_CONTENT.NEW_CONTENT;
-
-		// Verify content was updated
-		assert.strictEqual(part.content, TEST_CONTENT.NEW_CONTENT);
-	});
-
 	test('content setter directly updates content', () => {
 		const part = app.cell_registry.instantiate('TextPart', {
 			type: 'text',

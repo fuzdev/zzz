@@ -11,8 +11,6 @@ import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { estimate_token_count } from '#lib/helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 // Test suite variables
 let app: Frontend;
 
@@ -28,7 +26,7 @@ const TEST_DIR = parse_or_throw(DiskfileDirectoryPath, '/path/');
 
 beforeEach(() => {
 	// Create a real Zzz instance for each test
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 describe('Part base class functionality', () => {

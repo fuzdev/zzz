@@ -10,7 +10,6 @@ import { DiskfilePath } from '#lib/diskfile_types.ts';
 import { to_conflict_focus_key } from '#lib/diskfile_save.ts';
 import { create_palette_commands } from '#lib/palette_commands.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
@@ -32,9 +31,7 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(async () => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
-	// the real `Diskfiles.update` (the monkeypatch stubs it), over the fake disk
-	delete (app.diskfiles as { update?: unknown }).update;
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	await disk.load(A, 'a');
 	await disk.load(B, 'b');

@@ -1,34 +1,27 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import Auxbar from '#lib/Auxbar.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /** The auxbar: empty until a view of its own, and its hide button. */
 
 let app: Frontend;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount>;
+const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.workspace.toggle_auxbar(true);
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: Auxbar, props: {} }
-	});
-	flushSync();
+	target = mount_in_app(app, cleanups, Auxbar).target;
 });
 afterEach(() => {
-	void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 });
 

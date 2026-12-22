@@ -3,15 +3,15 @@
 import { FactHashSchema } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Transcript } from '#lib/transcript_types.ts';
 import RecordingsPage from '#lib/DashboardRecordings.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 // the footer reads the site context, which isn't the page's concern here
@@ -22,19 +22,15 @@ const RECORDINGS = '/w/recordings/';
 let app: Frontend;
 let disk: FakeDisk;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
+const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.zzz_dir = '/w/';
 	disk = install_fake_disk(app, '/w/');
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	vi.restoreAllMocks();
 });
@@ -75,11 +71,7 @@ test('lists the audio files under the recordings folder at any depth, newest fir
 	disk.write(`${RECORDINGS}notes.txt`, 'notes');
 	disk.write('/w/elsewhere.webm', null);
 
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: RecordingsPage, props: {} }
-	});
-	flushSync();
+	target = mount_in_app(app, cleanups, RecordingsPage).target;
 	// the page loads the transcript candidates' contents, which say what each is of
 	await flush_reads();
 	flushSync();
@@ -99,16 +91,10 @@ test('holds the transcript candidates while mounted, and lets go on unmount', ()
 		JSON.stringify(create_transcript('base'))
 	);
 
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: RecordingsPage, props: {} }
-	});
-	flushSync();
+	const { destroy } = mount_in_app(app, cleanups, RecordingsPage);
 	assert.isTrue(app.diskfiles.is_acquired(transcript.path));
 	assert.isFalse(app.diskfiles.is_acquired(audio.path), 'the recording itself is only listed');
 
-	void unmount(mounted);
-	mounted = null;
-	flushSync();
+	destroy();
 	assert.isFalse(app.diskfiles.is_acquired(transcript.path));
 });

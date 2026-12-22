@@ -9,7 +9,7 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_bytes_url } from '#lib/file_bytes.ts';
 
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test_helpers.ts';
 import { mount_in_app } from './mount_test_helpers.ts';
 
@@ -26,7 +26,7 @@ let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend({ api_url: API_URL }));
+	app = new Frontend({ api_url: API_URL });
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
@@ -110,7 +110,7 @@ describe('the image view', () => {
 	});
 
 	test('with no backend to load from, says so', async () => {
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 		disk = install_fake_disk(app, SOURCE_DIR);
 		const diskfile = await disk.load('/w/a.png', null);
 		const target = render({ diskfile });

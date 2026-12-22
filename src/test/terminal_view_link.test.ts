@@ -18,21 +18,16 @@ import {
 	type TerminalViewLinkView
 } from '#lib/terminal_view_link.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import {
-	calls_of,
-	flush,
-	result_ok,
-	stub_terminal_api,
-	type StubbedTerminalCall
-} from './terminal_test_helpers.ts';
+import { calls_of, stub_terminal_api, type StubbedTerminalCall } from './terminal_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { result_ok } from './api_test_helpers.ts';
 
 let app: Frontend;
 let calls: Array<StubbedTerminalCall>;
 
 beforeEach(() => {
 	vi.useFakeTimers();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = stub_terminal_api(app);
 });
 
@@ -51,7 +46,7 @@ const create_running = async (terminal_id: Uuid = create_uuid()): Promise<Termin
 		'the start announces 0'
 	);
 	calls.splice(calls.indexOf(announce[0]!), 1);
-	announce[0]!.resolve(result_ok());
+	announce[0]!.resolve(result_ok(null));
 	await flush();
 	return terminal;
 };
@@ -86,7 +81,7 @@ const new_acks = async (): Promise<Array<number>> => {
 	const acks = calls_of(calls, 'terminal_ack');
 	for (const call of acks) {
 		calls.splice(calls.indexOf(call), 1);
-		call.resolve(result_ok());
+		call.resolve(result_ok(null));
 	}
 	await flush();
 	return acks.map((c) => c.input.bytes);
@@ -94,7 +89,7 @@ const new_acks = async (): Promise<Array<number>> => {
 
 /** Answer every call in flight, so the next one can go out. */
 const settle_calls = async (): Promise<void> => {
-	for (const call of calls.splice(0)) call.resolve(result_ok());
+	for (const call of calls.splice(0)) call.resolve(result_ok(null));
 	await flush();
 };
 

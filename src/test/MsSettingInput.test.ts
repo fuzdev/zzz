@@ -7,6 +7,8 @@ import MsSettingInput from '#lib/MsSettingInput.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { HEARTBEAT_INTERVAL_BOUNDS } from '#lib/socket_helpers.ts';
 
+import { type_into } from './mount_test_helpers.ts';
+
 let cleanup: (() => void) | null = null;
 afterEach(() => {
 	cleanup?.();
@@ -39,12 +41,6 @@ const mount_heartbeat = () => {
 	return { socket, range: range!, field: field! };
 };
 
-const type = (input: HTMLInputElement, value: string): void => {
-	input.value = value;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-	flushSync();
-};
-
 const commit = (input: HTMLInputElement): void => {
 	input.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
@@ -55,11 +51,11 @@ describe('MsSettingInput', () => {
 		const { socket, field } = mount_heartbeat();
 		const initial = socket.heartbeat_interval;
 
-		type(field, '');
+		type_into(field, '');
 		assert.strictEqual(field.value, '');
-		type(field, '4');
-		type(field, '45');
-		type(field, '45000');
+		type_into(field, '4');
+		type_into(field, '45');
+		type_into(field, '45000');
 		assert.strictEqual(field.value, '45000');
 		assert.strictEqual(socket.heartbeat_interval, initial);
 
@@ -70,7 +66,7 @@ describe('MsSettingInput', () => {
 
 	test('a committed out-of-range value shows the clamped setting', () => {
 		const { socket, field } = mount_heartbeat();
-		type(field, '4');
+		type_into(field, '4');
 		commit(field);
 		assert.strictEqual(socket.heartbeat_interval, HEARTBEAT_INTERVAL_BOUNDS.min);
 		assert.strictEqual(field.value, String(HEARTBEAT_INTERVAL_BOUNDS.min));
@@ -79,7 +75,7 @@ describe('MsSettingInput', () => {
 	test('a committed empty field keeps and shows the current setting', () => {
 		const { socket, field } = mount_heartbeat();
 		const initial = socket.heartbeat_interval;
-		type(field, '');
+		type_into(field, '');
 		commit(field);
 		assert.strictEqual(socket.heartbeat_interval, initial);
 		assert.strictEqual(field.value, String(initial));
@@ -92,7 +88,7 @@ describe('MsSettingInput', () => {
 
 	test('the slider commits as it moves and the field follows', () => {
 		const { socket, range, field } = mount_heartbeat();
-		type(range, '120000');
+		type_into(range, '120000');
 		assert.strictEqual(socket.heartbeat_interval, 120_000);
 		assert.strictEqual(field.value, '120000');
 	});

@@ -3,68 +3,47 @@
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, describe, beforeEach, afterEach, assert, vi } from 'vitest';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
+import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import {
-	DiskfilePath,
-	SerializableDisknode,
-	type DiskfileChangeType
-} from '#lib/diskfile_types.ts';
+import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import {
 	Frontend,
 	SESSION_LOAD_RETRY_DELAY,
 	SESSION_LOAD_RETRY_DELAY_MAX
 } from '#lib/frontend.svelte.ts';
-import type { SessionLoadData } from '#lib/action_specs.ts';
 
-import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
 import { encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
+import {
+	create_disknode,
+	create_session_data,
+	receive_filer_change
+} from './session_test_helpers.ts';
+import {
+	stub_app_api,
+	FAKE_WORKSPACE_API,
+	type ApiResult,
+	result_error
+} from './api_test_helpers.ts';
 
 const ZZZ_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/zzz/');
 const PATH_A = parse_or_throw(DiskfilePath, '/zzz/a.txt');
 const PATH_B = parse_or_throw(DiskfilePath, '/zzz/b.txt');
 const PATH_C = parse_or_throw(DiskfilePath, '/zzz/c.txt');
 
-/** A disknode as the backend sends it — metadata only, `mtime` telling versions apart. */
-const create_disknode = (path: DiskfilePath, mtime = 1): SerializableDisknode => ({
-	id: path,
-	source_dir: ZZZ_DIR,
-	size: 1,
-	ctime: 1,
-	mtime
-});
-
 const SERVER_INSTANCE_ID = create_uuid();
-
-const create_session = (files: Array<SerializableDisknode> = []): SessionLoadData => ({
-	zzz_dir: ZZZ_DIR,
-	scoped_dirs: [],
-	home_dir: null,
-	files: encode_snapshot_files(files),
-	file_roots: [ZZZ_DIR],
-	provider_status: [],
-	projects: [],
-	projects_rev: 1,
-	terminals: [],
-	jobs: [],
-	server_instance_id: SERVER_INSTANCE_ID
-});
-
-type SessionLoadResult =
-	| { ok: true; value: { data: SessionLoadData } }
-	| { ok: false; error: { code: number; message: string } };
 
 let app: Frontend;
 /** Pending `session_load` calls, resolved by the test. */
-let calls: Array<(result: SessionLoadResult) => void>;
+let calls: Array<(result: ApiResult<'session_load'>) => void>;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = [];
-	(app as unknown as { api: unknown }).api = {
+	stub_app_api(app, {
 		...FAKE_WORKSPACE_API,
-		session_load: () => new Promise<SessionLoadResult>((resolve) => calls.push(resolve))
-	};
+		session_load: () => new Promise((resolve) => calls.push(resolve))
+	});
 });
 
 afterEach(() => {
@@ -72,18 +51,19 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const succeed = (index: number, files?: Array<SerializableDisknode>): void =>
-	calls[index]!({ ok: true, value: { data: create_session(files) } });
+const succeed = (index: number, files: Array<SerializableDisknode> = []): void =>
+	calls[index]!({
+		ok: true,
+		value: {
+			data: create_session_data({
+				server_instance_id: SERVER_INSTANCE_ID,
+				files: encode_snapshot_files(files)
+			})
+		}
+	});
 
 const fail = (index: number, message = 'backend down'): void =>
-	calls[index]!({ ok: false, error: { code: -32603, message } });
-
-const filer_change = (type: DiskfileChangeType, path: DiskfilePath, mtime?: number): void => {
-	app.diskfiles.handle_change({
-		change: { type, path },
-		disknode: create_disknode(path, mtime)
-	});
-};
+	calls[index]!(result_error(JSONRPC_ERROR_CODES.internal_error, message));
 
 describe('Frontend.load_session', () => {
 	test('applies the snapshot', async () => {
@@ -107,7 +87,7 @@ describe('Frontend.load_session', () => {
 		capabilities.handle_ping_sent('p1');
 		capabilities.handle_ping_error('p1', 'fetch failed');
 		let pings = 0;
-		(app.api as unknown as { ping: () => Promise<unknown> }).ping = () => {
+		app.api.ping = () => {
 			const id = `p${++pings + 1}`;
 			capabilities.handle_ping_sent(id);
 			capabilities.handle_ping_received(id);
@@ -182,23 +162,23 @@ describe('Frontend.load_session', () => {
 	test('a throw from the request is retried like a failed load', async () => {
 		expect_logged_error('[frontend] session load failed: Error: transport exploded');
 		vi.useFakeTimers();
-		(app as unknown as { api: unknown }).api = {
+		stub_app_api(app, {
 			...FAKE_WORKSPACE_API,
 			session_load: () => Promise.reject(new Error('transport exploded'))
-		};
+		});
 
 		assert.ok(!(await app.load_session()));
 		assert.strictEqual(app.session_status, 'failure');
 		assert.strictEqual(app.session_error, 'transport exploded');
 
 		let retried = false;
-		(app as unknown as { api: unknown }).api = {
+		stub_app_api(app, {
 			...FAKE_WORKSPACE_API,
 			session_load: () => {
 				retried = true;
-				return Promise.resolve({ ok: true, value: { data: create_session() } });
+				return Promise.resolve({ ok: true, value: { data: create_session_data() } });
 			}
-		};
+		});
 		await vi.advanceTimersByTimeAsync(SESSION_LOAD_RETRY_DELAY);
 		assert.ok(retried);
 		assert.strictEqual(app.session_status, 'success');
@@ -249,8 +229,8 @@ describe('Frontend.load_session', () => {
 
 	test('`filer_change` during the request wins over the older snapshot', async () => {
 		const loaded = app.load_session();
-		filer_change('delete', PATH_A);
-		filer_change('change', PATH_B, 3);
+		receive_filer_change(app, 'delete', PATH_A);
+		receive_filer_change(app, 'change', PATH_B, 3);
 
 		succeed(0, [
 			create_disknode(PATH_A, 2),
@@ -265,7 +245,7 @@ describe('Frontend.load_session', () => {
 	});
 
 	test('changes before or after the request are not tracked', async () => {
-		filer_change('change', PATH_A, 3);
+		receive_filer_change(app, 'change', PATH_A, 3);
 		const loaded = app.load_session();
 		succeed(0, [create_disknode(PATH_A, 4)]);
 		await loaded;

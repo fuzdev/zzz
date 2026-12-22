@@ -10,8 +10,6 @@ import { DiskfilePath } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 // Test data
 const TEST_PATH_1 = parse_or_throw(DiskfilePath, '/test/file1.ts');
 const TEST_PATH_2 = parse_or_throw(DiskfilePath, '/test/file2.ts');
@@ -26,7 +24,7 @@ describe('EditorGroup', () => {
 
 	beforeEach(() => {
 		// Create a real Zzz instance for each test
-		app = monkeypatch_zzz_for_tests(new Frontend());
+		app = new Frontend();
 
 		// Create a fresh tabs instance for each test
 		tabs = new EditorGroup({

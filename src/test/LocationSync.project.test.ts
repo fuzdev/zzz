@@ -2,21 +2,20 @@
 
 /** The URL's `?project=` and the window's project kept one (`LocationSync`). */
 
+import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { goto } from '$app/navigation';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 import LocationSync from '#lib/LocationSync.svelte';
 import { to_project_url, to_project_url_param } from '#lib/project_url.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { fake_back, fake_goto, fake_history, reset_fake_history } from './fake_app_state.svelte.ts';
 import { stub_terminal_api } from './terminal_test_helpers.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { mount_in_app, settle } from './mount_test_helpers.ts';
 
 vi.mock('$app/navigation', async () => {
 	const { fake_goto } = await import('./fake_app_state.svelte.ts');
@@ -40,34 +39,12 @@ const A = dir('/home/me/a/');
 const B = dir('/home/me/b/');
 const C = dir('/home/me/c/');
 
-const info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
-	root,
-	name: root,
-	opened_at: '2026-12-05T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev: 1
-});
-
 let app: Frontend;
-let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
-
-const settle = async (): Promise<void> => {
-	for (let i = 0; i < 20; i++) await Promise.resolve();
-	flushSync();
-};
+const cleanups: Array<() => void> = [];
 
 const mount_at = async (href: string): Promise<void> => {
 	reset_fake_history(href);
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: LocationSync, props: {} }
-	});
+	mount_in_app(app, cleanups, LocationSync);
 	await settle();
 };
 
@@ -78,17 +55,13 @@ const history = (): { params: Array<string | null>; index: number } => {
 };
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.home_dir = HOME;
 	app.session_status = 'success';
 	vi.mocked(goto).mockClear();
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	vi.restoreAllMocks();
 });
@@ -119,7 +92,7 @@ describe('the ?project= param', () => {
 	});
 
 	test('the active project named another way is rewritten in place', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		await mount_at('http://localhost/?project=/home/me/a/');
 		assert.strictEqual(app.projects.active?.root, A);
 		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
@@ -127,8 +100,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('another open project named another way is switched to, its param rewritten in place', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=/home/me/b/');
 		assert.strictEqual(app.projects.active?.root, B);
 		assert.deepEqual(history(), { params: ['~/b'], index: 0 });
@@ -136,9 +109,9 @@ describe('the ?project= param', () => {
 	});
 
 	test('a gesture’s switch the URL overtook never makes a later switch an entry', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
-		app.projects.add(info(C));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
+		app.projects.add(create_project_info(C));
 		await mount_at('http://localhost/?project=~/a');
 		// the URL names the gesture's own target, so applying it switches nothing more
 		app.projects.activate_root(B, { navigation: true });
@@ -152,14 +125,14 @@ describe('the ?project= param', () => {
 	});
 
 	test('a gesture while the load’s project opens leaves no mark for the load’s own switch', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		let finish!: () => void;
 		vi.spyOn(app.projects, 'open').mockImplementation(
 			() =>
 				new Promise((resolve) => {
 					finish = () => {
-						const project = app.projects.add(info(C), { activate: false });
+						const project = app.projects.add(create_project_info(C), { activate: false });
 						resolve({
 							ok: true,
 							value: { project, focus: null, opened: true, rev: 1, refused: [] }
@@ -178,13 +151,13 @@ describe('the ?project= param', () => {
 	});
 
 	test('the load’s param settles once applied — a project opened for it', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		let finish!: () => void;
 		vi.spyOn(app.projects, 'open').mockImplementation(
 			() =>
 				new Promise((resolve) => {
 					finish = () => {
-						const project = app.projects.add(info(C), { activate: false });
+						const project = app.projects.add(create_project_info(C), { activate: false });
 						resolve({
 							ok: true,
 							value: { project, focus: null, opened: true, rev: 1, refused: [] }
@@ -201,13 +174,13 @@ describe('the ?project= param', () => {
 	});
 
 	test('with no param, or one naming the active project, the load settles at once', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		await mount_at('http://localhost/');
 		assert.isTrue(app.projects.url_project_settled);
 	});
 
 	test('a load without it writes the active project’s in place', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		await mount_at('http://localhost/');
 		assert.deepEqual(history(), { params: ['~/a'], index: 0 });
 		assert.strictEqual(new URL(fake_history().hrefs[0]!).pathname, '/', 'the location kept');
@@ -215,7 +188,7 @@ describe('the ?project= param', () => {
 
 	test('waits for the session', async () => {
 		app.session_status = 'pending';
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		await mount_at('http://localhost/');
 		assert.deepEqual(history().params, [null]);
 		app.session_status = 'success';
@@ -224,8 +197,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('a load naming an open project activates it, writing nothing', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=~/b');
 		assert.strictEqual(app.projects.active?.root, B);
 		assert.deepEqual(history(), { params: ['~/b'], index: 0 });
@@ -233,8 +206,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('switching project is a history entry, and back switches back', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=~/a');
 		app.intents.project_activate({ root: B });
 		await settle();
@@ -246,8 +219,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('a switch with no gesture behind it — the active project closed — rewrites in place', async () => {
-		const a = app.projects.add(info(A));
-		app.projects.add(info(B));
+		const a = app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=~/a');
 		app.projects.remove(a.id);
 		await settle();
@@ -259,8 +232,8 @@ describe('the ?project= param', () => {
 
 	test('showing another project’s terminal switches as a history entry', async () => {
 		stub_terminal_api(app);
-		app.projects.add(info(A));
-		app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=~/a');
 		app.intents.terminal_open({ cwd: '/home/me/b/x' });
 		await settle();
@@ -268,7 +241,7 @@ describe('the ?project= param', () => {
 	});
 
 	test('a link that drops it gets it back in place', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		await mount_at('http://localhost/?project=~/a');
 		await fake_goto('http://localhost/settings'); // a full navigation, as a link's
 		await settle();
@@ -277,10 +250,10 @@ describe('the ?project= param', () => {
 	});
 
 	test('a project not open here is opened, then activated, the param following its root', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		const open = vi.spyOn(app.projects, 'open').mockImplementation(() => {
 			// the daemon resolves the project above the path
-			const project = app.projects.add(info(C), { activate: false });
+			const project = app.projects.add(create_project_info(C), { activate: false });
 			return Promise.resolve({
 				ok: true,
 				value: { project, focus: null, opened: true, rev: 1, refused: [] }
@@ -297,8 +270,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('back onto a project closed since offers it, opening nothing, and a reopen lands in place', async () => {
-		app.projects.add(info(A));
-		const b = app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		const b = app.projects.add(create_project_info(B));
 		const open = vi.spyOn(app.projects, 'open');
 		await mount_at('http://localhost/?project=~/a');
 		app.intents.project_activate({ root: B });
@@ -317,7 +290,7 @@ describe('the ?project= param', () => {
 		assert.deepEqual(history(), { params: ['~/a', '~/b', '~/a'], index: 1 }, 'the entry kept');
 
 		open.mockImplementation(() => {
-			const project = app.projects.add(info(B), { activate: false });
+			const project = app.projects.add(create_project_info(B), { activate: false });
 			return Promise.resolve({
 				ok: true,
 				value: { project, focus: null, opened: true, rev: 1, refused: [] }
@@ -338,8 +311,8 @@ describe('the ?project= param', () => {
 	test('a reopen lands on its entry’s location, its switch no mark for a later write', async () => {
 		const JOBS = { kind: 'view', view: 'jobs' } as const;
 		const SETTINGS = { kind: 'view', view: 'settings' } as const;
-		app.projects.add(info(A));
-		const b = app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		const b = app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=~/a');
 		app.intents.project_activate({ root: B });
 		await settle();
@@ -355,7 +328,7 @@ describe('the ?project= param', () => {
 		fake_back(); // onto B's jobs entry, its workspace's tab settings
 		await settle();
 		vi.spyOn(app.projects, 'open').mockImplementation(() => {
-			const project = app.projects.add(info(B), { activate: false });
+			const project = app.projects.add(create_project_info(B), { activate: false });
 			return Promise.resolve({
 				ok: true,
 				value: { project, focus: null, opened: true, rev: 1, refused: [] }
@@ -376,8 +349,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('an offer dismissed rewrites its entry in place to the window’s project', async () => {
-		app.projects.add(info(A));
-		const b = app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		const b = app.projects.add(create_project_info(B));
 		await mount_at('http://localhost/?project=~/a');
 		app.intents.project_activate({ root: B });
 		await settle();
@@ -393,8 +366,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('a notice lasts until the window’s project moves', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
 		vi.spyOn(app.projects, 'open').mockResolvedValue({
 			ok: false,
 			error: { code: -32602, message: 'not a directory' }
@@ -407,8 +380,8 @@ describe('the ?project= param', () => {
 	});
 
 	test('a reconnect’s session is no load: back onto a closed project still offers', async () => {
-		app.projects.add(info(A));
-		const b = app.projects.add(info(B));
+		app.projects.add(create_project_info(A));
+		const b = app.projects.add(create_project_info(B));
 		const open = vi.spyOn(app.projects, 'open');
 		await mount_at('http://localhost/?project=~/b');
 		app.intents.project_activate({ root: A });
@@ -425,7 +398,7 @@ describe('the ?project= param', () => {
 	});
 
 	test('a refused open is said, the window keeping its project', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		vi.spyOn(app.projects, 'open').mockResolvedValue({
 			ok: false,
 			error: { code: -32602, message: 'not a directory' }
@@ -442,7 +415,7 @@ describe('the ?project= param', () => {
 	});
 
 	test('a param that doesn’t parse is refused without an open', async () => {
-		app.projects.add(info(A));
+		app.projects.add(create_project_info(A));
 		const open = vi.spyOn(app.projects, 'open');
 		await mount_at('http://localhost/?project=~other/x');
 		assert.strictEqual(open.mock.calls.length, 0);
@@ -451,18 +424,19 @@ describe('the ?project= param', () => {
 	});
 
 	test('an open landing after the URL moved on is not applied', async () => {
-		app.projects.add(info(A));
-		app.projects.add(info(B));
-		let resolve_open: ((value: unknown) => void) | undefined;
-		vi.spyOn(app.projects, 'open').mockImplementation(
-			() => new Promise((resolve) => (resolve_open = resolve)) as never
-		);
+		app.projects.add(create_project_info(A));
+		app.projects.add(create_project_info(B));
+		const opening = create_deferred<Awaited<ReturnType<Frontend['projects']['open']>>>();
+		vi.spyOn(app.projects, 'open').mockReturnValue(opening.promise);
 		await mount_at('http://localhost/?project=~/c');
 		await fake_goto('http://localhost/?project=~/b');
 		await settle();
 		assert.strictEqual(app.projects.active?.root, B);
-		const project = app.projects.add(info(C), { activate: false });
-		resolve_open!({ ok: true, value: { project, focus: null, opened: true, rev: 1, refused: [] } });
+		const project = app.projects.add(create_project_info(C), { activate: false });
+		opening.resolve({
+			ok: true,
+			value: { project, focus: null, opened: true, rev: 1, refused: [] }
+		});
 		await settle();
 		assert.strictEqual(app.projects.active?.root, B, 'the later param wins');
 	});

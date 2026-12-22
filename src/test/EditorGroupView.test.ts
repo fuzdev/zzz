@@ -12,7 +12,7 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk, seed_diskfile } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
 import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
@@ -42,7 +42,7 @@ let restore_animate: () => void;
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 	restore_animate = stub_element_animate();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	disk = install_fake_disk(app, SOURCE_DIR);
 	// a backend with a filesystem, so a file tab shows its file
 	app.capabilities.backend = {
@@ -124,8 +124,7 @@ describe('a file tab with no file here', () => {
 
 	test('on disk but not in the index, it says so, offering nothing', async () => {
 		const ignored = parse_or_throw(DiskfilePath, '/w/.env');
-		const api = app.api as unknown as Record<string, unknown>;
-		api.diskfile_read = () =>
+		app.api.diskfile_read = () =>
 			Promise.resolve({
 				ok: true,
 				value: { contents: 'x', unloaded_reason: null, hash: null, size: 1, ctime: 1, mtime: 1 }
@@ -143,9 +142,8 @@ describe('a file tab with no file here', () => {
 
 	test('asks nothing until the filesystem is there, then asks again once forgotten', async () => {
 		const gone = parse_or_throw(DiskfilePath, '/w/gone.txt');
-		const api = app.api as unknown as Record<string, unknown>;
 		let asked = 0;
-		api.diskfile_read = () => {
+		app.api.diskfile_read = () => {
 			asked++;
 			return Promise.resolve({
 				ok: false,
@@ -167,15 +165,14 @@ describe('a file tab with no file here', () => {
 
 	test('outside the open projects, it offers to open the project holding it', async () => {
 		const outside = parse_or_throw(DiskfilePath, '/elsewhere/x.txt');
-		const api = app.api as unknown as Record<string, unknown>;
-		api.diskfile_read = () =>
+		app.api.diskfile_read = () =>
 			Promise.resolve({
 				ok: false,
 				error: { code: -32602, message: 'no', data: { reason: 'path_not_allowed' } }
 			});
 		// `path_open` asks the daemon to open the project holding the file
 		const opens: Array<unknown> = [];
-		api.project_open = (input: unknown) => {
+		app.api.project_open = (input) => {
 			opens.push(input);
 			return Promise.resolve({ ok: false, error: { code: -32602, message: 'not today' } });
 		};

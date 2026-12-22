@@ -9,8 +9,6 @@ import type { Transport } from '@fuzdev/fuz_app/actions/transports.ts';
 import { QUIET_ACTION_METHODS } from '#lib/action_helpers.ts';
 import { Frontend, type FrontendOptions } from '#lib/frontend.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 const NOT_FOUND: JsonrpcErrorObject = {
 	code: JSONRPC_ERROR_CODES.not_found,
 	message: 'terminal not found'
@@ -20,7 +18,7 @@ let app: Frontend;
 
 /** An app whose real dispatcher sends over a transport that answers every request with `error`. */
 const create_app = (error: JsonrpcErrorObject | null, options?: FrontendOptions): Frontend => {
-	app = monkeypatch_zzz_for_tests(new Frontend(options));
+	app = new Frontend(options);
 	const transport = {
 		transport_name: 'stub',
 		is_ready: () => true,

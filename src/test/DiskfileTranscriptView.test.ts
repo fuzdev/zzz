@@ -3,21 +3,20 @@
 import { FactHashSchema } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Transcript } from '#lib/transcript_types.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 import DiskfileTranscriptView from '#lib/DiskfileTranscriptView.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	flush_reads,
 	install_fake_disk,
 	with_file_tab,
 	type FakeDisk
 } from './diskfile_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * The transcript view reads its audio's metadata — the cell kept for a
@@ -32,19 +31,15 @@ const TRANSCRIPT = `${DIR}a.webm.base.transcript.json`;
 let app: Frontend;
 let disk: FakeDisk;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
+const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend({ api_url: 'http://localhost:4461/api' }));
+	app = new Frontend({ api_url: 'http://localhost:4461/api' });
 	app.zzz_dir = '/w/';
 	disk = install_fake_disk(app, '/w/');
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	vi.restoreAllMocks();
 });
@@ -70,15 +65,8 @@ const transcript_json = (): string =>
 
 const render = async (path: string = TRANSCRIPT): Promise<void> => {
 	const transcript = await disk.load(path, transcript_json());
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: {
-			app,
-			component: DiskfileTranscriptView,
-			props: with_file_tab(app, { diskfile: transcript })
-		}
-	});
-	flushSync();
+	const props = with_file_tab(app, { diskfile: transcript });
+	target = mount_in_app(app, cleanups, DiskfileTranscriptView, props).target;
 };
 
 const open_audio_button = (): HTMLButtonElement | null =>

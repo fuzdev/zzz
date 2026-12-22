@@ -7,16 +7,9 @@ import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { create_uuid, type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
-import {
-	DiskfileDirectoryPath,
-	DiskfilePath,
-	SerializableDisknode,
-	type DiskfileChangeType,
-	type SnapshotFiles
-} from '#lib/diskfile_types.ts';
+import { DiskfileDirectoryPath, DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend, SESSION_BOOT_FALLBACK_DELAY } from '#lib/frontend.svelte.ts';
-import type { ProjectFocusRefusal, RepoFocusOutput, SessionLoadData } from '#lib/action_specs.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
+import type { ProjectFocusRefusal, SessionLoadData } from '#lib/action_specs.ts';
 import { ERROR_PROJECT_NOT_OPEN, ERROR_REPO_INDEX_FAILED } from '#lib/project_helpers.ts';
 import type { Terminal } from '#lib/terminal.svelte.ts';
 import {
@@ -24,8 +17,27 @@ import {
 	TERMINAL_LOST_WHILE_DISCONNECTED_MESSAGE
 } from '#lib/terminal_helpers.ts';
 
-import { monkeypatch_zzz_for_tests, FAKE_WORKSPACE_API } from './test_helpers.ts';
-import { content_hash, encode_snapshot_files, seed_diskfile } from './diskfile_test_helpers.ts';
+import { flush } from './test_helpers.ts';
+import { encode_snapshot_files, seed_diskfile, read_ok } from './diskfile_test_helpers.ts';
+import {
+	APP,
+	DEV,
+	SITE,
+	create_dev_registry_info,
+	create_project_info
+} from './project_test_helpers.ts';
+import {
+	create_disknode,
+	create_session_data,
+	receive_filer_change,
+	receive_project_change
+} from './session_test_helpers.ts';
+import {
+	stub_app_api,
+	FAKE_WORKSPACE_API,
+	type ApiResult,
+	result_error
+} from './api_test_helpers.ts';
 
 const ZZZ_DIR = parse_or_throw(DiskfileDirectoryPath, '/zzz/');
 const WS_DIR = parse_or_throw(DiskfileDirectoryPath, '/ws/');
@@ -36,63 +48,9 @@ const ZZZ_B = parse_or_throw(DiskfilePath, '/zzz/b.txt');
 const WS_A = parse_or_throw(DiskfilePath, '/ws/a.txt');
 const OTHER_A = parse_or_throw(DiskfilePath, '/other/a.txt');
 
-/** A disknode as the backend sends it — metadata only, `mtime` telling versions apart. */
-const create_disknode = (path: DiskfilePath, mtime = 1): SerializableDisknode => ({
-	id: path,
-	source_dir: [WS_DIR, OTHER_DIR].find((dir) => path.startsWith(dir)) ?? ZZZ_DIR,
-	size: 1,
-	ctime: 1,
-	mtime
-});
-
-/** A plain-directory project at `root`, as the daemon stamped it at `rev`. */
-const create_project_info = (root: DiskfileDirectoryPath, rev = 1): ProjectInfoJson => ({
-	root,
-	name: root,
-	opened_at: new Date(0).toISOString(),
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev
-});
-
 let server_instance_id: Uuid;
 
-const create_session = (data: Partial<SessionLoadData> = {}): SessionLoadData => ({
-	zzz_dir: ZZZ_DIR,
-	scoped_dirs: [],
-	home_dir: null,
-	files: [],
-	file_roots: [ZZZ_DIR],
-	provider_status: [],
-	projects: [],
-	projects_rev: 1,
-	terminals: [],
-	jobs: [],
-	server_instance_id,
-	...data
-});
-
-type SessionLoadResult =
-	| { ok: true; value: { data: SessionLoadData } }
-	| { ok: false; error: { code: number; message: string } };
-
-type ProjectOpenResult =
-	| {
-			ok: true;
-			value: {
-				project: ProjectInfoJson;
-				focus: DiskfileDirectoryPath | null;
-				files: SnapshotFiles;
-				watch_status: 'full';
-				refused: Array<ProjectFocusRefusal>;
-				opened: boolean;
-			};
-	  }
-	| { ok: false; error: { code: number; message: string } };
+type ProjectOpenResult = ApiResult<'project_open'>;
 
 let app: Frontend;
 /** What each path reads as (`diskfile_read`) — `contents` when not set. */
@@ -100,7 +58,7 @@ let disk: Map<string, string>;
 /** Every path read, in order. */
 let reads: Array<string>;
 /** Pending `session_load` calls, resolved by the test. */
-let calls: Array<(result: SessionLoadResult) => void>;
+let calls: Array<(result: ApiResult<'session_load'>) => void>;
 /** Pending `project_open` calls, each its path and requested focus, resolved by the test. */
 let open_calls: Array<{
 	path: string;
@@ -108,47 +66,31 @@ let open_calls: Array<{
 	resolve: (result: ProjectOpenResult) => void;
 }>;
 /** Pending `repo_focus` calls, resolved by the test. */
-let focus_calls: Array<(result: { ok: true; value: RepoFocusOutput }) => void>;
+let focus_calls: Array<(result: ApiResult<'repo_focus'>) => void>;
 
 beforeEach(() => {
 	server_instance_id = create_uuid();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = [];
 	open_calls = [];
 	focus_calls = [];
 	disk = new Map();
 	reads = [];
-	(app as unknown as { api: unknown }).api = {
+	stub_app_api(app, {
 		...FAKE_WORKSPACE_API,
-		session_load: () => new Promise<SessionLoadResult>((resolve) => calls.push(resolve)),
-		diskfile_read: ({ path }: { path: string }) => {
+		session_load: () => new Promise((resolve) => calls.push(resolve)),
+		diskfile_read: ({ path }) => {
 			reads.push(path);
 			const contents = disk.get(path) ?? 'contents';
-			return Promise.resolve({
-				ok: true,
-				value: {
-					contents,
-					unloaded_reason: null,
-					hash: content_hash(contents),
-					size: contents.length,
-					ctime: 1,
-					mtime: 1
-				}
-			});
+			return Promise.resolve(read_ok(contents));
 		},
-		project_open: ({ path, focus }: { path: string; focus?: Array<string> }) =>
-			new Promise<ProjectOpenResult>((resolve) =>
-				open_calls.push({ path, focus: focus ?? [], resolve })
-			),
+		project_open: ({ path, focus }) =>
+			new Promise((resolve) => open_calls.push({ path, focus: focus ?? [], resolve })),
 		repo_focus: () => new Promise((resolve) => focus_calls.push(resolve)),
 		repo_files: () =>
 			Promise.resolve({ ok: true, value: { files: [], watch_status: 'full', rev: 0 } })
-	};
+	});
 });
-
-const flush = async (): Promise<void> => {
-	for (let i = 0; i < 10; i++) await Promise.resolve();
-};
 
 afterEach(() => {
 	app.dispose();
@@ -156,8 +98,11 @@ afterEach(() => {
 
 /** Resolves pending `session_load` call `index` with `data` and lets it apply. */
 const succeed = async (index: number, data: Partial<SessionLoadData> = {}): Promise<void> => {
-	calls[index]!({ ok: true, value: { data: create_session(data) } });
-	for (let i = 0; i < 10; i++) await Promise.resolve();
+	calls[index]!({
+		ok: true,
+		value: { data: create_session_data({ server_instance_id, ...data }) }
+	});
+	await flush();
 };
 
 /** Loads a session snapshot to completion. */
@@ -167,18 +112,22 @@ const load = async (data: Partial<SessionLoadData> = {}): Promise<void> => {
 	assert.ok(await loaded);
 };
 
-const filer_change = (type: DiskfileChangeType, path: DiskfilePath, mtime?: number): void => {
-	app.diskfiles.handle_change({
-		change: { type, path },
-		disknode: create_disknode(path, mtime)
-	});
-};
-
 /** Loads the content of the file at `path` (`diskfile_read`), as a view would. */
 const load_content = async (path: DiskfilePath): Promise<void> => {
 	const diskfile = seed_diskfile(app, path);
 	assert.ok(diskfile);
 	await app.diskfiles.ensure_content(diskfile);
+};
+
+/** Stubs `project_close` with calls the test resolves. */
+const stub_close = (): Array<{
+	root: string;
+	resolve: (result: ApiResult<'project_close'>) => void;
+}> => {
+	const close_calls: ReturnType<typeof stub_close> = [];
+	app.api.project_close = ({ root }) =>
+		new Promise((resolve) => close_calls.push({ root, resolve }));
+	return close_calls;
 };
 
 /** Overrides the socket's reactive `connected` for the test. */
@@ -188,12 +137,6 @@ const set_socket_connected = (connected: boolean): void => {
 
 const add_running_terminal = (): Terminal =>
 	app.terminals.add({ status: 'running', terminal_id: create_uuid() });
-
-/** Delivers a `project_changed` notification through the real handler. */
-const notify = (type: 'open' | 'update' | 'close', project: ProjectInfoJson): void =>
-	(app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }).receive(
-		{ data: { input: { type, project } } }
-	);
 
 /** A socket connect time after everything so far. */
 let clock = 0;
@@ -422,8 +365,8 @@ describe('file reconcile', () => {
 		await load({ files: encode_snapshot_files([create_disknode(ZZZ_A)]) });
 
 		const loaded = app.load_session();
-		filer_change('add', ZZZ_B, 3);
-		filer_change('change', ZZZ_A, 3);
+		receive_filer_change(app, 'add', ZZZ_B, 3);
+		receive_filer_change(app, 'change', ZZZ_A, 3);
 		await succeed(1, { files: encode_snapshot_files([create_disknode(ZZZ_A, 2)]) });
 		assert.ok(await loaded);
 
@@ -472,7 +415,7 @@ describe('project reconcile', () => {
 		assert.ok(seed_diskfile(app, WS_A));
 
 		// another tab closed it and opened another, while this one was disconnected
-		await load({ projects: [create_project_info(OTHER_DIR, 3)], projects_rev: 3 });
+		await load({ projects: [create_project_info(OTHER_DIR, { rev: 3 })], projects_rev: 3 });
 		assert.ok(!app.projects.get_by_root(WS_DIR), 'closed on the backend');
 		assert.ok(app.projects.get_by_root(OTHER_DIR));
 		assert.strictEqual(app.projects.items.size, 1);
@@ -501,7 +444,7 @@ describe('project reconcile', () => {
 		// closed, and another opened with its files, while the request was in
 		// flight — after the daemon read the snapshot (`projects_rev` 2)
 		app.receive_project_closed(WS_DIR, 3);
-		app.projects.receive_remote_change(create_project_info(OTHER_DIR, 4));
+		app.projects.receive_remote_change(create_project_info(OTHER_DIR, { rev: 4 }));
 		app.diskfiles.add_initial([create_disknode(OTHER_A)]);
 		await succeed(1, {
 			projects: [create_project_info(WS_DIR)],
@@ -518,7 +461,7 @@ describe('project reconcile', () => {
 		// newer than both
 		assert.strictEqual(calls.length, 3);
 		await succeed(2, {
-			projects: [create_project_info(OTHER_DIR, 4)],
+			projects: [create_project_info(OTHER_DIR, { rev: 4 })],
 			projects_rev: 4,
 			files: encode_snapshot_files([create_disknode(OTHER_A)]),
 			file_roots: [ZZZ_DIR, OTHER_DIR]
@@ -539,7 +482,7 @@ describe('project reconcile', () => {
 		});
 		// a reopen applied after the daemon read the next snapshot, which saw it closed
 		const loaded = app.load_session();
-		app.projects.receive_remote_change(create_project_info(WS_DIR, 4));
+		app.projects.receive_remote_change(create_project_info(WS_DIR, { rev: 4 }));
 		await succeed(1, { projects: [], projects_rev: 3 });
 		assert.ok(await loaded);
 		assert.ok(app.projects.get_by_root(WS_DIR), 'held at a newer rev');
@@ -551,12 +494,12 @@ describe('project reconcile', () => {
 
 	test("a close releases the project's files, and no later snapshot brings them back", async () => {
 		await load({
-			projects: [create_project_info(WS_DIR, 1)],
+			projects: [create_project_info(WS_DIR, { rev: 1 })],
 			files: encode_snapshot_files([create_disknode(WS_A)]),
 			file_roots: [ZZZ_DIR, WS_DIR]
 		});
 		assert.ok(seed_diskfile(app, WS_A));
-		notify('close', create_project_info(WS_DIR, 2));
+		receive_project_change(app, 'close', create_project_info(WS_DIR, { rev: 2 }));
 		assert.ok(!app.projects.get_by_root(WS_DIR));
 		assert.ok(!seed_diskfile(app, WS_A), 'released with its project');
 		await load({ projects_rev: 2 });
@@ -568,10 +511,10 @@ describe('project reconcile', () => {
 		const loaded = app.load_session();
 		const before = calls.length;
 		// opened at 2 and closed at 3, both landing before the snapshot read at 2
-		notify('open', create_project_info(WS_DIR, 2));
-		notify('close', create_project_info(WS_DIR, 3));
+		receive_project_change(app, 'open', create_project_info(WS_DIR, { rev: 2 }));
+		receive_project_change(app, 'close', create_project_info(WS_DIR, { rev: 3 }));
 		await succeed(before - 1, {
-			projects: [create_project_info(WS_DIR, 2)],
+			projects: [create_project_info(WS_DIR, { rev: 2 })],
 			projects_rev: 2,
 			files: encode_snapshot_files([create_disknode(WS_A), create_disknode(ZZZ_A)]),
 			file_roots: [ZZZ_DIR, WS_DIR]
@@ -587,11 +530,11 @@ describe('project reconcile', () => {
 		await load({ scoped_dirs: [WS_DIR], projects: [], file_roots: [ZZZ_DIR, WS_DIR] });
 		const loaded = app.load_session();
 		const before = calls.length;
-		notify('open', create_project_info(WS_DIR, 2));
-		notify('close', create_project_info(WS_DIR, 3));
+		receive_project_change(app, 'open', create_project_info(WS_DIR, { rev: 2 }));
+		receive_project_change(app, 'close', create_project_info(WS_DIR, { rev: 3 }));
 		await succeed(before - 1, {
 			scoped_dirs: [WS_DIR],
-			projects: [create_project_info(WS_DIR, 2)],
+			projects: [create_project_info(WS_DIR, { rev: 2 })],
 			projects_rev: 2,
 			files: encode_snapshot_files([create_disknode(WS_A)]),
 			file_roots: [ZZZ_DIR, WS_DIR]
@@ -606,9 +549,9 @@ describe('project reconcile', () => {
 		await load({ projects: [], projects_rev: 3 });
 		assert.ok(!app.projects.get_by_root(WS_DIR));
 		// a reply or notification read before the snapshot, landing after it
-		app.projects.receive_remote_change(create_project_info(WS_DIR, 2));
+		app.projects.receive_remote_change(create_project_info(WS_DIR, { rev: 2 }));
 		assert.ok(!app.projects.get_by_root(WS_DIR), 'at or below the floor');
-		app.projects.receive_remote_change(create_project_info(WS_DIR, 4));
+		app.projects.receive_remote_change(create_project_info(WS_DIR, { rev: 4 }));
 		assert.ok(app.projects.get_by_root(WS_DIR), 'opened again after the snapshot');
 	});
 });
@@ -652,7 +595,7 @@ describe('projects after a restart', () => {
 		open_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: create_project_info(WS_DIR, 2),
+				project: create_project_info(WS_DIR, { rev: 2 }),
 				focus: WS_DIR,
 				files: encode_snapshot_files([create_disknode(WS_A)]),
 				watch_status: 'full',
@@ -669,7 +612,7 @@ describe('projects after a restart', () => {
 
 		// a later snapshot listing it is plain replace again, with no more reopens
 		await load({
-			projects: [create_project_info(WS_DIR, 2)],
+			projects: [create_project_info(WS_DIR, { rev: 2 })],
 			projects_rev: 2,
 			files: encode_snapshot_files([create_disknode(WS_A)]),
 			file_roots: [ZZZ_DIR, WS_DIR]
@@ -736,30 +679,14 @@ describe('projects after a restart', () => {
 		assert.ok(seed_diskfile(app, nested_a), 'another root still covers it');
 	});
 
-	/** Stubs `project_close` with calls the test resolves. */
-	const stub_close = (): Array<{ root: string; resolve: (result: unknown) => void }> => {
-		const close_calls: Array<{ root: string; resolve: (result: unknown) => void }> = [];
-		(app.api as unknown as Record<string, unknown>).project_close = ({
-			root
-		}: {
-			root: string;
-		}) => new Promise((resolve) => close_calls.push({ root, resolve }));
-		return close_calls;
-	};
-
-	const NOT_OPEN = {
-		ok: false,
-		error: {
-			code: JSONRPC_ERROR_CODES.invalid_params,
-			message: `project not open: ${WS_DIR}`,
-			data: { reason: ERROR_PROJECT_NOT_OPEN }
-		}
-	};
+	const NOT_OPEN = result_error(JSONRPC_ERROR_CODES.invalid_params, `project not open: ${WS_DIR}`, {
+		reason: ERROR_PROJECT_NOT_OPEN
+	});
 
 	const REOPENED: ProjectOpenResult = {
 		ok: true,
 		value: {
-			project: create_project_info(WS_DIR, 2),
+			project: create_project_info(WS_DIR, { rev: 2 }),
 			focus: WS_DIR,
 			files: encode_snapshot_files([create_disknode(WS_A)]),
 			watch_status: 'full',
@@ -823,14 +750,14 @@ describe('projects after a restart', () => {
 		const close_calls = stub_close();
 		// another client reopened it first
 		await load({
-			projects: [create_project_info(WS_DIR, 2)],
+			projects: [create_project_info(WS_DIR, { rev: 2 })],
 			projects_rev: 2,
 			files: encode_snapshot_files([create_disknode(WS_A)]),
 			file_roots: [ZZZ_DIR, WS_DIR]
 		});
 		open_calls[0]!.resolve({
 			...REOPENED,
-			value: { ...REOPENED.value, project: create_project_info(WS_DIR, 2), opened: false }
+			value: { ...REOPENED.value, project: create_project_info(WS_DIR, { rev: 2 }), opened: false }
 		});
 		await flush();
 		assert.strictEqual(close_calls.length, 0);
@@ -839,7 +766,7 @@ describe('projects after a restart', () => {
 
 	test('any other close failure is returned and keeps the project', async () => {
 		await load({ projects: [create_project_info(WS_DIR)] });
-		(app.api as unknown as Record<string, unknown>).project_close = () =>
+		app.api.project_close = () =>
 			Promise.resolve({
 				ok: false,
 				error: { code: JSONRPC_ERROR_CODES.internal_error, message: 'boom' }
@@ -855,12 +782,12 @@ describe('projects after a restart', () => {
 		await load_restarted();
 		const close_calls = stub_close();
 		// this reopen's own notification (rev 4), then a stale close (rev 3)
-		notify('open', create_project_info(WS_DIR, 4));
+		receive_project_change(app, 'open', create_project_info(WS_DIR, { rev: 4 }));
 		app.receive_project_closed(WS_DIR, 3);
 		assert.ok(app.projects.get_by_root(WS_DIR), 'the close is older than the state held');
 		open_calls[0]!.resolve({
 			...REOPENED,
-			value: { ...REOPENED.value, project: create_project_info(WS_DIR, 4) }
+			value: { ...REOPENED.value, project: create_project_info(WS_DIR, { rev: 4 }) }
 		});
 		await flush();
 		assert.strictEqual(close_calls.length, 0, 'not closed again');
@@ -873,17 +800,17 @@ describe('projects after a restart', () => {
 		const before = calls.length;
 		// another client reopened it and changed it (rev 3) — the state held
 		// was the lost instance's, so its files say nothing of the new one's
-		notify('open', create_project_info(WS_DIR, 3));
+		receive_project_change(app, 'open', create_project_info(WS_DIR, { rev: 3 }));
 		// this client's own open, older, lands after: its files are dropped
 		open_calls[0]!.resolve({
 			...REOPENED,
-			value: { ...REOPENED.value, project: create_project_info(WS_DIR, 2), files: [] }
+			value: { ...REOPENED.value, project: create_project_info(WS_DIR, { rev: 2 }), files: [] }
 		});
 		await flush();
 		assert.strictEqual(calls.length, before + 1, 'resynced for the files');
 		// `WS_A` was deleted while zzzd was down
 		await succeed(before, {
-			projects: [create_project_info(WS_DIR, 3)],
+			projects: [create_project_info(WS_DIR, { rev: 3 })],
 			projects_rev: 3,
 			files: [],
 			file_roots: [ZZZ_DIR, WS_DIR]
@@ -903,23 +830,9 @@ describe('projects after a restart', () => {
 });
 
 describe('a registry project after a restart', () => {
-	const DEV = parse_or_throw(DiskfileDirectoryPath, '/dev/');
-	const APP = parse_or_throw(DiskfileDirectoryPath, '/dev/app/');
-	const SITE = parse_or_throw(DiskfileDirectoryPath, '/dev/site/');
 	const APP_A = parse_or_throw(DiskfilePath, '/dev/app/a.txt');
 	const APP_B = parse_or_throw(DiskfilePath, '/dev/app/b.txt');
 	const SITE_A = parse_or_throw(DiskfilePath, '/dev/site/a.txt');
-	const registry_info = (focused: Array<DiskfileDirectoryPath>, rev = 1): ProjectInfoJson => ({
-		...create_project_info(DEV, rev),
-		kind: 'registry',
-		registry_path: parse_or_throw(DiskfilePath, '/dev/repos.toml'),
-		fallback: null,
-		entries: [
-			{ key: 'app', kind: 'repo', dir: APP, state: 'present' },
-			{ key: 'site', kind: 'repo', dir: SITE, state: 'present' }
-		],
-		focused
-	});
 	const node = (path: DiskfilePath): SerializableDisknode => ({
 		...create_disknode(path),
 		source_dir: path.startsWith(APP) ? APP : SITE
@@ -928,7 +841,7 @@ describe('a registry project after a restart', () => {
 	/** Open `DEV` with both repos focused, then restart the backend without it. */
 	const setup_restarted = async (): Promise<void> => {
 		await load({
-			projects: [registry_info([APP, SITE])],
+			projects: [create_dev_registry_info([APP, SITE])],
 			files: encode_snapshot_files([node(APP_A), node(SITE_A)]),
 			file_roots: [ZZZ_DIR, DEV, APP, SITE]
 		});
@@ -950,7 +863,7 @@ describe('a registry project after a restart', () => {
 	): ProjectOpenResult => ({
 		ok: true,
 		value: {
-			project: registry_info(focused, rev),
+			project: create_dev_registry_info(focused, rev),
 			focus: null,
 			files: encode_snapshot_files(focused.includes(APP) ? [node(APP_A)] : []),
 			watch_status: 'full',
@@ -973,7 +886,7 @@ describe('a registry project after a restart', () => {
 		assert.ok(seed_diskfile(app, APP_A));
 		assert.ok(!seed_diskfile(app, SITE_A), 'gone from its reopened repo');
 		await load({
-			projects: [registry_info([APP, SITE], 2)],
+			projects: [create_dev_registry_info([APP, SITE], 2)],
 			projects_rev: 2,
 			file_roots: [ZZZ_DIR, DEV, APP, SITE]
 		});
@@ -982,7 +895,7 @@ describe('a registry project after a restart', () => {
 
 	test('a repo focused from the tree reopens with the rest of the focus', async () => {
 		await load({
-			projects: [registry_info([APP])],
+			projects: [create_dev_registry_info([APP])],
 			files: encode_snapshot_files([node(APP_A)]),
 			file_roots: [ZZZ_DIR, DEV, APP]
 		});
@@ -990,7 +903,7 @@ describe('a registry project after a restart', () => {
 		focus_calls[0]!({
 			ok: true,
 			value: {
-				project: registry_info([APP, SITE], 2),
+				project: create_dev_registry_info([APP, SITE], 2),
 				files: encode_snapshot_files([node(APP_A), node(SITE_A)]),
 				watch_status: 'full'
 			}
@@ -1012,7 +925,7 @@ describe('a registry project after a restart', () => {
 		await flush();
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [APP]);
 		await load({
-			projects: [registry_info([APP], 2)],
+			projects: [create_dev_registry_info([APP], 2)],
 			projects_rev: 2,
 			file_roots: [ZZZ_DIR, DEV, APP]
 		});
@@ -1027,7 +940,7 @@ describe('a registry project after a restart', () => {
 
 		// listed, with `app` reopened and `site` not: `site` is retried
 		await load({
-			projects: [registry_info([APP], 2)],
+			projects: [create_dev_registry_info([APP], 2)],
 			projects_rev: 2,
 			file_roots: [ZZZ_DIR, DEV, APP]
 		});
@@ -1038,7 +951,7 @@ describe('a registry project after a restart', () => {
 		open_calls[1]!.resolve(reply([APP, SITE], [], 3));
 		await flush();
 		await load({
-			projects: [registry_info([APP, SITE], 3)],
+			projects: [create_dev_registry_info([APP, SITE], 3)],
 			projects_rev: 3,
 			file_roots: [ZZZ_DIR, DEV, APP, SITE]
 		});
@@ -1071,7 +984,9 @@ describe('a registry project after a restart', () => {
 		// zzzd restarts again, and another client reopens the project on `other` alone
 		server_instance_id = create_uuid();
 		await load({
-			projects: [{ ...registry_info([OTHER]), entries: [...registry_info([]).entries] }],
+			projects: [
+				{ ...create_dev_registry_info([OTHER]), entries: [...create_dev_registry_info([]).entries] }
+			],
 			file_roots: [ZZZ_DIR, DEV, OTHER]
 		});
 		assert.deepEqual(
@@ -1103,34 +1018,30 @@ describe('a registry project after a restart', () => {
 	});
 
 	test('an update applied while a snapshot is in flight is newer, and the snapshot leaves it', async () => {
-		await load({ projects: [registry_info([APP])], file_roots: [ZZZ_DIR, DEV, APP] });
+		await load({ projects: [create_dev_registry_info([APP])], file_roots: [ZZZ_DIR, DEV, APP] });
 		const loaded = app.load_session();
-		(
-			app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }
-		).receive({ data: { input: { type: 'update', project: registry_info([APP, SITE], 3) } } });
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 3));
 		const before = calls.length;
 		// read before the update
-		await succeed(before - 1, { projects: [registry_info([APP])], projects_rev: 2 });
+		await succeed(before - 1, { projects: [create_dev_registry_info([APP])], projects_rev: 2 });
 		assert.ok(await loaded);
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [APP, SITE]);
 		assert.strictEqual(calls.length, before, 'no other snapshot needed');
 	});
 
 	test("a restart's snapshot is followed by another when state was applied while it was in flight", async () => {
-		await load({ projects: [registry_info([APP])], file_roots: [ZZZ_DIR, DEV, APP] });
+		await load({ projects: [create_dev_registry_info([APP])], file_roots: [ZZZ_DIR, DEV, APP] });
 		server_instance_id = create_uuid();
 		const loaded = app.load_session();
 		// the new instance's notification, ahead of a snapshot read before it —
 		// which the reset lets win, so another is loaded
-		(
-			app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }
-		).receive({ data: { input: { type: 'open', project: registry_info([APP, SITE], 9) } } });
+		receive_project_change(app, 'open', create_dev_registry_info([APP, SITE], 9));
 		const before = calls.length;
-		await succeed(before - 1, { projects: [registry_info([APP], 8)], projects_rev: 8 });
+		await succeed(before - 1, { projects: [create_dev_registry_info([APP], 8)], projects_rev: 8 });
 		assert.ok(await loaded);
 		assert.strictEqual(calls.length, before + 1, 'another snapshot follows');
 		await succeed(before, {
-			projects: [registry_info([APP, SITE], 9)],
+			projects: [create_dev_registry_info([APP, SITE], 9)],
 			projects_rev: 9,
 			file_roots: [ZZZ_DIR, DEV, APP, SITE]
 		});
@@ -1140,7 +1051,7 @@ describe('a registry project after a restart', () => {
 
 	test('a restart whose clock stepped back loads another snapshot for state it dropped', async () => {
 		await load({
-			projects: [create_project_info(WS_DIR, 50)],
+			projects: [create_project_info(WS_DIR, { rev: 50 })],
 			projects_rev: 50,
 			file_roots: [ZZZ_DIR, WS_DIR]
 		});
@@ -1149,16 +1060,19 @@ describe('a registry project after a restart', () => {
 		const before = calls.length;
 		// the new instance (lower revs) opens `other` after reading the
 		// snapshot; its notification, below the old instance's revs, is dropped
-		notify('open', create_project_info(OTHER_DIR, 6));
+		receive_project_change(app, 'open', create_project_info(OTHER_DIR, { rev: 6 }));
 		await succeed(before - 1, {
-			projects: [create_project_info(WS_DIR, 5)],
+			projects: [create_project_info(WS_DIR, { rev: 5 })],
 			projects_rev: 5,
 			file_roots: [ZZZ_DIR, WS_DIR]
 		});
 		assert.ok(await loaded);
 		assert.strictEqual(calls.length, before + 1, 'another snapshot follows');
 		await succeed(before, {
-			projects: [create_project_info(WS_DIR, 5), create_project_info(OTHER_DIR, 6)],
+			projects: [
+				create_project_info(WS_DIR, { rev: 5 }),
+				create_project_info(OTHER_DIR, { rev: 6 })
+			],
 			projects_rev: 6,
 			file_roots: [ZZZ_DIR, WS_DIR, OTHER_DIR]
 		});
@@ -1168,7 +1082,7 @@ describe('a registry project after a restart', () => {
 
 	test("a snapshot older than a narrower state held adds none of the dropped repo's files", async () => {
 		await load({
-			projects: [registry_info([APP, SITE])],
+			projects: [create_dev_registry_info([APP, SITE])],
 			files: encode_snapshot_files([node(APP_A), node(SITE_A)]),
 			file_roots: [ZZZ_DIR, DEV, APP, SITE]
 		});
@@ -1176,10 +1090,10 @@ describe('a registry project after a restart', () => {
 		const before = calls.length;
 		// the snapshot is read at 2, with both focused; another client then
 		// unfocuses `site` (3), which releases its files here
-		notify('update', registry_info([APP], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([APP], 3));
 		assert.ok(!seed_diskfile(app, SITE_A));
 		await succeed(before - 1, {
-			projects: [registry_info([APP, SITE], 2)],
+			projects: [create_dev_registry_info([APP, SITE], 2)],
 			projects_rev: 2,
 			// `b.txt` is new here — the snapshot is first to carry it
 			files: encode_snapshot_files([node(APP_A), node(APP_B), node(SITE_A)]),
@@ -1193,7 +1107,7 @@ describe('a registry project after a restart', () => {
 
 	test("a restart's snapshot is followed by another for a close the old revs dropped", async () => {
 		await load({
-			projects: [create_project_info(WS_DIR, 50)],
+			projects: [create_project_info(WS_DIR, { rev: 50 })],
 			projects_rev: 50,
 			file_roots: [ZZZ_DIR, WS_DIR]
 		});
@@ -1202,10 +1116,10 @@ describe('a registry project after a restart', () => {
 		const before = calls.length;
 		// the new instance (lower revs) has `ws` open, read into the snapshot,
 		// then closes it — below the old instance's revs, the close is dropped
-		notify('close', create_project_info(WS_DIR, 6));
+		receive_project_change(app, 'close', create_project_info(WS_DIR, { rev: 6 }));
 		assert.ok(app.projects.get_by_root(WS_DIR), 'dropped by the old rev');
 		await succeed(before - 1, {
-			projects: [create_project_info(WS_DIR, 5)],
+			projects: [create_project_info(WS_DIR, { rev: 5 })],
 			projects_rev: 5,
 			file_roots: [ZZZ_DIR, WS_DIR]
 		});
@@ -1223,9 +1137,9 @@ describe('a registry project after a restart', () => {
 		const before = calls.length;
 		// `other`, opened on the new instance before this socket connected and
 		// read into the snapshot, is then closed — its close lands ahead of it
-		notify('close', create_project_info(OTHER_DIR, 7));
+		receive_project_change(app, 'close', create_project_info(OTHER_DIR, { rev: 7 }));
 		await succeed(before - 1, {
-			projects: [create_project_info(OTHER_DIR, 6)],
+			projects: [create_project_info(OTHER_DIR, { rev: 6 })],
 			projects_rev: 6,
 			file_roots: [ZZZ_DIR, OTHER_DIR]
 		});
@@ -1246,15 +1160,15 @@ describe('a registry project after a restart', () => {
 		await flush();
 		assert.strictEqual(app.projects.get_by_root(DEV)?.rev, -1);
 		// so the new instance's state applies
-		notify('update', registry_info([APP], 5));
+		receive_project_change(app, 'update', create_dev_registry_info([APP], 5));
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [APP]);
 	});
 
 	test('a restart resets every rev held, so a lower-seeded instance still applies', async () => {
-		await load({ projects: [registry_info([APP], 50)], projects_rev: 50 });
+		await load({ projects: [create_dev_registry_info([APP], 50)], projects_rev: 50 });
 		// the clock stepped back: the new instance stamps lower revs
 		server_instance_id = create_uuid();
-		await load({ projects: [registry_info([APP, SITE], 5)], projects_rev: 5 });
+		await load({ projects: [create_dev_registry_info([APP, SITE], 5)], projects_rev: 5 });
 		assert.deepEqual(app.projects.get_by_root(DEV)?.focused, [APP, SITE]);
 		assert.strictEqual(app.projects.get_by_root(DEV)?.rev, 5);
 		// and a close at the new instance's rev applies
@@ -1281,9 +1195,7 @@ describe('a registry project after a restart', () => {
 
 	test('a close during the reopen closes it again once it lands', async () => {
 		await setup_restarted();
-		const close_calls: Array<{ root: string; resolve: (result: unknown) => void }> = [];
-		(app.api as unknown as Record<string, unknown>).project_close = ({ root }: { root: string }) =>
-			new Promise((resolve) => close_calls.push({ root, resolve }));
+		const close_calls = stub_close();
 		const closed = app.close_project(DEV);
 		close_calls[0]!.resolve({
 			ok: false,
@@ -1308,14 +1220,10 @@ describe('a registry project after a restart', () => {
 
 	test("another client's close during a reopen closes it again when this open created it after", async () => {
 		await setup_restarted();
-		const close_calls: Array<{ root: string; resolve: (result: unknown) => void }> = [];
-		(app.api as unknown as Record<string, unknown>).project_close = ({ root }: { root: string }) =>
-			new Promise((resolve) => close_calls.push({ root, resolve }));
+		const close_calls = stub_close();
 		// the other client's close of the instance's earlier open (rev 2) lands
 		// while the project is reopening
-		(
-			app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }
-		).receive({ data: { input: { type: 'close', project: registry_info([], 2) } } });
+		receive_project_change(app, 'close', create_dev_registry_info([], 2));
 		assert.ok(!app.projects.get_by_root(DEV), 'removed here');
 		open_calls[0]!.resolve(reply([APP, SITE], [], 3));
 		await flush();
@@ -1334,17 +1242,11 @@ describe('a registry project after a restart', () => {
 	// the race logged as "a remote close re-closing a fresh open"
 	test('a reopen that merged into a fresh open after a close leaves that open alone', async () => {
 		await setup_restarted();
-		const close_calls: Array<{ root: string; resolve: (result: unknown) => void }> = [];
-		(app.api as unknown as Record<string, unknown>).project_close = ({ root }: { root: string }) =>
-			new Promise((resolve) => close_calls.push({ root, resolve }));
-		const receive = (type: 'open' | 'close', project: ProjectInfoJson): void =>
-			(
-				app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }
-			).receive({ data: { input: { type, project } } });
+		const close_calls = stub_close();
 		// another client closes it, then a third opens it fresh, while this
 		// client's reopen is in flight
-		receive('close', registry_info([], 2));
-		receive('open', registry_info([SITE], 3));
+		receive_project_change(app, 'close', create_dev_registry_info([], 2));
+		receive_project_change(app, 'open', create_dev_registry_info([SITE], 3));
 		assert.ok(app.projects.get_by_root(DEV), 'the fresh open is newer than the close');
 		// this reopen merged into that open
 		const merged = reply([APP, SITE], [], 4);
@@ -1357,18 +1259,12 @@ describe('a registry project after a restart', () => {
 
 	test('a reopen that created the project, changed by someone since, is left open', async () => {
 		await setup_restarted();
-		const close_calls: Array<{ root: string; resolve: (result: unknown) => void }> = [];
-		(app.api as unknown as Record<string, unknown>).project_close = ({ root }: { root: string }) =>
-			new Promise((resolve) => close_calls.push({ root, resolve }));
-		const receive = (type: 'open' | 'update' | 'close', project: ProjectInfoJson): void =>
-			(
-				app.action_handlers.project_changed as unknown as { receive: (event: unknown) => void }
-			).receive({ data: { input: { type, project } } });
-		receive('close', registry_info([], 2));
+		const close_calls = stub_close();
+		receive_project_change(app, 'close', create_dev_registry_info([], 2));
 		// this reopen created it after the close (rev 3), and another client has
 		// opened a path in it since (rev 4), which this client saw first
-		receive('open', registry_info([APP, SITE], 3));
-		receive('update', registry_info([APP, SITE], 4));
+		receive_project_change(app, 'open', create_dev_registry_info([APP, SITE], 3));
+		receive_project_change(app, 'update', create_dev_registry_info([APP, SITE], 4));
 		open_calls[0]!.resolve(reply([APP, SITE], [], 3));
 		await flush();
 		assert.deepEqual(close_calls, [], 'someone acted on it after the close');
@@ -1382,7 +1278,7 @@ describe('a registry project after a restart', () => {
 		open_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: create_project_info(DEV, 2),
+				project: create_project_info(DEV, { rev: 2 }),
 				focus: DEV,
 				files: encode_snapshot_files([node(APP_A), node(SITE_A)]),
 				watch_status: 'full',
@@ -1401,7 +1297,7 @@ describe('a registry project after a restart', () => {
 		assert.ok(seed_diskfile(app, APP_A), 'its root, a tree now, covers the repos');
 		assert.strictEqual(calls.length, loads, 'a narrowing state settles here, no resync');
 		await load({
-			projects: [create_project_info(DEV, 2)],
+			projects: [create_project_info(DEV, { rev: 2 })],
 			projects_rev: 2,
 			file_roots: [ZZZ_DIR, DEV]
 		});
@@ -1414,7 +1310,7 @@ describe('a registry project after a restart', () => {
 		open_calls[0]!.resolve({
 			ok: true,
 			value: {
-				project: { ...create_project_info(UPPER, 2), kind: 'git_repo' },
+				project: create_project_info(UPPER, { kind: 'git_repo', rev: 2 }),
 				focus: UPPER,
 				files: encode_snapshot_files([node(APP_A)]),
 				watch_status: 'full',

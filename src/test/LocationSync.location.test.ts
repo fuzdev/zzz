@@ -7,7 +7,6 @@
  */
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
@@ -15,14 +14,11 @@ import { goto } from '$app/navigation';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
-import type { ProjectInfoJson } from '#lib/project_types.ts';
 import type { TabAddress } from '#lib/action_specs.ts';
 import LocationSync from '#lib/LocationSync.svelte';
 import { Workspace } from '#lib/workspace.svelte.ts';
 import { WORKSPACE_SNAPSHOT_VERSION, to_workspace_snapshot } from '#lib/workspace_snapshot.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { FAKE_WORKSPACE_API, monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
 	fake_back,
 	fake_forward,
@@ -31,6 +27,9 @@ import {
 	fake_navigating,
 	reset_fake_history
 } from './fake_app_state.svelte.ts';
+import { create_project_info } from './project_test_helpers.ts';
+import { mount_in_app, settle } from './mount_test_helpers.ts';
+import { stub_app_api, FAKE_WORKSPACE_API } from './api_test_helpers.ts';
 
 vi.mock('$app/navigation', async () => {
 	const { fake_goto } = await import('./fake_app_state.svelte.ts');
@@ -52,38 +51,16 @@ const dir = (path: string): DiskfileDirectoryPath => parse_or_throw(DiskfileDire
 const HOME = dir('/home/me/');
 const A = dir('/home/me/a/');
 
-const info = (root: DiskfileDirectoryPath): ProjectInfoJson => ({
-	root,
-	name: root,
-	opened_at: '2026-12-06T00:00:00.000Z',
-	kind: 'plain_dir',
-	registry_path: null,
-	fallback: null,
-	entries: [],
-	focused: [root],
-	ignored: {},
-	rev: 1
-});
-
 const SETTINGS: TabAddress = { kind: 'view', view: 'settings' };
 const JOBS: TabAddress = { kind: 'view', view: 'jobs' };
 const ACTIONS: TabAddress = { kind: 'view', view: 'actions' };
 
 let app: Frontend;
-let target: HTMLElement;
-let mounted: ReturnType<typeof mount> | null;
-
-const settle = async (): Promise<void> => {
-	for (let i = 0; i < 20; i++) await Promise.resolve();
-	flushSync();
-};
+const cleanups: Array<() => void> = [];
 
 const mount_at = async (href: string): Promise<void> => {
 	reset_fake_history(href);
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: LocationSync, props: {} }
-	});
+	mount_in_app(app, cleanups, LocationSync);
 	await settle();
 };
 
@@ -96,18 +73,14 @@ const paths = (): { paths: Array<string>; index: number } => {
 const selected = (): TabAddress | undefined => app.editor.active_group.selected_tab?.address;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	app.home_dir = HOME;
 	app.session_status = 'success';
-	app.projects.add(info(A));
+	app.projects.add(create_project_info(A));
 	vi.mocked(goto).mockClear();
-	target = document.createElement('div');
-	document.body.append(target);
-	mounted = null;
 });
 afterEach(() => {
-	if (mounted) void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	app.dispose();
 	vi.restoreAllMocks();
 });
@@ -277,13 +250,13 @@ describe('the saved workspaces', () => {
 		};
 		scratch.dispose();
 		const releases: Array<() => void> = [];
-		(app as unknown as { api: unknown }).api = {
+		stub_app_api(app, {
 			...FAKE_WORKSPACE_API,
 			workspace_load: async ({ root }: { root: string | null }) => {
 				await new Promise<void>((resolve) => releases.push(resolve));
 				return { ok: true, value: { workspace: root === A ? saved : null } };
 			}
-		};
+		});
 		app.workspaces.start_persistence();
 		await mount_at('http://localhost/actions?project=~/a');
 		assert.isUndefined(selected(), 'nothing applied while they load');

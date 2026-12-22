@@ -6,12 +6,10 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { Actions } from '#lib/actions.svelte.ts';
 import type { Action } from '#lib/action.svelte.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-
 let app: Frontend;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 });
 
 describe('history trimming', () => {

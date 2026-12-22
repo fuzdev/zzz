@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import Dashboard from '#lib/Dashboard.svelte';
 import { RAIL_PAGE_VIEW_NAMES, VIEWS } from '#lib/views.ts';
 import { create_sidebar_link_onclick } from '#lib/nav.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * The frame: the nav's rail showing and hiding the sidebar's views, and the
@@ -37,14 +36,19 @@ vi.mock('#lib/DashboardSettings.svelte', () => ({ default: () => undefined }));
 
 let app: Frontend;
 let target: HTMLElement;
-let mounted: ReturnType<typeof mount>;
+let destroy: () => void;
+const cleanups: Array<() => void> = [];
 let outside: HTMLButtonElement;
 
 const children = createRawSnippet(() => ({ render: () => '<div class="main-content"></div>' }));
 
+const mount_dashboard = (): void => {
+	({ target, destroy } = mount_in_app(app, cleanups, Dashboard, { children }));
+};
+
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	// a backend already checked, so the sidebar's views send nothing
 	app.capabilities.backend = {
 		name: 'backend',
@@ -55,19 +59,12 @@ beforeEach(() => {
 		updated: 1
 	};
 	page.route.id = '/settings';
-	target = document.createElement('div');
-	document.body.append(target);
 	outside = document.createElement('button');
 	document.body.append(outside);
-	mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: Dashboard, props: { children } }
-	});
-	flushSync();
+	mount_dashboard();
 });
 afterEach(() => {
-	void unmount(mounted);
-	target.remove();
+	for (const cleanup of cleanups.splice(0)) cleanup();
 	outside.remove();
 	app.dispose();
 	vi.restoreAllMocks();
@@ -96,13 +93,9 @@ describe('the main area', () => {
 
 	test('is the route alone outside the workbench — about, tabs, a page not found', () => {
 		for (const id of ['/about', '/tabs', null]) {
-			void unmount(mounted);
+			destroy();
 			page.route.id = id;
-			mounted = mount(FrontendContextHarness, {
-				target,
-				props: { app, component: Dashboard, props: { children } }
-			});
-			flushSync();
+			mount_dashboard();
 			const main = target.querySelector('.dashboard-main')!;
 			assert.ok(main.querySelector('.main-content'), String(id));
 			assert.notInclude(main.textContent, 'nice web things for the tired', String(id));
@@ -119,13 +112,9 @@ describe('the main area', () => {
 			['/about', false],
 			['/settings', true]
 		] as const) {
-			void unmount(mounted);
+			destroy();
 			page.route.id = id;
-			mounted = mount(FrontendContextHarness, {
-				target,
-				props: { app, component: Dashboard, props: { children } }
-			});
-			flushSync();
+			mount_dashboard();
 			app.intents.tab_open({ tab: jobs, permanent: true });
 			ctrl_q();
 			assert.strictEqual(!app.editor.active_group.get(jobs), closes, id);

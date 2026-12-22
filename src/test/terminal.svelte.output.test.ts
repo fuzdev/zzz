@@ -13,21 +13,15 @@ import {
 	TERMINAL_ACK_THRESHOLD_BYTES
 } from '#lib/terminal_helpers.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
-import {
-	calls_of,
-	result_error,
-	result_ok,
-	stub_terminal_api,
-	type StubbedTerminalCall
-} from './terminal_test_helpers.ts';
+import { calls_of, stub_terminal_api, type StubbedTerminalCall } from './terminal_test_helpers.ts';
+import { result_ok, result_error } from './api_test_helpers.ts';
 
 let app: Frontend;
 let calls: Array<StubbedTerminalCall>;
 
 beforeEach(() => {
 	vi.useFakeTimers();
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	calls = stub_terminal_api(app);
 });
 
@@ -45,7 +39,7 @@ const settle_start_announce = async (terminal_id: Uuid): Promise<void> => {
 	const announce = acks().at(-1);
 	assert.deepEqual(announce?.input, { terminal_id, bytes: 0 }, 'the start announces 0');
 	calls.splice(calls.indexOf(announce!), 1);
-	announce!.resolve(result_ok());
+	announce!.resolve(result_ok(null));
 	await vi.advanceTimersByTimeAsync(0);
 };
 
@@ -184,7 +178,7 @@ describe('Terminal output acks', () => {
 	test("a restarted terminal's counts start over with no view attached", async () => {
 		const terminal = await create_running();
 		terminal.receive_output('old', TERMINAL_ACK_THRESHOLD_BYTES * 4);
-		acks()[0]!.resolve(result_ok());
+		acks()[0]!.resolve(result_ok(null));
 
 		const restarting = app.terminals.restart(terminal);
 		calls_of(calls, 'terminal_close')
@@ -343,7 +337,7 @@ describe('Terminal output acks across socket connects', () => {
 			[{ terminal_id, bytes: 995 }],
 			'at once, before the view consumes it'
 		);
-		acks()[0]!.resolve(result_ok());
+		acks()[0]!.resolve(result_ok(null));
 		await vi.advanceTimersByTimeAsync(0);
 
 		view.consumed[2]!();

@@ -10,7 +10,6 @@ import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import type { EditorTab } from '#lib/editor_tab.svelte.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { open_file_tab } from './diskfile_test_helpers.ts';
 
 /**
@@ -33,7 +32,7 @@ let editor_state: DiskfileEditorState;
 let tab: EditorTab;
 
 beforeEach(() => {
-	app = monkeypatch_zzz_for_tests(new Frontend());
+	app = new Frontend();
 	diskfile = app.diskfiles.add({ path: PATH, source_dir: SOURCE_DIR, content: 'v1' });
 	editor_state = app.diskfiles.get_editor_state(diskfile);
 	tab = open_file_tab(app, PATH);
