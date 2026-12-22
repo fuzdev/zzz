@@ -15,10 +15,6 @@ import {
 	type TranscriptSegment
 } from './transcript_types.ts';
 
-/** Whether `path` is named like a transcript sidecar. */
-export const is_transcript_path = (path: string): boolean =>
-	path.endsWith(TRANSCRIPT_SIDECAR_SUFFIX);
-
 /**
  * Parses a transcript sidecar's content.
  *

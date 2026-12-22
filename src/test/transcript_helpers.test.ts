@@ -6,7 +6,6 @@ import {
 	find_transcript_candidate_paths,
 	find_transcripts,
 	format_transcript_time,
-	is_transcript_path,
 	parse_transcript,
 	to_transcript_copy_path,
 	to_transcript_source_name,
@@ -46,15 +45,6 @@ const segment = (
 	start_ms,
 	end_ms,
 	text
-});
-
-describe('is_transcript_path', () => {
-	test('goes by the suffix', () => {
-		assert.ok(is_transcript_path('/w/a.webm.base.en.transcript.json'));
-		assert.ok(!is_transcript_path('/w/a.webm'));
-		assert.ok(!is_transcript_path('/w/a.transcript.json.bak'));
-		assert.ok(!is_transcript_path('/w/transcript.json'));
-	});
 });
 
 describe('parse_transcript', () => {

@@ -110,11 +110,3 @@ export const to_completion_truncation = (
 	const reasons = TRUNCATION_STOP_REASONS[completion_response.data.type];
 	return Object.hasOwn(reasons, reason) ? (reasons[reason] ?? null) : null;
 };
-
-/**
- * Whether a completion response was cut off by the output token limit or the
- * context window rather than finished.
- */
-export const is_completion_truncated = (
-	completion_response: CompletionResponse | null | undefined
-): boolean => to_completion_truncation(completion_response) !== null;

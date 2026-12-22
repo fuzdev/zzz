@@ -515,7 +515,6 @@ describe('Cell date formatting', () => {
 		assert.ok(test_cell.created_formatted_datetime);
 		assert.ok(test_cell.created_formatted_time);
 
-		assert.ok(test_cell.updated_formatted_short_date);
 		assert.ok(test_cell.updated_formatted_datetime);
 		assert.ok(test_cell.updated_formatted_time);
 	});
@@ -531,7 +530,6 @@ describe('Cell date formatting', () => {
 		});
 
 		assert.ok(test_cell.updated_date);
-		assert.ok(test_cell.updated_formatted_short_date);
 		assert.ok(test_cell.updated_formatted_datetime);
 		assert.ok(test_cell.updated_formatted_time);
 	});

@@ -185,26 +185,6 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 		const entry = this.find_entry_by_id(id);
 		return entry ? entry.content : null;
 	}
-
-	/**
-	 * Clear all history entries except the most recent one by creation time
-	 * and any entries that match the optional keep predicate.
-	 */
-	clear_except_current(keep?: (entry: HistoryEntry) => boolean): void {
-		if (this.entries.length <= 1) return;
-
-		// Get the current (most recent) entry
-		const current = this.entries.length ? this.entries[0] : null;
-
-		// Filter entries to keep
-		this.entries = this.entries.filter((entry) => {
-			// Always keep the current entry
-			if (current && entry.id === current.id) return true;
-
-			// Keep entries that match the predicate if provided
-			return keep ? keep(entry) : false;
-		});
-	}
 }
 
 /**

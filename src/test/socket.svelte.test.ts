@@ -185,25 +185,6 @@ describe('Socket', () => {
 			assert.isDefined(failed_message);
 			assert.ok(failed_message.reason.length > 0);
 		});
-
-		test('clear_failed_messages removes all failed messages', () => {
-			const socket = new Socket({ app });
-
-			socket.send(TEST_MESSAGE.BASIC);
-
-			socket.connect(TEST_URLS.BASE);
-			mocks.last().send = () => {
-				throw new Error('Send failed');
-			};
-			mocks.last().fire_open();
-			socket.retry_queued_messages();
-
-			assert.strictEqual(socket.queued_message_count, 0);
-			assert.strictEqual(socket.failed_message_count, 1);
-
-			socket.clear_failed_messages();
-			assert.strictEqual(socket.failed_message_count, 0);
-		});
 	});
 
 	describe('Automatic reconnection', () => {

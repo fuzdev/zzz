@@ -1,7 +1,6 @@
 import { test, describe, assert } from 'vitest';
 
 import {
-	is_completion_truncated,
 	to_completion_truncation,
 	to_completion_response_text,
 	to_completion_stop_reason
@@ -74,24 +73,6 @@ describe('to_completion_stop_reason', () => {
 	});
 });
 
-describe('is_completion_truncated', () => {
-	test('is true for each provider’s token-limit reason', () => {
-		assert.ok(is_completion_truncated(claude({ stop_reason: 'max_tokens' })));
-		assert.ok(is_completion_truncated(claude({ stop_reason: 'model_context_window_exceeded' })));
-		assert.ok(is_completion_truncated(chatgpt({ choices: [{ finish_reason: 'length' }] })));
-		assert.ok(is_completion_truncated(gemini('MAX_TOKENS')));
-	});
-
-	test('is false for finished replies and other providers’ reasons', () => {
-		assert.ok(!is_completion_truncated(undefined));
-		assert.ok(!is_completion_truncated(claude({ stop_reason: 'end_turn' })));
-		assert.ok(!is_completion_truncated(chatgpt({ choices: [{ finish_reason: 'stop' }] })));
-		assert.ok(!is_completion_truncated(gemini('STOP')));
-		// another provider's truncation reason doesn't count
-		assert.ok(!is_completion_truncated(claude({ stop_reason: 'length' })));
-	});
-});
-
 describe('to_completion_truncation', () => {
 	test('names the limit that cut the reply off', () => {
 		assert.strictEqual(
@@ -109,8 +90,11 @@ describe('to_completion_truncation', () => {
 		assert.strictEqual(to_completion_truncation(gemini('MAX_TOKENS')), 'max_tokens');
 	});
 
-	test('is null for finished replies and inherited property names', () => {
+	test('is null for finished replies, other providers’ reasons, and inherited property names', () => {
 		assert.isNull(to_completion_truncation(claude({ stop_reason: 'end_turn' })));
+		assert.isNull(to_completion_truncation(chatgpt({ choices: [{ finish_reason: 'stop' }] })));
+		assert.isNull(to_completion_truncation(gemini('STOP')));
+		assert.isNull(to_completion_truncation(claude({ stop_reason: 'length' })));
 		assert.isNull(to_completion_truncation(claude({ stop_reason: 'constructor' })));
 		assert.isNull(to_completion_truncation(undefined));
 	});

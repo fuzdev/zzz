@@ -266,64 +266,6 @@ describe('DiskfileHistory', () => {
 		});
 	});
 
-	describe('history clearing', () => {
-		test('clear_except_current keeps only newest entry', () => {
-			// Add multiple entries
-			history.add_entry('old content 1');
-			history.add_entry('old content 2');
-			const newest = history.add_entry('newest content');
-
-			// Verify we have multiple entries
-			assert.strictEqual(history.entries.length, 3);
-
-			// Clear all except current
-			history.clear_except_current();
-
-			// Verify only newest remains
-			assert.strictEqual(history.entries.length, 1);
-			assert.strictEqual(history.entries[0]!.id, newest.id);
-			assert.strictEqual(history.entries[0]!.content, 'newest content');
-		});
-
-		test('clear_except_current handles empty history', () => {
-			// Start with empty history
-			assert.strictEqual(history.entries.length, 0);
-
-			// Call clear - should not error
-			history.clear_except_current();
-
-			// Should still be empty
-			assert.strictEqual(history.entries.length, 0);
-		});
-
-		test('clear_except_current with keep predicate preserves matching entries', () => {
-			// Add entries with different flags
-			const original = history.add_entry('original state', { is_original_state: true });
-			history.add_entry('regular edit');
-			const newest = history.add_entry('newest content');
-
-			// Clear except current and original state entries
-			history.clear_except_current((entry) => entry.is_original_state);
-
-			// Verify newest and original entries were kept
-			assert.strictEqual(history.entries.length, 2);
-			assert.strictEqual(history.entries[0]!.id, newest.id);
-			assert.strictEqual(history.entries[1]!.id, original.id);
-		});
-
-		test('clear_except_current with single entry does nothing', () => {
-			// Add just one entry
-			const entry = history.add_entry('single entry');
-
-			// Clear except current
-			history.clear_except_current();
-
-			// Verify entry is still there
-			assert.strictEqual(history.entries.length, 1);
-			assert.strictEqual(history.entries[0]!.id, entry.id);
-		});
-	});
-
 	describe('edge cases and integration', () => {
 		test('add_entry with same content but different options creates new entry', () => {
 			// Add first entry
@@ -356,8 +298,8 @@ describe('DiskfileHistory', () => {
 			});
 
 			// Add some edits
-			history.add_entry('first edit', { is_discarded_edit: true });
-			history.add_entry('second edit', { is_discarded_edit: true });
+			const first = history.add_entry('first edit', { is_discarded_edit: true });
+			const second = history.add_entry('second edit', { is_discarded_edit: true });
 
 			// Add a save
 			const saved = history.add_entry('saved content', { is_disk_change: true });
@@ -365,18 +307,12 @@ describe('DiskfileHistory', () => {
 			// More edits
 			const latest = history.add_entry('latest edit', { is_discarded_edit: true });
 
-			// Verify state
-			assert.strictEqual(history.entries.length, 5);
+			// Verify state, newest first
 			assert.deepEqual(history.current_entry, latest);
-
-			// Clear except saved and current
-			history.clear_except_current((entry) => entry.is_disk_change);
-
-			// Should have original, saved, and latest
-			assert.strictEqual(history.entries.length, 3);
-			assert.strictEqual(history.entries[0]!.id, latest.id);
-			assert.strictEqual(history.entries[1]!.id, saved.id);
-			assert.strictEqual(history.entries[2]!.id, original.id);
+			assert.deepEqual(
+				history.entries.map((entry) => entry.id),
+				[latest.id, saved.id, second.id, first.id, original.id]
+			);
 		});
 	});
 });

@@ -332,10 +332,6 @@ export class Socket implements WebsocketRpcConnection {
 		}
 	}
 
-	clear_failed_messages(): void {
-		this.failed_messages.clear();
-	}
-
 	cancel_reconnect(): void {
 		this.#client?.cancel_reconnect();
 	}

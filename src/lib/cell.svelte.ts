@@ -127,7 +127,6 @@ export abstract class Cell<TSchema extends AnySchema = AnySchema> implements Cel
 	readonly created_formatted_time: string = $derived(format_time(this.created_date));
 
 	readonly updated_date: Date = $derived(new Date(this.updated));
-	readonly updated_formatted_short_date: string = $derived(format_short_date(this.updated_date));
 	readonly updated_formatted_datetime: string = $derived(format_datetime(this.updated_date));
 	readonly updated_formatted_time: string = $derived(format_time(this.updated_date));
 
