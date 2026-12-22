@@ -16,11 +16,11 @@ import {
 	to_markdown_links
 } from '#lib/markdown_links.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import MdzCodeLinkHarness from './MdzCodeLinkHarness.svelte';
 import { create_reactive_props } from './reactive_test_helpers.svelte.ts';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 const cleanups: Array<() => void> = [];
 
@@ -189,7 +189,6 @@ describe('MarkdownPreview in-zzz links', () => {
 	let disk: FakeDisk;
 
 	beforeEach(() => {
-		vi.spyOn(console, 'log').mockImplementation(() => undefined);
 		app = monkeypatch_zzz_for_tests(new Frontend());
 		disk = install_fake_disk(app, SOURCE_DIR);
 		app.zzz_dir = '/w/';
@@ -198,20 +197,8 @@ describe('MarkdownPreview in-zzz links', () => {
 	const add_file = (path: string, contents: string | null = ''): Promise<Diskfile> =>
 		disk.load(path, contents);
 
-	const render_in_app = (props: Record<string, unknown>): HTMLElement => {
-		const target = document.createElement('div');
-		document.body.append(target);
-		const mounted = mount(FrontendContextHarness, {
-			target,
-			props: { app, component: MarkdownPreview, props }
-		});
-		flushSync();
-		cleanups.push(() => {
-			void unmount(mounted);
-			target.remove();
-		});
-		return target;
-	};
+	const render_in_app = (props: Record<string, unknown>): HTMLElement =>
+		mount_in_app(app, cleanups, MarkdownPreview, props).target;
 
 	const status_of = (target: HTMLElement, text: string): string | undefined =>
 		find_link(target, text).dataset.linkStatus;
@@ -372,26 +359,12 @@ describe('MarkdownPreview in-zzz links', () => {
 	test('an anchor an injected component renders is left alone, and the links keep their marks', async () => {
 		await add_file(GUIDE);
 		app.editor.active_group.close_all_tabs();
-		const target = document.createElement('div');
-		document.body.append(target);
-		const mounted = mount(FrontendContextHarness, {
-			target,
+		const { target } = mount_in_app(app, cleanups, MdzCodeLinkHarness, {
+			component: MarkdownPreview,
 			props: {
-				app,
-				component: MdzCodeLinkHarness,
-				props: {
-					component: MarkdownPreview,
-					props: {
-						path: GUIDE,
-						content: '[gone](./gone.md) `x` [lost](./lost.md) [ok](guide.md)'
-					}
-				}
+				path: GUIDE,
+				content: '[gone](./gone.md) `x` [lost](./lost.md) [ok](guide.md)'
 			}
-		});
-		flushSync();
-		cleanups.push(() => {
-			void unmount(mounted);
-			target.remove();
 		});
 		// the injected anchor sits between the links, and would shift a pairing by order
 		const code_anchor = find_link(target, 'x');

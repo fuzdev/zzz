@@ -32,7 +32,6 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(async () => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	// the real `Diskfiles.update` (the monkeypatch stubs it), over the fake disk
 	delete (app.diskfiles as { update?: unknown }).update;

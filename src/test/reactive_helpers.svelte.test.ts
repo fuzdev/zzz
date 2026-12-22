@@ -25,7 +25,6 @@ const SCOPES = ['oninit', 'onmount', 'oneffect'] as const;
 let app: Frontend;
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = new Frontend();
 });
 afterEach(() => {

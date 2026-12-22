@@ -25,10 +25,7 @@ import { join } from 'node:path';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert, afterEach, afterAll, beforeAll, vi } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
-import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { create_ws_transport } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import { type WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import type {
 	RemoteNotificationActionSpec,
 	RequestResponseActionSpec
@@ -40,6 +37,7 @@ import {
 	to_thrown_jsonrpc_error
 } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { hash_blake3 } from '@fuzdev/fuz_util/hash_blake3.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 
 import {
 	directory_create_action_spec,
@@ -68,11 +66,7 @@ import {
 } from '#lib/action_specs.ts';
 import type { FrontendActionsApi } from '#lib/action_metatypes.ts';
 
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
-
-type CrossFixture = Awaited<ReturnType<typeof setup_test>>;
-type WsClient = Awaited<ReturnType<typeof create_ws_transport>>;
+import { call, handle, open_ws, setup_test, type CrossFixture } from './zzz_cross_helpers.ts';
 
 /** Assert `value` parses against `schema`, reporting the issues on failure. */
 const assert_parses = (schema: AnySchema, value: unknown, label: string): void => {
@@ -89,13 +83,7 @@ const call_and_check = async (
 	spec: RequestResponseActionSpec,
 	params?: Record<string, unknown>
 ): Promise<unknown> => {
-	const res = await rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method: spec.method,
-		params,
-		headers: fixture.create_session_headers()
-	});
+	const res = await call(fixture, spec.method, params);
 	assert.ok(res.ok, `${spec.method} failed: ${JSON.stringify(res)}`);
 	assert_parses(spec.output, res.result, `${spec.method} result`);
 	return res.result;
@@ -103,7 +91,7 @@ const call_and_check = async (
 
 /** Call `spec` over the WebSocket and assert the result matches `spec.output`. */
 const ws_call_and_check = async (
-	ws: WsClient,
+	ws: WsTransportClient,
 	spec: RequestResponseActionSpec,
 	params: Record<string, unknown>
 ): Promise<unknown> => {
@@ -114,7 +102,7 @@ const ws_call_and_check = async (
 
 /** Wait for a `spec` notification matching `where` and assert its params match `spec.input`. */
 const wait_for_checked_notification = async (
-	ws: WsClient,
+	ws: WsTransportClient,
 	spec: RemoteNotificationActionSpec,
 	where: (params: Record<string, unknown>) => boolean = () => true
 ): Promise<unknown> => {
@@ -137,13 +125,6 @@ const void_specs: Array<RequestResponseActionSpec> = [
 	),
 	...all_account_action_specs.filter((spec) => is_void_schema(spec.input) && !spec.side_effects)
 ];
-
-const open_ws = (fixture: CrossFixture): Promise<WsClient> =>
-	create_ws_transport({
-		base_url: handle.config.base_url,
-		ws_path: handle.config.ws_path,
-		cookies: fixture.transport.cookies()
-	});
 
 describe('zzz spec schemas cross-backend', () => {
 	test('session and provider responses match their output schemas', async () => {
@@ -178,13 +159,7 @@ describe('zzz spec schemas cross-backend', () => {
 					assert_parses(spec.output, result, `${label} result (ws)`);
 					if (spec.method === heartbeat_action_spec.method) {
 						// served over the WebSocket only — over HTTP it's an unknown method
-						const res = await rpc_call({
-							app: fixture.transport,
-							path: handle.config.rpc_path,
-							method: spec.method,
-							params,
-							headers: fixture.create_session_headers()
-						});
+						const res = await call(fixture, spec.method, params);
 						assert.ok(
 							!res.ok && res.error.code === JSONRPC_ERROR_CODES.method_not_found,
 							`${label} over http: ${JSON.stringify(res)}`
@@ -216,8 +191,6 @@ describe('zzz spec schemas cross-backend', () => {
 		await mkdir(dir, { recursive: true });
 		await writeFile(join(dir, 'seed.txt'), 'seed', 'utf-8');
 		try {
-			await ws.request('ping', undefined);
-
 			const opened = (await call_and_check(fixture, project_open_action_spec, {
 				path: dir
 			})) as { project: { root: string } };
@@ -259,8 +232,6 @@ describe('zzz spec schemas cross-backend', () => {
 		const fixture = await setup_test();
 		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
-
 			// a short-lived terminal for data + exit
 			const echo = (await ws_call_and_check(ws, terminal_create_action_spec, {
 				command: 'echo',
@@ -387,7 +358,7 @@ describe('zzz spec schemas cross-backend', () => {
 			client.connect();
 			// the transport reports ready only once the socket is open
 			for (let i = 0; i < 40 && !client.connected; i++) {
-				await new Promise((r) => setTimeout(r, 50));
+				await wait(50);
 			}
 			assert.ok(
 				client.connected,

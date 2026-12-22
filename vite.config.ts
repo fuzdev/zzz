@@ -24,6 +24,8 @@ const max_workers = Math.max(1, Math.ceil(availableParallelism() / 2));
 
 // fails a unit or wasm test on any error it logs without declaring it
 const LOGGED_ERROR_GATE = './src/test/logged_error_gate.ts';
+// turns every `Logger` off, so a run's output is the tests'
+const LOG_OFF = './src/test/log_off.ts';
 // a static `$app/state` for the unit tests, which have no started app (`app_state_setup.ts`)
 const APP_STATE_SETUP = './src/test/app_state_setup.ts';
 const GLOBAL_SETUP = './src/test/cross_backend/global_setup.ts';
@@ -87,7 +89,7 @@ const ghostty_vt_projects = ghostty_vt_module_present
 				test: {
 					name: 'fuz_terminal_wasm',
 					include: GHOSTTY_VT_TESTS,
-					setupFiles: [LOGGED_ERROR_GATE],
+					setupFiles: [LOG_OFF, LOGGED_ERROR_GATE],
 					maxWorkers: max_workers,
 					sequence: { groupOrder: 1 }
 				}
@@ -172,7 +174,7 @@ export default defineConfig(({ mode }) => ({
 					name: 'unit',
 					include: ['src/test/**/*.test.ts'],
 					exclude: ['src/test/**/*.cross.test.ts', ...GHOSTTY_VT_TESTS],
-					setupFiles: [LOGGED_ERROR_GATE, APP_STATE_SETUP],
+					setupFiles: [LOG_OFF, LOGGED_ERROR_GATE, APP_STATE_SETUP],
 					maxWorkers: max_workers,
 					sequence: { groupOrder: 1 }
 				}

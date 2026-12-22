@@ -18,6 +18,7 @@ import StatusBar from '#lib/StatusBar.svelte';
 
 import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
+import { stub_element_animate } from './mount_test_helpers.ts';
 
 /** The status bar: the toggles, the project switcher, git, jobs, and the connection. */
 
@@ -54,20 +55,10 @@ const mount_bar = (): void => {
 	flushSync();
 };
 
-// jsdom has no Web Animations, which the switcher's popover transitions use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+let restore_animate: () => void;
 
 beforeEach(() => {
-	Element.prototype.animate = animate_stub;
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	project_status_sends = 0;
 	project_status_params = [];
@@ -90,11 +81,7 @@ afterEach(() => {
 	if (mounted) void unmount(mounted);
 	target.remove();
 	app.dispose();
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	restore_animate();
 });
 
 const bar = (): HTMLElement => target.querySelector('footer')!;
@@ -285,7 +272,6 @@ describe('the status bar', () => {
 		const none = app.projects.add({ ...info, entries, focused: [] });
 		app.projects.activate(none.id);
 		mount_bar();
-		await new Promise((resolve) => setTimeout(resolve, 20));
 		assert.strictEqual(project_status_sends, 0, 'nothing focused, nothing to show');
 
 		none.focused = [app_dir];

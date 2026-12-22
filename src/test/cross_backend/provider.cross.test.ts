@@ -8,9 +8,6 @@ import { join } from 'node:path';
 import { mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
-import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
 import { parse } from '@fuzdev/fuz_schema/schema.ts';
 
 import type { SerializableDisknode, SnapshotFile } from '#lib/diskfile_types.ts';
@@ -18,38 +15,35 @@ import { SessionLoadOutput } from '#lib/action_specs.ts';
 import { decode_snapshot_files } from '#lib/diskfile_helpers.ts';
 
 import { parse_snapshot_files } from '../diskfile_test_helpers.ts';
-
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
+import { call, handle, setup_test, type CrossFixture } from './zzz_cross_helpers.ts';
 
 const zzz_dir = handle.config.env.PUBLIC_ZZZ_DIR!;
 
 /** The contents `diskfile_read` returns for `path`. */
-const read_contents = async (
-	fixture: Awaited<ReturnType<typeof setup_test>>,
-	path: string
-): Promise<unknown> => {
-	const read = await rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method: 'diskfile_read',
-		params: { path },
-		headers: fixture.create_session_headers()
-	});
+const read_contents = async (fixture: CrossFixture, path: string): Promise<unknown> => {
+	const read = await call(fixture, 'diskfile_read', { path });
 	assert.ok(read.ok, `diskfile_read failed: ${JSON.stringify(read)}`);
 	return (read.result as Record<string, unknown>).contents;
+};
+
+/**
+ * The entry one `session_load` lists for `path`. The daemon rescans before each
+ * snapshot, so a file written before the call is in it at its written size.
+ */
+const load_file = async (fixture: CrossFixture, path: string): Promise<SerializableDisknode> => {
+	const res = await call(fixture, 'session_load');
+	assert.ok(res.ok, `session_load failed: ${JSON.stringify(res)}`);
+	const data = (res.result as Record<string, unknown>).data as Record<string, unknown>;
+	const files = parse_snapshot_files(data.files);
+	const file = files.find((f) => f.id === path);
+	assert.ok(file, `${path} not found in ${JSON.stringify(files.map((f) => f.id))}`);
+	return file;
 };
 
 describe('provider + session cross-backend', () => {
 	test('provider_load_status_empty', async () => {
 		const fixture = await setup_test();
-		const res = await rpc_call({
-			app: fixture.transport,
-			path: handle.config.rpc_path,
-			method: 'provider_load_status',
-			params: { provider_name: 'gemini' },
-			headers: fixture.create_session_headers()
-		});
+		const res = await call(fixture, 'provider_load_status', { provider_name: 'gemini' });
 		assert.ok(res.ok, `provider_load_status failed: ${JSON.stringify(res)}`);
 		const status = (res.result as Record<string, unknown>).status as Record<string, unknown>;
 		assert.equal(status.name, 'gemini');
@@ -62,12 +56,7 @@ describe('provider + session cross-backend', () => {
 
 	test('session_load_basic', async () => {
 		const fixture = await setup_test();
-		const res = await rpc_call({
-			app: fixture.transport,
-			path: handle.config.rpc_path,
-			method: 'session_load',
-			headers: fixture.create_session_headers()
-		});
+		const res = await call(fixture, 'session_load');
 		assert.ok(res.ok);
 		const data = (res.result as Record<string, unknown>).data as Record<string, unknown>;
 
@@ -103,12 +92,7 @@ describe('provider + session cross-backend', () => {
 	test('session_load_server_instance_id_is_stable', async () => {
 		const fixture = await setup_test();
 		const load = async (): Promise<unknown> => {
-			const res = await rpc_call({
-				app: fixture.transport,
-				path: handle.config.rpc_path,
-				method: 'session_load',
-				headers: fixture.create_session_headers()
-			});
+			const res = await call(fixture, 'session_load');
 			assert.ok(res.ok);
 			return ((res.result as Record<string, unknown>).data as Record<string, unknown>)
 				.server_instance_id;
@@ -125,36 +109,7 @@ describe('provider + session cross-backend', () => {
 		try {
 			await writeFile(file_path, content, 'utf-8');
 
-			// Read-after-write race: the Filer can index a newly-detected file
-			// mid-write, so an immediate `session_load` can snapshot the entry
-			// at an earlier size. Poll until it carries the written size (or
-			// time out). The exact timing is nondeterministic (async watcher),
-			// so a fixed single call is flaky; the poll makes it deterministic.
-			// (Cross-process analog of `wait_for_audit_row`; mirrors
-			// `session_load_returns_nested_files` below.)
-			let test_file: SerializableDisknode | undefined;
-			const deadline = Date.now() + 5_000;
-			for (;;) {
-				const res = await rpc_call({
-					app: fixture.transport,
-					path: handle.config.rpc_path,
-					method: 'session_load',
-					headers: fixture.create_session_headers()
-				});
-				assert.ok(res.ok);
-				const data = (res.result as Record<string, unknown>).data as Record<string, unknown>;
-				const files = parse_snapshot_files(data.files);
-				test_file = files.find((f) => f.id.endsWith(`/${file_name}`));
-				if (test_file?.size === Buffer.byteLength(content)) break;
-				if (Date.now() > deadline) {
-					if (!test_file) {
-						const ids = files.map((f) => f.id);
-						assert.fail(`test file not found in ${files.length} files: ${JSON.stringify(ids)}`);
-					}
-					break; // fall through to the assertion below for a clear diff
-				}
-				await new Promise((resolve) => setTimeout(resolve, 50));
-			}
+			const test_file = await load_file(fixture, file_path);
 			assert.equal(test_file.size, Buffer.byteLength(content), 'size in bytes');
 			// metadata only — the strict schema admits a file's tuple and nothing
 			// more, and the contents come by a read
@@ -176,35 +131,7 @@ describe('provider + session cross-backend', () => {
 		try {
 			await writeFile(file_path, 'nested content', 'utf-8');
 
-			// Read-after-write race: the Filer can index a newly-detected
-			// nested file mid-write, so an immediate `session_load` can
-			// snapshot the entry at an earlier size. Poll until it carries the
-			// written size (or time out). The exact timing is nondeterministic
-			// (async watcher), so a fixed single call is flaky; the poll makes
-			// it deterministic. (Cross-process analog of `wait_for_audit_row`.)
-			let nested: SerializableDisknode | undefined;
-			const deadline = Date.now() + 5_000;
-			for (;;) {
-				const res = await rpc_call({
-					app: fixture.transport,
-					path: handle.config.rpc_path,
-					method: 'session_load',
-					headers: fixture.create_session_headers()
-				});
-				assert.ok(res.ok);
-				const data = (res.result as Record<string, unknown>).data as Record<string, unknown>;
-				const files = parse_snapshot_files(data.files);
-				nested = files.find((f) => f.id.endsWith('/deep.txt'));
-				if (nested?.size === 'nested content'.length) break;
-				if (Date.now() > deadline) {
-					if (!nested) {
-						const ids = files.map((f) => f.id);
-						assert.fail(`nested file not found in ${files.length} files: ${JSON.stringify(ids)}`);
-					}
-					break; // fall through to the assertion below for a clear diff
-				}
-				await new Promise((resolve) => setTimeout(resolve, 50));
-			}
+			const nested = await load_file(fixture, file_path);
 			assert.equal(nested.size, 'nested content'.length);
 			assert.equal(await read_contents(fixture, nested.id), 'nested content');
 		} finally {
@@ -229,12 +156,7 @@ describe('provider + session cross-backend', () => {
 			await utimes(older, new Date(), 1_000_000);
 
 			// a rescan before every snapshot picks the moved stamps up
-			const res = await rpc_call({
-				app: fixture.transport,
-				path: handle.config.rpc_path,
-				method: 'session_load',
-				headers: fixture.create_session_headers()
-			});
+			const res = await call(fixture, 'session_load');
 			assert.ok(res.ok);
 			const parsed = parse(SessionLoadOutput, res.result);
 			assert.ok(parsed.ok, JSON.stringify(parsed));

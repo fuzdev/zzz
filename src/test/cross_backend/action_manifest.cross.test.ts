@@ -20,14 +20,13 @@
 
 import { test } from 'vitest';
 import { assert_frontend_specs_registered } from '@fuzdev/fuz_app/testing/cross_backend/action_manifest_parity.ts';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
 import { all_account_action_specs } from '@fuzdev/fuz_app/auth/account_action_specs.ts';
 import { all_admin_action_specs } from '@fuzdev/fuz_app/auth/admin_action_specs.ts';
 import { all_role_grant_offer_action_specs } from '@fuzdev/fuz_app/auth/role_grant_offer_action_specs.ts';
 
 import { all_action_specs } from '#lib/action_specs.ts';
 
-const handle = inject_backend_handle();
+import { handle } from './zzz_cross_helpers.ts';
 
 test("the request specs match the backend's registered specs", async () => {
 	await assert_frontend_specs_registered(

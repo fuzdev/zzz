@@ -15,7 +15,6 @@ import {
 	mount_tree,
 	stub_layout,
 	write_diskfile,
-	type MountedExplorer,
 	active_text,
 	click,
 	find_row,
@@ -27,6 +26,7 @@ import {
 	tree_el
 } from './diskfile_tree_test_helpers.ts';
 import { open_file_tab, seed_diskfile } from './diskfile_test_helpers.ts';
+import { type MountedInApp } from './mount_test_helpers.ts';
 
 /**
  * The file explorer's tree mode, driven as a user would: the mode switch in
@@ -38,7 +38,6 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = '/w/';
 });
@@ -49,8 +48,8 @@ afterEach(() => {
 });
 
 const write = (path: string): Diskfile => write_diskfile(app, path);
-const render = (): MountedExplorer => mount_explorer(app, cleanups);
-const render_tree = (): MountedExplorer => mount_tree(app, cleanups);
+const render = (): MountedInApp => mount_explorer(app, cleanups);
+const render_tree = (): MountedInApp => mount_tree(app, cleanups);
 
 describe('the mode switch', () => {
 	test('starts as the tree, switches to the list and back, and the sort toggle is the list’s', () => {

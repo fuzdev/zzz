@@ -2,16 +2,16 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount, type Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import DiskfileList from '#lib/DiskfileList.svelte';
 import DiskfilePickerDialog from '#lib/DiskfilePickerDialog.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
@@ -33,7 +33,6 @@ beforeEach(() => {
 	dialog_proto.close = function (this: HTMLDialogElement) {
 		this.open = false;
 	};
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = '/w/'; // so the rows show their paths relative, as `a.ts`
 });
@@ -53,18 +52,8 @@ const record = (path: string, mtime = 1, size = 1): SerializableDisknode => ({
 	mtime
 });
 
-const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement =>
+	mount_in_app(app, cleanups, component, props).target;
 
 const seed_many = (): void => {
 	const files: Array<SerializableDisknode> = [];

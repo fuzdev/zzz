@@ -1,24 +1,23 @@
 // @vitest-environment jsdom
 
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import ChatTabContextmenu from '#lib/ChatTabContextmenu.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { ChatTabAddress } from '#lib/action_specs.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import ContextmenuHarness from './ContextmenuHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 let app: Frontend;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 });
 afterEach(() => {
@@ -32,21 +31,9 @@ const open_menu_for = (address: ChatTabAddress): void => {
 	app.intents.tab_open({ tab: address, permanent: true });
 	const tab = app.editor.active_group.get(address);
 	assert.ok(tab);
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: {
-			app,
-			component: ContextmenuHarness,
-			props: { menu: ChatTabContextmenu, props: { tab, address } }
-		}
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
+	const { target } = mount_in_app(app, cleanups, ContextmenuHarness, {
+		menu: ChatTabContextmenu,
+		props: { tab, address }
 	});
 	target
 		.querySelector('.contextmenu-target')!

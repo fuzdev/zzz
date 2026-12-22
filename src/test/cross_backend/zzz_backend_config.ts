@@ -2,15 +2,17 @@
  * Cross-process `BackendConfig` factories for zzz's cross-backend
  * integration suites.
  *
- * Two Rust target backends:
+ * The Rust backends, each `testing_zzz_server` on the `/api/*` wire shape:
  *
- * - `rust_backend_config` — Axum/JSON-RPC backend (spawns
- *   `testing_zzz_server`) on the `/api/*` wire shape, also serving a
- *   static fixture dir (`STATIC_FIXTURE_FILES`) as its frontend.
+ * - `rust_backend_config` — serves a static fixture dir
+ *   (`STATIC_FIXTURE_FILES`) as its frontend.
  * - `rust_proxy_backend_config` — Rust variant with
  *   `FUZ_TRUSTED_PROXIES=127.0.0.1` for the proxy suite. Separate
  *   project because flipping that env mid-run isn't supported (Rust
  *   parses it once at boot).
+ * - `rust_projects_backend_config` — a fixture `HOME`, for the registry suite.
+ * - `rust_dev_origins_backend_config` — the dev env's origin allowlist and no
+ *   frontend, for the one suite that spawns it.
  *
  * Each factory composes a small per-backend declaration against the
  * lifted upstream builder

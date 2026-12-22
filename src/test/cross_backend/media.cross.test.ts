@@ -21,10 +21,8 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'n
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { create_ws_transport } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import { type WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { blake3_ready, hash_blake3 } from '@fuzdev/fuz_util/hash_blake3.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
@@ -42,9 +40,7 @@ import { is_job_finished, type JobSnapshot } from '#lib/job_types.ts';
 import { Transcript, TRANSCRIPT_SIDECAR_SUFFIX } from '#lib/transcript_types.ts';
 import { to_transcript_source_path } from '#lib/transcript_helpers.ts';
 
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
-type CrossFixture = Awaited<ReturnType<typeof setup_test>>;
+import { call, handle, open_ws, setup_test, type CrossFixture } from './zzz_cross_helpers.ts';
 
 const scoped_dir = handle.config.env.PUBLIC_ZZZ_SCOPED_DIRS!;
 const zzz_dir = handle.config.env.PUBLIC_ZZZ_DIR!;
@@ -125,13 +121,7 @@ const new_path = async (name: string): Promise<string> => {
 };
 
 const finalize = (fixture: CrossFixture, path: string): ReturnType<typeof rpc_call> =>
-	rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method: media_finalize_action_spec.method,
-		params: { path },
-		headers: fixture.create_session_headers()
-	});
+	call(fixture, media_finalize_action_spec.method, { path });
 
 describe('media cross-backend', () => {
 	test('ffmpeg and ffprobe are here, or their absence is accepted', () => {
@@ -260,42 +250,20 @@ describe('media cross-backend', () => {
 	});
 });
 
-type WsClient = Awaited<ReturnType<typeof create_ws_transport>>;
-
-const open_ws = (fixture: CrossFixture): Promise<WsClient> =>
-	create_ws_transport({
-		base_url: handle.config.base_url,
-		ws_path: handle.config.ws_path,
-		cookies: fixture.transport.cookies()
-	});
-
 const transcribe = (
 	fixture: CrossFixture,
 	params: Record<string, unknown>
-): ReturnType<typeof rpc_call> =>
-	rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method: transcription_create_action_spec.method,
-		params,
-		headers: fixture.create_session_headers()
-	});
+): ReturnType<typeof rpc_call> => call(fixture, transcription_create_action_spec.method, params);
 
 const cancel_job = (fixture: CrossFixture, job_id: string): ReturnType<typeof rpc_call> =>
-	rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method: job_cancel_action_spec.method,
-		params: { job_id },
-		headers: fixture.create_session_headers()
-	});
+	call(fixture, job_cancel_action_spec.method, { job_id });
 
 /**
  * Waits for a `job_changed` for `job_id` that `where` accepts, checking it
  * against the notification's schema.
  */
 const wait_for_job = async (
-	ws: WsClient,
+	ws: WsTransportClient,
 	job_id: string,
 	where: (job: JobSnapshot) => boolean,
 	timeout_ms = 120_000
@@ -362,12 +330,7 @@ describe('transcription cross-backend', () => {
 			assert.ok(!unknown_key.ok);
 			assert.equal(unknown_key.error.code, JSONRPC_ERROR_CODES.invalid_params);
 
-			const session = await rpc_call({
-				app: fixture.transport,
-				path: handle.config.rpc_path,
-				method: session_load_action_spec.method,
-				headers: fixture.create_session_headers()
-			});
+			const session = await call(fixture, session_load_action_spec.method);
 			assert.ok(session.ok);
 			assert.deepEqual(
 				parse_or_throw(session_load_action_spec.output, session.result).data.jobs,
@@ -398,7 +361,6 @@ describe('transcription cross-backend', () => {
 		const ws = await open_ws(fixture);
 		let sidecar_path: string | undefined;
 		try {
-			await ws.request('ping', undefined);
 			const created = await transcribe(fixture, { path });
 			assert.ok(created.ok, JSON.stringify(created));
 			const { job_id } = parse_or_throw(transcription_create_action_spec.output, created.result);
@@ -450,12 +412,7 @@ describe('transcription cross-backend', () => {
 			assert.deepEqual(await readdir(join(zzz_dir, 'cache')), []);
 
 			// the job is in the session snapshot, for a reload
-			const session = await rpc_call({
-				app: fixture.transport,
-				path: handle.config.rpc_path,
-				method: session_load_action_spec.method,
-				headers: fixture.create_session_headers()
-			});
+			const session = await call(fixture, session_load_action_spec.method);
 			assert.ok(session.ok);
 			const { jobs } = parse_or_throw(session_load_action_spec.output, session.result).data;
 			assert.deepEqual(
@@ -483,7 +440,6 @@ describe('transcription cross-backend', () => {
 		await writeFile(path, 'just some text\n');
 		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const created = await transcribe(fixture, { path });
 			assert.ok(created.ok, JSON.stringify(created));
 			const { job_id } = parse_or_throw(transcription_create_action_spec.output, created.result);
@@ -511,7 +467,6 @@ describe('transcription cross-backend', () => {
 		await writeFile(second_path, tone_webm(2));
 		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const first = await transcribe(fixture, { path: first_path });
 			const second = await transcribe(fixture, { path: second_path });
 			assert.ok(first.ok && second.ok, JSON.stringify([first, second]));

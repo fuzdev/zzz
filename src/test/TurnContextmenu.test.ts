@@ -3,18 +3,18 @@
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { wait } from '@fuzdev/fuz_util/async.ts';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Thread } from '#lib/thread.svelte.ts';
 import { Turn } from '#lib/turn.svelte.ts';
 import TurnContextmenu from '#lib/TurnContextmenu.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import ContextmenuHarness from './ContextmenuHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 let app: Frontend;
 let disk: FakeDisk;
@@ -23,7 +23,6 @@ const cleanups: Array<() => void> = [];
 // jsdom has no `ResizeObserver`, which the menu's size bindings use
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(
 		new Frontend({ models: [{ name: 'test-model', provider_name: 'claude' }] })
 	);
@@ -37,19 +36,8 @@ afterEach(() => {
 });
 
 const render = (turn: Turn): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: ContextmenuHarness, props: { menu: TurnContextmenu, props: { turn } } }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
+	return mount_in_app(app, cleanups, ContextmenuHarness, { menu: TurnContextmenu, props: { turn } })
+		.target;
 };
 
 const find_copy_entry = (target: HTMLElement): HTMLElement | undefined =>

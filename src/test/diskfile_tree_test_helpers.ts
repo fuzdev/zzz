@@ -1,6 +1,6 @@
 import { assert, vi } from 'vitest';
 import { wait } from '@fuzdev/fuz_util/async.ts';
-import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
+import { flushSync, type ComponentProps } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import type { Frontend } from '#lib/frontend.svelte.ts';
@@ -13,6 +13,7 @@ import FrontendContextHarness from './FrontendContextHarness.svelte';
 import DiskfileExplorerHarness from './DiskfileExplorerHarness.svelte';
 import { to_visible_text } from './test_helpers.ts';
 import { seed_diskfile } from './diskfile_test_helpers.ts';
+import { mount_in_app, type MountedInApp } from './mount_test_helpers.ts';
 
 /**
  * Helpers for the file explorer's tree tests: fixtures — files written into an
@@ -66,12 +67,6 @@ export const write_diskfile = (
 	return diskfile;
 };
 
-export interface MountedExplorer {
-	target: HTMLElement;
-	/** Unmounts it — once, however often it's called. */
-	destroy: () => void;
-}
-
 /**
  * Mounts `component` (the explorer by default) in `app`'s context, its
  * `destroy` pushed onto `cleanups` for the test's `afterEach`.
@@ -81,25 +76,10 @@ export const mount_explorer = (
 	cleanups: Array<() => void>,
 	component: ComponentProps<typeof FrontendContextHarness>['component'] = DiskfileExplorerHarness,
 	props: Record<string, unknown> = {}
-): MountedExplorer => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
-	flushSync();
-	let destroyed = false;
-	const destroy = (): void => {
-		if (destroyed) return;
-		destroyed = true;
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	};
-	cleanups.push(destroy);
-	return { target, destroy };
-};
+): MountedInApp => mount_in_app(app, cleanups, component, props);
 
 /** Mounts the explorer in its default mode, the tree. */
-export const mount_tree = (app: Frontend, cleanups: Array<() => void>): MountedExplorer =>
+export const mount_tree = (app: Frontend, cleanups: Array<() => void>): MountedInApp =>
 	mount_explorer(app, cleanups);
 
 /** Every row's height in `stub_layout`. */

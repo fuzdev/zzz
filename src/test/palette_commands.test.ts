@@ -30,7 +30,6 @@ const TXT = parse_or_throw(DiskfilePath, '/w/b.txt');
 let app: Frontend;
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = '/w/';
 	write_diskfile(app, MD);

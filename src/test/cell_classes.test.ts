@@ -28,7 +28,6 @@ const MINIMAL_JSON: Partial<Record<CellClassNames, object>> = {
 let app: Frontend;
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => {});
 	app = new Frontend();
 });
 

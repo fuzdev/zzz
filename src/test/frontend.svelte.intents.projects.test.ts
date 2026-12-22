@@ -44,7 +44,6 @@ let disk: FakeDisk;
 let replies: Array<(reply: Reply) => void>;
 
 beforeEach(async () => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	navigation.goto.mockClear();
 	state.page.url = new URL('http://localhost/projects');
 	state.page.route = { id: '/projects' };

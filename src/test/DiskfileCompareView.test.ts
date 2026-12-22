@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount, type Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 
 import DiskfileEditorView from '#lib/DiskfileEditorView.svelte';
 import DiskfileMarkdownView from '#lib/DiskfileMarkdownView.svelte';
@@ -12,7 +12,6 @@ import { DiskfilePart } from '#lib/part.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import {
 	flush_reads,
@@ -21,6 +20,7 @@ import {
 	with_file_tab,
 	type FakeDisk
 } from './diskfile_test_helpers.ts';
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * The file views show a diff (`DiskfileCompareView`) in place of the editor
@@ -36,49 +36,21 @@ let app: Frontend;
 let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
-// jsdom has no Web Animations, which Svelte transitions use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+let restore_animate: () => void;
 
 beforeEach(() => {
-	Element.prototype.animate = animate_stub;
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	vi.restoreAllMocks();
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	restore_animate();
 });
 
-const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component, props: with_file_tab(app, props) }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement =>
+	mount_in_app(app, cleanups, component, with_file_tab(app, props)).target;
 
 const textarea_of = (target: HTMLElement): HTMLTextAreaElement => {
 	const textarea = target.querySelector('textarea');

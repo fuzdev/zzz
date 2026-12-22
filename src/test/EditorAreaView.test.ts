@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import EditorAreaView from '#lib/EditorAreaView.svelte';
 import { EDITOR_GROUP_ID_ATTRIBUTE, type EditorGroup } from '#lib/editor_group.svelte.ts';
@@ -10,9 +10,9 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * A `ResizeObserver` whose callbacks a test fires — jsdom lays nothing out,
@@ -66,7 +66,6 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(async () => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverFake);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 	// a backend with a filesystem, so a file tab shows its file and nothing pings
@@ -89,21 +88,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const render = (): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: EditorAreaView, props: {} }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = (): HTMLElement => mount_in_app(app, cleanups, EditorAreaView).target;
 
 const group_element = (target: HTMLElement, group: EditorGroup): HTMLElement => {
 	const element = target.querySelector<HTMLElement>(`[${EDITOR_GROUP_ID_ATTRIBUTE}="${group.id}"]`);

@@ -2,16 +2,16 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import DiskfileImageView from '#lib/DiskfileImageView.svelte';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_bytes_url } from '#lib/file_bytes.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * An image file shows the image from the byte route — its text never read —
@@ -26,7 +26,6 @@ let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend({ api_url: API_URL }));
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
@@ -35,21 +34,8 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const render = (props: Record<string, unknown>): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: DiskfileImageView, props: with_file_tab(app, props) }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = (props: Record<string, unknown>): HTMLElement =>
+	mount_in_app(app, cleanups, DiskfileImageView, with_file_tab(app, props)).target;
 
 const image_of = (target: HTMLElement): HTMLImageElement => {
 	const img = target.querySelector('img');

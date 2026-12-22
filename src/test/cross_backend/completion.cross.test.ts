@@ -10,12 +10,9 @@
  */
 
 import { describe, test, assert } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
 
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
+import { handle, setup_test } from './zzz_cross_helpers.ts';
 
 describe('completion cross-backend', () => {
 	test('completion_create_invalid_provider_rejected', async () => {

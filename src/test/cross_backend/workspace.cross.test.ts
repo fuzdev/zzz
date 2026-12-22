@@ -11,11 +11,7 @@
 
 import { describe, test, assert } from 'vitest';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import {
-	default_cross_process_setup,
-	type TestFixture
-} from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
+import { type TestFixture } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { ERROR_PARAMS_NUL } from '@fuzdev/fuz_app/http/error_schemas.ts';
@@ -27,8 +23,7 @@ import {
 	workspace_save_action_spec
 } from '#lib/action_specs.ts';
 
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
+import { handle, setup_test } from './zzz_cross_helpers.ts';
 
 const call = (
 	fixture: TestFixture,

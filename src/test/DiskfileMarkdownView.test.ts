@@ -3,7 +3,7 @@
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { wait } from '@fuzdev/fuz_util/async.ts';
-import { flushSync, mount, unmount, type Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 
 import DiskfileMarkdownView from '#lib/DiskfileMarkdownView.svelte';
 import DiskfileView from '#lib/DiskfileView.svelte';
@@ -15,7 +15,6 @@ import { FUZ_TERMINAL_KEYS_ATTRIBUTE } from '#lib/fuz_terminal/fuz_terminal_key_
 import type { MarkdownViewMode } from '#lib/markdown_view_mode.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import {
 	flush_reads,
@@ -24,6 +23,7 @@ import {
 	with_file_tab,
 	type FakeDisk
 } from './diskfile_test_helpers.ts';
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * The markdown view is the editor view's twin over the same app-level state
@@ -38,25 +38,14 @@ let app: Frontend;
 let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
-// jsdom has no Web Animations, which Svelte transitions use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+let restore_animate: () => void;
 
 const run_keymap = (e: KeyboardEvent): void => void handle_keymap_keydown(e, app, true);
 
 beforeEach(() => {
 	// Ctrl+S is the workbench keymap's (`file_save`), which `Dashboard` runs on `window`
 	window.addEventListener('keydown', run_keymap, { capture: true });
-	Element.prototype.animate = animate_stub;
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
@@ -64,11 +53,7 @@ afterEach(() => {
 	window.removeEventListener('keydown', run_keymap, { capture: true });
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	vi.restoreAllMocks();
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	restore_animate();
 });
 
 /**
@@ -93,22 +78,7 @@ const delete_externally = (path: DiskfilePath): void => {
 };
 
 const render = (component: Component<any>, props: Record<string, unknown>) => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component, props: with_file_tab(app, props) }
-	});
-	flushSync();
-	let destroyed = false;
-	const destroy = (): void => {
-		if (destroyed) return;
-		destroyed = true;
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	};
-	cleanups.push(destroy);
+	const { target, destroy } = mount_in_app(app, cleanups, component, with_file_tab(app, props));
 	return {
 		target,
 		textarea: () => target.querySelector('textarea'),

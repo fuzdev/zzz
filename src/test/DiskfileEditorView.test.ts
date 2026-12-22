@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, unmount, type Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 
 import DiskfileEditorView from '#lib/DiskfileEditorView.svelte';
 import DiskfileMarkdownView from '#lib/DiskfileMarkdownView.svelte';
@@ -25,7 +25,6 @@ import { DiskfilePart } from '#lib/part.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { create_reactive_props } from './reactive_test_helpers.svelte.ts';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import {
@@ -42,6 +41,8 @@ import {
 import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
 import { jsonrpc_error_messages } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
+
 /**
  * The file editors are views over app-level state (`Diskfiles.get_editor_state`):
  * disk changes are recorded while no editor is mounted, and a remount or tab
@@ -56,25 +57,14 @@ let app: Frontend;
 let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
-// jsdom has no Web Animations, which Svelte transitions use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+let restore_animate: () => void;
 
 const run_keymap = (e: KeyboardEvent): void => void handle_keymap_keydown(e, app, true);
 
 beforeEach(() => {
 	// Ctrl+S is the workbench keymap's (`file_save`), which `Dashboard` runs on `window`
 	window.addEventListener('keydown', run_keymap, { capture: true });
-	Element.prototype.animate = animate_stub;
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
@@ -82,11 +72,7 @@ afterEach(() => {
 	window.removeEventListener('keydown', run_keymap, { capture: true });
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	vi.restoreAllMocks();
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	restore_animate();
 });
 
 /**
@@ -108,22 +94,7 @@ interface Rendered {
 }
 
 const render = (component: Component<any>, props: Record<string, unknown>): Rendered => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component, props: with_file_tab(app, props) }
-	});
-	flushSync();
-	let destroyed = false;
-	const destroy = (): void => {
-		if (destroyed) return;
-		destroyed = true;
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	};
-	cleanups.push(destroy);
+	const { target, destroy } = mount_in_app(app, cleanups, component, with_file_tab(app, props));
 	return {
 		target,
 		textarea: () => {

@@ -29,10 +29,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { create_ws_transport } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { raw_http_send_head } from '@fuzdev/fuz_app/testing/transports/raw_http.ts';
 import { TEST_ORIGIN } from '@fuzdev/fuz_app/testing/test_origin.ts';
@@ -47,9 +44,7 @@ import {
 import { RPC_MESSAGE_MAX_BYTES } from '#lib/rpc_message_limit.ts';
 
 import { parse_snapshot_files } from '../diskfile_test_helpers.ts';
-
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
+import { handle, open_ws, setup_test } from './zzz_cross_helpers.ts';
 
 const scoped_dir = handle.config.env.PUBLIC_ZZZ_SCOPED_DIRS!;
 const zzz_dir = handle.config.env.PUBLIC_ZZZ_DIR!;
@@ -917,11 +912,7 @@ describe('filesystem cross-backend', () => {
 		const path = join(scoped_dir, `rpc_cap_${randomUUID()}.txt`);
 		const under = 'u'.repeat(RPC_MESSAGE_MAX_BYTES - 1024);
 		const over = 'o'.repeat(RPC_MESSAGE_MAX_BYTES + 1);
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
 			// HTTP: under the cap is written, over it is a 413
 			const http_under = await rpc_call({
@@ -986,14 +977,8 @@ describe('filesystem cross-backend', () => {
 			});
 			assert.ok(open.ok);
 
-			const ws = await create_ws_transport({
-				base_url: handle.config.base_url,
-				ws_path: handle.config.ws_path,
-				cookies: fixture.transport.cookies()
-			});
+			const ws = await open_ws(fixture);
 			try {
-				await ws.request('ping', undefined);
-
 				const new_file = join(tmp_dir, `filer_test_${randomUUID()}.txt`);
 				await writeFile(new_file, 'hello from filer test', 'utf-8');
 
@@ -1039,14 +1024,8 @@ describe('filesystem cross-backend', () => {
 			});
 			assert.ok(open.ok);
 
-			const ws = await create_ws_transport({
-				base_url: handle.config.base_url,
-				ws_path: handle.config.ws_path,
-				cookies: fixture.transport.cookies()
-			});
+			const ws = await open_ws(fixture);
 			try {
-				await ws.request('ping', undefined);
-
 				await rename(old_path, new_path);
 
 				const is_filer_change = (type: string, path: string) => (m: unknown) => {
@@ -1107,14 +1086,8 @@ describe('filesystem cross-backend', () => {
 			assert.ok(opened_file);
 			assert.equal(opened_file.size, 'unchanged'.length);
 
-			const ws = await create_ws_transport({
-				base_url: handle.config.base_url,
-				ws_path: handle.config.ws_path,
-				cookies: fixture.transport.cookies()
-			});
+			const ws = await open_ws(fixture);
 			try {
-				await ws.request('ping', undefined);
-
 				/**
 				 * The next `filer_change` for `path` after message `from`, parsed
 				 * against the spec — the next one whose disknode's `mtime` passes

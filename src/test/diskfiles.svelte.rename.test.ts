@@ -239,8 +239,8 @@ describe('Diskfiles.rename', () => {
 		const taken = await disk.load(at('/w/talk.webm.m.transcript.json'), '{}');
 		app.diskfiles.select(taken.path, true);
 		const result = await app.diskfiles.rename(audio, 'talk.webm');
-		assert.isFalse(result.ok);
-		if (!result.ok) assert.deepEqual(result.error.data, { reason: 'already_exists' });
+		assert.ok(!result.ok);
+		assert.deepEqual(result.error.data, { reason: 'already_exists' });
 		assert.deepEqual(calls, []);
 	});
 

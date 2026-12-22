@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { test, describe, beforeEach, assert, vi } from 'vitest';
+import { test, describe, beforeEach, assert } from 'vitest';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -204,7 +204,6 @@ describe('a completion in flight when the socket drops', () => {
 		live.peer.transports.register_transport(
 			new FrontendWebsocketTransport(connection, (data) => live.peer.receive(data))
 		);
-		vi.spyOn(console, 'log').mockImplementation(() => {});
 
 		const thread = live.threads.add_thread(
 			new Thread({ app: live, json: { model_name: 'test-model' } })

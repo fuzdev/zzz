@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { test, describe, beforeEach, afterEach, assert, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -9,11 +9,11 @@ import { DiskfilePath } from '#lib/diskfile_types.ts';
 import CommandPalette from '#lib/CommandPalette.svelte';
 import { PALETTE_FILES_MAX } from '#lib/palette_commands.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import CommandPaletteSiblingHarness from './CommandPaletteSiblingHarness.svelte';
 import { palette_close_trigger } from './palette_close_trigger.svelte.ts';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { write_diskfile } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);
@@ -30,7 +30,6 @@ const dialog_proto = HTMLDialogElement.prototype as Partial<HTMLDialogElement>;
 const originals = { showModal: dialog_proto.showModal, close: dialog_proto.close };
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	dialog_proto.showModal = function (this: HTMLDialogElement) {
 		this.open = true;
 	};
@@ -51,21 +50,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const render = (): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: CommandPalette, props: {} }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = (): HTMLElement => mount_in_app(app, cleanups, CommandPalette).target;
 
 const open = (): void => {
 	app.intents.palette_toggle({ show: true });
@@ -349,18 +334,7 @@ describe('CommandPalette', () => {
 			this.open = false;
 		};
 		palette_close_trigger.requested = false;
-		const target = document.createElement('div');
-		document.body.append(target);
-		const mounted = mount(FrontendContextHarness, {
-			target,
-			props: { app, component: CommandPaletteSiblingHarness, props: {} }
-		});
-		flushSync();
-		cleanups.push(() => {
-			void unmount(mounted);
-			target.remove();
-			flushSync();
-		});
+		const { target } = mount_in_app(app, cleanups, CommandPaletteSiblingHarness);
 		open();
 		const before = app.recent_intents.entries.length;
 		palette_close_trigger.requested = true;

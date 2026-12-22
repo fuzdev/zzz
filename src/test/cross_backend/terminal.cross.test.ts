@@ -14,10 +14,9 @@
 
 import { readFile } from 'node:fs/promises';
 import { describe, test, assert } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { create_ws_transport } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import { type WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 
 import {
 	ERROR_TERMINAL_COMMAND_NOT_FOUND,
@@ -29,15 +28,12 @@ import {
 	TERMINAL_DISPLAY_TEXT_MAX_LENGTH
 } from '#lib/action_specs.ts';
 
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
+import { handle, open_ws, setup_test } from './zzz_cross_helpers.ts';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 /** The reply to `terminal_data_send` / `terminal_resize` for a terminal the caller doesn't own. */
 const TERMINAL_NOT_FOUND = { code: -32003, message: 'terminal not found' };
-
-type WsClient = Awaited<ReturnType<typeof create_ws_transport>>;
 
 /** `value` as its JSON round-trip — `undefined` fields dropped, for deep comparison. */
 const to_json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -55,16 +51,8 @@ const session_terminals = (result: unknown): Array<Record<string, unknown>> =>
 const session_terminal_ids = (result: unknown): Array<string> =>
 	session_terminals(result).map((info) => info.terminal_id as string);
 
-const open_ws = async (): Promise<WsClient> => {
-	const fixture = await setup_test();
-	const ws = await create_ws_transport({
-		base_url: handle.config.base_url,
-		ws_path: handle.config.ws_path,
-		cookies: fixture.transport.cookies()
-	});
-	await ws.request('ping', undefined);
-	return ws;
-};
+/** A fresh keeper's socket. */
+const open_fresh_ws = async (): Promise<WsTransportClient> => open_ws(await setup_test());
 
 const is_notification = (msg: unknown, method: string, terminal_id: string): boolean => {
 	if (!msg || typeof msg !== 'object') return false;
@@ -75,7 +63,7 @@ const is_notification = (msg: unknown, method: string, terminal_id: string): boo
 };
 
 /** Concatenate every `terminal_data` payload received so far for `terminal_id`, in order. */
-const terminal_output = (ws: WsClient, terminal_id: string): string =>
+const terminal_output = (ws: WsTransportClient, terminal_id: string): string =>
 	ws.messages
 		.filter((msg) => is_notification(msg, 'terminal_data', terminal_id))
 		.map((msg) => String(((msg as Record<string, unknown>).params as Record<string, unknown>).data))
@@ -83,7 +71,7 @@ const terminal_output = (ws: WsClient, terminal_id: string): string =>
 
 /** Wait until the accumulated output of `terminal_id` satisfies `done`. */
 const wait_for_output = async (
-	ws: WsClient,
+	ws: WsTransportClient,
 	terminal_id: string,
 	done: (output: string) => boolean,
 	timeout_ms = 10_000
@@ -97,7 +85,7 @@ const wait_for_output = async (
 };
 
 /** The `sent_bytes` of the newest `terminal_data` received for `terminal_id` (0 before any). */
-const terminal_sent_bytes = (ws: WsClient, terminal_id: string): number => {
+const terminal_sent_bytes = (ws: WsTransportClient, terminal_id: string): number => {
 	for (let i = ws.messages.length - 1; i >= 0; i--) {
 		const msg = ws.messages[i];
 		if (is_notification(msg, 'terminal_data', terminal_id)) {
@@ -108,8 +96,6 @@ const terminal_sent_bytes = (ws: WsClient, terminal_id: string): number => {
 	}
 	return 0;
 };
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The backend's `OUTPUT_WINDOW_HIGH_BYTES` (`pty_manager.rs`): the
@@ -130,7 +116,7 @@ const SEVERAL_WINDOWS_COMMAND = {
 const SEVERAL_WINDOWS_MIN_BYTES = 6_000_000;
 
 const wait_for_exited = async (
-	ws: WsClient,
+	ws: WsTransportClient,
 	terminal_id: string,
 	timeout_ms = 10_000
 ): Promise<Record<string, unknown>> => {
@@ -141,7 +127,10 @@ const wait_for_exited = async (
 	return (msg as Record<string, unknown>).params as Record<string, unknown>;
 };
 
-const create_terminal = async (ws: WsClient, params: Record<string, unknown>): Promise<string> => {
+const create_terminal = async (
+	ws: WsTransportClient,
+	params: Record<string, unknown>
+): Promise<string> => {
 	const result = await ws.request<Record<string, unknown>>('terminal_create', params);
 	const terminal_id = result.terminal_id as string;
 	assert.equal(typeof terminal_id, 'string');
@@ -157,17 +146,20 @@ const process_exists = async (pid: number): Promise<boolean> => {
 	}
 };
 
+/** Wait until `pid` is gone, neither running nor a zombie, failing as `message` past ten seconds. */
+const wait_for_reaped = async (pid: number, message: string): Promise<void> => {
+	const deadline = Date.now() + 10_000;
+	while (await process_exists(pid)) {
+		assert.isBelow(Date.now(), deadline, message);
+		await wait(100);
+	}
+};
+
 describe('terminal cross-backend', () => {
 	test('terminal_create_echo', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
-
 			const result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'echo',
 				args: ['hello']
@@ -203,13 +195,8 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_create with no command starts the user’s shell', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const terminal_id = await create_terminal(ws, {});
 			await ws.request('terminal_data_send', { terminal_id, data: 'exit 7\n' });
 			const exited_msg = await ws.wait_for<Record<string, unknown>>((msg) => {
@@ -228,14 +215,8 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_close', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
-
 			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'sleep',
 				args: ['60']
@@ -256,14 +237,8 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_write_and_read', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
-
 			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'cat',
 				args: []
@@ -295,14 +270,8 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_resize_live', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
-
 			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'sleep',
 				args: ['60']
@@ -324,14 +293,8 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_create_with_cwd', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
-
 			const create_result = await ws.request<Record<string, unknown>>('terminal_create', {
 				command: 'pwd',
 				args: [],
@@ -535,7 +498,7 @@ describe('terminal cross-backend', () => {
 	});
 
 	test('terminal_create_bad_cwd_fails', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			let create_error: Error | undefined;
 			try {
@@ -557,7 +520,7 @@ describe('terminal cross-backend', () => {
 	});
 
 	test('terminal_large_paste_roundtrip', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			// echo off so the output is cat's copy alone
 			const terminal_id = await create_terminal(ws, {
@@ -593,7 +556,7 @@ describe('terminal cross-backend', () => {
 	});
 
 	test('terminal_multibyte_output_split_across_reads', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			// 20000 3-byte characters: 60KB of output, so PTY reads split
 			// characters at their boundaries
@@ -613,7 +576,7 @@ describe('terminal cross-backend', () => {
 	});
 
 	test('terminal_env_scrubs_daemon_secrets', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			const terminal_id = await create_terminal(ws, { command: 'env', args: [] });
 			await wait_for_exited(ws, terminal_id);
@@ -635,7 +598,7 @@ describe('terminal cross-backend', () => {
 	});
 
 	test('terminal_close_reaps_child_ignoring_term_and_hup', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			// `exec` keeps the pid; the ignored dispositions survive it, so
 			// neither the SIGTERM nor the hangup from closing ends the process
@@ -653,18 +616,14 @@ describe('terminal cross-backend', () => {
 			assert.equal(close_result.exit_code, null, 'still running when close returns');
 
 			// escalated to SIGKILL and reaped in the background — no zombie left
-			const deadline = Date.now() + 10_000;
-			while ((await process_exists(pid)) && Date.now() < deadline) {
-				await new Promise((resolve) => setTimeout(resolve, 100));
-			}
-			assert.ok(!(await process_exists(pid)), `pid ${pid} reaped (not running, not a zombie)`);
+			await wait_for_reaped(pid, `pid ${pid} reaped (not running, not a zombie)`);
 		} finally {
 			await ws.close();
 		}
 	}, 20_000);
 
 	test('terminal_ack_paces_output_to_what_the_client_acknowledges', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			const terminal_id = await create_terminal(ws, SEVERAL_WINDOWS_COMMAND);
 
@@ -676,7 +635,7 @@ describe('terminal cross-backend', () => {
 			// wait until it has been still for a while
 			let stalled = terminal_sent_bytes(ws, terminal_id);
 			for (let still_ms = 0; still_ms < 1000;) {
-				await sleep(50);
+				await wait(50);
 				const sent = terminal_sent_bytes(ws, terminal_id);
 				still_ms = sent === stalled ? still_ms + 50 : 0;
 				stalled = sent;
@@ -706,7 +665,7 @@ describe('terminal cross-backend', () => {
 			});
 			for (let waited_ms = 0; terminal_sent_bytes(ws, terminal_id) === stalled; waited_ms += 50) {
 				assert.isBelow(waited_ms, 5000, 'an ack inside the threshold did not resume the output');
-				await sleep(50);
+				await wait(50);
 			}
 
 			// acknowledging what arrives lets the rest through, and an ack past
@@ -720,7 +679,7 @@ describe('terminal cross-backend', () => {
 				await ws
 					.request('terminal_ack', { terminal_id, bytes: Number.MAX_SAFE_INTEGER })
 					.catch(() => undefined);
-				await sleep(10);
+				await wait(10);
 			}
 			assert.isAbove(terminal_sent_bytes(ws, terminal_id), SEVERAL_WINDOWS_MIN_BYTES);
 			assert.equal((await wait_for_exited(ws, terminal_id)).exit_code, 0);
@@ -731,13 +690,8 @@ describe('terminal cross-backend', () => {
 
 	test('a_reload_adopts_a_flooding_terminal_and_paces_it_without_losing_its_socket', async () => {
 		const fixture = await setup_test();
-		const connect = async (): Promise<WsClient> => {
-			const ws = await create_ws_transport({
-				base_url: handle.config.base_url,
-				ws_path: handle.config.ws_path,
-				cookies: fixture.transport.cookies()
-			});
-			await ws.request('ping', undefined);
+		const connect = async (): Promise<WsTransportClient> => {
+			const ws = await open_ws(fixture);
 			return ws;
 		};
 		// the window before the reload: it starts a flood, is paced against it, and goes away
@@ -768,7 +722,7 @@ describe('terminal cross-backend', () => {
 			let stalled = terminal_sent_bytes(after, terminal_id);
 			for (let still_ms = 0, waited_ms = 0; still_ms < 1000; waited_ms += 50) {
 				assert.isBelow(waited_ms, 15_000, 'the adopted flood never paused');
-				await sleep(50);
+				await wait(50);
 				const sent = terminal_sent_bytes(after, terminal_id);
 				still_ms = sent === stalled ? still_ms + 50 : 0;
 				stalled = sent;
@@ -784,7 +738,7 @@ describe('terminal cross-backend', () => {
 	}, 30_000);
 
 	test('terminal_output_nobody_acknowledges_is_not_paced', async () => {
-		const ws = await open_ws();
+		const ws = await open_fresh_ws();
 		try {
 			// several windows of output, and never an ack: a client that doesn't
 			// know about acks gets all of it
@@ -799,13 +753,8 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_ack_over_http_is_accepted_and_paces_nothing', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const terminal_id = await create_terminal(ws, SEVERAL_WINDOWS_COMMAND);
 			// an HTTP request has no connection receiving output to pace against
 			const res = await rpc_call({
@@ -850,28 +799,12 @@ describe('terminal cross-backend', () => {
 
 	test('terminal_output_and_control_are_scoped_to_the_owner', async () => {
 		const fixture = await setup_test();
-		const owner_ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const owner_ws = await open_ws(fixture);
 		// the owner's second socket, e.g. another tab
-		const owner_ws_2 = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const owner_ws_2 = await open_ws(fixture);
 		const other = await fixture.create_account();
-		const other_ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: [`${handle.config.cookie_name}=${other.session_cookie}`]
-		});
+		const other_ws = await open_ws(other);
 		try {
-			await owner_ws.request('ping', undefined);
-			await owner_ws_2.request('ping', undefined);
-			await other_ws.request('ping', undefined);
-
 			const terminal_id = await create_terminal(owner_ws, { command: 'cat', args: [] });
 			await owner_ws.request('terminal_data_send', { terminal_id, data: 'mine\n' });
 			await wait_for_output(owner_ws, terminal_id, (out) => out.includes('mine'));
@@ -926,7 +859,6 @@ describe('terminal cross-backend', () => {
 			assert.equal((await wait_for_exited(owner_ws, exiting_id)).exit_code, 0);
 
 			// a round-trip on the other socket flushes anything queued to it before
-			await other_ws.request('ping', undefined);
 			const leaked = other_ws.messages.filter(
 				(msg) =>
 					is_notification(msg, 'terminal_data', terminal_id) ||
@@ -949,14 +881,9 @@ describe('terminal cross-backend', () => {
 	test('terminal_processes_end_when_their_account_is_deleted', async () => {
 		const fixture = await setup_test();
 		const doomed = await fixture.create_account();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: [`${handle.config.cookie_name}=${doomed.session_cookie}`]
-		});
+		const ws = await open_ws(doomed);
 		let pid: number;
 		try {
-			await ws.request('ping', undefined);
 			const terminal_id = await create_terminal(ws, {
 				command: 'sh',
 				args: ['-c', 'echo PID=$$; exec sleep 60']
@@ -980,20 +907,12 @@ describe('terminal cross-backend', () => {
 		});
 		assert.ok(res.ok, JSON.stringify(res));
 
-		const deadline = Date.now() + 10_000;
-		while ((await process_exists(pid)) && Date.now() < deadline) {
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-		assert.ok(!(await process_exists(pid)), `pid ${pid} reaped after the account was deleted`);
+		await wait_for_reaped(pid, `pid ${pid} reaped after the account was deleted`);
 	}, 20_000);
 
 	test('session_load lists the live terminals of the caller', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		const session_ids = async (): Promise<Array<string>> => {
 			const res = await rpc_call({
 				app: fixture.transport,
@@ -1005,7 +924,6 @@ describe('terminal cross-backend', () => {
 			return session_terminal_ids(res.result);
 		};
 		try {
-			await ws.request('ping', undefined);
 			const baseline = await session_ids();
 
 			const cat_id = await create_terminal(ws, { command: 'cat', args: [] });
@@ -1015,7 +933,7 @@ describe('terminal cross-backend', () => {
 			let ids = await session_ids();
 			const deadline = Date.now() + 5_000;
 			while (ids.includes(echo_id) && Date.now() < deadline) {
-				await new Promise((resolve) => setTimeout(resolve, 50));
+				await wait(50);
 				ids = await session_ids();
 			}
 			assert.include(ids, cat_id, 'a running terminal is listed');

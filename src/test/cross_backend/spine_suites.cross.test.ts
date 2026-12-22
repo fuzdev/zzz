@@ -16,7 +16,6 @@
  */
 
 import { create_role_registry, ROLE_ADMIN, ROLE_KEEPER } from '@fuzdev/fuz_app/auth/role_schema.ts';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
 import {
 	create_rust_spine_consumer_rpc_endpoints,
 	create_rust_spine_consumer_surface_spec
@@ -30,8 +29,7 @@ import { all_action_specs } from '#lib/action_specs.ts';
 import { RPC_MESSAGE_MAX_BYTES } from '#lib/rpc_message_limit.ts';
 import { ZZZ_ID_ACCESS_EXEMPTIONS, ZZZ_ID_ACCESS_OVERRIDES } from './zzz_id_access_tables.ts';
 import { ZZZ_ID_SEEDERS, ZZZ_ID_SEEDING_SKIPS } from './zzz_id_seeders.ts';
-
-const handle = inject_backend_handle();
+import { handle } from './zzz_cross_helpers.ts';
 
 // zzz's per-port cookie name (`__Host-zzz_session_<port>`)
 const session_cookie_name = handle.config.cookie_name;

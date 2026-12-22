@@ -20,7 +20,6 @@ import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 let app: Frontend;
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(
 		new Frontend({ models: [{ name: 'm', provider_name: 'claude' }] })
 	);

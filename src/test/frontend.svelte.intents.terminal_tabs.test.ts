@@ -30,7 +30,6 @@ let app: Frontend;
 let disk: FakeDisk;
 
 beforeEach(async () => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 	await disk.load(A, '# a\n');

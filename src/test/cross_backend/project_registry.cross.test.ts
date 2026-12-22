@@ -32,14 +32,11 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert, onTestFinished } from 'vitest';
 import { parse } from '@fuzdev/fuz_schema/schema.ts';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
-import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { create_ws_transport } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import {
 	is_notification,
 	is_notification_with
 } from '@fuzdev/fuz_app/testing/transports/ws_client.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 
 import {
 	ProjectChangedInput,
@@ -59,21 +56,9 @@ import {
 	type FileIndexIgnoreRule
 } from '#lib/diskfile_helpers.ts';
 
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
-
-type CrossFixture = Awaited<ReturnType<typeof setup_test>>;
+import { call, handle, open_ws, setup_test, type CrossFixture } from './zzz_cross_helpers.ts';
 
 const home = handle.config.env.HOME!;
-
-const call = (fixture: CrossFixture, method: string, params?: Record<string, unknown>) =>
-	rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method,
-		params,
-		headers: fixture.create_session_headers()
-	});
 
 /** `project_open`'s result, parsed by its TS schema. */
 const open_project = async (
@@ -166,7 +151,7 @@ const poll_status = async (
 		assert.ok(parsed.ok, `project_status result: ${JSON.stringify(parsed)}`);
 		if (done(parsed.value.entries)) return parsed.value.entries;
 		last = parsed.value.entries;
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await wait(50);
 	}
 	throw Error(`project_status never settled: ${JSON.stringify(last)}`);
 };
@@ -238,13 +223,8 @@ describe('project registry cross-backend', () => {
 		assert.deepEqual(at_root.project.focused, []);
 		assert.deepEqual(file_ids(at_root), [join(dev, 'README.md'), join(dev, 'repos.toml')]);
 
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const in_app = await open_project(fixture, join(dev, 'app'));
 			assert.strictEqual(in_app.project.opened_at, at_root.project.opened_at, 'the same project');
 			assert.deepEqual(in_app.project.focused, [`${dev}/app/`]);
@@ -270,11 +250,7 @@ describe('project registry cross-backend', () => {
 		const app_dir = `${dev}/app/`;
 		await open_project(fixture, dev);
 
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		/** The next `project_changed` `update` reporting `focused`. */
 		const update_with = (focused: Array<string>) =>
 			ws.wait_for<Record<string, unknown>>(
@@ -287,7 +263,6 @@ describe('project registry cross-backend', () => {
 				5_000
 			);
 		try {
-			await ws.request('ping', undefined);
 			const focused_update = update_with([app_dir]);
 			const res = await call(fixture, 'repo_focus', { root, dir: app_dir });
 			assert.ok(res.ok, `repo_focus failed: ${JSON.stringify(res)}`);
@@ -344,11 +319,7 @@ describe('project registry cross-backend', () => {
 		const { dev } = await create_registry_root();
 		const root = `${dev}/`;
 		const app_dir = `${dev}/app/`;
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		/**
 		 * The rev of the `project_changed` of `type` for this root reporting
 		 * `focused` — the client matches over every message it has received.
@@ -381,7 +352,6 @@ describe('project registry cross-backend', () => {
 			return session.data.projects_rev;
 		};
 		try {
-			await ws.request('ping', undefined);
 			const before = await session_rev();
 
 			const opened_notification = changed('open', []);
@@ -521,13 +491,8 @@ describe('project registry cross-backend', () => {
 	test('a path in no entry opens as its directory, saying which registry passed it over', async () => {
 		const fixture = await setup_test();
 		const { dev } = await create_registry_root();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const opened = await open_project(fixture, join(dev, 'scratch', 'x.txt'));
 			const fallback = { kind: 'unregistered', registry_path: join(dev, 'repos.toml') };
 			assert.strictEqual(opened.project.root, `${dev}/scratch/`);
@@ -623,13 +588,8 @@ describe('project registry cross-backend', () => {
 		assert.strictEqual(ignored.resyncs, 0);
 		assert.notInclude(file_ids(opened), join(dev, 'app', 'x.log'));
 
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			const refreshed = ws.wait_for<Record<string, unknown>>(
 				is_notification_with<{
 					type: string;

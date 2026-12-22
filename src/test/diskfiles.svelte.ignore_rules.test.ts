@@ -45,7 +45,6 @@ const GIT_IGNORED = {
 };
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = '/z/';
 	app.projects.add(project(GIT, 'git_repo', GIT_IGNORED));

@@ -32,13 +32,13 @@
 
 import { describe, test, assert } from 'vitest';
 
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
 import {
-	default_cross_process_setup,
 	type ReconstructedBootstrappedBackendHandle,
 	type TestFixture
 } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { list_audit_events } from '@fuzdev/fuz_app/testing/cross_backend/audit_cross_helpers.ts';
+
+import { handle, setup_test } from './zzz_cross_helpers.ts';
 
 /**
  * Fire a deliberately-failed login attempt against the spawned backend.
@@ -114,9 +114,6 @@ const assert_resolved_ip = async (
 	const resolved_ip = await read_login_failure_ip(fixture, username);
 	assert.strictEqual(resolved_ip, expected_ip, message);
 };
-
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
 
 describe('proxy.cross', () => {
 	// No XFF header — middleware uses the TCP peer (loopback). The harness

@@ -4,7 +4,7 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { wait } from '@fuzdev/fuz_util/async.ts';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import { icon_checkmark } from '@fuzdev/fuz_ui/icons.ts';
 
@@ -12,7 +12,6 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import DiskfileContextmenuHarness from './DiskfileContextmenuHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
@@ -23,6 +22,7 @@ import {
 	seed_diskfile
 } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
@@ -33,7 +33,6 @@ const cleanups: Array<() => void> = [];
 // jsdom has no `ResizeObserver`, which the menu's size bindings use
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
@@ -46,21 +45,8 @@ afterEach(() => {
 const add_diskfile = (path: string, contents: string | null): Promise<Diskfile> =>
 	disk.load(path, contents);
 
-const render = (diskfile: Diskfile): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: DiskfileContextmenuHarness, props: { diskfile } }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = (diskfile: Diskfile): HTMLElement =>
+	mount_in_app(app, cleanups, DiskfileContextmenuHarness, { diskfile }).target;
 
 const open_menu = (target: HTMLElement): void => {
 	const el = target.querySelector('.contextmenu-target');

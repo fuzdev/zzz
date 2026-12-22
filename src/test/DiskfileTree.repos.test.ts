@@ -82,7 +82,6 @@ const registry_info = (focused: Array<DiskfileDirectoryPath>, rev = 1): ProjectI
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = parse_or_throw(DiskfileDirectoryPath, '/zzz/');
 	focus_calls = [];

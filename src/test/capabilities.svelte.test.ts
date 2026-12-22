@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { test, describe, beforeEach, assert, vi } from 'vitest';
+import { test, describe, beforeEach, assert } from 'vitest';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -9,7 +9,6 @@ let app: Frontend;
 
 beforeEach(() => {
 	app = new Frontend();
-	vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 
 describe('Capabilities backend ping status', () => {

@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, afterEach, describe, assert, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 
 import DiskfileView from '#lib/DiskfileView.svelte';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
@@ -11,7 +11,6 @@ import { EditorTab } from '#lib/editor_tab.svelte.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { create_reactive_props } from './reactive_test_helpers.svelte.ts';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import {
@@ -20,6 +19,7 @@ import {
 	type FakeDisk,
 	seed_diskfile
 } from './diskfile_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 const PATH_A = parse_or_throw(DiskfilePath, '/w/a.txt');
@@ -29,7 +29,6 @@ let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
@@ -92,17 +91,7 @@ describe('identity by path across a replaced cell', () => {
 			diskfile: stale,
 			tab
 		});
-		const target = document.createElement('div');
-		document.body.append(target);
-		const mounted = mount(FrontendContextHarness, {
-			target,
-			props: { app, component: DiskfileView, props }
-		});
-		cleanups.push(() => {
-			void unmount(mounted);
-			target.remove();
-		});
-		flushSync();
+		const { target } = mount_in_app(app, cleanups, DiskfileView, props);
 		const first = target.querySelector('textarea');
 		assert.ok(first);
 		app.diskfiles.remove_by_path(PATH_A);

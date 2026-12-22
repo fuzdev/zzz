@@ -172,13 +172,7 @@ describe('IndexedCollection - Edge Cases', () => {
 			return create_test_item(`item${i}`, number_a, array_a, boolean_a);
 		});
 
-		// Measure time to add all items
-		const start_time = performance.now();
 		collection.add_many(test_batch);
-		const end_time = performance.now();
-
-		// Just log the time, don't make strict assertions as performance varies by environment
-		console.log(`Time to add 100 items with 3 indexes: ${end_time - start_time}ms`);
 
 		// Verify all indexes were created correctly
 		assert.strictEqual(collection.size, 100);
@@ -194,11 +188,7 @@ describe('IndexedCollection - Edge Cases', () => {
 
 		// Test removing half of the items
 		const to_remove = test_batch.slice(0, 50).map((item) => item.id);
-		const remove_start = performance.now();
 		collection.remove_many(to_remove);
-		const remove_end = performance.now();
-
-		console.log(`Time to remove 50 items: ${remove_end - remove_start}ms`);
 		assert.strictEqual(collection.size, 50);
 	});
 

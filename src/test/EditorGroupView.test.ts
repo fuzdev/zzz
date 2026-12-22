@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
-import { flushSync, mount, tick, unmount } from 'svelte';
+import { flushSync, tick } from 'svelte';
 
 import EditorGroupView from '#lib/EditorGroupView.svelte';
 import { DISKFILE_DETAILS_DRAWER_ID } from '#lib/DiskfileDetailsDrawer.svelte';
@@ -12,10 +12,10 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { to_file_tab_address } from '#lib/tab_address.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests, to_visible_text } from './test_helpers.ts';
 import { install_fake_disk, type FakeDisk, seed_diskfile } from './diskfile_test_helpers.ts';
 import { ResizeObserverStub } from './diskfile_tree_test_helpers.ts';
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * An editor group: its header — the tabs, then the details toggle for the
@@ -36,23 +36,12 @@ let app: Frontend;
 let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
-// jsdom has no Web Animations, which Svelte transitions use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+let restore_animate: () => void;
 
 // jsdom has no `ResizeObserver`, which the file explorer's list uses
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	Element.prototype.animate = animate_stub;
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 	// a backend with a filesystem, so a file tab shows its file
@@ -70,30 +59,13 @@ afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	restore_animate();
 });
 
 const write_file = (path: string, contents: string): Promise<Diskfile> => disk.load(path, contents);
 
-const render = () => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component: EditorGroupView, props: { group: app.editor.active_group } }
-	});
-	flushSync();
-	cleanups.push(() => {
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	});
-	return target;
-};
+const render = () =>
+	mount_in_app(app, cleanups, EditorGroupView, { group: app.editor.active_group }).target;
 
 const details_button = (target: HTMLElement): HTMLButtonElement | null =>
 	target.querySelector<HTMLButtonElement>(`button[aria-controls="${DISKFILE_DETAILS_DRAWER_ID}"]`);

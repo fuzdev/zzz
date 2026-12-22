@@ -2,7 +2,6 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, describe, beforeEach, afterEach, assert, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
 
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -10,9 +9,9 @@ import DiskfilePickerDialog, {
 	create_diskfile_picker_sorters
 } from '#lib/DiskfilePickerDialog.svelte';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { ResizeObserverStub, write_diskfile } from './diskfile_tree_test_helpers.ts';
+import { mount_in_app } from './mount_test_helpers.ts';
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');
 
@@ -115,20 +114,9 @@ describe('the dialog', () => {
 	test('its rows are options Tab passes over, the filter input keeping the focus', () => {
 		write_diskfile(app, '/w/a.md');
 		write_diskfile(app, '/w/b.md');
-		const target = document.createElement('div');
-		document.body.append(target);
-		const mounted = mount(FrontendContextHarness, {
-			target,
-			props: {
-				app,
-				component: DiskfilePickerDialog,
-				props: { show: true, onpick: () => undefined }
-			}
-		});
-		flushSync();
-		cleanups.push(() => {
-			void unmount(mounted);
-			target.remove();
+		mount_in_app(app, cleanups, DiskfilePickerDialog, {
+			show: true,
+			onpick: () => undefined
 		});
 		const rows = Array.from(
 			document.querySelectorAll<HTMLElement>('[role="option"] [role="button"]')

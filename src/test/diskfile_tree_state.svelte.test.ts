@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { test, beforeEach, describe, assert, vi } from 'vitest';
+import { test, beforeEach, describe, assert } from 'vitest';
 
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -264,7 +264,6 @@ describe('DiskfileTreeState', () => {
 	let app: Frontend;
 
 	beforeEach(() => {
-		vi.spyOn(console, 'log').mockImplementation(() => undefined);
 		app = monkeypatch_zzz_for_tests(new Frontend());
 		app.zzz_dir = '/w/';
 	});

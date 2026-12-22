@@ -1081,10 +1081,7 @@ describe('EditorGroup', () => {
 			assert.strictEqual(tabs.items.size, 2);
 		});
 
-		test('can handle many tabs efficiently', () => {
-			// Create 10 tabs
-			const start_time = performance.now();
-
+		test('closes many tabs at once, each kept as recently closed', () => {
 			const tab_count = 10;
 			const created_tabs = [];
 
@@ -1098,28 +1095,9 @@ describe('EditorGroup', () => {
 			// Verify all tabs were created
 			assert.strictEqual(tabs.items.size, tab_count);
 
-			// Time some operations to ensure they're reasonably fast
-			const start_reorder = performance.now();
 			tabs.move_tab(created_tabs[0]!.address, null);
-			const reorder_time = performance.now() - start_reorder;
 
-			// Close all tabs
-			const start_close = performance.now();
 			tabs.close_all_tabs();
-			const close_time = performance.now() - start_close;
-
-			// Total time
-			const total_time = performance.now() - start_time;
-
-			// Log times for performance analysis
-			console.log(`Performance metrics for ${tab_count} tabs:
-			- Creation: ${start_reorder - start_time}ms
-			- Reorder: ${reorder_time}ms
-			- Close all: ${close_time}ms
-			- Total: ${total_time}ms`);
-
-			// These aren't strict assertions since timing depends on the environment
-			// Just ensure operations complete in a reasonable time
 			assert.strictEqual(tabs.items.size, 0);
 			assert.strictEqual(tabs.recently_closed_tabs.length, tab_count);
 		});

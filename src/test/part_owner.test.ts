@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach } from 'vitest';
-import { flushSync, mount, unmount, type Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 
 import PartView from '#lib/PartView.svelte';
 import TurnView from '#lib/TurnView.svelte';
@@ -11,49 +11,24 @@ import { Part } from '#lib/part.svelte.ts';
 import { Thread } from '#lib/thread.svelte.ts';
 import { DiskfilePath } from '#lib/diskfile_types.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 let app: Frontend;
-let cleanup: (() => void) | null = null;
-
-// jsdom has no Web Animations, which Svelte transitions (the confirm popover's) use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+const cleanups: Array<() => void> = [];
+let restore_animate: () => void;
 
 beforeEach(() => {
-	Element.prototype.animate = animate_stub;
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 });
 afterEach(() => {
-	cleanup?.();
-	cleanup = null;
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	for (const cleanup of cleanups.splice(0)) cleanup();
+	restore_animate();
 });
 
-const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, { target, props: { app, component, props } });
-	flushSync();
-	cleanup = () => {
-		void unmount(mounted);
-		target.remove();
-	};
-	return target;
-};
+const render = (component: Component<any>, props: Record<string, unknown>): HTMLElement =>
+	mount_in_app(app, cleanups, component, props).target;
 
 const find_remove_button = (target: HTMLElement): HTMLButtonElement | null =>
 	target.querySelector('button[title^="remove part"]');

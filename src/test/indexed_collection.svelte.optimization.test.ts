@@ -140,17 +140,11 @@ describe('IndexedCollection - Optimization Tests', () => {
 			]
 		});
 
-		// Test batch add performance
-		const start_time = performance.now();
-
 		const items = Array.from({ length: 100 }, (_, i) =>
 			create_item(`string_a${i}`, i % 5 === 0 ? 'string_b1' : 'string_b2', [], i)
 		);
 
 		collection.add_many(items);
-
-		const end_time = performance.now();
-		const batch_time = end_time - start_time;
 
 		// Verify onadd was called for each item
 		assert.strictEqual(onadd_spy.mock.calls.length, 100);
@@ -159,8 +153,6 @@ describe('IndexedCollection - Optimization Tests', () => {
 		onadd_spy.mockClear();
 
 		// Test individual adds
-		const individual_start = performance.now();
-
 		const more_items = Array.from({ length: 100 }, (_, i) =>
 			create_item(`string_a${i + 100}`, i % 5 === 0 ? 'string_b1' : 'string_b2', [], i + 100)
 		);
@@ -169,15 +161,8 @@ describe('IndexedCollection - Optimization Tests', () => {
 			collection.add(item);
 		}
 
-		const individual_end = performance.now();
-		const individual_time = individual_end - individual_start;
-
 		// Verify onadd was called for each item
 		assert.strictEqual(onadd_spy.mock.calls.length, 100);
-
-		// This test is somewhat approximative but helps validate the efficiency
-		// We're not making a strict assertion on performance as it can vary between environments
-		console.log(`Batch add: ${batch_time}ms, Individual adds: ${individual_time}ms`);
 	});
 
 	test('memory usage with large datasets', () => {

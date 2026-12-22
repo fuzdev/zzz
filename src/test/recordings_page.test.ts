@@ -25,7 +25,6 @@ let target: HTMLElement;
 let mounted: ReturnType<typeof mount> | null;
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = '/w/';
 	disk = install_fake_disk(app, '/w/');

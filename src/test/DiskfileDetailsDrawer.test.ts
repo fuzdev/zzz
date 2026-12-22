@@ -3,7 +3,7 @@
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { wait } from '@fuzdev/fuz_util/async.ts';
-import { createRawSnippet, flushSync, mount, unmount, type Component } from 'svelte';
+import { createRawSnippet, flushSync, type Component } from 'svelte';
 
 import DiskfileDetailsDrawer from '#lib/DiskfileDetailsDrawer.svelte';
 import DiskfileAudioView from '#lib/DiskfileAudioView.svelte';
@@ -15,9 +15,9 @@ import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import { SerializableDisknode } from '#lib/diskfile_types.ts';
 
-import FrontendContextHarness from './FrontendContextHarness.svelte';
 import { monkeypatch_zzz_for_tests } from './test_helpers.ts';
 import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test_helpers.ts';
+import { stub_element_animate, mount_in_app } from './mount_test_helpers.ts';
 
 /**
  * Every file view's details sit in one drawer, which follows the app-wide
@@ -31,56 +31,24 @@ let app: Frontend;
 let disk: FakeDisk;
 const cleanups: Array<() => void> = [];
 
-// jsdom has no Web Animations, which Svelte transitions use
-const animate_original = Element.prototype.animate as Element['animate'] | undefined;
-const animate_stub = function (this: Element): Animation {
-	const animation = {
-		onfinish: null as (() => void) | null,
-		cancel: () => {},
-		finished: Promise.resolve()
-	};
-	queueMicrotask(() => animation.onfinish?.());
-	return animation as unknown as Animation;
-};
+let restore_animate: () => void;
 
 beforeEach(() => {
-	Element.prototype.animate = animate_stub;
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	restore_animate = stub_element_animate();
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	disk = install_fake_disk(app, SOURCE_DIR);
 });
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	vi.restoreAllMocks();
-	if (animate_original) {
-		Element.prototype.animate = animate_original;
-	} else {
-		delete (Element.prototype as Partial<Element>).animate;
-	}
+	restore_animate();
 });
 
 const write_file = (path: string, contents: string | null): Promise<Diskfile> =>
 	disk.load(path, contents);
 
-const render = (component: Component<any>, props: Record<string, unknown>) => {
-	const target = document.createElement('div');
-	document.body.append(target);
-	const mounted = mount(FrontendContextHarness, {
-		target,
-		props: { app, component, props: with_file_tab(app, props) }
-	});
-	flushSync();
-	let destroyed = false;
-	const destroy = (): void => {
-		if (destroyed) return;
-		destroyed = true;
-		void unmount(mounted);
-		target.remove();
-		flushSync();
-	};
-	cleanups.push(destroy);
-	return { target, destroy };
-};
+const render = (component: Component<any>, props: Record<string, unknown>) =>
+	mount_in_app(app, cleanups, component, with_file_tab(app, props));
 
 const render_drawer = () =>
 	render(DiskfileDetailsDrawer, {

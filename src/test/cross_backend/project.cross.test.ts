@@ -16,18 +16,12 @@ import { dirname, join } from 'node:path';
 import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert, onTestFinished } from 'vitest';
-import { inject_backend_handle } from '@fuzdev/fuz_app/testing/cross_backend/provided_context.ts';
-import { default_cross_process_setup } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
-import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { create_ws_transport } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import { is_notification } from '@fuzdev/fuz_app/testing/transports/ws_client.ts';
 
 import { ERROR_PROJECT_NOT_OPEN } from '#lib/project_helpers.ts';
 
 import { parse_snapshot_files } from '../diskfile_test_helpers.ts';
-
-const handle = inject_backend_handle();
-const setup_test = default_cross_process_setup(handle);
+import { call, handle, open_ws, setup_test, type CrossFixture } from './zzz_cross_helpers.ts';
 
 const remove_dir = async (path: string): Promise<void> => {
 	await rm(path, { recursive: true, force: true });
@@ -48,7 +42,7 @@ const create_tmp_project = async (label: string): Promise<string> => {
 
 /**
  * `chmod 000` `path`, returning whether the OS enforces it — it doesn't for
- * root, and the caller then has nothing to check. The caller restores the
+ * root, and the caller then skips. The caller restores the
  * mode (`chmod 0o755`) before cleanup.
  */
 const lock_dir = async (path: string): Promise<boolean> => {
@@ -63,17 +57,6 @@ const lock_dir = async (path: string): Promise<boolean> => {
 
 const zzz_dir = handle.config.env.PUBLIC_ZZZ_DIR!;
 const scoped_dir = handle.config.env.PUBLIC_ZZZ_SCOPED_DIRS!;
-
-type CrossFixture = Awaited<ReturnType<typeof setup_test>>;
-
-const call = (fixture: CrossFixture, method: string, params?: Record<string, unknown>) =>
-	rpc_call({
-		app: fixture.transport,
-		path: handle.config.rpc_path,
-		method,
-		params,
-		headers: fixture.create_session_headers()
-	});
 
 /** Open the project holding `path` and return the daemon's canonical root. */
 const open_project = async (fixture: CrossFixture, path: string): Promise<string> => {
@@ -267,7 +250,7 @@ describe('project cross-backend', () => {
 		}
 	});
 
-	test('project_open_skips_unreadable_subdirectories', async () => {
+	test('project_open_skips_unreadable_subdirectories', async (ctx) => {
 		const fixture = await setup_test();
 		const tmp_dir = await create_tmp_project('unreadable_sub');
 		const locked = join(tmp_dir, 'locked');
@@ -277,7 +260,7 @@ describe('project cross-backend', () => {
 			await mkdir(join(tmp_dir, 'open'), { recursive: true });
 			await writeFile(join(tmp_dir, 'a.txt'), 'alpha', 'utf-8');
 			await writeFile(join(tmp_dir, 'open', 'b.txt'), 'beta', 'utf-8');
-			if (!(await lock_dir(locked))) return;
+			if (!(await lock_dir(locked))) return ctx.skip('chmod 000 binds no one running as root');
 
 			const result = result_of(await call(fixture, 'project_open', { path: tmp_dir }), 'open');
 			const files = parse_snapshot_files(result.files);
@@ -295,12 +278,12 @@ describe('project cross-backend', () => {
 		}
 	});
 
-	test('project_open_unreadable_root', async () => {
+	test('project_open_unreadable_root', async (ctx) => {
 		const fixture = await setup_test();
 		const tmp_dir = await create_tmp_project('unreadable_root');
 		try {
 			await writeFile(join(tmp_dir, 'a.txt'), 'alpha', 'utf-8');
-			if (!(await lock_dir(tmp_dir))) return;
+			if (!(await lock_dir(tmp_dir))) return ctx.skip('chmod 000 binds no one running as root');
 
 			const error = error_of(await call(fixture, 'project_open', { path: tmp_dir }), 'open');
 			assert.equal(error.code, -32002);
@@ -481,15 +464,9 @@ describe('project cross-backend', () => {
 
 	test('project_changed_on_open', async () => {
 		const fixture = await setup_test();
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		const tmp_dir = await create_tmp_project('changed_open');
 		try {
-			// Warm-up ping to ensure the connection is registered.
-			await ws.request('ping', undefined);
 			await open_project(fixture, tmp_dir);
 
 			const notification = await ws.wait_for<Record<string, unknown>>(
@@ -512,13 +489,8 @@ describe('project cross-backend', () => {
 		const fixture = await setup_test();
 		const tmp_dir = await create_tmp_project('changed_close');
 		const root = await open_project(fixture, tmp_dir);
-		const ws = await create_ws_transport({
-			base_url: handle.config.base_url,
-			ws_path: handle.config.ws_path,
-			cookies: fixture.transport.cookies()
-		});
+		const ws = await open_ws(fixture);
 		try {
-			await ws.request('ping', undefined);
 			await close_project(fixture, root);
 
 			const notification = await ws.wait_for<Record<string, unknown>>(
@@ -538,13 +510,8 @@ describe('project cross-backend', () => {
 		const tmp_dir = await create_tmp_project('changed_idempotent');
 		try {
 			await open_project(fixture, tmp_dir);
-			const ws = await create_ws_transport({
-				base_url: handle.config.base_url,
-				ws_path: handle.config.ws_path,
-				cookies: fixture.transport.cookies()
-			});
+			const ws = await open_ws(fixture);
 			try {
-				await ws.request('ping', undefined);
 				// the same project opened again: nothing changed, so no broadcast
 				await open_project(fixture, tmp_dir);
 

@@ -44,7 +44,6 @@ const children = createRawSnippet(() => ({ render: () => '<div class="main-conte
 
 beforeEach(() => {
 	vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	// a backend already checked, so the sidebar's views send nothing
 	app.capabilities.backend = {

@@ -18,7 +18,6 @@ const NONE = parse_or_throw(DiskfilePath, '/w/none.md');
 let app: Frontend;
 
 beforeEach(() => {
-	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	app = monkeypatch_zzz_for_tests(new Frontend());
 	app.zzz_dir = SOURCE_DIR;
 	write_diskfile(app, MD);
