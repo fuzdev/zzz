@@ -16,21 +16,14 @@
 
 use std::path::Path;
 
-use fuz_testing::{TestEngine, TestingDbOptions, assert_schema_description};
-use zzz_server::ZZZ_MIGRATION_NAMESPACES;
+use fuz_testing::assert_schema_description;
 
-/// The chain `zzzd` runs, no scratch DDL, on PostgreSQL alone.
-const DB: TestingDbOptions<'static> = TestingDbOptions {
-    suite: "zzz_server",
-    migrations: ZZZ_MIGRATION_NAMESPACES,
-    setup_sql: None,
-    engine: TestEngine::Postgres,
-};
+use crate::common::DB;
 
 #[tokio::test]
 #[ignore = "postgres-only: describes the schema from PostgreSQL's catalogs"]
 async fn the_schema_is_the_committed_description() {
-    let db = DB.open().await;
+    let db = DB.postgres_only().open().await;
     assert_schema_description(
         &db,
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("schema_description.txt"),

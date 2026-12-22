@@ -9,18 +9,11 @@
 use fuz_auth::AUTH_COLUMN_PROJECTIONS;
 use fuz_auth::account_queries::query_purge_account;
 use fuz_db::DB_COLUMN_PROJECTIONS;
-use fuz_testing::{TestEngine, TestingDbOptions, assert_column_projections, seed_account_actor};
-use zzz_server::ZZZ_MIGRATION_NAMESPACES;
+use fuz_testing::{assert_column_projections, seed_account_actor};
 use zzz_server::migrations::ZZZ_COLUMN_PROJECTIONS;
 use zzz_server::workspace_queries::{query_zzz_workspace_get, query_zzz_workspace_upsert};
 
-/// The suites' database: the chain `zzzd` runs, no scratch DDL.
-const DB: TestingDbOptions<'static> = TestingDbOptions {
-    suite: "zzz_server",
-    migrations: ZZZ_MIGRATION_NAMESPACES,
-    setup_sql: None,
-    engine: TestEngine::Any,
-};
+use crate::common::DB;
 
 /// Every live table is a `*_COLUMNS` const naming exactly its live columns,
 /// or a reasoned exemption — a new zzz table fails here until it's

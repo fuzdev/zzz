@@ -48,13 +48,12 @@ libc.workspace = true
 nix.workspace = true
 
 [dev-dependencies]
-# Dev-only: the spine's shared request-reads census
-# (`fuz_testing`'s `assert_*` census checks) behind `tests/request_reads_census.rs`.
+# Dev-only: the spine's test databases and its shared census and schema checks.
 # A dev-dependency never reaches the `zzzd` binary, and `cargo xtask
 # check-release` walks runtime edges only.
 fuz_testing.workspace = true
 # Re-declare fuz_http (already a normal dep) with the test-only
-# `GatedRouter::into_router_for_testing`, so the router tests can drive the
+# `GatedRouter::send_for_testing`, so the router tests can drive the
 # composed router in-process. Enabled from a dev-dependency it stays out of
 # every build that compiles no tests; `cargo xtask check-release` refuses it on
 # a normal edge.

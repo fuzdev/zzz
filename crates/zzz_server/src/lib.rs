@@ -173,8 +173,8 @@ const WS_OPTIONS: fuz_actions::ActionWsOptions = fuz_actions::ActionWsOptions {
 /// over [`handlers::App`] — extra specs folded in after the standard zzz set.
 ///
 /// Production passes `None`; the `testing_zzz_server` binary passes `Some(_)`
-/// to inject `_testing_reset` and `_testing_drain_effects`, closing over `fuz_testing` types in its own
-/// process so the production graph stays clean.
+/// to inject its `_testing_*` actions, closing over `fuz_testing` types in its
+/// own process so the production graph stays clean.
 pub type ExtraActionSpecsFactory = fuz_actions::ExtraActionSpecsFactory<handlers::App>;
 
 /// The name zzz's sentinels carry (`zzz_server listening on …`).
@@ -632,7 +632,7 @@ pub struct Config {
     /// Unset/empty → no XFF trust → `client_ip` falls back to the TCP
     /// peer IP on every request. Set when running behind a reverse
     /// proxy so login rate-limit keys and `audit_log.ip` reflect the
-    /// originating client. Parsed eagerly in `run()`; invalid entries
+    /// originating client. Parsed eagerly in `run_app`; invalid entries
     /// fail startup.
     pub trusted_proxies: Option<String>,
     /// The local tools found at boot (`ffmpeg`, whisper.cpp and its model).

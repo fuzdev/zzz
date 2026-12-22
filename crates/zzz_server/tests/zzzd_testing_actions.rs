@@ -17,11 +17,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use fuz_testing::{TestEngine, TestingDbOptions};
+use fuz_testing::{TestDir, TestEngine, TestingDbOptions};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -36,27 +35,6 @@ const DB: TestingDbOptions<'static> = TestingDbOptions {
 
 /// How long the daemon may take to answer `/health`: a bound on a hang only.
 const BOOT_DEADLINE: Duration = Duration::from_secs(60);
-
-/// A fresh directory as the daemon's home, removed when the guard drops.
-struct TempHome(PathBuf);
-
-impl TempHome {
-    fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "zzzd_testing_actions_{}_{}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(std::fs::canonicalize(dir).unwrap())
-    }
-}
-
-impl Drop for TempHome {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// The daemon, killed and reaped when the guard drops.
 struct Daemon(Child);
@@ -110,15 +88,16 @@ async fn rpc(port: u16, method: &str, params: &Value) -> Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn zzzd_mounts_no_testing_action_even_with_the_old_flag_set() {
     let db = DB.open().await;
-    let home = TempHome::new();
+    let scratch = TestDir::new("zzzd_testing_actions");
+    let home = std::fs::canonicalize(scratch.path()).unwrap();
     let port = free_port();
-    let log_path = home.0.join("zzzd.log");
+    let log_path = home.join("zzzd.log");
     let log = std::fs::File::create(&log_path).unwrap();
     let child = Command::new(env!("CARGO_BIN_EXE_zzzd"))
-        .current_dir(&home.0)
+        .current_dir(&home)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .env("HOME", &home.0)
+        .env("HOME", &home)
         .env("NO_COLOR", "1")
         .env("DATABASE_URL", db.url())
         .env(
@@ -126,7 +105,7 @@ async fn zzzd_mounts_no_testing_action_even_with_the_old_flag_set() {
             "testing-actions-test-cookie-key-0123456789abcdef",
         )
         .env("FUZ_ALLOWED_ORIGINS", format!("http://localhost:{port}"))
-        .env("PUBLIC_ZZZ_DIR", home.0.join("app"))
+        .env("PUBLIC_ZZZ_DIR", home.join("app"))
         .env("ZZZ_ENABLE_TEST_ACTIONS", "1")
         .args(["--port", &port.to_string()])
         .stdout(Stdio::null())

@@ -156,13 +156,10 @@ impl DaemonInfo {
     }
 }
 
-/// `~/.zzz` — the daemon home and CLI state directory. Errors if `$HOME` is
-/// unset.
+/// `~/.zzz` — the daemon home and CLI state directory, under the home
+/// `zzz_server` resolves too ([`fuz_sys::home_dir`]).
 pub fn zzz_dir() -> Result<PathBuf, CliError> {
-    let home = std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .ok_or(CliError::HomeUnset)?;
-    Ok(PathBuf::from(home).join(".zzz"))
+    Ok(fuz_sys::home_dir()?.join(".zzz"))
 }
 
 /// `~/.zzz`, which must exist (`zzz init` creates it).

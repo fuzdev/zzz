@@ -2,44 +2,23 @@
 //!
 //! **NEVER ship this in a release.** The binary wires
 //! [`fuz_testing::TestingArgon2idHasher`] in place of
-//! [`fuz_auth::Argon2idHasher`] so cross-process integration tests get
-//! ~1-5 ms argon2 feedback instead of production's ~30-50 ms, and
-//! registers the `_testing_reset` RPC action from
-//! [`fuz_testing::create_testing_reset_action_spec`] so per-test fixtures
-//! can opt into a fresh auth-table + domain-state reset between cases, and
-//! `_testing_drain_effects` from
-//! [`fuz_testing::create_testing_drain_effects_action_spec`], the barrier
-//! that awaits in-flight fire-and-forget audit writes (a signup's, a
-//! failure audit, a WebSocket mutation's) before a test reads the audit log;
-//! `_testing_db_invariants` from
-//! [`fuz_testing::create_testing_db_invariants_action_spec`], which answers
-//! the rows breaking an auth-schema invariant, checked after every test; and
-//! `_testing_action_manifest` from
-//! [`fuz_testing::create_testing_action_manifest_action_spec`], over every
-//! spec mounted before it (through `run_app`'s `final_action_specs_factory`);
-//! and `_testing_flood_notifications` from
-//! [`fuz_testing::create_testing_flood_notifications_action_spec`], which
-//! queues notifications onto the caller's own socket; and the readers and
-//! seam the spine's conformance suites drive: `_testing_credential_read`
-//! ([`fuz_testing::create_testing_credential_read_action_spec`]),
-//! `_testing_origin_check`
-//! ([`fuz_testing::create_testing_origin_check_action_spec`]) and
-//! `_testing_shorten_credential_expiry`
-//! ([`fuz_testing::create_testing_shorten_credential_expiry_action_spec`]),
-//! the credential-deadline close. Every other `_testing_*`
-//! action is mounted through `run_app`'s `extra_action_specs_factory`, all
-//! behind the daemon-token gate; `zzzd` mounts none.
-//! The drain is a real barrier because every spine audit emitter tracks its
-//! in-flight writes.
+//! `fuz_auth::Argon2idHasher` so cross-process integration tests get
+//! ~1-5 ms argon2 feedback instead of production's ~30-50 ms, and mounts the
+//! `_testing_*` actions the shared suites drive, all behind the daemon-token
+//! gate: [`fuz_testing::testing_standard_specs`]' set through `run_app`'s
+//! `extra_action_specs_factory`, and `_testing_action_manifest`, over every
+//! spec mounted before it, through `final_action_specs_factory`. `zzzd` mounts
+//! none.
+//!
 //! Three layered guardrails keep this from leaking into production:
 //!
 //! 1. The `testing_` prefix is enforced by `fuz_release`'s manifest
 //!    filter (`is_test_binary_name` rejects any binary name starting
 //!    with `testing_`).
 //! 2. `cargo xtask check-release` walks `cargo metadata` and asserts
-//!    no production binary's package depends on `fuz_testing`. The
-//!    `testing_zzz_server` crate is a separate package, so the
-//!    sibling `zzz_server` package stays clean of `fuz_testing`.
+//!    no production binary's package has a runtime dependency on
+//!    `fuz_testing`. This crate is a separate package, so the sibling
+//!    `zzz_server` has it as a dev-dependency only.
 //! 3. `TestingArgon2idHasher::new` logs `WARN: test-mode argon2 hasher
 //!    active` at construction — a sentinel for log-scraping audits.
 //!
@@ -102,10 +81,7 @@ async fn main() -> ExitCode {
     // `<zzz_dir>/run/daemon_token` — and there is a single source of truth for
     // the directory. A dedicated `*_DAEMON_TOKEN_DIR` var would be a second one
     // that has to agree with `PUBLIC_ZZZ_DIR` or the harness silently reads a
-    // token from the wrong tree. The `_from_env` "unset → behave like
-    // production" affordance buys nothing here either: `_testing_reset` always
-    // needs the credential, so a failed init is a hard misconfiguration that
-    // exits here.
+    // token from the wrong tree.
     let zzz_dir = match zzz_server::ensure_zzz_dir_from_env() {
         Ok(dir) => dir,
         Err(e) => return fuz_sys::cli::report_failure(&e, e.hint(), e.exit_code()),

@@ -11,9 +11,9 @@ pub enum CliError {
     /// I/O operation failed.
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
-    /// `$HOME` is unset, so the `~/.zzz` state directory can't be resolved.
-    #[error("$HOME is not set")]
-    HomeUnset,
+    /// No usable home, so the `~/.zzz` state directory can't be resolved.
+    #[error("can't resolve the home directory")]
+    Home(#[from] fuz_sys::HomeDirError),
     /// `~/.zzz` does not exist yet — the user hasn't run `zzz init`.
     #[error("zzz is not initialized")]
     NotInitialized,
@@ -185,7 +185,7 @@ impl CliError {
         match self {
             // Config/environment problems use 2 (matches fuz); everything
             // else is a generic 1.
-            Self::HomeUnset
+            Self::Home(_)
             | Self::NotInitialized
             | Self::MissingEnv { .. }
             | Self::InvalidConfig(_)
@@ -218,7 +218,7 @@ impl CliError {
     #[must_use]
     pub const fn hint(&self) -> Option<&'static str> {
         match self {
-            Self::HomeUnset => Some("set the $HOME environment variable"),
+            Self::Home(_) => Some("set $HOME to an absolute path"),
             Self::NotInitialized => Some("run `zzz init` first"),
             Self::MissingEnv { .. } => {
                 Some("set them in ~/.zzz/.env (`zzz init` writes a template if it's missing)")

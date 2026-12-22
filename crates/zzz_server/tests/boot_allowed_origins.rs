@@ -9,50 +9,26 @@
 //! past the list are pointed at a port nothing listens on.
 
 #![expect(
-    clippy::unwrap_used,
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-use std::path::PathBuf;
 use std::process::{Command, Output};
 
-/// A fresh directory for one test, removed when the guard drops.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "zzz_boot_origins_{label}_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use fuz_testing::TestDir;
 
 /// Run `zzzd` to its exit with `allowed_origins` as `FUZ_ALLOWED_ORIGINS`
 /// (unset for `None`), every other required value present, and a database URL
 /// nothing answers at.
-fn boot(dir: &TempDir, allowed_origins: Option<&str>) -> Output {
+fn boot(dir: &TestDir, allowed_origins: Option<&str>) -> Output {
     boot_with_flag(dir, allowed_origins, None)
 }
 
 /// [`boot`] with `FUZ_ALLOW_ORIGIN_WILDCARDS` set to `flag` (unset for `None`).
-fn boot_with_flag(dir: &TempDir, allowed_origins: Option<&str>, flag: Option<&str>) -> Output {
+fn boot_with_flag(dir: &TestDir, allowed_origins: Option<&str>, flag: Option<&str>) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_zzzd"));
     command
-        .current_dir(&dir.0)
+        .current_dir(dir.path())
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("NO_COLOR", "1")
@@ -61,7 +37,7 @@ fn boot_with_flag(dir: &TempDir, allowed_origins: Option<&str>, flag: Option<&st
             "SECRET_FUZ_COOKIE_KEYS",
             "boot-origins-test-cookie-key-0123456789abcdef",
         )
-        .env("PUBLIC_ZZZ_DIR", dir.0.join("app"))
+        .env("PUBLIC_ZZZ_DIR", dir.path().join("app"))
         // a port nothing is asked to bind: boot ends first
         .args(["--port", "4479"]);
     if let Some(value) = allowed_origins {
@@ -84,7 +60,7 @@ fn stdout(output: &Output) -> String {
 /// A refused list: exit 2 (configuration), the message on stderr, and nothing
 /// done first.
 fn assert_refused(label: &str, allowed_origins: Option<&str>, expected: &[&str]) {
-    let dir = TempDir::new(label);
+    let dir = TestDir::new(&format!("zzz_boot_origins_{label}"));
     let output = boot(&dir, allowed_origins);
     let message = stderr(&output);
     assert_eq!(
@@ -100,7 +76,7 @@ fn assert_refused(label: &str, allowed_origins: Option<&str>, expected: &[&str])
         assert!(message.contains(part), "{allowed_origins:?}: {message}");
     }
     assert!(
-        !dir.0.join("app").exists(),
+        !dir.path().join("app").exists(),
         "{allowed_origins:?}: refused before the app directory is created"
     );
 }
@@ -157,7 +133,7 @@ fn assert_reaches_the_database(output: &Output, label: &str) {
 
 #[test]
 fn an_exact_list_boots_without_a_warning() {
-    let dir = TempDir::new("exact");
+    let dir = TestDir::new("zzz_boot_origins_exact");
     let output = boot(&dir, Some("http://localhost:5460, http://127.0.0.1:4460"));
     assert_reaches_the_database(&output, "exact");
     let log = stdout(&output);
@@ -169,7 +145,7 @@ const WILDCARD_LIST: &str = "http://localhost:5460, http://localhost:*, https://
 #[test]
 fn a_wildcard_entry_refuses_the_boot_without_the_opt_in() {
     for (label, flag) in [("wildcard_unset", None), ("wildcard_false", Some("false"))] {
-        let dir = TempDir::new(label);
+        let dir = TestDir::new(&format!("zzz_boot_origins_{label}"));
         let output = boot_with_flag(&dir, Some(WILDCARD_LIST), flag);
         let message = stderr(&output);
         assert_eq!(output.status.code(), Some(2), "{label}: {message}");
@@ -199,7 +175,7 @@ fn a_wildcard_entry_refuses_the_boot_without_the_opt_in() {
 
 #[test]
 fn a_wildcard_entry_boots_with_the_opt_in_and_a_warning_saying_what_it_admits() {
-    let dir = TempDir::new("wildcard");
+    let dir = TestDir::new("zzz_boot_origins_wildcard");
     let output = boot_with_flag(&dir, Some(WILDCARD_LIST), Some("true"));
     assert_reaches_the_database(&output, "wildcard");
     let log = stdout(&output);
@@ -223,7 +199,7 @@ fn a_wildcard_entry_boots_with_the_opt_in_and_a_warning_saying_what_it_admits() 
 #[test]
 fn a_malformed_opt_in_refuses_the_boot() {
     for value in ["", "1", "TRUE", "yes"] {
-        let dir = TempDir::new("flag");
+        let dir = TestDir::new("zzz_boot_origins_flag");
         let output = boot_with_flag(&dir, Some("http://localhost:5460"), Some(value));
         let message = stderr(&output);
         assert_eq!(output.status.code(), Some(2), "{value:?}: {message}");
