@@ -34,6 +34,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use fuz_sys::secure_file::load_bounded_file;
 use parking_lot::Mutex;
 use serde::Serialize;
 
@@ -401,10 +402,12 @@ async fn transcribe_with_whisper_cpp(
     .map_err(|e| tool_failure("failed to transcribe", e))?;
 
     let output_path = output_base.with_extension("json");
-    let bytes =
-        blocking(move || read_bounded(&output_path, whisper_cpp::WHISPER_CPP_OUTPUT_MAX_BYTES))
-            .await
-            .map_err(|e| io_failure("read the transcription result", &e))?;
+    let bytes = blocking(move || {
+        load_bounded_file(&output_path, whisper_cpp::WHISPER_CPP_OUTPUT_MAX_BYTES)
+            .map_err(std::io::Error::other)
+    })
+    .await
+    .map_err(|e| io_failure("read the transcription result", &e))?;
     let output = whisper_cpp::parse_output(&bytes).map_err(JobFailure::new)?;
     Ok(Recognized {
         version,
@@ -539,20 +542,6 @@ fn hash_model(path: &Path) -> std::io::Result<String> {
         .get_or_insert_with(HashMap::new)
         .insert(stamp, hash.clone());
     Ok(hash)
-}
-
-/// Read a file of at most `max_bytes`.
-fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
-    let file = std::fs::File::open(path)?;
-    let len = file.metadata()?.len();
-    if len > max_bytes {
-        return Err(std::io::Error::other(format!(
-            "the file is {len} bytes, over the {max_bytes} limit"
-        )));
-    }
-    let mut bytes = Vec::new();
-    file.take(max_bytes).read_to_end(&mut bytes)?;
-    Ok(bytes)
 }
 
 fn io_failure(step: &str, error: &std::io::Error) -> JobFailure {
@@ -729,8 +718,6 @@ mod tests {
         std::fs::write(&path, b"hello, again").unwrap();
         assert_ne!(hash_model(&path).unwrap(), first);
 
-        assert!(read_bounded(&path, 4).is_err());
-        assert_eq!(read_bounded(&path, 64).unwrap(), b"hello, again");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

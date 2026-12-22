@@ -686,21 +686,6 @@ fn env_non_empty(get: EnvGet<'_>, name: &str) -> Option<String> {
     non_empty(get(name))
 }
 
-/// Parse a port from `--port` or `ZZZ_PORT` (named by `source`).
-///
-/// # Errors
-///
-/// The reason, naming `source`, for anything but an integer in `1..=65535` —
-/// an invalid port refuses to boot rather than falling back to the default.
-fn parse_port(source: &str, value: &str) -> Result<u16, String> {
-    value
-        .trim()
-        .parse::<u16>()
-        .ok()
-        .filter(|&port| port != 0)
-        .ok_or_else(|| format!("invalid {source} {value:?}: expected a port in 1..=65535"))
-}
-
 fn non_empty(value: Option<String>) -> Option<String> {
     value.filter(|v| !v.trim().is_empty())
 }
@@ -1150,7 +1135,10 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<CliArgs, A
             let value = value
                 .to_str()
                 .ok_or_else(|| ArgsError::Invalid("--port is not valid UTF-8".to_owned()))?;
-            parsed.port = Some(parse_port("--port", value).map_err(ArgsError::Invalid)?);
+            parsed.port = Some(
+                fuz_http::parse_port_var("--port", value)
+                    .map_err(|e| ArgsError::Invalid(e.to_string()))?,
+            );
         } else {
             if value.is_empty() {
                 return Err(ArgsError::Invalid(
@@ -1194,7 +1182,7 @@ fn parse_config_from_vars(
     if port.is_none()
         && let Some(val) = env_non_empty(get, "ZZZ_PORT")
     {
-        port = Some(parse_port("ZZZ_PORT", &val).map_err(StartupError::Config)?);
+        port = Some(fuz_http::parse_port_var("ZZZ_PORT", &val)?);
     }
     if static_dir.is_none() {
         static_dir = env_non_empty(get, "ZZZ_STATIC_DIR").map(PathBuf::from);
@@ -1359,15 +1347,16 @@ mod config_paths {
     }
 
     #[test]
-    fn invalid_ports_refuse_to_boot() {
-        assert_eq!(parse_port("--port", "4460").unwrap(), 4460);
-        assert_eq!(parse_port("ZZZ_PORT", " 65535 ").unwrap(), 65535);
-        for bad in ["", "0", "65536", "-1", "44x60", "4460.0"] {
-            match parse_port("ZZZ_PORT", bad) {
-                Err(message) => {
+    fn an_invalid_port_var_refuses_to_boot() {
+        for bad in ["0", "65536", "-1", "44x60", "4460.0"] {
+            let get = |name: &str| (name == "ZZZ_PORT").then(|| bad.to_owned());
+            match parse_config_from_vars(&get, DEFAULT_ADDR, CliArgs::default()) {
+                Err(error) => {
+                    let message = error.to_string();
                     assert!(message.contains("ZZZ_PORT"), "{message}");
+                    assert!(message.contains(&format!("{bad:?}")), "{message}");
                 }
-                other => panic!("{bad:?} should be refused, got {:?}", other.ok()),
+                Ok(_) => panic!("{bad:?} should be refused"),
             }
         }
     }
