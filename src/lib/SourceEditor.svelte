@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import CodeTextarea from '@fuzdev/fuz_code/CodeTextarea.svelte';
+	import { clamp } from '@fuzdev/fuz_util/maths.ts';
 
 	/**
 	 * A basic source editor: fuz_code's `CodeTextarea`, a textarea highlighted
@@ -64,7 +65,7 @@
 	export const place_caret = (offset: number): void => {
 		const el = textarea_el;
 		if (!el) return;
-		const clamped = Math.max(0, Math.min(offset, el.value.length));
+		const clamped = clamp(offset, 0, el.value.length);
 		// browsers scroll a textarea to its caret when it takes focus, not on `setSelectionRange`,
 		// and only as far as it takes - so start from the bottom, and the caret lands on the top row
 		if (document.activeElement === el) el.blur();
@@ -104,7 +105,7 @@
 		if (!(text instanceof Text) || text.length === 0) return null;
 		measure_range ??= document.createRange();
 		if (typeof measure_range.getClientRects !== 'function') return null;
-		const index = Math.max(0, Math.min(Math.floor(offset), text.length - 1));
+		const index = clamp(Math.floor(offset), 0, text.length - 1);
 		measure_range.setStart(text, index);
 		measure_range.setEnd(text, index + 1);
 		const rect = measure_range.getClientRects()[0];

@@ -178,19 +178,9 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 	);
 
 	/**
-	 * Completed pings (for display).
-	 */
-	readonly completed_pings: Array<PingData> = $derived(this.pings.filter((p) => p.completed));
-
-	/**
 	 * Number of pending pings.
 	 */
 	readonly pending_ping_count: number = $derived(this.pings.filter((p) => !p.completed).length);
-
-	/**
-	 * Has pending pings.
-	 */
-	readonly has_pending_pings: boolean = $derived(this.pending_ping_count > 0);
 
 	/**
 	 * Convenience accessor for backend availability.
@@ -203,19 +193,6 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 			: this.backend.status === 'pending'
 				? null
 				: this.backend.status === 'success' && this.backend.data !== null
-	);
-
-	/**
-	 * Convenience accessor for websocket availability.
-	 * `undefined` means uninitialized, `null` means loading/checking.
-	 * boolean indicates if the socket is actively connected.
-	 */
-	readonly websocket_available: boolean | null | undefined = $derived(
-		this.websocket.data === undefined
-			? undefined
-			: this.websocket.status === 'pending'
-				? null
-				: this.websocket.status === 'success'
 	);
 
 	/**
@@ -341,19 +318,5 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 				updated: Date.now()
 			};
 		}
-	}
-
-	/**
-	 * Reset just the backend capability to uninitialized state.
-	 */
-	reset_backend(): void {
-		this.backend = {
-			name: 'backend',
-			data: undefined,
-			status: 'initial',
-			message_id: null,
-			error_message: null,
-			updated: null
-		};
 	}
 }

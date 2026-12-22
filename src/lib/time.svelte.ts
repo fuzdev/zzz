@@ -4,12 +4,6 @@ import { BROWSER } from 'esm-env';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
-import {
-	format_datetime,
-	format_short_date,
-	format_time,
-	format_timestamp
-} from './time_helpers.ts';
 
 // ticks land this far past each boundary, so a timer firing a hair early
 // (clock adjustments, timer coalescing) still reads the new minute
@@ -63,10 +57,6 @@ export class Time extends Cell<typeof TimeJson> {
 	 */
 	readonly now: SvelteDate = new SvelteDate();
 	readonly now_ms: number = $derived(this.now.getTime());
-	readonly now_timestamp = $derived(format_timestamp(this.now));
-	readonly now_formatted_short_date: string = $derived(format_short_date(this.now));
-	readonly now_formatted_datetime: string = $derived(format_datetime(this.now));
-	readonly now_formatted_time: string = $derived(format_time(this.now));
 
 	/**
 	 * The interval in milliseconds between time updates. Change it with `restart`.

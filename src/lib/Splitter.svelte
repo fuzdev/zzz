@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
+	import { clamp } from '@fuzdev/fuz_util/maths.ts';
 	/*
 
 	An edge between two areas — a pane and the main area, two editor groups: drag it, or focus it
@@ -45,7 +46,7 @@
 	} = $props();
 
 	// whole pixels, as the panes store them
-	const clamp = (value: number): number => Math.min(Math.max(Math.round(value), min), max);
+	const to_size = (value: number): number => clamp(Math.round(value), min, max);
 
 	const KEY_STEP = 16;
 	const KEY_STEP_LARGE = 64;
@@ -56,7 +57,7 @@
 	const to_position = (e: PointerEvent): number => (resizes_height ? e.clientY : e.clientX);
 
 	const resize = (value: number): void => {
-		onresize(clamp(value));
+		onresize(to_size(value));
 	};
 
 	const end_drag = (commit: boolean): void => {
@@ -80,7 +81,7 @@
 
 	const onpointermove = (e: PointerEvent): void => {
 		if (drag?.pointer_id !== e.pointerId) return;
-		const next = clamp(drag.start_size + direction * (to_position(e) - drag.start));
+		const next = to_size(drag.start_size + direction * (to_position(e) - drag.start));
 		if (next === drag.size) return;
 		drag.size = next;
 		onpreview(next);

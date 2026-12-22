@@ -135,18 +135,6 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 	}
 
 	/**
-	 * Removes entry `id`.
-	 *
-	 * @returns whether it existed
-	 */
-	remove_entry(id: Uuid): boolean {
-		const index = this.entries.findIndex((entry) => entry.id === id);
-		if (index === -1) return false;
-		this.entries.splice(index, 1);
-		return true;
-	}
-
-	/**
 	 * Drops the oldest entries until `entries` fits `max_entries` and
 	 * `max_content_length`, sparing the newest saved state and `keep_id`.
 	 */

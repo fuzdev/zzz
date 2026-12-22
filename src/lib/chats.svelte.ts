@@ -14,10 +14,8 @@ import { Chat, ChatJson, type ChatJsonInput } from './chat.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
 import { create_single_index, create_derived_index } from './indexed_collection_helpers.svelte.ts';
-import { to_reordered_list } from './list_helpers.ts';
 import { get_unique_name } from './helpers.ts';
 import { chat_template_defaults } from './config_defaults.ts';
-import type { ChatTemplate } from './chat_template.ts';
 import { cell_json_schema } from './cell_types.ts';
 
 export const ChatsJson = cell_json_schema(
@@ -188,10 +186,6 @@ export class Chats extends Cell<typeof ChatsJson> {
 		this.app.ui.pending_element_to_focus_key = chat_id;
 	}
 
-	reorder_chats(from_index: number, to_index: number): void {
-		this.items.indexes.manual_order = to_reordered_list(this.ordered_items, from_index, to_index);
-	}
-
 	/**
 	 * Toggles the visibility of sort controls in the chats list.
 	 */
@@ -201,16 +195,6 @@ export class Chats extends Cell<typeof ChatsJson> {
 
 	// TODO @many refactor with db
 	chat_templates = $state.raw(chat_template_defaults);
-	get_template_by_id(id: string): ChatTemplate | undefined {
-		return this.chat_templates.find((t) => t.id === id);
-	}
-	get_default_template(): ChatTemplate {
-		const template = this.chat_templates[0];
-		if (!template) {
-			throw new Error('No chat templates available');
-		}
-		return template;
-	}
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 import type { AsyncStatus } from '@fuzdev/fuz_util/async.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 
 import { get_datetime_now } from './datetime.ts';
 import type { Model } from './model.svelte.ts';
@@ -391,7 +392,7 @@ export class Chat extends Cell<typeof ChatJson> {
 				this.name = get_unique_name(response_text, this.app.chats.items_by_name);
 			}
 		} catch (error) {
-			this.#fail_init_name(error instanceof Error ? error.message : String(error), false);
+			this.#fail_init_name(to_error_message(error), false);
 		}
 	}
 

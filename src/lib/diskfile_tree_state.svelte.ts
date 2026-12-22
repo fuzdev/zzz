@@ -3,6 +3,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 import type { Result } from '@fuzdev/fuz_util/result.ts';
+import { clamp } from '@fuzdev/fuz_util/maths.ts';
 
 import type { Frontend } from './frontend.svelte.ts';
 import { DiskfilePath, type DiskfileDirectoryPath } from './diskfile_types.ts';
@@ -1100,7 +1101,7 @@ export class DiskfileTreeState {
 	move_to(index: number, direction: 1 | -1 = 1): void {
 		const { rows } = this;
 		if (!rows.length) return;
-		let i = Math.max(0, Math.min(rows.length - 1, index));
+		let i = clamp(index, 0, rows.length - 1);
 		if (is_diskfile_tree_naming_row(rows[i])) {
 			const past = i + direction;
 			i = past >= 0 && past < rows.length ? past : i - direction;

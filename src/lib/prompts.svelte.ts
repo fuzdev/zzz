@@ -13,7 +13,6 @@ import { Prompt, PromptJson, type PromptJsonInput } from './prompt.svelte.ts';
 import { create_collection_decoder } from './cell_helpers.ts';
 import { IndexedCollection } from './indexed_collection.svelte.ts';
 import { create_single_index, create_derived_index } from './indexed_collection_helpers.svelte.ts';
-import { to_reordered_list } from './list_helpers.ts';
 import type { DiskfilePath } from './diskfile_types.ts';
 import { get_unique_name } from './helpers.ts';
 import { cell_json_schema } from './cell_types.ts';
@@ -168,10 +167,6 @@ export class Prompts extends Cell<typeof PromptsJson> {
 	 */
 	show(prompt_id: Uuid, permanent = false): void {
 		this.app.intents.tab_open({ tab: { kind: 'view', view: 'prompts', id: prompt_id }, permanent });
-	}
-
-	reorder_prompts(from_index: number, to_index: number): void {
-		this.items.indexes.manual_order = to_reordered_list(this.ordered_items, from_index, to_index);
 	}
 
 	/**

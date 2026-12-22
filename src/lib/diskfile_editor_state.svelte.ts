@@ -360,7 +360,6 @@ export class DiskfileEditorState {
 	readonly can_clear_history = $derived(this.saved_history_entries.length > 1);
 	readonly can_clear_unsaved_edits = $derived(this.unsaved_history_entries.length > 0);
 
-	readonly unsaved_entry_ids = $derived(this.unsaved_history_entries.map((entry) => entry.id));
 	readonly content_matching_entry_ids: Array<Uuid> = $derived(
 		this.content_history
 			.filter((entry) => entry.content === this.current_content)

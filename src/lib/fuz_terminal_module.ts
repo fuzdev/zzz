@@ -18,6 +18,7 @@
 
 import { asset } from '$app/paths';
 import type { AssetPath } from '$app/types';
+import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 
 /** The module's path among the static assets, where `cargo xtask ghostty-vt` installs it. */
 export const FUZ_TERMINAL_MODULE_ASSET = 'fuz_terminal/ghostty-vt.wasm';
@@ -105,7 +106,7 @@ const load_module = async (
 		response = await deps.fetch(url, { signal });
 	} catch (error) {
 		throw new Error(
-			`couldn't fetch the terminal emulator module ${url}: ${error instanceof Error ? error.message : String(error)}`,
+			`couldn't fetch the terminal emulator module ${url}: ${to_error_message(error)}`,
 			{ cause: error }
 		);
 	}

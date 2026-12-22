@@ -14,6 +14,7 @@ import type { WebsocketRpcConnection } from '@fuzdev/fuz_app/actions/transports_
 import type { JsonrpcRequestId } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import { UNKNOWN_ERROR_MESSAGE } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { create_uuid, type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 
 import {
 	DEFAULT_AUTO_RECONNECT,
@@ -184,7 +185,6 @@ export class Socket implements WebsocketRpcConnection {
 	readonly will_reconnect: boolean = $derived(this.#client?.will_reconnect ?? false);
 	readonly open: boolean = $derived(this.connected);
 	readonly can_send: boolean = $derived(this.connected);
-	readonly has_queued_messages: boolean = $derived(this.message_queue.length > 0);
 	readonly queued_message_count: number = $derived(this.message_queue.length);
 	readonly failed_message_count: number = $derived(this.failed_messages.size);
 
@@ -393,7 +393,7 @@ export class Socket implements WebsocketRpcConnection {
 				this.#fail_message(message, this.#client.last_send_error?.message ?? 'send returned false');
 			}
 		} catch (error) {
-			this.#fail_message(message, error instanceof Error ? error.message : UNKNOWN_ERROR_MESSAGE);
+			this.#fail_message(message, to_error_message(error, UNKNOWN_ERROR_MESSAGE));
 		}
 	}
 

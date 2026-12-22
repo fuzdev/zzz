@@ -98,7 +98,6 @@ export class Turn extends Cell<typeof TurnJson> {
 	);
 	readonly token_count: number = $derived(estimate_token_count_from_length(this.length));
 
-	readonly raw_content: string | null | undefined = $derived(this.parts[0]?.content);
 	readonly is_content_loaded: boolean = $derived(
 		this.parts.length > 0 && this.parts.every((part) => part.content !== undefined)
 	);
