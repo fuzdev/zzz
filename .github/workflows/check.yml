@@ -7,10 +7,12 @@
 #   ghostty-vt`, which needs Zig) so the `fuz_terminal_wasm` vitest project
 #   runs: `vite.config.ts` fails a CI run without the module rather than
 #   skipping those tests.
-# - `rust` — format, lint, tests, the release dep-graph audit (`cargo xtask
+# - `rust` — format, lint, tests (the DB suites on pglet, in-process, through
+#   `fuz_testing::fresh_test_db`), then the PostgreSQL leg: every DB test
+#   again, the Postgres-only ones included, each in a database of its own on a
+#   Postgres service. Then the release dep-graph audit (`cargo xtask
 #   check-release` — keeps `fuz_testing` and `fuz_audit` off the `zzzd`
-#   release graph), and rustdoc. No PostgreSQL leg: no Rust test here opens a
-#   database (the DB-backed coverage is the cross-backend suites).
+#   release graph), and rustdoc.
 #
 # Not run here: the cross-backend wire-contract suites (`cross_backend_rust`,
 # `_proxy`, `_projects`), which spawn the Rust `zzz_server` and run locally
@@ -145,6 +147,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: zzz_test
+          POSTGRES_PASSWORD: zzz_test
+          POSTGRES_DB: zzz_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     defaults:
       run:
         working-directory: zzz
@@ -206,6 +223,19 @@ jobs:
 
       - name: Test
         run: cargo test --locked --workspace
+
+      # The PostgreSQL leg. `--include-ignored`: every DB test, and the
+      # Postgres-only ones beside them. Each test creates a database of its own
+      # through this server and role and drops it after
+      # (`fuz_testing::fresh_test_db`), so they run in parallel; the service's
+      # user is a superuser, so it has `CREATEDB`. `zzz_server` is the crate
+      # with database tests. `--skip filer::`: the filer's timing-sensitive tests
+      # open no database, and the step above runs them. Quoted: YAML reads a
+      # trailing colon as a mapping.
+      - name: Test (Postgres)
+        env:
+          FUZ_TEST_POSTGRES_URL: postgres://zzz_test:zzz_test@localhost:5432/zzz_test
+        run: 'cargo test --locked -p zzz_server -- --include-ignored --skip filer::'
 
       - name: Release dep-graph audit
         run: cargo xtask check-release

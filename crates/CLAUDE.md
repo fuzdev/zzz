@@ -100,6 +100,7 @@ cargo build --workspace
 cargo clippy -p zzz_server        # workspace lints: pedantic + nursery
 cargo clippy --workspace --all-targets -- -D warnings   # the lint gate: whole workspace, tests included
 cargo test --workspace
+FUZ_TEST_POSTGRES_URL=postgres://localhost/postgres cargo test -p zzz_server -- --include-ignored --skip filer::   # the PostgreSQL leg
 cargo doc --workspace --no-deps --document-private-items   # the doc-link gate (pass = exit code)
 cargo xtask check-release         # audit: no production binary depends on fuz_testing / fuz_audit
 
@@ -136,9 +137,26 @@ configuration.
 ## Gates and censuses
 
 The Rust gates are `cargo fmt --check` on zzz's crates, the clippy line
-above, `cargo test --workspace`, the doc-link gate, and `cargo xtask
-check-release`; the GitHub check workflow's `rust` job runs them over
-sibling `fuz`, `fuz_repos`, and `pglet` checkouts.
+above, `cargo test --workspace`, the PostgreSQL leg, the doc-link gate, and
+`cargo xtask check-release`; the GitHub check workflow's `rust` job runs them
+over sibling `fuz`, `fuz_repos`, and `pglet` checkouts.
+
+**The PostgreSQL leg** runs every database test again on a real server, each
+in a database it creates and drops through `FUZ_TEST_POSTGRES_URL` (a role
+with `CREATEDB`), with the `#[ignore = "postgres-only: …"]` ones that a
+plain `cargo test` skips. It skips the filer's tests, which open no
+database. The workflow names its crates by hand: a crate that gains database
+tests joins its `-p` list.
+
+**The schema description** is such a test: `zzz_server/tests/schema_description.rs`
+holds `zzz_server/schema_description.txt`, every table, constraint, and index
+`zzzd`'s migrations make as PostgreSQL 18 renders them, to a fresh bootstrap.
+After an intentional schema change, regenerate it and read the diff:
+
+```bash
+UPDATE_SCHEMA_DESCRIPTION=1 FUZ_TEST_POSTGRES_URL=postgres://localhost/postgres \
+  cargo test -p zzz_server --test schema_description -- --ignored
+```
 
 **The doc-link gate** is the only command that checks doc links: rustdoc
 lints fire under `cargo doc` alone, never `build`, `test`, or `clippy`. The
