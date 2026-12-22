@@ -196,7 +196,7 @@ checkout without it runs everything else, with a one-line notice that the
 project was skipped; the manifest and load checks that need no module
 (against a manifest fixture) run in `unit`. CI builds the module before
 `gro check`, and with `CI` set a missing module fails the run instead of
-skipping those tests.
+skipping those tests (except a cross-backend run, which has none of them).
 
 ## Commands
 
@@ -1019,6 +1019,11 @@ On a machine without the speech tools:
 ```bash
 ZZZ_TEST_ALLOW_NO_WHISPER=1 npm run test:cross
 ```
+
+CI runs these suites nightly (`.github/workflows/cross-backend.yml`), on
+pglet and then on PostgreSQL, with both tools set up. Its model is
+whisper.cpp's own `models/for-tests-ggml-tiny.en.bin`, which has no weights
+and is enough for these tests.
 
 ### Test Pattern
 

@@ -65,8 +65,9 @@ const cross_backend_projects = cross_backend_enabled()
 // module, which isn't committed: `cargo xtask ghostty-vt` builds it (it needs
 // Zig). The project exists only once the module does, so a local checkout
 // without it runs everything else — saying so once per test run — and `unit`
-// never runs these files. CI builds the module first, so there a missing one
-// is an error, not a skip.
+// never runs these files. CI's `check` builds the module first, so there a missing one
+// is an error, not a skip; a cross-backend run (`npm run test:cross`) runs none of
+// them and doesn't need it.
 const GHOSTTY_VT_MODULE = 'static/fuz_terminal/ghostty-vt.wasm';
 // the binding's and renderer's tests, and the terminal view's, which mounts them
 const GHOSTTY_VT_TESTS = [
@@ -77,7 +78,7 @@ const ghostty_vt_module_present = existsSync(new URL(`./${GHOSTTY_VT_MODULE}`, i
 // only under vitest, never `vite dev` or a build
 if (process.env.VITEST && !ghostty_vt_module_present) {
 	const message = `${GHOSTTY_VT_MODULE} is missing — build it with \`cargo xtask ghostty-vt\``;
-	if (process.env.CI) {
+	if (process.env.CI && !cross_backend_enabled()) {
 		throw new Error(`[vite.config] the fuz_terminal_wasm tests can't run: ${message}`);
 	}
 	console.warn(`[vite.config] skipping the fuz_terminal_wasm tests: ${message}`);

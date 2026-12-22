@@ -176,7 +176,7 @@ Node deps via npm; there is no Deno.
   warning-free — ./crates/CLAUDE.md § Gates and censuses). CI runs them in its
   `rust` job (`.github/workflows/check.yml`), with `cargo fmt --check` on
   zzz's crates and `cargo xtask check-release`; the cross-process suites
-  run locally.
+  run nightly (`.github/workflows/cross-backend.yml`) and locally.
 
 ### Naming Conventions
 

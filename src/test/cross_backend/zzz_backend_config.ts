@@ -101,8 +101,8 @@ const LOCAL_TOOL_ENV_KEYS = ['ZZZ_FFMPEG_BIN', 'ZZZ_WHISPER_CPP_BIN', 'ZZZ_WHISP
  * The local-tool settings a test backend runs with: each from the runner's
  * env, else from the checkout's `.env.development`, where the dev build reads
  * them (per machine, never committed), else unset. So a machine set up for
- * `cargo xtask dev` runs the tool-gated suites with no extra exports; one
- * without them (CI) skips those, as the suites' sentinels require.
+ * `cargo xtask dev` runs the tool-gated suites with no extra exports. On one
+ * without them the suites' sentinels fail unless the skips are accepted.
  */
 export const read_local_tool_env = (): Record<string, string> => {
 	let dev_env: Record<string, string> = {};

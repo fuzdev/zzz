@@ -15,8 +15,8 @@
 #   release graph), and rustdoc.
 #
 # Not run here: the cross-backend wire-contract suites (`cross_backend_rust`,
-# `_proxy`, `_projects`), which spawn the Rust `zzz_server` and run locally
-# (`npm run test:cross`).
+# `_proxy`, `_projects`), which spawn the Rust `zzz_server`: `cross-backend.yml`
+# runs them nightly, and `npm run test:cross` locally.
 #
 # Layout: the Rust workspace path-depends on the spine crates in the sibling
 # `fuz` repository (`../fuz/crates/*`) and on `fuz_repos`
