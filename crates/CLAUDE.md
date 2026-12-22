@@ -155,7 +155,7 @@ After an intentional schema change, regenerate it and read the diff:
 
 ```bash
 UPDATE_SCHEMA_DESCRIPTION=1 FUZ_TEST_POSTGRES_URL=postgres://localhost/postgres \
-  cargo test -p zzz_server --test schema_description -- --ignored
+  cargo test -p zzz_server --test suite schema_description:: -- --ignored
 ```
 
 **The doc-link gate** is the only command that checks doc links: rustdoc

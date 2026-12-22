@@ -11,7 +11,7 @@
 //! ```bash
 //! # regenerate after an intentional schema change, then read the diff:
 //! UPDATE_SCHEMA_DESCRIPTION=1 FUZ_TEST_POSTGRES_URL=postgres://localhost/postgres \
-//!     cargo test -p zzz_server --test schema_description -- --ignored
+//!     cargo test -p zzz_server --test suite schema_description:: -- --ignored
 //! ```
 
 use std::path::Path;

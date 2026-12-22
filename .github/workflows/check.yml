@@ -123,6 +123,17 @@ jobs:
           tar -xJf zig.tar.xz -C zig --strip-components=1
           echo "$PWD/zig" >> "$GITHUB_PATH"
 
+      # The module and the stamp of what it was built from, which the build step
+      # below checks: it rebuilds unless the stamp names this Zig, these pins,
+      # and this module's own hash. The key is what the module is built from,
+      # so a hit is never stale.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            zzz/static/fuz_terminal/ghostty-vt.wasm
+            zzz/target/ghostty-vt/stamp
+          key: ghostty-vt-${{ env.ZIG_SHA256 }}-${{ hashFiles('zzz/crates/xtask/src/ghostty_vt.rs') }}
+
       # Downloads the pinned libghostty-vt source and dependency tarballs
       # (sha256-checked against the xtask's pins) and builds
       # `static/fuz_terminal/ghostty-vt.wasm`. `cargo xtask` spelled out to pass
