@@ -40,18 +40,16 @@ export type ProjectsJsonInput = InferInput<typeof ProjectsJson>;
 
 export interface ProjectsOptions extends CellOptions<typeof ProjectsJson> {}
 
-/**
- * What `Projects.open` returns: the project, the directory the open focused,
- * whether the open created it, and the requested focuses that didn't land.
- */
 export interface ProjectOpened {
 	/**
-	 * The project as held here once the reply is applied, or `null` when it
-	 * isn't held — closed after the open landed, a close this client applied
-	 * first.
+	 * The project as held here once the reply is applied, or `null` when this
+	 * client has already seen it closed since.
 	 */
 	project: Project | null;
-	/** The directory the open focused, or `null` — a registry's root, or a directory in no entry. */
+	/**
+	 * The directory the open focused, or `null` when it opened a registry, at
+	 * its root or from a linked worktree outside it.
+	 */
 	focus: DiskfileDirectoryPath | null;
 	/** Whether the open created the project on the daemon, rather than merging into one already open. */
 	opened: boolean;
@@ -93,13 +91,14 @@ export interface ProjectsReconciled {
 	 * Roots of held projects whose state is newer than the snapshot
 	 * (`projects_rev`) — applied from a reply or notification after the
 	 * snapshot was read, so its files under them may be older than what's
-	 * here.
+	 * here. The caller prunes nothing under them, and adds only the snapshot's
+	 * files that the index still covers (`Diskfiles.is_indexed`).
 	 */
 	newer: Array<DiskfileDirectoryPath>;
 	/**
-	 * Roots the snapshot lists that the rev rule kept out — closed here after
-	 * the snapshot was read — so its files under them are added only where
-	 * another root still indexes them.
+	 * Roots the snapshot lists that the rev rule kept out, such as one closed
+	 * here after the snapshot was read. The snapshot's files under them are
+	 * added only where another root still indexes them.
 	 */
 	refused: Array<DiskfileDirectoryPath>;
 }
@@ -108,7 +107,8 @@ export interface ProjectsReconciled {
  * Whether the daemon resynced `dir` between two states of a project: its
  * `ignored` entry's `resyncs` count moved, or the entry came or went (a git
  * root falling back to fixed names) — either way the `filer_change`s for
- * what that re-prune changed weren't sent, so the directory is pulled.
+ * what that re-prune changed may not have been sent, so the directory is
+ * pulled.
  * A change of the paths alone isn't one: live-vetted files join the set
  * without the index changing, and a re-prune small enough to send its
  * changes sends them.
@@ -119,9 +119,7 @@ export const is_resynced = (
 	dir: DiskfileDirectoryPath
 ): boolean => (before[dir]?.resyncs ?? null) !== (after[dir]?.resyncs ?? null);
 
-/**
- * Collection of open projects, keyed by root.
- */
+/** Collection of open projects, keyed by root. */
 export class Projects extends Cell<typeof ProjectsJson> {
 	readonly items: IndexedCollection<Project> = new IndexedCollection({
 		dispose_item: (project) => project.dispose(),
@@ -187,9 +185,9 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	// not reactive — the rev rule's bookkeeping (see `#apply`)
 	/**
-	 * Per root closed here — by a reply or a notification — the close's rev:
-	 * a tombstone, so an older reply or notification can't add the project
-	 * back.
+	 * Per root closed here, a tombstone: the close's rev, or the rev held when
+	 * the daemon gave none (`remove_by_root`), so an older reply or
+	 * notification can't add the project back.
 	 */
 	readonly #closed: Map<DiskfileDirectoryPath, number> = new Map();
 	/**
@@ -285,18 +283,16 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * last snapshot's `projects_rev`. Older state is dropped whole — a reply's
 	 * files with it (the callers check the rev held).
 	 *
-	 * A newer state that narrows — drops a focus, a kind change included,
-	 * since a checkout's or plain directory's one focus is its root — leaves
-	 * files the daemon no longer indexes, and stopping a filer deletes
-	 * nothing here, so they're released (`Diskfiles.release_uncovered`); so
-	 * are the files of a repo that left the registry or went missing, which
-	 * an unfocused repo's held files, kept as they were, otherwise outlive.
+	 * A newer state that drops a focus leaves files here that the daemon no
+	 * longer indexes, and stopping a filer deletes nothing here, so they're
+	 * released (`Diskfiles.release_uncovered`). A kind change can drop one too,
+	 * since a checkout's or plain directory's one focus is its root. The files
+	 * of a repo that's no longer a present entry are released as well,
+	 * focused or not, since an unfocused repo can still have held files here.
+	 *
 	 * A newer state that widens needs the files of what it added, which
 	 * `covered` may carry; the rest go pending (see `#pending`). So does a
-	 * focused directory the daemon resynced (`is_resynced`): it re-pruned
-	 * the directory without sending each change, and the pull reconciles
-	 * the directory whole — the files it no longer indexes pruned, the ones
-	 * it now does added.
+	 * focused directory the daemon resynced (`is_resynced`).
 	 *
 	 * @param covered - the directories whose files arrive with `json`: a
 	 *   reply's, or `all` for a session snapshot, whose files cover every
@@ -338,8 +334,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 		}
 		this.#track_focus(project, json.rev);
 
-		// a focus dropped, and a repo that left the registry or went missing —
-		// focused or not, since an unfocused one's held files were kept as they were
+		// a focus dropped, or a repo no longer a present entry
 		const released = new Set(was_focused.filter((dir) => !json.focused.includes(dir)));
 		for (const dir of was_present) {
 			if (!json.entries.some((entry) => entry.dir === dir && entry.state === 'present')) {
@@ -399,7 +394,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Handles a `project_changed` open or update — broadcast for every change,
-	 * this client's own included — by the rev rule (`#apply`). The
+	 * this client's own included — by the rev rule (`ProjectRev`). The
 	 * notification carries none of the files (a filer's initial scan
 	 * broadcasts nothing), so what it adds is fetched once no open or focus
 	 * of this client's is in flight: a new focus on a known project by
@@ -419,10 +414,11 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * the state held is newer (opened again after the close), which it leaves
 	 * as it is. Otherwise it leaves a tombstone, so no older reply or
 	 * notification adds the project back, and removes the project if held.
-	 * Its files no other root covers are released (`#remove_closed`).
+	 * Its files no other root covers are released
+	 * (`Diskfiles.release_uncovered`).
 	 *
-	 * @returns whether the close is newer than the state held — `false` when
-	 *   the project held was opened again since
+	 * @returns `false` when the state held is newer, else `true`, with no
+	 *   project held too
 	 */
 	receive_closed(root: DiskfileDirectoryPath, rev: number): boolean {
 		this.#received++;
@@ -434,10 +430,9 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	}
 
 	/**
-	 * Removes `project`, closed on the daemon, and releases its files — its
-	 * filers are stopped, and stopping a filer deletes nothing here — keeping
-	 * what another root still covers, and a file with a draft or a tab,
-	 * flagged uncovered (`Diskfiles.release_uncovered`).
+	 * Removes `project`, closed on the daemon, and releases its files
+	 * (`Diskfiles.release_uncovered`). The removal comes first: it parks the
+	 * project's tabs, which would otherwise keep their files.
 	 */
 	#remove_closed(project: Project): void {
 		this.remove(project.id);
@@ -446,13 +441,14 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Fetches the files of `dir`, a focused repo of the project at `root`
-	 * whose files no reply carried (`repo_files`), and reconciles them —
-	 * around what `filer_change` reported meanwhile, as a focus's reply is.
+	 * whose files no reply carried (`repo_files`), and reconciles them, never
+	 * over what `filer_change` reported meanwhile, as a focus's reply is.
 	 * A read of a focus older than the one held here is dropped: across an
-	 * unfocus and a focus again, it would prune files created between. A
-	 * focus gone by the time the reply lands (here, or `repo_not_focused`
-	 * from the daemon) leaves things to the `project_changed` that dropped
-	 * it; any other failure resyncs.
+	 * unfocus and a focus again, it would prune files created between. When
+	 * the focus is gone by the time the reply lands (here, or
+	 * `repo_not_focused` or `project_not_open` from the daemon), it does
+	 * nothing: the change that dropped the focus settles it. Any other failure
+	 * resyncs.
 	 */
 	async #pull_repo(root: DiskfileDirectoryPath, dir: DiskfileDirectoryPath): Promise<void> {
 		const changes = this.app.diskfiles.track_changes();
@@ -506,12 +502,14 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Opens the project holding `path` on the backend (`project_open`), which
-	 * focuses the repo holding it, then applies the reply by the rev rule
-	 * (`#apply`) with its files, around what `filer_change` reported while the
-	 * request was in flight (see `Diskfiles.track_changes`). The files are the
-	 * index of the reply's state, so they're applied only when that state is
-	 * the one held: a newer state held may index less, and its own change
-	 * fetches what it adds.
+	 * focuses the repo holding it (`ProjectOpened.focus` has the exceptions).
+	 * The reply is applied by the rev rule (`ProjectRev`). Its files are applied
+	 * only when its state is the one held, and never over what `filer_change`
+	 * reported meanwhile (`Diskfiles.track_changes`).
+	 *
+	 * A project new here becomes the active one when none is. A load of the
+	 * project's saved workspace under way is waited out, even one that fails
+	 * (`Workspaces.resumed`).
 	 *
 	 * @param path - the file or directory to open; the daemon resolves its
 	 * project, whose root may be far above it
@@ -522,8 +520,6 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * elsewhere under the root are left alone.
 	 * @param options.focus - registry entry dirs to focus in the same open,
 	 * each landing or refused alone (`ProjectOpened.refused`)
-	 * @returns the project, the open's focus, whether it created the project,
-	 * and the refused focuses, or the RPC error
 	 */
 	async open(
 		path: DiskfilePath,
@@ -547,6 +543,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 			const { project } = this.#apply(json, covered, true);
 			if (project) {
 				if (focus !== null) project.last_focus = focus;
+				// a newer state held may index less, and its own change fetches what it adds
 				if (project.rev === json.rev) {
 					this.#settle(json.root, covered, json.rev);
 					project.watch_status = watch_status;
@@ -575,11 +572,10 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	 * Focuses `dir`, a present registry entry of the open project at `root`, on
 	 * the backend (`repo_focus`) — its files are then indexed, as opening a
 	 * path in it would — and applies the reply by the rev rule with the repo's
-	 * files, around what `filer_change` reported while the request was in
-	 * flight. The reply covers the repo whole, so a file known under it that
-	 * the reply lacks is gone from disk (`Diskfiles.reconcile` — one kept for
-	 * its draft or tab while the repo was unfocused is flagged deleted). Its files
-	 * are applied only when its state is the one held, as an open's are.
+	 * files, never over what `filer_change` reported meanwhile. The reply covers
+	 * the repo whole, so a file known under it that the reply lacks is removed,
+	 * or flagged deleted when a draft or a tab keeps it (`Diskfiles.reconcile`).
+	 * Its files are applied only when its state is the one held, as an open's are.
 	 *
 	 * @returns the project held, `null` when it's closed here meanwhile, or
 	 * the RPC error
@@ -640,6 +636,11 @@ export class Projects extends Cell<typeof ProjectsJson> {
 		}
 	}
 
+	/**
+	 * Removes a project here alone: the daemon isn't told
+	 * (`Frontend.close_project` does that), and its files aren't released. When it
+	 * was the active one, the first project left becomes active.
+	 */
 	remove(id: Uuid): void {
 		const project = this.items.by_id.get(id);
 		if (!project) return;
@@ -658,18 +659,11 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Reconciles the open projects with a session snapshot read at
-	 * `projects_rev`: applies each project it lists by the rev rule
-	 * (`#apply`), and removes a held project it doesn't list when what's held
-	 * of it is no newer than the snapshot — the daemon closed it — unless
-	 * `keep_unlisted` (after a restart the caller reopens them instead) or
-	 * it's in `keep_roots`. A held project newer than the snapshot is left as
-	 * it is, and named in `newer`, under which the caller prunes nothing; a
-	 * listed root closed here since the snapshot was read stays closed, named
-	 * in `refused`. Under either, the caller adds only the snapshot's files
-	 * the index held still covers.
-	 *
-	 * Then `projects_rev` is the floor below which a root not held stays
-	 * closed, and what `#pending` held of the projects it covered is settled.
+	 * `projects_rev`. Each project it lists is applied by the rev rule
+	 * (`ProjectRev`). A held project it doesn't list is removed when its state is
+	 * no newer than the snapshot, unless `keep_unlisted` (after a restart the
+	 * caller reopens them instead) or `keep_roots` keeps it. A held project newer
+	 * than the snapshot is left as it is.
 	 *
 	 * @param projects - the snapshot's projects
 	 * @param projects_rev - the snapshot's `projects_rev`
@@ -737,9 +731,9 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Removes the project at `root` here, if one exists, leaving a tombstone
-	 * at the rev held and releasing its files (`#remove_closed`) — for a close
-	 * the daemon can't stamp: its project isn't open there
-	 * (`project_not_open`), or a reopen was refused.
+	 * at the rev held and releasing its files (`Diskfiles.release_uncovered`) —
+	 * for a close the daemon can't stamp: its project isn't open there
+	 * (`project_not_open`), or a reopen was refused or opened another project.
 	 */
 	remove_by_root(root: DiskfileDirectoryPath): void {
 		const project = this.get_by_root(root);
@@ -749,11 +743,11 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	}
 
 	/**
-	 * Opens what `path` names — the project holding it, made the active one
-	 * (the project the daemon returns, whose root may be far above `path`) —
-	 * then a file the open indexed in a tab of the active group. A directory,
-	 * or a file the index skips (an ignored one), opens no tab. The
-	 * `path_open` intent's implementation.
+	 * Opens the project holding `path` (`open`) and makes it the active one, then
+	 * opens the file at `path` in a tab of the active group. No tab opens for a
+	 * path the index doesn't have, such as a directory, a file the index skips,
+	 * or one not spelled as the index has it (`/dev/./x.ts`). The `path_open`
+	 * intent's implementation.
 	 *
 	 * @returns the root the open landed in (`null` when the project was closed
 	 * here meanwhile) and whether a file opened, or the RPC error
@@ -793,13 +787,12 @@ export class Projects extends Cell<typeof ProjectsJson> {
 	}
 
 	/**
-	 * Makes the open project `id` the active one.
+	 * Makes the open project `id` the active one. Does nothing when no project
+	 * here has `id`.
 	 *
 	 * @param options.navigation - a switch the browser's history keeps: the
 	 *   URL's `?project=` is pushed as a new entry
-	 *   (`Frontend.mark_location_push`), not replaced in place, as a switch
-	 *   with no gesture behind it — the first project of a load, the next
-	 *   after a close — is
+	 *   (`Frontend.mark_location_push`), not replaced in place
 	 */
 	activate(id: Uuid, options?: { navigation?: boolean }): void {
 		if (!this.items.by_id.has(id) || id === this.active_id) return;
@@ -809,9 +802,9 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * What the status bar says of the project the URL's `?project=` named
-	 * and the window didn't switch to — refused, or, reached by back or
-	 * forward, not open and offered for a reopen — until dismissed or the
-	 * next one opens. `LocationSync` sets it.
+	 * and the window didn't switch to: refused, or, reached by back or
+	 * forward, not open and offered for a reopen. It lasts until it's dismissed
+	 * or the window's project changes.
 	 */
 	url_notice: ProjectUrlNotice | null = $state.raw(null);
 
@@ -826,7 +819,7 @@ export class Projects extends Cell<typeof ProjectsJson> {
 
 	/**
 	 * Where the last open from the projects view or its `?open=` param
-	 * landed and why, or why it failed — the projects view says it.
+	 * landed and why, or why it failed.
 	 */
 	open_notice: ProjectOpenNotice | null = $state.raw(null);
 }

@@ -4,9 +4,9 @@ import { to_part_not_loaded_marker, to_part_not_loaded_message } from './part_he
 
 /**
  * The XML attributes `format_prompt_content` sets on a file part's tag to say
- * it sends an unsaved draft. While it does, a user attribute with one of these
- * keys is left out, so the tag never says both; a file part sending the disk
- * content keeps the user's.
+ * the file has an unsaved draft. While it has one, a user attribute with one of
+ * these keys is left out, so the tag never says both. A file with no draft keeps
+ * the user's.
  */
 export const DISKFILE_PART_STATUS_ATTRIBUTES: ReadonlySet<string> = new Set([
 	'unsaved',
@@ -15,25 +15,29 @@ export const DISKFILE_PART_STATUS_ATTRIBUTES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Formats a collection of parts into a prompt string,
- * applying XML tags and attributes where specified.
+ * Formats parts as a prompt's text: each trimmed, in its XML tag when it has
+ * one, with a blank line between them. Nothing is escaped.
  *
- * A file part whose file content can't be loaded (over 4 MiB, not UTF-8 text,
- * or unreadable) is marked rather than dropped, so the omission is visible —
- * to the user in the preview and copied text, and to a model: inside its XML
- * tag, why in brackets (`to_part_not_loaded_message`, as in `[content not
- * loaded — the file is over 4 MiB]`); without a tag, the marker naming the
- * file too (`to_part_not_loaded_marker`), as in `Turn.content`. One whose
- * content is still on its way contributes `DISKFILE_CONTENT_LOADING_PLACEHOLDER`
- * — fine for a preview, so what sends or copies the result awaits
- * `load_parts_content` first (`Prompt.load_content`).
+ * Left out with no marker: a disabled part, one whose text is empty or only
+ * whitespace, and a file part with no file at its path.
+ *
+ * A file part whose content can't be loaded (over 4 MiB, not UTF-8 text, or
+ * unreadable) is marked, so the omission is visible. In an XML tag the marker is
+ * why in brackets (`to_part_not_loaded_message`), such as
+ * `[content not loaded — the file is over 4 MiB]`. Without a tag it names the
+ * file too (`to_part_not_loaded_marker`).
+ *
+ * One whose content is still on its way gives
+ * `DISKFILE_CONTENT_LOADING_PLACEHOLDER`, so what sends or copies the result
+ * awaits `load_parts_content` first (`Prompt.load_content`).
  *
  * A file part sends the file's unsaved draft when it has one
- * (`DiskfilePart.draft_status`); its XML tag then says so with `unsaved="true"`,
+ * (`DiskfilePart.draft_status`), unless the file can't be loaded, when the marker
+ * goes in the draft's place. Either way its XML tag says so with `unsaved="true"`,
  * plus `changed_on_disk="true"` when the draft predates a change on disk or
  * `deleted_on_disk="true"` when the file is gone — so the model isn't told
- * an unsaved buffer is the file on disk. Those keys then replace any user
- * attribute of the same name (`DISKFILE_PART_STATUS_ATTRIBUTES`).
+ * an unsaved buffer is the file on disk. A user attribute with any of the
+ * three names is then left out (`DISKFILE_PART_STATUS_ATTRIBUTES`).
  */
 export const format_prompt_content = (parts: Array<PartUnion>): string => {
 	const formatted_contents = [];

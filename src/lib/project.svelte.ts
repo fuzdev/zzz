@@ -19,9 +19,10 @@ export interface ProjectOptions extends CellOptions<typeof ProjectJson> {}
 /**
  * An open project: a root directory the daemon serves — one scoped root —
  * and the directories in it that are focused, which its file index covers.
- * Keyed by `root`. Focus is the daemon's, shared by every client, and lasts
- * until it's unfocused (`unfocus_repo`, a registry's entries only) or the
- * project closes.
+ * Keyed by `root`. Focus is the daemon's, shared by every client. A
+ * registry's entries are unfocused with `unfocus_repo`, and a later open drops
+ * the focus of an entry no longer present. Any other project's one focus is
+ * its root.
  */
 export class Project extends Cell<typeof ProjectJson> {
 	root: DiskfileDirectoryPath = $state.raw()!;
@@ -36,35 +37,32 @@ export class Project extends Cell<typeof ProjectJson> {
 	rev: number = $state.raw()!;
 
 	/**
-	 * Whether the daemon watches every indexed directory of this project, as
-	 * of the last `project_open` — `degraded` means some are only rescanned
-	 * periodically. Transient client state, not serialized.
+	 * The project's `ProjectWatchStatus`, as of this client's last open, focus,
+	 * or pull of its files (`repo_files`).
+	 * Before one it reads `full` even for a degraded project, as after a reload.
+	 * Transient client state, not serialized.
 	 */
 	watch_status: ProjectWatchStatus = $state.raw('full');
 
 	/**
-	 * The directory this client's last open of the project focused, or
-	 * `null` — where new files go by default (`Diskfiles.new_files_dir`).
-	 * Transient client state, not serialized.
+	 * The directory focused by this client's last open that focused one, `null`
+	 * before that. An open of a registry's root focuses none, and `focus_repo`
+	 * doesn't set it. Transient client state, not serialized.
 	 */
 	last_focus: DiskfileDirectoryPath | null = $state.raw(null);
 
 	/** The root as zzz prints it, `~`-relative under the daemon's home (`to_home_path`). */
 	readonly root_label: string = $derived(to_home_path(this.root, this.app.home_dir));
 
-	/**
-	 * Where new files and folders go: the last open's focus while it's still
-	 * focused, else the root.
-	 */
+	/** Where new files and folders go: `last_focus` while it's still focused, else the root. */
 	readonly new_files_dir: DiskfileDirectoryPath = $derived(
 		this.last_focus !== null && this.focused.includes(this.last_focus) ? this.last_focus : this.root
 	);
 
 	/**
 	 * The git rule of each focused directory the daemon indexes by git's
-	 * answer (`ignored`), by directory — rebuilt when a refresh replaces
-	 * `ignored`, so the links, the tree, and the create notice that read it
-	 * follow. A focused directory without an entry is on fixed names.
+	 * answer (`ignored`), by directory. A focused directory without an entry is
+	 * on fixed names.
 	 */
 	readonly ignore_rules: ReadonlyMap<string, FileIndexIgnoreRule> = $derived.by(() => {
 		const rules: Map<string, FileIndexIgnoreRule> = new Map();

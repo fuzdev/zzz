@@ -36,14 +36,10 @@ export class Provider extends Cell<typeof ProviderJson> {
 		this.app.models.items.where('provider_name', this.name)
 	);
 
-	/**
-	 * Status for this provider (availability, error messages, etc.).
-	 */
+	/** The status last loaded from the backend, `null` before one is. */
 	readonly status: ProviderStatus | null = $derived(this.app.lookup_provider_status(this.name));
 
-	/**
-	 * Whether this provider is available (configured with API keys, etc.).
-	 */
+	/** Whether the backend can use this provider. `false` until a status is loaded. */
 	readonly available: boolean = $derived(this.status?.available ?? false);
 
 	constructor(options: ProviderOptions) {

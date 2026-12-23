@@ -1,7 +1,6 @@
 /**
  * Which syntax a file is written in, from its path — for highlighting source
- * with fuz_code. Like `diskfile_content_kind.ts`, it reads the extension
- * alone, since the file index says nothing about a file's type.
+ * with fuz_code. It reads the extension alone, since the file index says nothing about a file's type.
  *
  * @module
  */
@@ -9,8 +8,7 @@
 /**
  * The extension of the file at `path`, lowercased and without the dot: the
  * text after the last `.` of its last segment, `null` when that segment has
- * no `.`. A dotfile's name is its extension (`.bashrc` → `bashrc`), and a
- * trailing dot gives `''`.
+ * no `.`. So `.bashrc` gives `bashrc`, and a trailing dot gives `''`.
  *
  * @param path - the file's path or name
  */
@@ -50,8 +48,7 @@ export const LANG_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
 
 /**
  * The fuz_code language to highlight the file at `path` as, by its extension
- * (case-insensitive), or `null` when there's none — which disables
- * highlighting.
+ * (case-insensitive), or `null` when there's none.
  *
  * @param path - the file's path or name
  */

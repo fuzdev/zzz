@@ -51,9 +51,7 @@ export class Parts extends Cell<typeof PartsJson> {
 		this.init();
 	}
 
-	/**
-	 * Add a part to the collection.
-	 */
+	/** Creates a part and adds it, named uniquely when `json.name` is missing or empty. */
 	add(json: PartJsonInput): PartUnion {
 		const j = !json.name ? { ...json, name: this.generate_unique_name('new part') } : json;
 		const part = Part.create(this.app, j);
@@ -62,8 +60,8 @@ export class Parts extends Cell<typeof PartsJson> {
 	}
 
 	/**
-	 * Follows a renamed file: every file part here at `from` moves to `to`
-	 * (its hold with it), sent turns' included.
+	 * Follows a renamed file: every file part here at `from`, sent turns'
+	 * included, moves to `to`.
 	 *
 	 * @mutates this - the moved parts' `path`
 	 */
@@ -74,16 +72,11 @@ export class Parts extends Cell<typeof PartsJson> {
 		}
 	}
 
-	/**
-	 * Generate a unique name for a part.
-	 */
 	generate_unique_name(base_name: string = 'new part'): string {
 		return get_unique_name(base_name, this.items.single_index('by_name'));
 	}
 
-	/**
-	 * Remove a part by id.
-	 */
+	/** Removes and disposes a part. `false` when none here has `id`. */
 	remove(id: Uuid): boolean {
 		return this.items.remove(id);
 	}
@@ -110,7 +103,8 @@ export class Parts extends Cell<typeof PartsJson> {
 	}
 
 	/**
-	 * Find a part that references a specific file path.
+	 * The file part in this collection at `path`, the last added when several
+	 * share it. A prompt's own parts aren't here (`Prompts.filter_by_diskfile_path`).
 	 */
 	find_part_by_diskfile_path(path: string): PartUnion | undefined {
 		return this.items.single_index('by_diskfile_path').get(path);

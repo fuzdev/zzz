@@ -31,9 +31,9 @@ export type ProjectKind = Infer<typeof ProjectKind>;
 
 /**
  * Where a registry entry's checkout stands: `present` at its `dir`,
- * `missing` (not yet cloned), or `refused` alone — it escapes the root, is
- * protected, can't be resolved, or isn't a directory — while the rest of the
- * project stands.
+ * `missing` (not yet cloned), or `refused`, such as for a dir that escapes the
+ * root (`ProjectEntryJson.reason`). A refused entry doesn't fail the project's
+ * open.
  */
 export const ProjectEntryState = literals(['present', 'missing', 'refused']);
 export type ProjectEntryState = Infer<typeof ProjectEntryState>;
@@ -54,11 +54,15 @@ export type ProjectEntryJson = Infer<typeof ProjectEntryJson>;
 
 /**
  * Why a project opened as a git checkout or plain directory rather than as
- * the registry (`repos.toml`) found above the opened path: `unregistered` —
- * the path is in none of its present entries — or `registry_refused`, with
- * the daemon's `reason` (`registry_invalid`, `registry_untrusted`,
- * `registry_not_confined`, `registry_root_in_entry`, …): a registry inside
- * a checkout that couldn't be used, so the checkout opened instead.
+ * the registry (`repos.toml`) found for the opened path:
+ *
+ * - `unregistered`: none of its present entries holds the path
+ * - `registry_refused`: it can't be used, for the daemon's `reason`
+ *   (`registry_invalid`, `registry_untrusted`, `registry_not_confined`,
+ *   `registry_root_in_entry`, …)
+ *
+ * Some refused registries fail the open instead: `crates/zzz_server/src/project.rs`
+ * has the rule.
  */
 export const ProjectFallbackJson = tagged_union('kind', [
 	object({
@@ -88,8 +92,9 @@ export const ProjectRev = pipe(number, safe_integer, min_value(0));
 export type ProjectRev = Infer<typeof ProjectRev>;
 
 /**
- * What the file index leaves out under one focused directory on git's rule:
- * the daemon's answer, which replaces the client's fixed names there.
+ * What git's rule leaves out of the file index under one focused directory. It
+ * applies in place of `FILE_INDEX_PLAIN_DIR_IGNORED_NAMES`. The names the index
+ * always skips (`is_file_index_always_ignored_name`) are skipped there too.
  */
 export const ProjectIgnoredJson = object({
 	/**
@@ -120,10 +125,7 @@ export const ProjectIgnoredJson = object({
 });
 export type ProjectIgnoredJson = Infer<typeof ProjectIgnoredJson>;
 
-/**
- * The wire format of an open project, shared between frontend and backend —
- * in action spec inputs and outputs, and the `Project` cell's JSON.
- */
+/** The wire format of an open project. `ProjectJson` is the `Project` cell's. */
 export const ProjectInfoJson = object({
 	/** The project's root, canonical — its identity. */
 	root: DiskfileDirectoryPath,
@@ -136,7 +138,7 @@ export const ProjectInfoJson = object({
 	registry_path: nullable(DiskfilePath),
 	/** A registry's entries in its order; empty for other kinds. */
 	entries: array(ProjectEntryJson),
-	/** The registry passed over, for a checkout or plain directory opened under one. */
+	/** The registry found for the opened path and passed over, `null` when none was. */
 	fallback: nullable(ProjectFallbackJson),
 	/**
 	 * The focused directories, each indexed whole, sorted. Opening a path
@@ -159,11 +161,11 @@ export const ProjectInfoJson = object({
 export type ProjectInfoJson = Infer<typeof ProjectInfoJson>;
 
 /**
- * Whether every indexed directory of an open project has a file watch.
- * `degraded` means the OS ran out of watches (inotify's `max_user_watches`),
- * no watcher could be created, or a directory went missing: the directories
- * without a watch are rescanned every few seconds, so their changes show up
- * late.
+ * The state of file watching in an open project. `full` means every indexed
+ * directory has a file watch. `degraded` means some directories are rescanned,
+ * such as when the OS ran out of watches (inotify's `max_user_watches`): every
+ * few seconds, or less often when a rescan is slow, so their changes can show
+ * up late.
  */
 export const ProjectWatchStatus = literals(['full', 'degraded']);
 export type ProjectWatchStatus = Infer<typeof ProjectWatchStatus>;

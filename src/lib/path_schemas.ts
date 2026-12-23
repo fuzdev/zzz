@@ -9,6 +9,7 @@ export const PathWithTrailingSlash = pipe(
 );
 export type PathWithTrailingSlash = Infer<typeof PathWithTrailingSlash>;
 
+/** Parsing strips one trailing `/`, not all of them, so `/` becomes `''`. */
 export const PathWithoutTrailingSlash = pipe(
 	string,
 	transform((v: string) => strip_end(v, '/'))

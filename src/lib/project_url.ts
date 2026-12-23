@@ -6,8 +6,7 @@ export const PROJECT_URL_PARAM = 'project';
 
 /**
  * The `?project=` value for a project's root: `~/`-relative under the
- * daemon's home, else absolute, without the trailing `/` — what
- * `parse_project_path` reads back.
+ * daemon's home, else absolute, without the trailing `/`.
  *
  * @param root - the project's root, with its trailing `/`
  * @param home_dir - the daemon's home, `null` when it has none

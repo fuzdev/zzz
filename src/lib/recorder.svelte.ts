@@ -26,10 +26,7 @@ import { to_recording_name } from './recording_helpers.ts';
 
 export const RecorderJson = cell_json_schema(
 	{
-		/**
-		 * How often the browser hands over a chunk to upload, in milliseconds —
-		 * the most audio a crashed tab can lose.
-		 */
+		/** How often the browser hands over a chunk to upload, in milliseconds. */
 		chunk_duration: with_default(pipe(number, safe_integer, min_value(1)), 3000),
 		/** Whether a recording is transcribed, by the local model, once it's saved. */
 		transcribe_on_stop: with_default(boolean, true)
@@ -54,7 +51,11 @@ export const create_recorder_deps = (): RecorderDeps => ({
 });
 
 export interface RecorderOptions extends CellOptions<typeof RecorderJson> {
-	/** The browser to record with (default `create_recorder_deps()`). */
+	/**
+	 * The browser to record with.
+	 *
+	 * @default create_recorder_deps()
+	 */
 	deps?: RecorderDeps;
 }
 
@@ -64,15 +65,13 @@ export interface RecorderOptions extends CellOptions<typeof RecorderJson> {
  * App-level, so a recording carries on across route changes. `capture` owns
  * the microphone; this owns where the chunks go and what happens after. The
  * file is created under its final name and grows as chunks arrive
- * (`ChunkUpload` over the backend's byte routes), so a crashed tab loses at
- * most the last chunk; stopping uploads the rest and finalizes the file
+ * (`ChunkUpload` over the backend's byte routes), so a crashed tab loses only
+ * what isn't uploaded yet. Stopping uploads the rest and finalizes the file
  * (`media_finalize`) so it has a duration and seeks, then — with
  * `transcribe_on_stop` — queues its transcription.
  *
- * Capture starts only in `start`, and only during a user gesture — nothing
- * the backend sends can open the microphone. `active` is true the whole time
- * it may be open and until the recording is saved, for the indicator every
- * page shows.
+ * Only `start` opens the microphone, and it needs a user gesture, so nothing
+ * the backend sends can.
  */
 export class Recorder extends Cell<typeof RecorderJson> {
 	chunk_duration: number = $state.raw()!;
@@ -83,10 +82,14 @@ export class Recorder extends Cell<typeof RecorderJson> {
 	/** The file being recorded to — set once it's created, cleared when the recording ends. */
 	path: DiskfilePath | null = $state.raw(null);
 
-	/** The last recording that stopped normally, whether or not it finalized. */
+	/** The last recording that ended, by a stop or a failure, whether or not it was saved whole. */
 	last_path: DiskfilePath | null = $state.raw(null);
 
-	/** Why the last `start`, recording, or `stop` failed — cleared by the next `start`. */
+	/**
+	 * Why the last `start`, recording, or `stop` failed, or why its transcription
+	 * couldn't be queued. Cleared by the next `start`, unless that is refused as
+	 * already recording.
+	 */
 	error: string | null = $state.raw(null);
 
 	/** Bytes of the current recording the backend has confirmed. */
@@ -122,7 +125,10 @@ export class Recorder extends Cell<typeof RecorderJson> {
 	#upload: ChunkUpload | null = null;
 	/** True from a stop until the recording is saved, finalize included. */
 	#saving = $state.raw(false);
-	/** Bumped whenever a recording ends, so a `start` or `stop` still awaiting notices. */
+	/**
+	 * Bumped when a `start` begins or is abandoned, and when a recording fails or
+	 * is disposed, so a `start` or `stop` still awaiting notices.
+	 */
 	#generation = 0;
 
 	constructor(options: RecorderOptions) {
@@ -134,13 +140,17 @@ export class Recorder extends Cell<typeof RecorderJson> {
 
 	/**
 	 * Starts recording to a new file in `dir`, named for the current local
-	 * time. Must be called from a user gesture (a click handler).
+	 * time. Must be called from a user gesture (a click handler). A `stop` or
+	 * `dispose` before the recording begins abandons the start, which then
+	 * resolves without recording, or throws if the microphone or the file
+	 * can't be opened.
 	 *
 	 * @param dir - the directory to create the recording in
 	 * @throws Error when one is already under way (leaving it and `error`
 	 * untouched), or when there's no backend to record to, no user gesture,
 	 * the browser can't record, the microphone can't be opened, or the file
-	 * can't be created — each of those also left in `error`
+	 * can't be created. Each of those is also left in `error`, unless the start
+	 * was abandoned first.
 	 */
 	async start(dir: DiskfileDirectoryPath): Promise<void> {
 		if (this.status !== 'idle') throw new Error('already recording');
@@ -201,8 +211,10 @@ export class Recorder extends Cell<typeof RecorderJson> {
 	 * finalizes the file. A failure to upload or finalize is left in `error`
 	 * — the file is still there, as far as it got.
 	 *
-	 * @returns the recording's path, or `null` when nothing was being
-	 * recorded or the upload failed
+	 * @returns the recording's path, even when only finalizing failed. `null` when
+	 * nothing was being recorded yet (which abandons a start under way), another
+	 * `stop` is already saving it, the upload failed, or the recording failed or
+	 * was disposed meanwhile.
 	 */
 	async stop(): Promise<DiskfilePath | null> {
 		const { status } = this.capture;

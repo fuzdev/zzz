@@ -5,14 +5,16 @@ import type { IntentActionSpec } from './intent_spec.ts';
 /** How many intents `RecentIntents` keeps. */
 export const RECENT_INTENTS_LIMIT = 200;
 
-/** An inverse intent call, the shape a later undo replays. */
 export interface IntentCall {
 	readonly method: string;
 	readonly version: number;
 	readonly input: unknown;
 }
 
-/** One intent call, as `RecentIntents` keeps it. */
+/**
+ * One intent call, as `RecentIntents` keeps it. Its `input` is `null` when what
+ * the caller passed failed the intent's schema.
+ */
 export interface RecentIntent extends IntentCall {
 	/** Increasing per page, so entries order and key without a clock. */
 	readonly seq: number;
@@ -20,20 +22,15 @@ export interface RecentIntent extends IntentCall {
 	/** When it finished, in ms since the epoch. */
 	readonly at: number;
 	readonly outcome: 'applied' | 'failed';
-	/** The failure's message, for a `failed` outcome. */
+	/** The failure's message, `null` when it had none or the call was applied. */
 	readonly error: string | null;
-	/**
-	 * The call that undoes this one. Always `null` until layout undo is built
-	 * (each layout intent then produces its inverse from the state it changed);
-	 * the slot is here so entries don't change shape when it arrives.
-	 */
+	// TODO layout undo: each layout intent produces its inverse from the state it changed
+	/** The call that undoes this one. Always `null`: no intent produces one yet. */
 	readonly inverse: IntentCall | null;
 }
 
 /**
- * The bounded buffer of recent intents — the API's only memory of what was
- * done. Shown on the actions page under the wire log; later read by
- * reopen-closed-tab and layout undo. Never persisted beyond its bound.
+ * The newest `limit` intent calls, in page memory alone.
  *
  * Kept apart from the `Actions` wire log: RPC traffic would evict intents
  * there, and a full `Action` cell per call costs more than an intent should.

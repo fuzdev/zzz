@@ -65,9 +65,9 @@ export class Prompts extends Cell<typeof PromptsJson> {
 	});
 
 	/**
-	 * The focused tab's prompt — the active editor group's selected tab, when
-	 * it's a prompt's (`{view: 'prompts', id}`) — so the list highlights it,
-	 * and nothing while anything else is focused.
+	 * The prompt of the active editor group's selected tab, `null` when that
+	 * tab isn't a prompt's. Its prompt may be gone, when `selected` is
+	 * `undefined`.
 	 */
 	readonly selected_id: Uuid | null = $derived.by(() => {
 		const address = this.app.editor.active_group.selected_tab?.address;
@@ -80,10 +80,9 @@ export class Prompts extends Cell<typeof PromptsJson> {
 		this.selected_id ? this.items.by_id.get(this.selected_id) : undefined
 	);
 
-	/** Controls visibility of sort controls in the prompts list. */
 	show_sort_controls: boolean = $state.raw()!;
 
-	/** Ordered array of prompts derived from the `manual_order` index. */
+	/** The prompts in the order they were added. */
 	readonly ordered_items: Array<Prompt> = $derived(this.items.derived_index('manual_order'));
 
 	constructor(options: PromptsOptions) {
@@ -99,10 +98,7 @@ export class Prompts extends Cell<typeof PromptsJson> {
 		this.init();
 	}
 
-	/**
-	 * The prompts with a diskfile part for `path`. A prompt owns its part
-	 * instances, so a file is matched by path, not by part identity.
-	 */
+	/** The prompts with a diskfile part for `path`. */
 	filter_by_diskfile_path(path: DiskfilePath): Array<Prompt> {
 		// TODO add an index?
 		return this.ordered_items.filter((prompt) =>
@@ -124,6 +120,7 @@ export class Prompts extends Cell<typeof PromptsJson> {
 		}
 	}
 
+	/** Creates a prompt and adds it, named uniquely when `json.name` is missing or empty. */
 	add(json?: PromptJsonInput): Prompt {
 		const j = !json?.name ? { ...json, name: this.generate_unique_name('new prompt') } : json;
 		const prompt = new Prompt({ app: this.app, json: j });
@@ -136,15 +133,14 @@ export class Prompts extends Cell<typeof PromptsJson> {
 	}
 
 	// TODO @many look into making these more generic, less manual bookkeeping
+	/** Creates prompts and adds them. Unlike `add`, it names none: a missing name stays `''`. */
 	add_many(prompts_json: Array<PromptJsonInput>): Array<Prompt> {
 		const prompts = prompts_json.map((json) => new Prompt({ app: this.app, json }));
 		this.items.add_many(prompts);
 		return prompts;
 	}
 
-	/**
-	 * Removes a prompt, disposing it with its parts — see `remove_many`.
-	 */
+	/** Removes a prompt, disposing it with its parts — see `remove_many`. */
 	remove(prompt: Prompt): void {
 		this.remove_many([prompt.id]);
 	}
@@ -169,9 +165,6 @@ export class Prompts extends Cell<typeof PromptsJson> {
 		this.app.intents.tab_open({ tab: { kind: 'view', view: 'prompts', id: prompt_id }, permanent });
 	}
 
-	/**
-	 * Toggles the visibility of sort controls in the prompts list.
-	 */
 	toggle_sort_controls(value = !this.show_sort_controls): void {
 		this.show_sort_controls = value;
 	}

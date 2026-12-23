@@ -49,7 +49,7 @@ export class Prompt extends Cell<typeof PromptJson> {
 	 */
 	readonly content: string = $derived(format_prompt_content(this.parts));
 
-	/** Whether a file part's content is still on its way, so `content` holds a placeholder for it. */
+	/** Whether a file part's content is still on its way, a disabled part's included. */
 	readonly content_loading: boolean = $derived(are_parts_loading(this.parts));
 
 	readonly length: number = $derived(this.content.length);
@@ -75,24 +75,21 @@ export class Prompt extends Cell<typeof PromptJson> {
 
 	/**
 	 * Loads every file part's content, a failed read retried once
-	 * (`load_parts_content`), then returns the formatted prompt — `content`
-	 * with no loading placeholder in it.
+	 * (`load_parts_content`), then returns the formatted prompt (`content`).
 	 */
 	async load_content(): Promise<string> {
 		await load_parts_content(() => this.parts);
 		return format_prompt_content(this.parts);
 	}
 
-	/**
-	 * Add a part to this prompt.
-	 */
 	add_part(part: PartUnion): PartUnion {
 		this.parts.push(part);
 		return part;
 	}
 
 	/**
-	 * Remove and dispose a part — a prompt's parts are its own, not shared.
+	 * Removes and disposes a part: a prompt's parts are its own, not shared.
+	 * `false` when none here has `id`.
 	 */
 	remove_part(id: Uuid): boolean {
 		const index = this.parts.findIndex((f) => f.id === id);
@@ -104,9 +101,7 @@ export class Prompt extends Cell<typeof PromptJson> {
 		return false;
 	}
 
-	/**
-	 * Remove and dispose all parts.
-	 */
+	/** Removes and disposes all parts. */
 	remove_all_parts(): void {
 		const { parts } = this;
 		this.parts = [];
@@ -116,9 +111,7 @@ export class Prompt extends Cell<typeof PromptJson> {
 		}
 	}
 
-	/**
-	 * Disposes the prompt's parts along with it.
-	 */
+	/** Disposes the prompt's parts along with it. */
 	override dispose(): void {
 		this.remove_all_parts();
 		super.dispose();

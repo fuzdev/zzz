@@ -265,10 +265,10 @@ a notification, and two clients' changes interleave:
   (another focus, another root, a registry root's loose files) stays; one
   in a present but unfocused repo is forgotten unless a draft or a tab
   holds it, kept as it is — not flagged deleted, since it's still on disk;
-  any other (its entry out of the registry or missing, under a root become a registry's,
-  or under a closed project's root) is kept flagged `uncovered`
-  (./files.md § Files that leave the index). A repo that leaves the registry or goes missing releases its
-  files too, focused or not.
+  any other (its repo no longer a present entry, under a root become a
+  registry's, or under a closed project's root) is kept flagged `uncovered`
+  (./files.md § Files that leave the index). A repo that's no longer a
+  present entry releases its files too, focused or not.
   A kept file isn't watched meanwhile, so a change on disk shows only once
   the repo is focused again, or as a conflict when it's saved: an
   uncovered file's save sends the disk version it was based on
@@ -284,10 +284,11 @@ a notification, and two clients' changes interleave:
   a focus's reply is), and a project new here resyncs the session. A pull
   of an earlier focus than the one held — across an unfocus and a focus
   again — is dropped, as is one the daemon refuses as `repo_not_focused`
-  or whose focus is gone here: the change that dropped it settles it.
+  or `project_not_open`, or whose focus is gone here: the change that
+  dropped it settles it.
 - A newer state whose `ignored` entry for a directory focused before and
   after has a different `resyncs`, or came or went (a git root falling back
-  to fixed names), marks a re-prune whose changes weren't sent
+  to fixed names), marks a re-prune whose changes may not have been sent
   (`is_resynced`): the directory goes pending like a new focus, settled by a
   reply carrying it or pulled once nothing is in flight — a checkout's root
   too, pulled rather than resyncing the session — and the pull reconciles it
@@ -535,9 +536,10 @@ without a watch are rescanned every 5 seconds or more (retrying their
 watches each time), so changes there show up late. The `project_open`,
 `repo_focus`, and `repo_files` replies carry this as `watch_status`
 (`'full'` or `'degraded'`, degraded when any of the project's filers is);
-the tab that opened the project keeps the open's on its `Project` cell and
-shows it in the projects view and the project switcher. No notification
-carries it (another tab or a reload shows `'full'`) — a filer that
+a tab keeps the last one it got on its `Project` cell and shows it in the
+projects view and the project switcher. Neither a notification nor the
+session carries it, so a tab shows `'full'` until it opens, focuses, or
+pulls something of the project, as after a reload — and a filer that
 degrades or recovers later is just logged. A project root or focused
 directory that can't be listed fails `project_open` (`forbidden` /
 `permission_denied`, or `not_found`); a running filer whose root disappears
@@ -551,10 +553,10 @@ The limits of projects, focus, and the filer; the app's other limits are
 - **Projects and focus** — focus is by hand: a repo is indexed only once
   it's focused (opening a path in it, the file tree's lazy row, the
   projects view), and stays focused until it's unfocused, its project
-  closes, or a later open finds its entry missing or the root's kind
-  changed. Under a registry's root the registry's project indexes only
-  its loose files and its focused repos — an unregistered directory only
-  as its own project, once a path in it is opened. A new file where
+  closes, or a later open finds it's no longer a present entry or the
+  root's kind changed. Under a registry's root the registry's project
+  indexes only its loose files and its focused repos — an unregistered
+  directory only as its own project, once a path in it is opened. A new file where
   nothing indexes it is refused, since it would never show; a file another
   tool creates there doesn't appear. A registry's entries are
   resolved when it's opened, again on each later open, never in between —

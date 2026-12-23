@@ -18,7 +18,6 @@ import { untrack } from 'svelte';
  * for as long as their state is referenced.
  *
  * @param create - constructs the state; runs synchronously, untracked
- * @returns what `create` returned
  */
 export const create_detached = <T>(create: () => T): T => {
 	// held in a box that's emptied after the call, so the root's closure retains nothing

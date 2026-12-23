@@ -7,8 +7,9 @@ import type { ProjectFallbackJson, ProjectInfoJson, ProjectKind } from './projec
 import type { Frontend } from './frontend.svelte.ts';
 
 /**
- * `data.reason` of the `invalid_params` error `project_close` returns for a
- * root that isn't an open project — e.g. one a daemon restart forgot.
+ * `data.reason` of the `invalid_params` error `project_close`, `project_status`,
+ * and the `repo_*` actions return for a root that isn't an open project, such
+ * as one a daemon restart forgot.
  */
 export const ERROR_PROJECT_NOT_OPEN = 'project_not_open';
 
@@ -21,17 +22,13 @@ export const ERROR_REPO_NOT_FOCUSED = 'repo_not_focused';
 
 /**
  * `reason` of a `project_open` `refused` focus whose directory couldn't be
- * indexed for a cause other than its absence or a refused listing — the one
- * refusal a later open may get past, so a reopen retries it rather than
+ * indexed for a cause other than its absence or a refused listing. It's the one
+ * refusal that may pass on its own, so a reopen retries it rather than
  * dropping the focus.
  */
 export const ERROR_REPO_INDEX_FAILED = 'repo_index_failed';
 
-/**
- * What to tell the user about a project whose `watch_status` is
- * `degraded`: some of its directories have no file watch, so the daemon
- * rescans them every few seconds instead.
- */
+/** What to tell the user about a project whose `watch_status` is `degraded`. */
 export const PROJECT_DEGRADED_NOTICE =
 	"Not every directory has a file watch (likely the system's watch limit) — changes in some show up after a few seconds.";
 
@@ -42,14 +39,12 @@ export const PROJECT_KIND_PHRASES: Record<ProjectKind, string> = {
 	plain_dir: 'a directory'
 };
 
-/**
- * The plain words for the daemon's reasons a registry is passed over, each
- * true of every refusal the daemon reports under it.
- */
+/** The plain words for the daemon's reasons a registry is passed over. */
 const REGISTRY_REFUSAL_PHRASES: Record<string, string> = {
 	registry_invalid: "isn't a valid registry",
 	registry_unreadable: "can't be read",
-	// the file, or a folder from it up to the home folder
+	// the file, or a folder from it up to the home folder, or to the
+	// `ZZZ_ROOTS_OUTSIDE_HOME` root holding it
 	registry_untrusted:
 		"isn't trusted: it or a folder above it has another owner or loose permissions",
 	// a link whose target is outside the root, or whose text may pass another link
@@ -59,10 +54,8 @@ const REGISTRY_REFUSAL_PHRASES: Record<string, string> = {
 };
 
 /**
- * Why a project isn't the registry found above it, as a clause —
- * `/dev/repos.toml lists no cloned repo holding it`. An `unregistered`
- * project is in none of the registry's present entries, or is the root of a
- * checkout with none present.
+ * Why a project isn't the registry found for the opened path, as a clause, e.g.
+ * `/dev/repos.toml lists no cloned repo holding it`.
  */
 export const format_project_fallback = (
 	fallback: ProjectFallbackJson,
@@ -78,7 +71,7 @@ export const format_project_fallback = (
 
 /**
  * Where an open of `path` landed and why, for the notice after it, e.g.
- * `Opened /dev/zzz/src, rooted at /dev/zzz/ — a git checkout; /dev/repos.toml lists no cloned repo holding it.`
+ * `Opened /dev/zzz/src, rooted at /dev/zzz — a git checkout; /dev/repos.toml lists no cloned repo holding it.`
  */
 export const format_project_opened = (
 	path: string,
@@ -95,20 +88,15 @@ export const format_project_opened = (
 };
 
 /**
- * Parse user input (the open-project form or the `?open=` URL param) into
- * a path to open, without throwing — a directory or a file, which opens the
- * project holding it.
+ * Parses user input into an absolute path to open, a directory's or a file's.
  *
- * The input is trimmed and must be absolute, or start with `~` (alone or as
- * `~/`), which expands to `home_dir`, the daemon's home from `session_load`
- * — refused while it's unknown. `~user` is refused. The result is not
- * canonical (`/a/./b/` and symlinked paths pass through as given); the
- * daemon resolves it on `project_open`, so callers should use the root in
- * its output, not this path.
+ * The input is trimmed, and must be absolute or start with `~`, alone or as
+ * `~/`, which expands to `home_dir`. `~user` is refused, and so is any `~` when
+ * `home_dir` is `null`. The result isn't canonical (`/a/./b/` passes through as
+ * given), so use the root in `project_open`'s output, not this path.
  *
- * @param raw - the path as typed or passed in the URL
- * @param home_dir - the daemon's home directory, or null when unknown
- * @returns the path, or a user-facing error message
+ * @param home_dir - the daemon's home from `session_load`, `null` when unknown
+ * @returns the path, or a message for the user
  */
 export const parse_project_path = (
 	raw: string,
@@ -139,11 +127,10 @@ export const parse_project_path = (
 };
 
 /**
- * Opens what `path` names (the `path_open` intent), saying where it landed
- * and why, or why it failed, in `Projects.open_notice` — what the projects
- * page's form and its `?open=` param both do.
+ * Opens what `path` names (the `path_open` intent).
  *
- * @mutates app.projects.open_notice - where the open landed, or why it failed
+ * @mutates app.projects.open_notice - where the open landed and why, or why it
+ * failed. `null` when the project was closed here before the open returned.
  * @returns whether a file opened in a tab, `null` when the open failed
  */
 export const open_project_path = async (

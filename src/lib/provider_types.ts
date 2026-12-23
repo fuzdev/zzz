@@ -60,7 +60,6 @@ export const PROVIDER_ERROR_REASON_HTTP = 'provider_http_error';
 /**
  * Reads the upstream HTTP status from a completion error's `data`.
  *
- * @param data - the JSON-RPC error's `data`
  * @returns the provider API's HTTP status, or `null` when the error wasn't a non-2xx response
  */
 export const to_provider_http_status = (data: unknown): number | null => {
@@ -73,12 +72,14 @@ export const ProviderStatus = tagged_union('available', [
 	object({
 		name: string,
 		available: literal(true),
+		/** Epoch milliseconds. */
 		checked_at: number
 	}),
 	object({
 		name: string,
 		available: literal(false),
 		error: string,
+		/** Epoch milliseconds. */
 		checked_at: number
 	})
 ]);
