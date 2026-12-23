@@ -1,3 +1,13 @@
+/**
+ * The `PUBLIC_ZZZ_*` environment variables, parsed and with their defaults
+ * applied: import these rather than the variables.
+ *
+ * Only SvelteKit code can import this module, since `$app/env/public` doesn't
+ * exist outside its build.
+ *
+ * @module
+ */
+
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import {
 	PUBLIC_ZZZ_SERVER_HOST,
@@ -8,13 +18,6 @@ import {
 } from '$app/env/public';
 
 import { PathWithLeadingSlash, PathWithoutTrailingSlash } from './path_schemas.ts';
-
-// This module re-exports public environment variables with parsed values.
-// It should generally be preferred to using the variables directly.
-//
-// WARNING: This module imports `$app/env/public` (SvelteKit, declared in `src/env.ts`)
-// and MUST NOT be imported by any non-SvelteKit context — `$app/env` doesn't exist
-// outside the SvelteKit build and will crash.
 
 // TODO a lot of these need to be moved to env or config etc
 // and maybe some need to be derived (in some/all cases)
@@ -35,14 +38,11 @@ export const SERVER_PROTOCOL: string = PUBLIC_ZZZ_SERVER_PROTOCOL || 'http';
 export const SERVER_HOST: string = PUBLIC_ZZZ_SERVER_HOST || 'localhost';
 
 /**
- * The server the UI talks to: `PUBLIC_ZZZ_SERVER_*` when
- * `PUBLIC_ZZZ_SERVER_PORT` is set and not blank (dev: the Vite server, which
- * proxies `/api`), else the page's origin (the UI served by `zzzd`). Without
- * such a port it is empty during SSR/prerender, making the API URLs
- * root-relative there.
- *
- * @with_protocol
- * @no_trailing_slash
+ * The server the UI talks to, an origin with no trailing slash:
+ * `PUBLIC_ZZZ_SERVER_*` when `PUBLIC_ZZZ_SERVER_PORT` is set and not blank
+ * (dev: the Vite server, which proxies `/api`), else the page's origin (the UI
+ * served by `zzzd`). Without such a port it is empty during SSR/prerender,
+ * making the API URLs root-relative there.
  */
 export const SERVER_URL: string = PUBLIC_ZZZ_SERVER_PORT.trim()
 	? `${SERVER_PROTOCOL}://${SERVER_HOST}:${PUBLIC_ZZZ_SERVER_PORT}`
@@ -51,8 +51,8 @@ export const SERVER_URL: string = PUBLIC_ZZZ_SERVER_PORT.trim()
 export const CONTENT_PREVIEW_LENGTH = 100;
 
 /**
- * @leading_slash
- * @no_trailing_slash
+ * The path of the API's routes: `PUBLIC_ZZZ_SERVER_API_PATH`, given a leading
+ * slash and stripped of one trailing slash, or `/api` when it's unset or `/`.
  */
 export const API_PATH: string =
 	(PUBLIC_ZZZ_SERVER_API_PATH &&
@@ -62,32 +62,17 @@ export const API_PATH: string =
 		)) ||
 	'/api';
 
-/**
- * @with_protocol
- * @no_trailing_slash
- */
 export const API_URL: string = SERVER_URL + API_PATH;
 
-/**
- * @leading_slash
- * @no_trailing_slash
- */
 export const API_PATH_FOR_HTTP_RPC: string = API_PATH + '/rpc';
 
-/**
- * @with_protocol
- * @no_trailing_slash
- */
 export const API_URL_FOR_HTTP_RPC: string = SERVER_URL + API_PATH_FOR_HTTP_RPC;
 
 /**
- * `PUBLIC_ZZZ_WEBSOCKET_URL` when set (dev: `zzzd` directly), else
- * `API_PATH + '/ws'` on the page's origin (the Vite dev proxy carries WebSockets too).
- * Empty during SSR/prerender when unset.
- *
- * @with_protocol
- * @no_trailing_slash
- * */
+ * The WebSocket endpoint's URL: `PUBLIC_ZZZ_WEBSOCKET_URL` when set (dev:
+ * `zzzd` directly), else `/ws` under `API_PATH` on the page's origin (the Vite
+ * dev proxy carries WebSockets too). Empty during SSR/prerender when unset.
+ */
 export const WEBSOCKET_URL: string = PUBLIC_ZZZ_WEBSOCKET_URL
 	? parse_or_throw(PathWithoutTrailingSlash, PUBLIC_ZZZ_WEBSOCKET_URL)
 	: PAGE_ORIGIN

@@ -17,10 +17,8 @@ import { is_plain_file_name } from './transcript_types.ts';
 import type { FrontendIntentsApi } from './intent_spec.ts';
 
 /**
- * Why a diskfile's content can be missing: it loads only when it's a UTF-8
- * text file of at most 4 MiB that the backend could read. Said when the
- * reason isn't known — `to_diskfile_unloaded_message` is more specific when
- * it is.
+ * Why a diskfile's content is missing, for when its read gave no reason or
+ * error (`to_diskfile_unloaded_message`).
  */
 export const DISKFILE_CONTENT_NOT_LOADED_MESSAGE =
 	'content not loaded — the file is over 4 MiB, not UTF-8 text, or unreadable';
@@ -58,9 +56,9 @@ export const to_diskfile_unloaded_message = (
 };
 
 /**
- * `data.reason` of the `invalid_params` refusing a path that isn't absolute
- * (or holds a NUL byte) — twin of `ERROR_INVALID_PATH` in the backend's
- * filesystem handlers.
+ * `data.reason` of the `invalid_params` refusing a malformed path, such as one
+ * that isn't absolute, or a new name a rename can't take — twin of
+ * `ERROR_INVALID_PATH` in the backend's filesystem handlers.
  */
 export const ERROR_INVALID_PATH = 'invalid_path';
 
@@ -151,23 +149,23 @@ export const ERROR_CONTENT_NOT_LOADED = 'content_not_loaded';
 export const ERROR_DISK_CHANGED = 'disk_changed';
 
 /**
- * `data.reason` of the `conflict` a create or rename gets for a path that's
- * taken (`diskfile_create`, `directory_create`, `diskfile_rename`) — twin of
+ * `data.reason` of the `conflict` for a path that's taken: a create's, a
+ * rename's, or the transcript's that a transcription would write — twin of
  * `ERROR_ALREADY_EXISTS` in the backend's filesystem handlers.
  */
 export const ERROR_ALREADY_EXISTS = 'already_exists';
 
 /**
  * `data.reason` of the `conflict` a rename gets while a job (a
- * transcription) works on the file, or on its new path — twin of `ERROR_JOB_ON_FILE` in the
- * backend's filesystem handlers.
+ * transcription) works on the file, or on its new path — twin of
+ * `ERROR_JOB_ON_FILE` in the backend's filesystem handlers.
  */
 export const ERROR_JOB_ON_FILE = 'job_on_file';
 
 /**
  * `data.reason` of the `conflict` a rename gets on a filesystem that can't
- * do it safely (no hard links for its sidecars, as on FAT or exFAT, or no
- * `RENAME_NOREPLACE`, as on some FUSE and NFS) — twin of
+ * do it safely (a hard link to a sidecar is refused, as on FAT or exFAT, or
+ * there's no `RENAME_NOREPLACE`, as on some FUSE and NFS) — twin of
  * `ERROR_RENAME_UNSUPPORTED` in the backend's filesystem handlers.
  */
 export const ERROR_RENAME_UNSUPPORTED = 'rename_unsupported';
@@ -208,6 +206,8 @@ export const normalize_path = (path: string): string => {
 /**
  * The path of the directory holding `path`, without a trailing `/` (`/` for
  * a path at the top).
+ *
+ * @param path - without a trailing `/`, which would be all that's removed
  */
 export const to_parent_path = (path: DiskfilePath): DiskfilePath => {
 	const index = path.lastIndexOf('/');
@@ -216,12 +216,10 @@ export const to_parent_path = (path: DiskfilePath): DiskfilePath => {
 
 /**
  * Formats `path` for display relative to the directory `parent`: the part
- * after `parent` when `path` is inside it, else `path` unchanged, so a path
- * outside `parent` stays absolute rather than losing its leading `/`.
+ * after `parent` when `path` is inside it, else `path` unchanged (`parent`'s
+ * own path included).
  *
- * @param path - the absolute path to format
- * @param parent - the directory to show `path` relative to, with or without a trailing `/`
- * @returns `path` relative to `parent` if it's inside it, else `path`
+ * @param parent - with or without a trailing `/`
  */
 export const to_relative_path = (path: string, parent: string): string => {
 	if (!parent) return path;
@@ -230,9 +228,8 @@ export const to_relative_path = (path: string, parent: string): string => {
 };
 
 /**
- * A path as zzz prints it: `~`-relative under the daemon's home, else
- * absolute, without a trailing `/` — a terminal's folder, a project's
- * `?project=`, a palette file.
+ * A path as zzz prints it: `~` for the daemon's home, `~/…` below it, else
+ * absolute, without a trailing `/`.
  *
  * @param path - an absolute path, a directory's with or without its trailing `/`
  * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
@@ -245,14 +242,12 @@ export const to_home_path = (path: string, home_dir: string | null): string => {
 };
 
 /**
- * The innermost of `roots` holding `path` below it — the root the file tree
- * shows `path` under (`DiskfileTreeState.reveal`), and the one a copied
- * relative path is relative to. A root isn't below itself, so a root's own
- * path finds only a root around it.
+ * The innermost of `roots` holding `path` below it. A root isn't below
+ * itself, so a root's own path finds only a root around it.
  *
  * @param path - a file's path, or a folder's with a trailing `/`
  * @param roots - the indexed roots, each with a trailing `/`
- * @returns the innermost root holding `path`, `null` when none does
+ * @returns `null` when no root holds `path`
  */
 export const to_innermost_root = (path: string, roots: ReadonlyArray<string>): string | null => {
 	let found: string | null = null;
@@ -264,9 +259,11 @@ export const to_innermost_root = (path: string, roots: ReadonlyArray<string>): s
 	return found;
 };
 
-/** What a contextmenu copies for a file or folder — see `to_diskfile_copy_paths`. */
+/**
+ * What a contextmenu copies for a file or folder, a folder's without its
+ * trailing `/` (`to_diskfile_copy_paths`).
+ */
 export interface DiskfileCopyPaths {
-	/** The absolute path, without a folder's trailing `/`. */
 	absolute: string;
 	/** Relative to the innermost root holding it (`to_innermost_root`), `null` under none. */
 	relative: string | null;
@@ -275,11 +272,8 @@ export interface DiskfileCopyPaths {
 }
 
 /**
- * The paths a file's or folder's contextmenu copies. A folder's are written
- * without its trailing `/`, as a shell or another editor takes them. Relative
- * paths go from the innermost root, whichever root the row is shown under, so
- * a file copies the same relative path from the list, a tab, or either of two
- * overlapping roots.
+ * The paths a file's or folder's contextmenu copies, the same from the list, a
+ * tab, or either of two overlapping roots.
  *
  * @param path - a file's path, or a folder's with a trailing `/`
  * @param roots - the indexed roots, each with a trailing `/`
@@ -299,11 +293,12 @@ export const to_diskfile_copy_paths = (
 
 /**
  * Names the file index never enters or lists under any root, on either rule
- * (`FileIndexIgnoreRule`) — a folder's or a file's: the backend filer's
- * `ALWAYS_IGNORED_DIRS` in `crates/zzz_server/src/filer/ignore.rs` and the
- * credential directories it skips too (`CREDENTIAL_DIR_NAMES` in
- * `crates/zzz_server/src/scoped_fs.rs`), which a test holds this to. Not even
- * a `.gitignore` can let the index into these.
+ * (`FileIndexIgnoreRule`) — a folder's or a file's. Not even a `.gitignore`
+ * can let the index into these.
+ *
+ * Twin of the backend filer's `ALWAYS_IGNORED_DIRS`
+ * (`crates/zzz_server/src/filer/ignore.rs`) and `CREDENTIAL_DIR_NAMES`
+ * (`crates/zzz_server/src/scoped_fs.rs`) together.
  */
 export const FILE_INDEX_ALWAYS_IGNORED_NAMES: ReadonlySet<string> = new Set([
 	'.git',
@@ -319,9 +314,10 @@ export const FILE_INDEX_ALWAYS_IGNORED_NAMES: ReadonlySet<string> = new Set([
 /**
  * Names the file index skips besides `FILE_INDEX_ALWAYS_IGNORED_NAMES` under
  * a root on fixed names only — the build and dependency output that would
- * swamp it (`PLAIN_DIR_IGNORED_DIRS` in `crates/zzz_server/src/filer/ignore.rs`,
- * which a test holds this to). Under a git root git decides these instead,
- * so a tracked `dist/` is indexed there.
+ * swamp it. Under a git root git decides these instead, so a tracked `dist/`
+ * is indexed there.
+ *
+ * Twin of `PLAIN_DIR_IGNORED_DIRS` in `crates/zzz_server/src/filer/ignore.rs`.
  */
 export const FILE_INDEX_PLAIN_DIR_IGNORED_NAMES: ReadonlySet<string> = new Set([
 	'node_modules',
@@ -331,9 +327,8 @@ export const FILE_INDEX_PLAIN_DIR_IGNORED_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The prefix of the backend's staging files, which the index never lists
- * (`TEMP_FILE_PREFIX` in `crates/zzz_server/src/scoped_fs.rs`, which a test
- * holds this to).
+ * The prefix of the backend's staging files, which the index never lists —
+ * twin of `TEMP_FILE_PREFIX` in `crates/zzz_server/src/scoped_fs.rs`.
  */
 export const FILE_INDEX_TEMP_FILE_PREFIX = '.zzz-tmp-';
 
@@ -342,10 +337,9 @@ export const FILE_INDEX_TEMP_FILE_PREFIX = '.zzz-tmp-';
  * view of the backend filer's `IgnoreRule`:
  *
  * - `fixed` — by name alone, `FILE_INDEX_ALWAYS_IGNORED_NAMES` and
- *   `FILE_INDEX_PLAIN_DIR_IGNORED_NAMES` wherever they appear: a plain
- *   directory, a registry's root (indexed at its top level), the app
- *   directory and the scoped dirs while no open project focuses them, and a
- *   focused directory whose project state has no `ignored` entry
+ *   `FILE_INDEX_PLAIN_DIR_IGNORED_NAMES` wherever they appear: every root
+ *   the daemon sent no `ProjectIgnoredJson` for, such as a plain directory
+ *   or a registry's root
  * - `git` — `FILE_INDEX_ALWAYS_IGNORED_NAMES` by name; `paths`, the
  *   daemon's `ProjectIgnoredJson.paths` for that root: relative to it, each
  *   ignored directory with a trailing `/` (the root itself as `./`), each
@@ -353,11 +347,9 @@ export const FILE_INDEX_TEMP_FILE_PREFIX = '.zzz-tmp-';
  *   the directories holding a repo of their own, which the filer doesn't
  *   enter, relative, each with a trailing `/`
  *
- * A permanent filer on a git checkout (the app dir or a scoped dir) runs
- * git's rule on the daemon, but its paths aren't on the wire unless a
- * project focuses it, so here it reads as `fixed`: a tracked `dist/` in it
- * is indexed but hidden in the tree, and a file git ignores there reads as
- * broken in a link, and is waited for, without a notice, when created.
+ * The app directory or a scoped dir that's a git checkout is indexed by git's
+ * rule, but its paths aren't on the wire unless a project focuses it, so here
+ * it reads as `fixed` (`docs/projects.md` §Known limitations).
  */
 export type FileIndexIgnoreRule =
 	{ kind: 'fixed' } | { kind: 'git'; paths: ReadonlySet<string>; nested: ReadonlySet<string> };
@@ -389,18 +381,13 @@ export const is_file_index_always_ignored_name = (name: string): boolean =>
 
 /**
  * The first part of `path` below `root` that the file index skips under
- * `rule` — the backend filer's `is_ignored` for one root, and the one
- * predicate the file tree, markdown links, and creating a file share. The
- * filer never lists such a path from `root`, so a link there can't be told
- * broken, and a file or folder created there never shows.
+ * `rule`. The filer never lists such a path from `root`, so a link there
+ * can't be told broken, and a file or folder created there never shows.
  *
- * Checks each part from the root down: a name ignored under every rule, a
- * name ignored under fixed names, or under git each folder prefix (`a/`,
- * `a/b/`, …) and the path itself in `rule.paths`, then each folder prefix in
- * `rule.nested` — the order the filer's walk checks them in. Set lookups,
- * O(depth), never relying on the daemon's sort order. A file entry matches
- * only a file path and a folder entry only a folder, as the filer keeps them
- * apart.
+ * Checks each part from the root down, by name, then in `rule.paths`, then in
+ * `rule.nested` — the order the backend filer's walk checks them in
+ * (`crates/zzz_server/src/filer/walk.rs`). A file entry matches only a file
+ * path and a folder entry only a folder.
  *
  * @param path - a normalized file path, or a folder's with a trailing `/`
  * @param root - the root whose filer would list it, with a trailing `/`
@@ -438,7 +425,7 @@ export const to_unindexed_part = (
 };
 
 /**
- * Says why the file index skips `part`, short: the name it skips everywhere,
+ * Says why the file index skips `part`, short: the ignored name,
  * the path git ignores, or the folder that's a repo of its own — a path
  * relative to `root` when below it.
  *
@@ -456,8 +443,7 @@ export const to_unindexed_reason = (part: FileIndexUnindexedPart, root: string):
  * Like `to_unindexed_part`, over every filer that would hold `path`: the
  * daemon indexes the union of its filers, so a path is skipped only when
  * each root holding it below itself skips it — a whole tree in `trees`, or
- * in `top_levels` one listing only its direct children. The part returned
- * is the innermost such root's.
+ * in `top_levels` one listing only its direct children.
  *
  * @param path - a normalized file path, or a folder's with a trailing `/`
  * @param trees - the roots whose filers index their whole trees, each with a trailing `/`
@@ -513,9 +499,10 @@ export const to_file_directories = (path: string, source_dir: string): Array<str
 
 // TODO @many refactor source/disk files with Gro Disknode too
 /**
- * Converts a `SerializableDisknode` to the `DiskfileJson` format.
- * @param disknode - the source file to convert
- * @param existing_id - optional existing `Uuid` to preserve id stability across updates
+ * Converts a `SerializableDisknode` to the `DiskfileJson` format. Without a
+ * `ctime`, `created` is now, and without an `mtime`, `updated` is `created`.
+ *
+ * @param existing_id - the id to keep for a file that has one, else a new one is made
  */
 export const disknode_to_diskfile_json = (
 	disknode: SerializableDisknode,
@@ -570,14 +557,12 @@ export const decode_snapshot_files = (groups: SnapshotFiles): Array<Serializable
  * like a pasted name's stray space or newline, they're almost never meant.
  * Whitespace inside the name is kept, including around an inner `/`. Empty,
  * `.`, and `..` segments are left for the backend to normalize
- * (`sub/../a.txt` creates `a.txt`). Refused: a blank or whitespace-only name;
- * one that normalizes to the directory itself (`sub/..`); a whitespace-only
- * segment (it would create a folder named by whitespace); a `..` that climbs
- * out of the directory; and for a file, a last segment that's empty, `.`, or
- * `..` (`x/`, `x/.`, `x/y/..`), which names a folder, not a file.
+ * (`sub/../a.txt` creates `a.txt`).
  *
- * @param name - the entered name
- * @param kind - whether the name is for a file or a folder
+ * Refuses a name that's blank or has a whitespace-only segment, one that
+ * names the directory itself (`sub/..`) or climbs out of it at any point, and
+ * for a file, one that ends as a folder does (`x/`, `x/.`, `x/y/..`).
+ *
  * @returns the name to create, or a message saying why it's refused
  */
 export const parse_new_diskfile_name = (
@@ -633,7 +618,6 @@ export const parse_new_diskfile_name = (
  * (`parse_new_diskfile_name`). Refused: a blank name, `.` and `..`, and a
  * name holding a `/`, `\`, or NUL.
  *
- * @param name - the entered name
  * @returns the name to rename to, or a message saying why it's refused
  */
 export const parse_diskfile_rename_name = (
@@ -658,13 +642,8 @@ export const parse_diskfile_rename_name = (
  * Asks for a name and creates a file or folder of that name in
  * `Diskfiles.new_files_dir` (see `Diskfiles.create_file` and
  * `Diskfiles.create_directory`), alerting on failure — including a name
- * `parse_new_diskfile_name` refuses, such as a whitespace-only one — with
- * the name first (`couldn't create file a.txt: <reason>`). A backend failure
- * is already logged by its action handler. Cancelling or entering an empty
- * name does nothing.
- *
- * @param diskfiles - the diskfiles to create in
- * @param kind - whether to create a file or a folder
+ * `parse_new_diskfile_name` refuses, such as a whitespace-only one.
+ * Cancelling or entering an empty name does nothing.
  */
 export const prompt_create_diskfile = async (
 	diskfiles: Diskfiles,
@@ -686,16 +665,11 @@ export const prompt_create_diskfile = async (
 
 /**
  * Asks for a new name for the file at `path`, its current name filled in,
- * and renames it (the `file_rename` intent), alerting on failure with the
- * name first (`couldn't rename a.txt: <reason>`). The name is parsed as the
- * tree's inline rename parses it (`parse_diskfile_rename_name`, surrounding
- * whitespace dropped). Cancelling, or leaving the name as it was or empty,
- * does nothing. The tree renames inline instead
- * (`DiskfileTreeState.start_rename`); this is the list's, the tabs', the
- * file views', and the palette's way.
+ * and renames it (the `file_rename` intent), alerting on failure. The name is
+ * parsed as the tree's inline rename parses it (`parse_diskfile_rename_name`,
+ * surrounding whitespace dropped). Cancelling, or leaving the name as it was
+ * or blank, does nothing.
  *
- * @param intents - the app's intents
- * @param path - the file to rename
  * @returns the new path, `null` when nothing was renamed
  */
 export const prompt_rename_diskfile = async (
@@ -720,13 +694,9 @@ export const prompt_rename_diskfile = async (
 };
 
 /**
- * Deletes the file at `path` on disk (see `Diskfiles.delete`), alerting on
- * failure with its path first (`couldn't delete a.txt: <backend message>`),
- * like `prompt_create_diskfile`. The failure is already logged by the action
- * handler.
+ * Deletes the file at `path` on disk (see `Diskfiles.delete`), without asking,
+ * and alerts on failure.
  *
- * @param diskfiles - the diskfiles to delete from
- * @param path - the file to delete
  * @returns whether the file was deleted
  */
 export const delete_diskfile = async (
@@ -748,8 +718,6 @@ export const delete_diskfile = async (
  * (`Diskfiles.has_unsaved_changes`), asks the browser to confirm leaving the
  * page, since drafts live only in memory.
  *
- * @param event - the `beforeunload` event
- * @param diskfiles - the app's diskfiles, if there's an app
  * @mutates event - cancels it (`preventDefault` plus the legacy `returnValue`) to ask for confirmation
  */
 export const confirm_unload_with_unsaved_changes = (
@@ -776,11 +744,11 @@ export const DISKFILE_DORMANT_LABEL = "its project isn't open";
 
 /** What a file row marks beside the file's name — see `DiskfileStatusLabel`. */
 export interface DiskfileStatus {
-	/** Gone from disk, kept for its draft or tab (`Diskfile.deleted_on_disk`). */
+	/** Gone from disk (`Diskfile.deleted_on_disk`). */
 	deleted: boolean;
-	/** Out of the index, not seen deleted, kept for its draft or tab (`Diskfile.uncovered`). */
+	/** Out of the index, though it may be on disk (`Diskfile.uncovered`). */
 	uncovered: boolean;
-	/** Under no open root, kept for its draft or tab (`Diskfiles.is_dormant`). */
+	/** Under no open root (`Diskfiles.is_dormant`). */
 	dormant: boolean;
 	/** Unsaved changes (`DiskfileEditorState.dirty`). */
 	dirty: boolean;
@@ -808,7 +776,7 @@ export const to_diskfile_status = (diskfiles: Diskfiles, path: DiskfilePath): Di
 
 /**
  * A file row's accessible name: `label`, then in words what its markers show,
- * since they're hidden from assistive tech.
+ * since they're hidden from assistive tech. `undefined` when there's neither.
  */
 export const to_diskfile_status_label = (
 	label: string | null | undefined,

@@ -18,17 +18,16 @@ import { DiskfilePath } from './diskfile_types.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 
-/**
- * Schema for history entries.
- */
 export const HistoryEntry = object({
 	id: UuidWithDefault,
+	/** Milliseconds since the epoch. */
 	created: number,
 	content: string,
 	label: string,
 	is_disk_change: with_default(boolean, false),
-	is_original_state: with_default(boolean, false), // Indicates if this entry represents the original disk state
-	/** An unsaved edit that was set aside unsaved — kept so its text can still be restored. */
+	/** The disk state the history starts from: the first content loaded, or the one a clear kept. */
+	is_original_state: with_default(boolean, false),
+	/** An edit that was set aside unsaved — kept so its text can still be restored. */
 	is_discarded_edit: with_default(boolean, false)
 });
 export type HistoryEntry = Infer<typeof HistoryEntry>;
@@ -38,13 +37,10 @@ export const DISKFILE_HISTORY_MAX_ENTRIES = 100;
 
 /**
  * Default cap on the total content length (UTF-16 code units) a
- * `DiskfileHistory` keeps — about four versions of a file at the 4 MiB index cap.
+ * `DiskfileHistory` keeps — about four versions of a file at the 4 MiB read limit.
  */
 export const DISKFILE_HISTORY_MAX_CONTENT_LENGTH = 16 * 1024 * 1024;
 
-/**
- * Schema for the DiskfileHistory cell.
- */
 export const DiskfileHistoryJson = cell_json_schema(
 	{
 		path: DiskfilePath,
@@ -59,12 +55,16 @@ export type DiskfileHistoryJsonInput = InferInput<typeof DiskfileHistoryJson>;
 
 export type DiskfileHistoryOptions = CellOptions<typeof DiskfileHistoryJson>;
 
-/** Options for `DiskfileHistory.add_entry`. */
 export interface DiskfileHistoryAddEntryOptions {
 	is_disk_change?: boolean;
 	is_original_state?: boolean;
 	is_discarded_edit?: boolean;
 	label?: string;
+	/**
+	 * Milliseconds since the epoch, which places the entry in the history.
+	 *
+	 * @default Date.now()
+	 */
 	created?: number;
 	/** The new entry's id — say a draft's, becoming an entry, so a view keeps its row. */
 	id?: Uuid;
@@ -77,22 +77,21 @@ export interface DiskfileHistoryAddEntryOptions {
  * first. Owned by the file's app-level `DiskfileEditorState`. The file's
  * draft isn't here — it's in `Diskfiles.drafts`.
  *
- * Capped by `max_entries` and `max_content_length`: adding or growing an entry
- * drops the oldest entries past either cap (discarded edits included), but
- * never the newest saved state or the caller's `keep_id` — so the caps can
- * be exceeded only by those.
+ * Capped by `max_entries` and `max_content_length`: `add_entry` drops the
+ * oldest entries past either cap (discarded edits included), but never the
+ * newest saved state or the caller's `keep_id`, which can exceed the caps.
  */
 export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 	path: DiskfilePath = $state.raw()!;
+	/**
+	 * Newest first by `created`. Decoded entries are taken as given: never
+	 * sorted, and not trimmed until the next `add_entry`.
+	 */
 	entries: Array<HistoryEntry> = $state()!;
 	max_entries: number = $state.raw()!;
 	max_content_length: number = $state.raw()!;
 
-	/**
-	 * The most recent history entry (by creation timestamp)
-	 * Since entries are always kept sorted by creation time (newest first),
-	 * the most recent is always the first element.
-	 */
+	/** The newest entry, the first of `entries`. */
 	readonly current_entry: HistoryEntry | null = $derived(this.entries[0] ?? null);
 
 	constructor(options: DiskfileHistoryOptions) {
@@ -101,11 +100,16 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 	}
 
 	/**
-	 * Add a new history entry — or return the current one when it's a duplicate:
-	 * the same content, the same kind (a discarded edit, or a saved state when
-	 * not given), and the same `is_disk_change` / `is_original_state` /
-	 * `label` wherever `options` sets them. So adding a saved state never
-	 * returns a discarded edit that happens to hold its content.
+	 * Adds a history entry, placed by its `created` — or returns the current
+	 * one, ignoring `id` and `created`, when it's a duplicate: the same
+	 * content, the same kind (a discarded edit, or a saved state when not
+	 * given), and the same `is_disk_change` / `is_original_state` / `label`
+	 * wherever `options` sets them. So adding a saved state never returns a
+	 * discarded edit that happens to hold its content.
+	 *
+	 * An entry that isn't the newest saved state can be trimmed as it's added,
+	 * and is then returned though it isn't in `entries`. Pass its id as both
+	 * `id` and `keep_id` to keep it.
 	 */
 	add_entry(content: string, options: DiskfileHistoryAddEntryOptions = EMPTY_OBJECT): HistoryEntry {
 		// Don't add duplicate entries with the same content and metadata back-to-back
@@ -158,8 +162,8 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 	}
 
 	/**
-	 * Whether `entry` matches `options` — the entry's kind always (the kind
-	 * flags default to `false`), the descriptive fields only where given.
+	 * Whether `entry` matches `options`: `is_discarded_edit` always (`false` by
+	 * default), the other flags and the label only where given.
 	 */
 	#has_same_metadata(entry: HistoryEntry, options: DiskfileHistoryAddEntryOptions): boolean {
 		return (
@@ -171,16 +175,10 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 	}
 
 	// TODO maybe make a map for faster lookup?
-	/**
-	 * Find a history entry by id.
-	 */
 	find_entry_by_id(id: Uuid): HistoryEntry | undefined {
 		return this.entries.find((entry) => entry.id === id);
 	}
 
-	/**
-	 * Get the content of a specific history entry.
-	 */
 	get_content(id: Uuid): string | null {
 		const entry = this.find_entry_by_id(id);
 		return entry ? entry.content : null;
@@ -188,7 +186,8 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 }
 
 /**
- * Inserts `entry` into `entries` (newest first) after every entry at least as new.
+ * Inserts `entry` into `entries` (newest first), before any with the same
+ * `created`, so the later add comes first.
  *
  * @mutates entries - splices `entry` in
  */

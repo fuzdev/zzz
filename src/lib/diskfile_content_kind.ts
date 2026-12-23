@@ -1,5 +1,5 @@
 /**
- * What a file is, as far as picking a view for it goes — from its extension
+ * What a file is, as far as picking a view for it goes — from its name
  * alone, since the file index says nothing about a file's type.
  *
  * @module
@@ -53,11 +53,11 @@ export const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
 	'ico'
 ]);
 
-/** Extensions viewed as markdown. */
 export const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set(['md', 'markdown']);
 
 /**
- * The content kind of the file at `path`, by its extension (case-insensitive).
+ * The content kind of the file at `path`, by its extension
+ * (case-insensitive) or a transcript's name suffix (case-sensitive).
  *
  * @param path - the file's path or name
  */

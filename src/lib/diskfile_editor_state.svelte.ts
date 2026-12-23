@@ -32,7 +32,7 @@ export const SAVE_ERROR_RECREATES =
 
 /**
  * `save_error` for an overwrite refused because a newer version than the one
- * shown is on disk — cleared once the disk settles on the editor's content.
+ * shown is on disk.
  */
 export const SAVE_ERROR_CHANGED_AGAIN = 'not saved — the file changed on disk again';
 
@@ -58,7 +58,7 @@ const is_saved_state = (entry: HistoryEntry): boolean => !entry.is_discarded_edi
 
 /** What an overwrite is checked against, taken when the user asks for it — see `save_changes`. */
 interface OverwriteBase {
-	/** The hash of the disk version shown, `null` to write unchecked (the last read had failed). */
+	/** The hash of the disk version shown, `null` when there's none to check — see `#save_base`. */
 	readonly hash: string | null;
 }
 
@@ -86,9 +86,8 @@ interface InFlightSave {
 export interface DiskfileSaveOptions {
 	/**
 	 * Save even though the file changed on disk under the edit
-	 * (`has_conflict`) — the user chose to overwrite that change: the disk
-	 * version they were shown, so a newer one they haven't seen still stops
-	 * the save (see `save_changes`).
+	 * (`has_conflict`) — the user chose to overwrite the version they were
+	 * shown, so a newer one still stops the save (see `save_changes`).
 	 */
 	overwrite?: boolean;
 }
@@ -101,20 +100,19 @@ export interface DiskfileSaveOptions {
  * nothing to keep (`can_drop`), or the diskfile is removed; views never own
  * it.
  *
- * It holds the file's `DiskfileHistory`, and records every change of the
- * file's content on disk into it (`Diskfiles` calls `check_disk_changes`
- * whenever new content lands), whether or not an editor shows it — having
- * an editing state keeps a file's content current (see `Diskfiles.upsert`):
+ * It holds the file's `DiskfileHistory`, and records changes of the file's
+ * content on disk into it (`check_disk_changes`), whether or not an editor
+ * shows it — having an editing state keeps a file's content current
+ * (see `Diskfiles.upsert`):
  *
  * - The content loads on demand: the views call `Diskfiles.ensure_content`.
  *   Until it lands the editor is read-only, and its first arrival seeds the
  *   history's original state — it's not a change on disk.
  * - The editor shows the selected history entry (`current_content`), or the
  *   disk content when none is selected. A clean editor follows the disk.
- * - Editing keeps the file's one draft (`draft`, in `Diskfiles.drafts` — not
- *   in the history, so it can outlive this state and the file's cell, though
- *   for now a draft keeps both), updated
- *   in place and re-dated on each edit. The views list it with the history
+ * - Editing keeps the file's one draft (`draft`, in `Diskfiles.drafts`, not
+ *   in the history), updated in place and re-dated on each edit. Editing it
+ *   back to the disk content drops it. The views list it with the history
  *   (`content_history`, as `draft_entry`). Editing from another entry (an
  *   older state picked from the history) starts a new draft and sets the old
  *   one aside as a discarded-edit entry, so its text stays restorable.
@@ -122,11 +120,8 @@ export interface DiskfileSaveOptions {
  *   kept and `has_conflict` is set: saving stops until the user chooses to
  *   overwrite (`save_changes({overwrite: true})`) or keep the disk version
  *   (`discard_draft`). Our own save's broadcast never counts — the disk
- *   then holds the edit, which settles it. The backend checks too: a save
- *   carries the hash of the disk content it's based on
- *   (`last_seen_disk_hash`), so a write the frontend hasn't heard of yet
- *   refuses it (`disk_changed`), and the file is read again to show that
- *   change as a conflict like any other.
+ *   then holds the edit, which settles it. `save_changes` says how a change
+ *   the frontend hasn't heard of yet is caught.
  * - During a conflict the views can show the disk content instead, read-only
  *   (`showing_disk`, `shown_content`), without touching the edit.
  */
@@ -143,12 +138,13 @@ export class DiskfileEditorState {
 	#disposed: boolean = $state.raw(false);
 
 	/**
-	 * The entry the editor shows — a history entry's id, or the draft's
-	 * (`draft_entry`) — `null` for the disk content.
+	 * The entry the editor shows: a history entry's id, or the draft's
+	 * (`draft_entry`). A clean editor normally has the disk content's own
+	 * entry. `null`, or an id no longer in the history, shows the disk content.
 	 */
 	selected_history_entry_id: Uuid | null = $state.raw(null);
 
-	/** Whether the editor shows content the user chose — typed, or picked from the history. */
+	/** Whether the editor shows content the user typed or picked from the history, other than the disk's. */
 	content_was_modified_by_user: boolean = $state.raw(false);
 
 	/** The disk content last recorded in the history. */
@@ -156,14 +152,12 @@ export class DiskfileEditorState {
 
 	/**
 	 * The hash of `last_seen_disk_content` (`Diskfile.content_hash`, or the
-	 * hash our own save's response returned) — the base a save sends, so the
-	 * backend writes only if the file still holds that content
-	 * (`diskfile_update`'s `expected_hash`). It moves with
-	 * `last_seen_disk_content`: when new content lands, and when our own
-	 * save lands — so a save queued behind it is based on what it wrote,
-	 * before the re-read its broadcast starts. `null` while the content is
-	 * unknown or came without a hash (seeded from JSON, not read), and a save
-	 * then writes unchecked.
+	 * hash our own save's response returned) — the base a save sends
+	 * (`save_changes`). It moves with `last_seen_disk_content`: when new
+	 * content lands, and when our own save lands — so a save queued behind it
+	 * is based on what it wrote, before the re-read its broadcast starts.
+	 * `null` while the content is unknown or came without a hash: seeded from
+	 * JSON, or written by a save that recreated the file, until it's read back.
 	 */
 	last_seen_disk_hash: string | null = $state.raw(null);
 
@@ -171,36 +165,38 @@ export class DiskfileEditorState {
 	 * The disk changed while the editor held the user's content (a draft, or a
 	 * picked entry), so that content predates what's on disk. Surfaced, and
 	 * saving blocked, as `has_conflict` while the editor shows something else
-	 * than the disk. Cleared by saving with `overwrite`, `discard_draft`,
-	 * or the editor settling on the disk content. A draft is also stale when
-	 * its `base_hash` isn't the disk's (`Draft.status`) — say for a draft
-	 * that outlived an earlier editing state — which `has_conflict` counts too.
+	 * than the disk. Cleared once that content is saved, given up, or written
+	 * to disk by another program. A draft is also stale when its `base_hash`
+	 * isn't the disk's (`Draft.status`), which `has_conflict` counts too.
 	 */
 	disk_conflict: boolean = $state.raw(false);
 
 	/**
 	 * The user asked to see the disk content during a conflict — see
-	 * `showing_disk`. Lapses with the conflict, and is cleared by anything that
-	 * puts the user's content in the editor (an edit, a history pick, an
-	 * overwrite, a view reset, a delete on disk), so a later conflict shows
-	 * the user's content first.
+	 * `showing_disk`. Whatever puts the user's content in the editor has to
+	 * clear it (an edit, a history pick, an overwrite), so a later conflict
+	 * shows the user's content first.
 	 */
 	#show_disk: boolean = $state.raw(false);
 
 	/** Whether a `save_changes` write is in flight. */
 	saving: boolean = $state.raw(false);
 
-	/** How many saves wait for a read of the file before deciding (`save_pending`). */
+	/** How many saves wait for a read of the file (`save_pending`). */
 	#save_waits: number = $state.raw(0);
 
 	/**
-	 * Whether a save waits for a read of the file to land before it decides
-	 * whether to write (see `save_changes`) — busy like `saving`, before the
-	 * write starts.
+	 * Whether a save waits for a read of the file: before it decides whether to
+	 * write, or after its write was refused because the disk had changed
+	 * (`save_changes`). Busy like `saving`.
 	 */
 	readonly save_pending: boolean = $derived.by(() => this.#save_waits > 0);
 
-	/** The error message from the last failed save, cleared when a save starts. */
+	/**
+	 * Why the last save failed or was refused. Cleared when a write starts, and
+	 * by `discard_draft` and `reset_view`. A disk change to what the editor shows
+	 * also clears `SAVE_ERROR_CHANGED_AGAIN`.
+	 */
 	save_error: string | null = $state.raw(null);
 
 	/**
@@ -255,16 +251,13 @@ export class DiskfileEditorState {
 	/**
 	 * Whether the file's content is loaded (see `Diskfile.content_loaded`).
 	 * While it isn't — still loading, or not loadable — the editor is
-	 * read-only: edits are ignored and nothing can be saved, since a save
-	 * would overwrite a file nobody has seen.
+	 * read-only and nothing can be saved, since a save would overwrite a file
+	 * nobody has seen.
 	 */
 	readonly content_loaded: boolean = $derived(this.original_content !== null);
 	/** The file's `Diskfile.content_status`. */
 	readonly content_status: DiskfileContentStatus = $derived.by(() => this.diskfile.content_status);
-	/**
-	 * Whether the content is on its way (`unrequested` or `loading`) — read-only
-	 * until it lands, which the views say apart from content that can't load.
-	 */
+	/** Whether the content is on its way (`unrequested` or `loading`). */
 	readonly content_loading: boolean = $derived(
 		this.content_status === 'unrequested' || this.content_status === 'loading'
 	);
@@ -274,11 +267,10 @@ export class DiskfileEditorState {
 		return this.current_content !== this.original_content;
 	});
 	/**
-	 * Whether saving would write anything. Always true for a file deleted on
-	 * disk — saving recreates it even when the content matches its last state
-	 * — but not for an uncovered one (`Diskfile.uncovered`), which may still
-	 * be on disk. Never true when the content wasn't loaded, or while the
-	 * file is `dormant`.
+	 * Whether there's anything to save: changes, or a file deleted on disk,
+	 * which saving recreates even when the content matches its last state.
+	 * Never true when the content isn't loaded, or while the file is
+	 * `dormant`. A conflict doesn't make it false (`has_conflict`).
 	 */
 	readonly can_save: boolean = $derived.by(
 		() =>
@@ -294,11 +286,9 @@ export class DiskfileEditorState {
 	);
 	/**
 	 * Whether the views show the disk content rather than the user's
-	 * (`shown_content`), read-only — asked for with `set_showing_disk` during
-	 * a conflict, so the user can look at what's on disk without touching
-	 * their edit. Only ever true while `has_conflict` holds and the file is
-	 * on disk, so it ends when the conflict resolves, any way it resolves; it
-	 * follows a newer disk change. Never changes what's saved or sent.
+	 * (`shown_content`), read-only, as asked for with `set_showing_disk`. Only
+	 * true while `has_conflict` holds and the file is on disk. Never changes
+	 * what's saved or sent.
 	 */
 	readonly showing_disk: boolean = $derived.by(
 		() => this.#show_disk && this.has_conflict && !this.diskfile.deleted_on_disk
@@ -312,9 +302,9 @@ export class DiskfileEditorState {
 		this.showing_disk ? (this.original_content ?? '') : this.current_content
 	);
 	/**
-	 * Whether the editor takes edits: the content is loaded (`content_loaded`)
-	 * and the views show the user's content, not the disk's (`showing_disk`).
-	 * While false, setting `current_content` is ignored.
+	 * Whether the editor takes edits: the content is loaded (`content_loaded`),
+	 * the views show the user's content, not the disk's (`showing_disk`), and
+	 * this state isn't disposed.
 	 */
 	readonly can_edit: boolean = $derived(
 		this.content_loaded && !this.showing_disk && !this.#disposed
@@ -382,9 +372,7 @@ export class DiskfileEditorState {
 	);
 	readonly current_token_count = $derived(estimate_token_count(this.current_content));
 	readonly token_diff = $derived(this.current_token_count - this.original_token_count);
-	/**
-	 * Percent change in token count from the original — see `length_diff_percent`.
-	 */
+	/** Percent change in token count from the original — see `length_diff_percent`. */
 	readonly token_diff_percent = $derived(
 		to_diff_percent(this.token_diff, this.original_token_count)
 	);
@@ -393,8 +381,11 @@ export class DiskfileEditorState {
 	 * The editor's text: the selected entry's (a history entry, or the
 	 * draft), else the disk content. Always `''` when the content isn't
 	 * loaded — a draft or earlier text in the history (from before the file
-	 * grew past the index cap, say) isn't what's on disk, so the read-only
+	 * grew past the read limit, say) isn't what's on disk, so the read-only
 	 * editor never shows or copies it.
+	 *
+	 * Setting it applies an edit — see the class docs for how it lands in the
+	 * history. Ignored while the editor is read-only (`can_edit`).
 	 */
 	get current_content(): string {
 		if (!this.content_loaded) return '';
@@ -402,10 +393,6 @@ export class DiskfileEditorState {
 		return this.original_content ?? '';
 	}
 
-	/**
-	 * Applies an edit — see the class docs for how it lands in the history.
-	 * Ignored while the editor is read-only (`can_edit`).
-	 */
 	set current_content(value: string) {
 		if (!this.can_edit) return;
 		// an edit lands only on the user's content, so a lapsed request to show the disk ends
@@ -456,11 +443,9 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Disposes the history. Called by `Diskfiles` when the diskfile goes
-	 * away, and for a throwaway state (`Diskfiles.get_editor_state`). The
-	 * draft isn't this state's — it stays — and a disposed state sees no
-	 * draft (`draft`), takes no edits, and saves nothing, so a throwaway
-	 * state never touches it.
+	 * Disposes the history. `Diskfiles` owns this state, so nothing else calls
+	 * it. The draft stays in `Diskfiles.drafts`, and a disposed state sees no
+	 * draft, takes no edits, and saves nothing.
 	 */
 	dispose(): void {
 		this.#disposed = true;
@@ -469,21 +454,25 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Whether dropping this state loses nothing worth keeping — so
-	 * `Diskfiles` drops it, and the file's cell, once nothing holds the file
-	 * (no tab, view, or part): not `dirty` (no draft, no picked entry shown),
-	 * no discarded edit (the close dialog's "don't save" promises it stays in
-	 * the history), no save in flight or waiting on a read — a save usually
-	 * leaves the file dirty until its broadcast, but typing back to the disk
-	 * content meanwhile doesn't — and no markdown fragment to reveal (a view
-	 * mode chosen is kept by path, apart from this state). What it does drop
-	 * — the disk and saved entries of the history — comes back as the file is
-	 * read again. Not reactive: read when settling.
+	 * Whether dropping this state loses nothing worth keeping, so `Diskfiles` can
+	 * drop it, and the file's cell, once nothing holds the file. False while:
+	 *
+	 * - the file is `dirty`
+	 * - a save is in flight or waits on a read
+	 * - the history has a discarded edit, which the close dialog's "don't save"
+	 *   promises to keep
+	 * - a markdown fragment waits to be revealed
+	 *
+	 * The history's disk and saved entries go with the state. Only the current
+	 * disk content comes back, as the file is read again. Not reactive: read when
+	 * settling.
 	 */
 	get can_drop(): boolean {
 		return untrack(
 			() =>
 				!this.dirty &&
+				// a save usually leaves the file dirty until its broadcast, but not
+				// when the user types back to the disk content meanwhile
 				this.#in_flight_save === null &&
 				!this.save_pending &&
 				this.markdown_pending_fragment === null &&
@@ -551,7 +540,8 @@ export class DiskfileEditorState {
 
 	/**
 	 * Keeps `draft`'s text as a discarded-edit entry in the history — under
-	 * the draft's id, so a view keeps its row — and removes the draft.
+	 * the draft's id, so a view keeps its row, unless the newest entry already
+	 * is that discarded text — and removes the draft.
 	 */
 	#set_aside_draft(draft: Draft): void {
 		// kept through the trim it may cause (it's often the oldest) — the
@@ -584,8 +574,8 @@ export class DiskfileEditorState {
 	/**
 	 * Records the diskfile's content in the history if it changed on disk
 	 * since last seen. `Diskfiles` calls it whenever new content lands, so
-	 * the history tracks the disk whether or not an editor shows the file;
-	 * calling it again is a no-op — a re-read of the same text changes nothing.
+	 * the history tracks the disk whether or not an editor shows the file. A
+	 * re-read of the same text only fills in its hash where none was known.
 	 *
 	 * The first content to land for a state made before the file loaded seeds
 	 * the original state instead: it's the file as first seen, not a change
@@ -667,48 +657,42 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Save changes to the diskfile. History, selection, and the modified flag
-	 * change only once the write succeeds; a failure leaves the edit unsaved and
-	 * sets `save_error` — including a write that throws, so this never rejects.
-	 * One save runs at a time: saving while a write is in flight queues a
-	 * single follow-up save (repeat calls share it) that writes whatever the
-	 * editor holds once the first settles — skipped if that write failed. If
-	 * the editor or the disk moves on while the write is in flight — more
-	 * typing, another history entry picked, an external edit landing after the
-	 * save's own — the saved content is recorded in history without taking
-	 * over the editor.
+	 * Saves what the editor shows (`current_content`) to disk. History,
+	 * selection, and the modified flag change only once the write succeeds.
+	 * Never rejects. When it returns `false`, `save_error` usually says why.
+	 * Exceptions include a conflict (`has_conflict`), which its notice tells,
+	 * and nothing to save (`can_save`).
 	 *
-	 * Refuses, writing nothing, while `has_conflict` — unless `overwrite` — so
-	 * a change made on disk under the edit is never overwritten silently. A
-	 * change on disk arrives as metadata and the content follows by a read, so
-	 * a save waits for a read of the file in flight or queued
-	 * (`Diskfiles.pending_read`, `save_pending` meanwhile) and then decides as
-	 * above, on the content it brought. If the file's last read failed
-	 * (`content_error`) — the disk may hold a change it never brought — the
-	 * save reads it once more and decides on that; a second failure refuses,
-	 * with `save_error` saying the file couldn't be checked. An `overwrite`
-	 * writes without that retry. A file whose content isn't loaded is never
-	 * saved: this sets `save_error`.
+	 * One save runs at a time. Saving while a write is in flight queues a single
+	 * follow-up that writes whatever the editor holds once the first settles,
+	 * skipped if that write failed. Repeat calls share the follow-up with the
+	 * options of the call that queued it, so an `overwrite` asked for behind a
+	 * queued plain save is lost. If the editor or the disk moves on while the
+	 * write is in flight, the saved content is recorded in history without
+	 * taking over the editor.
 	 *
-	 * The backend checks as well, closing the window the frontend can't see —
-	 * a write it hasn't been told of yet: the save carries the hash of the
-	 * disk content it's based on (`last_seen_disk_hash`), and is refused,
-	 * writing nothing, if the file no longer holds it. The file is then read
-	 * again (`save_pending` meanwhile), so the change lands like any other —
-	 * a conflict under the user's content, whose notice says why it wasn't
-	 * saved. An `overwrite` is checked the same way, against the disk version
-	 * the user was shown and chose to write over — taken when it's asked for,
-	 * so a newer version whose read lands while the save waits for it is
-	 * refused, not written over unseen, and the refusal says so in
-	 * `save_error` (`SAVE_ERROR_CHANGED_AGAIN`). If the file's last read had
-	 * failed (`content_error`) when it's asked for, there's no version the
-	 * user can trust as shown, and the overwrite writes over whatever is
-	 * there, even once a read lands meanwhile. A save of a file deleted on
-	 * disk is an exclusive create, refused if anything is at the path — so a
-	 * file something else recreated meanwhile is read, not replaced. An overwrite queued
-	 * behind a save in flight takes its base when it runs, after that save:
-	 * the base moves with what that save wrote, and so with any change
-	 * recorded while it was in flight.
+	 * What keeps a save from writing over a change nobody has seen:
+	 *
+	 * - A change on disk arrives as metadata and its content by a read, so a
+	 *   save waits for a read in flight or queued (`Diskfiles.pending_read`).
+	 *   If a re-read failed, keeping the old content (`content_error`), the save
+	 *   retries it once, and a second failure refuses the save. An `overwrite`,
+	 *   or a save of a file deleted on disk, skips the retry.
+	 * - The write carries the hash of the disk content it's based on
+	 *   (`last_seen_disk_hash`), and the backend refuses it if the file no
+	 *   longer holds that. The file is then read again, so the change shows as a
+	 *   conflict. It writes unchecked when no hash is known.
+	 * - A file deleted on disk is created exclusively, refused if anything is at
+	 *   the path.
+	 *
+	 * `save_pending` is true during those reads.
+	 *
+	 * An `overwrite` is checked against the disk version shown when it's asked
+	 * for, so a newer one refuses it (`SAVE_ERROR_CHANGED_AGAIN`), even one read
+	 * while it waits. After a failed re-read (`content_error`), there's no
+	 * version the user can trust as shown, so an `overwrite` asked for then
+	 * carries no hash. One queued behind a save or a rename in flight counts as
+	 * asked for when it runs.
 	 *
 	 * @returns whether the content was written — for a queued follow-up with
 	 * nothing left to write, whether the in-flight save succeeded, and for a
@@ -729,8 +713,8 @@ export class DiskfileEditorState {
 
 	/**
 	 * `save_changes`, with an overwrite's base taken when it was asked for
-	 * (`null` when it isn't an overwrite, or for a queued follow-up, which
-	 * takes its own).
+	 * (`null` when it isn't an overwrite). A queued follow-up goes through
+	 * `save_changes`, which takes a new one.
 	 */
 	#save_changes(
 		options: DiskfileSaveOptions | undefined,
@@ -759,7 +743,7 @@ export class DiskfileEditorState {
 				if (!ok) return false;
 				// nothing typed since — the in-flight save already wrote it
 				if (this.current_content === in_flight.content) return true;
-				// a project closed meanwhile refuses the follow-up, saying so
+				// a file gone dormant meanwhile refuses the follow-up, saying so
 				if (this.dormant) return this.save_changes(options);
 				if (!this.can_save) return true;
 				return this.save_changes(options);
@@ -792,15 +776,14 @@ export class DiskfileEditorState {
 
 	/**
 	 * The hash a save sends as its base (`InFlightSave.expected_hash`): the
-	 * last disk content seen — what `has_conflict` weighs the edit against,
-	 * and what a conflict shows — even for an `overwrite`, which chose to
-	 * write over that version and no newer one — an uncovered file's
-	 * (`Diskfile.uncovered`) included, since it may still be on disk. `null`
-	 * for a file deleted on disk, whose save is an exclusive create instead
-	 * (`InFlightSave.create`), and for an `overwrite` after a failed read
-	 * (`content_error`), which writes over whatever is there: the version
-	 * shown may not be what's on disk, and forcing the write is the user's
-	 * way out.
+	 * last disk content seen, which is what `has_conflict` weighs the edit
+	 * against and what a conflict shows — an uncovered file's
+	 * (`Diskfile.uncovered`) included, since it may still be on disk.
+	 *
+	 * `null` for a file deleted on disk, whose save is an exclusive create
+	 * instead (`InFlightSave.create`), for an `overwrite` after a failed read
+	 * (`content_error`), which is the user's way to force the write, and when no
+	 * hash is known.
 	 */
 	#save_base(options: DiskfileSaveOptions | undefined): string | null {
 		if (this.diskfile.deleted_on_disk) return null;
@@ -825,13 +808,9 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Waits for `pending_read`, then — unless `overwrite` — retries a failed
-	 * read once (`Diskfiles.read_again`), then decides again from the top
-	 * (`save_changes`). Bounded per call, not per file: a retry that fails too
-	 * refuses rather than retrying again (a second save made during the wait
-	 * makes its own one retry), and only a newer change reported meanwhile
-	 * makes the re-run wait again. A project closed during either wait skips
-	 * the retry, and the re-run refuses the save as dormant.
+	 * Waits for `pending_read`, retries a failed read once if
+	 * `#must_check_failed_read` says to (`Diskfiles.read_again`), then decides
+	 * again from the top (`#save_changes`), keeping the overwrite's base.
 	 */
 	async #save_after_read(
 		pending_read: Promise<void> | null,
@@ -841,7 +820,7 @@ export class DiskfileEditorState {
 		this.#save_waits++;
 		try {
 			if (pending_read) await pending_read;
-			// a project closed during either wait is refused below, saying so —
+			// a file gone dormant during either wait is refused below, saying so —
 			// not as a failed read
 			if (!this.dormant && this.#must_check_failed_read(options)) {
 				// a save is an explicit ask, so the failed read gets one more try
@@ -873,8 +852,6 @@ export class DiskfileEditorState {
 	 * conflict — whatever history entry the editor shows: it shows the draft
 	 * first, then saves as `save_changes` does. Without a draft, saves what the
 	 * editor shows.
-	 *
-	 * @returns see `save_changes`
 	 */
 	save_draft(options?: DiskfileSaveOptions): Promise<boolean> {
 		const { draft } = this;
@@ -1073,9 +1050,9 @@ export class DiskfileEditorState {
 	 * Drops the edit in favor of the disk — "keep the disk version" on a conflict,
 	 * "don't save" on closing a tab: shows the disk content, setting the draft
 	 * aside as a discarded-edit entry so its text stays in the history (until
-	 * the history caps or a clear drop it). A file deleted on disk or uncovered,
-	 * kept for the draft with no tab, is then forgotten (`Diskfiles.release_if_unneeded`),
-	 * disposing this state.
+	 * the history caps or a clear drop it). A file out of the index, kept for
+	 * the draft with no tab, is then forgotten
+	 * (`Diskfiles.release_if_unneeded`), disposing this state.
 	 */
 	discard_draft(): void {
 		const { draft } = this;
@@ -1105,8 +1082,9 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Shows history entry `id` in the editor, ending any `showing_disk`.
-	 * Picking an entry changes nothing else — editing it is what starts a draft.
+	 * Shows history entry `id`, or the draft by its id, in the editor, ending
+	 * any `showing_disk`. An unknown id does nothing. The draft stays as it is:
+	 * editing the entry is what starts a new one.
 	 */
 	set_content_from_history(id: Uuid): void {
 		const entry =
@@ -1119,11 +1097,11 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Clears the history down to the entry for the disk
-	 * content — the newest saved entry holding it, else a new one, never an
-	 * older state that would show as a change to save — which becomes the
-	 * original state. A selection it removes moves to that entry. For a file
-	 * whose content wasn't loaded, the newest saved entry is kept instead.
+	 * Clears the history, discarded edits included, down to one entry, which
+	 * becomes the original state: the newest saved entry holding the disk
+	 * content, else a new one. If the content isn't loaded, the newest saved
+	 * entry is kept instead. A selection it removes moves to the entry kept. The
+	 * draft stays.
 	 */
 	clear_history(): void {
 		const { history } = this;
@@ -1131,6 +1109,7 @@ export class DiskfileEditorState {
 
 		const disk_content = this.original_content;
 		const saved = history.entries.filter(is_saved_state);
+		// not just the newest saved entry: an older state would show as a change to save
 		const disk_entry =
 			saved.find((entry) => entry.content === disk_content) ??
 			(disk_content === null
@@ -1147,7 +1126,10 @@ export class DiskfileEditorState {
 	}
 
 	/**
-	 * Deletes the draft. If the editor showed it, it moves to the disk content.
+	 * Deletes the draft, keeping no entry of it in the history, unlike
+	 * `discard_draft`. If the editor showed the draft, it now shows the disk
+	 * content. A file out of the index with no tab is then forgotten
+	 * (`Diskfiles.release_if_unneeded`), disposing this state.
 	 */
 	clear_unsaved_edits(): void {
 		const { draft } = this;

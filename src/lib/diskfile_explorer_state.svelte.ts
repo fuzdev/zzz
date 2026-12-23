@@ -40,18 +40,12 @@ export class DiskfileExplorerState extends Cell<typeof DiskfileExplorerStateJson
 
 	/**
 	 * Follows a renamed file in the tree's active row
-	 * (`DiskfileTreeState.move_path`). Called by `Diskfiles.rename`, beside
-	 * `EditorArea.move_path` for the tabs.
-	 *
-	 * @mutates this - the tree
+	 * (`DiskfileTreeState.move_path`). The tabs follow by `EditorArea.move_path`.
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
 		this.tree.move_path(from, to);
 	}
 
-	/**
-	 * Toggles the visibility of sort controls in the file explorer.
-	 */
 	toggle_sort_controls(value = !this.show_sort_controls): void {
 		this.show_sort_controls = value;
 	}
@@ -60,7 +54,7 @@ export class DiskfileExplorerState extends Cell<typeof DiskfileExplorerStateJson
 	 * Switches the file explorer to its tree and shows the file or folder at
 	 * `path` there (`DiskfileTreeState.reveal`) — "reveal in tree" from a list
 	 * row or a tab; the `file_reveal` intent also shows the explorer in the
-	 * sidebar.
+	 * sidebar. A path under none of `Diskfiles.explorer_roots` changes nothing.
 	 *
 	 * @param path - a file's path, or a folder's with a trailing `/`
 	 * @returns whether the path is in the tree

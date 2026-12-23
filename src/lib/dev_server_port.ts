@@ -18,14 +18,13 @@ export interface DevServerPortOptions {
 /**
  * Checks that the dev UI calls the dev server that serves it.
  *
- * The UI sends its HTTP RPC calls and file bytes to
- * `http://localhost:<PUBLIC_ZZZ_SERVER_PORT>` when the variable is set, so a
- * value naming another port sends them to whatever process listens there.
+ * The UI sends its HTTP RPC calls and file bytes to the port in
+ * `PUBLIC_ZZZ_SERVER_PORT` when the variable is set, so a value naming another
+ * port sends them to whatever process listens there.
  * Login and the WebSocket don't use the variable and keep working, which
  * makes the misroute easy to miss — so the dev server refuses to start.
- * Unset or blank is fine: the UI then calls the page's own origin.
- *
- * `vite.config.ts` runs this when the dev server starts.
+ * Unset or blank is fine: the UI then calls the page's own origin. The
+ * protocol and host variables aren't checked.
  *
  * @returns the error to fail the dev server with, or `null` when the value is consistent
  */

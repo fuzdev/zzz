@@ -23,11 +23,10 @@ export class Diskfile extends Cell<typeof DiskfileJson> {
 
 	/**
 	 * The BLAKE3 of `content`'s bytes as the read that brought it found them
-	 * (`diskfile_read`'s `hash`) — the base a save based on this content
-	 * sends (`DiskfileEditorState`), so the backend refuses it if the file
-	 * moved since. Set with `content` by `Diskfiles` alone, `null` with it,
-	 * and `null` for content that didn't come from a read (seeded from JSON),
-	 * whose save then can't be checked. Transient client state, not serialized.
+	 * (`diskfile_read`'s `hash`), which a save sends as its base
+	 * (`DiskfileEditorState.last_seen_disk_hash`). Set with `content` by
+	 * `Diskfiles` alone, `null` with it, and `null` for content that didn't
+	 * come from a read (seeded from JSON). Transient client state, not serialized.
 	 */
 	content_hash: string | null = $state.raw(null);
 
@@ -45,9 +44,9 @@ export class Diskfile extends Cell<typeof DiskfileJson> {
 	unloaded_reason: DiskfileUnloadedReason | null = $state.raw(null);
 
 	/**
-	 * The error of the last read that failed, `null` once one succeeds. A
-	 * failed first read makes the file `unloadable`; a failed re-read keeps
-	 * the content it had.
+	 * The error of a failed read, kept until a read succeeds or the content
+	 * drops to `unrequested`. `null` otherwise. A failed first read makes the file `unloadable`; a
+	 * failed re-read keeps the content it had.
 	 */
 	content_error: string | null = $state.raw(null);
 
@@ -62,8 +61,9 @@ export class Diskfile extends Cell<typeof DiskfileJson> {
 	/**
 	 * Where the content stands: `loaded` whenever `content` holds it, else
 	 * `unloaded_status` — not asked for yet, on its way, or not loadable. A
-	 * loaded file stays `loaded` while it's read again after a change on disk,
-	 * keeping its content until the new one lands.
+	 * loaded file stays `loaded` while it's read again, keeping its content until
+	 * the new one lands. A change on disk can instead drop it to `unrequested`,
+	 * when nothing holds it and it has no editing state (`Diskfiles.upsert`).
 	 */
 	readonly content_status: DiskfileContentStatus = $derived(
 		this.content !== null ? 'loaded' : this.unloaded_status
@@ -74,23 +74,23 @@ export class Diskfile extends Cell<typeof DiskfileJson> {
 	mtime: number | null = $state.raw()!;
 
 	/**
-	 * The file is gone from disk, but this diskfile is kept for a draft or a
-	 * tab. Saving recreates it exclusively (`Diskfiles.create_exclusive`), so
-	 * a file that's there after all is never written over. Transient client
-	 * state, not serialized — cleared when the path reappears on disk. Set it through `Diskfiles.set_deleted_on_disk`, which
-	 * keeps the index's directories in step.
+	 * The file is gone from disk, but this diskfile is kept, as for a draft or
+	 * a tab (`Diskfiles.remove_by_path`). Saving recreates it exclusively
+	 * (`Diskfiles.create_exclusive`), so a file that's there after all is never
+	 * written over. Transient client state, not serialized — cleared when the
+	 * path reappears on disk. Set it through `Diskfiles.set_deleted_on_disk`,
+	 * which keeps the index in step.
 	 */
 	deleted_on_disk: boolean = $state.raw(false);
 
 	/**
-	 * The file left the index without being seen deleted — its project closed,
-	 * or its repo left the registry or went missing — and this diskfile is
-	 * kept for a draft or a tab (`Diskfiles.release_uncovered`), or a save
-	 * found it on disk when it was deleted. It may be on disk, so a save
-	 * checks the version it was based on, and it isn't watched meanwhile.
-	 * Never set with `deleted_on_disk`. Transient client state, not serialized
-	 * — cleared when the index reports the path again. Set it through
-	 * `Diskfiles.set_uncovered`, which keeps the index's directories in step.
+	 * The file isn't in the index, though it may be on disk, and this diskfile
+	 * is kept, as for a draft or a tab — its project closed, say
+	 * (`Diskfiles.release_uncovered`). No change on disk is reported for it,
+	 * and a save checks the version it was based on. Never set with
+	 * `deleted_on_disk`. Transient client state, not serialized — cleared when
+	 * the index reports the path again. Set it through
+	 * `Diskfiles.set_uncovered`, which keeps the index in step.
 	 */
 	uncovered: boolean = $state.raw(false);
 
@@ -101,6 +101,7 @@ export class Diskfile extends Cell<typeof DiskfileJson> {
 	/**
 	 * e.g. `bar/foo.json` inside the zzz dir, or an absolute path outside it —
 	 * what a prompt's XML `path` attribute names; the UI prints `path_label`.
+	 * Without a zzz dir it is `Frontend.zzz_dir`'s own `undefined` or `null`.
 	 */
 	readonly path_relative: string | null | undefined = $derived(
 		this.app.diskfiles.to_relative_path(this.path)
