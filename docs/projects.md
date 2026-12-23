@@ -264,9 +264,8 @@ a notification, and two clients' changes interleave:
   since stopping a filer deletes nothing on clients: a file still indexed
   (another focus, another root, a registry root's loose files) stays; one
   in a present but unfocused repo is forgotten unless a draft or a tab
-  holds it, kept as it is — not flagged deleted, since it's still on disk —
-  until the repo is focused again or nothing holds it; any other (its
-  entry out of the registry or missing, under a root become a registry's,
+  holds it, kept as it is — not flagged deleted, since it's still on disk;
+  any other (its entry out of the registry or missing, under a root become a registry's,
   or under a closed project's root) is kept flagged `uncovered`
   (./files.md § Files that leave the index). A repo that leaves the registry or goes missing releases its
   files too, focused or not.

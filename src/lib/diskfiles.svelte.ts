@@ -60,9 +60,10 @@ import { find_transcript_candidate_paths } from './transcript_helpers.ts';
 import { is_plain_file_name } from './transcript_types.ts';
 
 /**
- * How many `diskfile_read` requests `Diskfiles` keeps in flight — reads
- * beyond it wait in a queue, the shown files first (JSON-RPC batches aren't
- * supported, so each read is its own request).
+ * How many content reads (`diskfile_read`) `Diskfiles` keeps in flight. Reads
+ * beyond it wait in a queue, the shown files first. JSON-RPC batches aren't
+ * supported, so each read is its own request. `Diskfiles.check_absent` reads
+ * outside the queue.
  */
 export const DISKFILE_READ_CONCURRENCY = 4;
 
@@ -115,27 +116,24 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	readonly #editor_states: SvelteMap<DiskfilePath, DiskfileEditorState> = new SvelteMap();
 
 	/**
-	 * The files' drafts, by path — apart from the cells, so a draft can
-	 * outlive its file's cell and editing state (for now a dirty editing
-	 * state keeps both, `DiskfileEditorState.can_drop`). A draft keeps a file
-	 * the index no longer has (`#is_held`).
+	 * The files' drafts, by path. A draft keeps a file the index no longer has
+	 * (`release_uncovered`).
 	 */
 	readonly drafts: Drafts = new Drafts(this);
 
 	/**
-	 * The metadata of every file on disk the index reports — the source of
-	 * truth for what's on disk here. A file has a cell (`cells`) only while
-	 * something needs one; the cells kept after leaving the index
-	 * (`deleted_on_disk`, `uncovered`) are the only ones not in it.
+	 * The metadata of every file the index reports: the source of truth for
+	 * what's on disk here. Most files have no cell (`cells`). A cell flagged
+	 * `deleted_on_disk` or `uncovered` has no record here, and every other cell
+	 * has one.
 	 */
 	readonly index: DiskfileIndex = new DiskfileIndex();
 
 	/**
-	 * The cells, by path — made only for a path something needs: held
-	 * (`acquire` — a tab, a part, a view, a copy), with an editing state, or
-	 * kept off the index for a draft or a tab. A path is its disk identity:
-	 * `upsert` updates its cell in place, and a rename arrives as a delete
-	 * plus an add.
+	 * The cells, by path. A file gets one when something holds its path
+	 * (`acquire`), or by `add`, and `#settle` drops one that nothing needs. A path
+	 * is its disk identity: `upsert` updates its cell in place, and a rename made
+	 * outside zzz arrives as a delete plus an add.
 	 */
 	readonly #cells: SvelteMap<DiskfilePath, Diskfile> = new SvelteMap();
 
@@ -157,15 +155,15 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	);
 
 	/**
-	 * The records of the files on disk, as the index reports them — not the
-	 * ones kept for a draft or a tab after a delete (`deleted_on_disk`) or
-	 * after leaving the index (`uncovered`), so pickers offer only indexed
-	 * files. Tracks the index's `membership` alone, so a change in place
-	 * (size or times) doesn't rebuild it, or re-sort a list over it: each
-	 * record's `id` is current, but its other fields may be stale, since the
-	 * index replaces a changed record. A sorter that reads them reads the
-	 * live record (`index.get`, untracked) and tracks `index.meta` itself
-	 * (`Sorter.track`). A count is `index.size`.
+	 * The index's records, which pickers offer. A file kept for a draft or a tab
+	 * after it left the index (`deleted_on_disk`, `uncovered`) isn't among them,
+	 * but one kept from an unfocused repo is, since it's kept unflagged
+	 * (`release_uncovered`).
+	 *
+	 * Tracks the index's `membership` alone, so a change in place (size or times)
+	 * doesn't rebuild it, or re-sort a list over it. Each record's `id` is
+	 * current, but its other fields may be stale. To sort by those, use
+	 * `sort_index_records_by_numeric`.
 	 */
 	readonly on_disk: Array<SerializableDisknode> = $derived.by(() => {
 		if (this.index.size === 0) return []; // tracks `membership`
@@ -173,11 +171,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	});
 
 	/**
-	 * Every file held: the records on disk, plus a record for
-	 * each file deleted on disk (`remove_by_path`) or uncovered
-	 * (`release_uncovered`) but kept for a draft or a tab
-	 * (`listed_unindexed`), so each stays reachable. A kept file's record is
-	 * made from its cell, which keeps no `ctime`.
+	 * `on_disk`, plus a record for each of `listed_unindexed`, so a file kept only
+	 * for a draft or a tab stays reachable. That record is made from the cell,
+	 * which keeps no `ctime`.
 	 */
 	readonly listed: Array<SerializableDisknode> = $derived.by(() => {
 		const listed = this.on_disk.slice();
@@ -229,11 +225,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Encodes the cells under `diskfiles`, which has no property of that
-	 * name — left out, `set_json(to_json())` would reset it to `[]` and its
-	 * decoder would clear every cell. `set_json` replaces the files with
-	 * these cells: index records without a cell, drafts, and editing state
-	 * aren't in the schema, so they're dropped.
+	 * Encodes the cells as `diskfiles`. Index records without a cell, drafts, and
+	 * editing state aren't in the schema, so `set_json(to_json())` drops them.
 	 */
 	override to_json(): DiskfilesJson {
 		return {
@@ -247,20 +240,18 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Starts recording the paths `handle_change` is given. Start it before
-	 * requesting a file-tree snapshot and pass it to `add_initial` or
-	 * `reconcile` with the snapshot, which is then applied around what
-	 * `filer_change` reported while the request was in flight: a reported
-	 * path keeps what the notification left — the snapshot's entry for it is
-	 * skipped, and it isn't pruned — so a file deleted meanwhile isn't
-	 * resurrected and newer metadata isn't reverted.
+	 * requesting a file-tree snapshot, `stop` it when the request settles, and pass
+	 * it to `add_initial` or `reconcile` with the snapshot. A recorded path keeps
+	 * what its notification left: the snapshot's entry for it is skipped, and it
+	 * isn't pruned. So a file deleted meanwhile isn't resurrected, and newer
+	 * metadata isn't reverted.
 	 *
-	 * The two can't be ordered from here — a notification that arrives during
-	 * the request may have been sent before or after the backend read its
-	 * index for the snapshot — but the backend queues a notification for every
-	 * change to its index, so its notifications converge on the index: if the
-	 * snapshot was the newer of the two, whatever moved the file past the
-	 * notification has its own notification still to come, and that one
-	 * settles it.
+	 * The two can't be ordered from here: a notification that arrives during the
+	 * request may have been sent before or after the backend read its index for
+	 * the snapshot. Skipping the entry is safe either way. If the snapshot was
+	 * the newer of the two, the later change has its own notification still to
+	 * come, or is part of a resync, which pulls the directory whole
+	 * (`is_resynced`).
 	 */
 	track_changes(): DiskfileChangeTracker {
 		const tracker = { paths: new Set<string>() };
@@ -287,12 +278,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Adds a diskfile from its json — its content included — with a cell
-	 * kept until something holds its path and lets go (`release`, which
-	 * settles it), for seeding a test or decoding. A path that has a cell already
-	 * keeps it, and gets that one back. It isn't selected: a file appearing
-	 * on disk never moves the selection or opens a tab — only `create_file`
-	 * selects the file it creates.
+	 * Adds a diskfile from its json, its content included, for seeding a test or
+	 * decoding. Its cell is kept until something holds its path and lets go
+	 * (`release`, which settles it). A path that has a cell already keeps it, and
+	 * gets that one back.
 	 */
 	add(json: DiskfileJsonInput): Diskfile {
 		const diskfile = new Diskfile({ app: this.app, json });
@@ -316,10 +305,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Takes `diskfile` out of `cells` and disposes it with its editing state,
-	 * bringing the index in step: a file kept off the index leaves no record,
-	 * and one on disk keeps its record — dropping an idle cell
-	 * (`#settle`) forgets nothing. Only the cell at its path.
+	 * Takes `diskfile` out of `cells` and disposes it with its editing state. Its
+	 * index record goes too, unless `keep_record`. Does nothing unless it's the
+	 * cell at its path.
 	 */
 	#remove_cell(diskfile: Diskfile, keep_record: boolean): void {
 		const { path } = diskfile;
@@ -359,7 +347,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		});
 	}
 
-	/** Selects a file `create_file` created as it arrives — see `#select_on_arrival`. */
+	/** Selects the file at `path` if it's the created one being waited for (`#select_on_arrival`). */
 	#arrived(path: DiskfilePath): void {
 		const pending = this.#select_on_arrival;
 		if (path !== pending?.path) return;
@@ -368,7 +356,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Selects a file `create_file` created in a tab of `group`, the one shown
+	 * Selects a file `create_file_at` created in a tab of `group`, the one shown
 	 * when it was created, and reveals it in the tree if that group is still
 	 * the shown one (the tree is the shown workspace's). Nothing if the
 	 * group's selection moved since the create began (`selection`, its
@@ -383,26 +371,23 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * The file `create_file` created whose `filer_change` hasn't arrived yet,
-	 * selected and revealed in the tree when it does — unless the group's
-	 * selection moved since the create began, the user's or not
-	 * (`selection`, its `selection_count` then). Not reactive. Dropped
-	 * when it's selected, when its project is removed
-	 * (`handle_project_removed`), or by the next `create_file`. Kept with the
-	 * group shown when it was created, so a project switch meanwhile doesn't
-	 * open it in the other project's strip.
+	 * The file `create_file_at` created whose `filer_change` hasn't arrived yet,
+	 * with what `#select_created` takes when it does. Dropped then, by the next
+	 * create, and when its project is removed (`handle_project_removed`). Not
+	 * reactive.
 	 */
 	#select_on_arrival: { path: DiskfilePath; group: EditorGroup; selection: number } | null = null;
 
 	/**
 	 * The app-level editing state of `diskfile` (its history and save state,
-	 * over its draft in `drafts`), created on first use and kept until
-	 * nothing holds the file and it has nothing to keep
-	 * (`DiskfileEditorState.can_drop`, see `#settle`) or the diskfile is
-	 * removed — views read it, they don't own it. Safe to call from component init or a
-	 * `$derived`: it's created detached from the calling effect, and reading it
-	 * doesn't track the lookup. A diskfile no longer in `cells` gets a
-	 * throwaway state.
+	 * over its draft in `drafts`), created on first use. Views read it, they
+	 * don't own it: it goes when the diskfile is removed, or when its path's last
+	 * holder lets go (`release`) while it has nothing to keep
+	 * (`DiskfileEditorState.can_drop`).
+	 *
+	 * Safe to call from component init or a `$derived`: it's created detached
+	 * from the calling effect, and reading it doesn't track the lookup. A
+	 * diskfile no longer in `cells` gets a throwaway state.
 	 */
 	get_editor_state(diskfile: Diskfile): DiskfileEditorState {
 		const existing = untrack(() => this.#editor_states.get(diskfile.path));
@@ -435,23 +420,18 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Adds a diskfile for `disknode`, or updates the existing one at the same
-	 * path in place — keeping the cell, with its content and editing state.
-	 * A diskfile kept after a delete (see `remove_by_path`) is reattached this
-	 * way when its path reappears on disk, and one kept uncovered
-	 * (`release_uncovered`) when the index reports it again.
+	 * Records the file `disknode` reports. A cell at its path is updated in place,
+	 * keeping its editing state, and is no longer `deleted_on_disk` or
+	 * `uncovered`. A path with no cell gets one only if something holds it
+	 * (`acquire`), and it's read right away. Any other file is only its record.
 	 *
-	 * A disknode carries metadata only — contents come from `diskfile_read`
-	 * alone — so for a diskfile already held its content may be out of date:
-	 * a file held eagerly — with an editing state or a holder (`acquire`: a
-	 * tab, a `DiskfilePart`, a view, a copy) — is read again, keeping its content until the new one
-	 * lands, and any other drops its content to `unrequested`, to be read when
-	 * next needed (`ensure_content`). A read in flight reads again instead. A
-	 * read that lands on the same text changes nothing
-	 * (`DiskfileEditorState.check_disk_changes`), so a resync that re-sends
-	 * every file, or a `touch`, raises no conflict. A new file gets a cell
-	 * only if something holds its path (`acquire`), starting `unrequested`
-	 * and read right away; any other is only its record.
+	 * A disknode carries metadata only, so a cell's content may now be out of
+	 * date. One with an editing state or a holder is read again, keeping its
+	 * content until the new one lands. Any other drops its content to
+	 * `unrequested`, to be read when next needed (`ensure_content`). A read in
+	 * flight reads again instead. A read that lands on the same text raises no
+	 * conflict (`DiskfileEditorState.check_disk_changes`), so a resync that
+	 * re-sends every file is safe.
 	 *
 	 * @returns the cell at the path, `undefined` when there's none
 	 */
@@ -524,10 +504,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/**
 	 * Whether `diskfile`'s content is kept current as it changes on disk: it
 	 * has an editing state (an editor shows it, or did — conflicts are caught
-	 * against it) or a holder (`acquire`: a tab, a `DiskfilePart` — prompts
-	 * and turns read it — a view, a copy in flight). Other files load on
-	 * demand and drop their content on a change. Wider than `#is_held`, since
-	 * only a draft or a tab keeps a file the index no longer has.
+	 * against it) or a holder (`acquire`). Other files load on demand and drop
+	 * their content on a change. Not `#is_held`, which is what keeps a file the
+	 * index no longer has.
 	 */
 	#is_held_eagerly(diskfile: Diskfile): boolean {
 		return (
@@ -548,12 +527,14 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Loads `diskfile`'s content (`diskfile_read`) unless it's settled —
-	 * `loaded`, or `unloadable` — and resolves once it is. Single-flight:
-	 * callers share the read in flight, which reads again when the file
-	 * changes on disk meanwhile, resolving with the newer content. Reads are
-	 * queued, at most `DISKFILE_READ_CONCURRENCY` at once, the selected
-	 * file's first, then those open in tabs. Never rejects: a failed read
-	 * settles the file with `content_error`.
+	 * `loaded`, or `unloadable` — and resolves once it is. A file deleted on disk
+	 * or gone from `cells`, before the read or during it, resolves too, and may be
+	 * left `unrequested`. Never rejects: a failed read sets `content_error`.
+	 *
+	 * Single-flight: callers share the read in flight, which reads again when the
+	 * file changes on disk meanwhile, resolving with the newer content. Reads are
+	 * queued, at most `DISKFILE_READ_CONCURRENCY` at once, the selected file's
+	 * first, then those open in tabs.
 	 *
 	 * Writes state when it starts a read, so call it from an event handler,
 	 * an `$effect`, or async code — not a `$derived` or a template expression.
@@ -576,9 +557,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * The read of `diskfile`'s content in flight or queued, `null` when there's
 	 * none. It resolves once the reading stops: a read landed with no change on
 	 * disk reported meanwhile, the last read failed (`content_error`), or the
-	 * file went away — it never rejects (see `ensure_content`). Starts nothing:
-	 * a save waits on it so it never writes before a change it was told of is
-	 * checked (`DiskfileEditorState.save_changes`).
+	 * file went away — it never rejects (see `ensure_content`). Starts nothing.
 	 */
 	pending_read(diskfile: Diskfile): Promise<void> | null {
 		return this.#loads.get(diskfile.id)?.promise ?? null;
@@ -601,11 +580,12 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Loads `diskfile`'s content (`ensure_content`) and returns it — for what
-	 * copies it, which shows why when it can't. Unlike `ensure_content`, it
-	 * rejects rather than leave the caller to read the status, and it retries
-	 * a read that failed (`content_error`): it's an explicit ask, where
-	 * `ensure_content` runs in effects that would loop on a failure.
+	 * Loads `diskfile`'s content (`ensure_content`) and returns it. It's an explicit
+	 * ask, so it retries a failed read that left the file `unloadable`.
+	 * `ensure_content` doesn't, since it runs in effects that would loop on a
+	 * failure. Content kept through a failed re-read or a delete is returned as it
+	 * is, so it may be out of date (`Diskfile.content_error`,
+	 * `Diskfile.deleted_on_disk`).
 	 *
 	 * @throws Error saying why the content can't be loaded
 	 */
@@ -754,25 +734,22 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Holds the cell at `path` for `holder` — a tab, a `DiskfilePart`, a view,
-	 * a copy in flight — until `release(path, holder)`, and returns it,
-	 * making it from the index's record when there's none yet, or
-	 * `undefined` when no file is known there. The hold is by path, so it
-	 * outlives the cell there and holds the next one: a file that leaves and
-	 * comes back gets a cell again. A held file's content is kept current
-	 * (see `upsert`). Holding twice with one holder holds once.
+	 * a copy in flight — until `release(path, holder)`, and returns it, making it
+	 * from the index's record when there's none yet. Holding twice with one holder
+	 * holds once. It doesn't load the content (`ensure_content`), but a held
+	 * file's is read again when it changes on disk (`upsert`).
 	 *
-	 * A hold doesn't keep a file the index no longer has: one deleted on disk
-	 * or uncovered is kept only for a draft or a tab (`#is_held`), so a part
-	 * referencing a deleted file finds it missing. A kept file whose draft is
-	 * saved while it's out of the index stays until its last holder lets go.
+	 * The hold is by path. It's taken even when no file is known there, which
+	 * returns `undefined`, and it outlives the cell: a file that arrives at the
+	 * path, or leaves and comes back, gets a cell. It doesn't keep a file that
+	 * leaves the index. Only a draft or a tab does (`release_if_unneeded`), so a
+	 * part referencing a deleted file finds it missing.
 	 *
 	 * Safe anywhere — a constructor, an event handler, an effect, or a
 	 * `$derived`: a cell it makes is made untracked and detached
-	 * (`#materialize`), and a reader of `peek` sees it arrive — a reader in
-	 * another reaction; a `$derived` that reads `peek(path)` before causing
-	 * the `acquire` keeps what it read until something else re-runs it.
-	 *
-	 * @mutates this - adds `holder` to the path's holders
+	 * (`#materialize`), and a reader of `peek` in another reaction sees it
+	 * arrive. A `$derived` that reads `peek(path)` before causing the `acquire`
+	 * keeps what it read until something else re-runs it.
 	 */
 	acquire(path: DiskfilePath, holder: object): Diskfile | undefined {
 		let holders = this.#holders.get(path);
@@ -792,8 +769,6 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * first — so an effect re-running, which lets go and holds again,
 	 * doesn't release it, and a holder let go of while `cells` is being
 	 * written can't re-enter it.
-	 *
-	 * @mutates this - drops `holder` from the path's holders
 	 */
 	release(path: DiskfilePath, holder: object): void {
 		const holders = this.#holders.get(path);
@@ -810,9 +785,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/**
 	 * Settles `path` once nothing holds it (`release`): a file the index no
 	 * longer has is forgotten unless kept (`release_if_unneeded`), and a file
-	 * on disk drops its cell — with its editing state, unless that has
-	 * something to keep (`DiskfileEditorState.can_drop`: a draft, a
-	 * discarded edit, a save under way, a heading to reveal). Its record
+	 * on disk drops its cell and its editing state, unless that has something to
+	 * keep (`DiskfileEditorState.can_drop`) or a tab shows the file. Its record
 	 * stays, and the next `acquire` makes a fresh cell, with content read
 	 * again on demand.
 	 */
@@ -864,10 +838,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Seed diskfiles from an initial file tree (e.g. session load or project open).
-	 * Upserts by path, so overlapping seeds don't duplicate.
+	 * Adds a snapshot's files, such as an opened project's, removing none
+	 * (`reconcile` does). Upserts by path, so overlapping seeds don't duplicate.
 	 *
-	 * @param files - the snapshot's file tree
 	 * @param changes - what `filer_change` reported while the snapshot was in
 	 * flight (see `track_changes`)
 	 */
@@ -884,19 +857,17 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Replaces the file tree under `roots` with a session snapshot's: upserts
-	 * every snapshot file (like `add_initial`), and removes each known file under
-	 * a root that the snapshot lacks, via `remove_by_path` — so a file with a
-	 * draft or a tab is kept, flagged `deleted_on_disk`. A file the index held
-	 * here no longer covers (`is_indexed`) — its repo dropped from the registry
-	 * or unfocused, its project closed — is absent because the snapshot doesn't
-	 * look there, not because it's gone, so it's released as
-	 * `release_uncovered` would: kept for a draft or a tab, flagged `uncovered`
-	 * (unflagged in an unfocused repo), else forgotten. Files outside every
-	 * root are left alone, since the snapshot says nothing about them.
+	 * Replaces the files under `roots` with a snapshot's: upserts every snapshot
+	 * file (like `add_initial`), and removes each known file under a root that
+	 * the snapshot lacks (`remove_by_path`), so one with a draft or a tab is
+	 * kept, flagged `deleted_on_disk`. A file the index no longer covers
+	 * (`is_indexed`) is missing because the snapshot doesn't look there, not
+	 * because it's gone, so it's released as `release_uncovered` does. Files
+	 * outside every root are left alone, since the snapshot says nothing about
+	 * them.
 	 *
-	 * @param files - the snapshot's file tree
-	 * @param roots - the directories (trailing `/`) whose complete trees `files` holds
+	 * @param files - every file the index holds under `roots`
+	 * @param roots - directories, each with a trailing `/`
 	 * @param options.changes - what `filer_change` reported while the snapshot
 	 *   was in flight (see `track_changes`): a reported path is neither
 	 *   upserted nor removed
@@ -939,17 +910,18 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Handles the diskfile at `path` being gone from disk.
+	 * Handles a `delete` of the file at `path`: it's gone from disk, or the index
+	 * now skips it (`DiskfileChangeType`).
 	 *
-	 * If it's held (`#is_held`) — it has a draft (edited in a tab, a file part,
-	 * anywhere) or a tab — it's kept, flagged `deleted_on_disk` with its tab and
-	 * editing state intact, so the user can save it back (recreating the file),
-	 * or close the tab and discard the draft (see `release_if_unneeded`). A
-	 * rename made elsewhere arrives as a delete plus an add, so its tab stays
-	 * on the old path; during zzz's own (`rename`), a delete of a path that may
+	 * If it has a draft or a tab it's kept, flagged `deleted_on_disk` with its tab
+	 * and editing state intact, so the user can save it back (recreating the
+	 * file), or close the tab and discard the draft (see `release_if_unneeded`).
+	 * If the path is reported again, `upsert` reattaches the same cell. A file
+	 * with neither is removed along with its editing state.
+	 *
+	 * A rename made elsewhere arrives as a delete plus an add, so its tab stays
+	 * on the old path. During zzz's own (`rename`), a delete of a path that may
 	 * move is only remembered until the reply (`#pending_renames`).
-	 * If the path comes back on disk, `upsert` reattaches the same cell.
-	 * Otherwise it's removed along with its editing state.
 	 */
 	remove_by_path(path: string): void {
 		const pending = this.#pending_renames.get(path as DiskfilePath);
@@ -974,24 +946,19 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Releases the files known under `dirs` that the index no longer covers —
-	 * the focuses a newer project state dropped (`Projects`), a kind change
-	 * included, since a checkout's or plain directory's one focus is its
-	 * root, and a closed project's root — since stopping a filer deletes
-	 * nothing here. A file still indexed (another focus, another root, a
-	 * registry root's loose files) stays. Any other is still on disk as far
-	 * as anything here knows: forgotten with its editing state, unless held
-	 * — with a draft or a tab (`#release`). A held one in a repo that's
-	 * present but unfocused (`is_in_unfocused_repo`) is kept as it is,
-	 * unflagged, until the repo is focused again (the focus's files then
-	 * settle it); any other held one — its entry out of the registry or
-	 * missing, under a root that's become a registry's, or under a closed
-	 * project's root — is kept flagged `uncovered`, until the index reports
-	 * it again (`upsert`). Either way it's kept until nothing holds it
-	 * (`release_if_unneeded`) and isn't watched meanwhile. A save never
-	 * writes blind: an uncovered file's sends the disk version it was based
-	 * on (`diskfile_update`'s `expected_hash`), and a file deleted on disk's
-	 * creates it exclusively (`create_exclusive`), refused if it's there.
+	 * Releases the files known under `dirs` that the index no longer covers
+	 * (`is_indexed`), such as a closed project's or an unfocused repo's: stopping
+	 * a filer reports no deletes. A file with no draft and no tab is forgotten
+	 * with its editing state. Any other is kept (see `release_if_unneeded`), with
+	 * no change on disk reported for it:
+	 *
+	 * - one deleted on disk stays flagged so
+	 * - one in an unfocused repo (`is_in_unfocused_repo`) stays as it is
+	 * - any other is flagged `uncovered`
+	 *
+	 * How each is saved is in `docs/files.md` §Files that leave the index.
+	 *
+	 * @param dirs - directories, each with a trailing `/`
 	 */
 	release_uncovered(dirs: ReadonlyArray<string>): void {
 		if (!dirs.length) return;
@@ -1045,22 +1012,19 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Whether `diskfile` has a draft or a tab — what keeps one the index no
-	 * longer has, deleted on disk (`remove_by_path`) or out of the index
-	 * (`release_uncovered`), until both are gone (`release_if_unneeded`).
+	 * Whether `diskfile` has a draft or a tab — what keeps a file the index no
+	 * longer has. Not whether it has a holder (`acquire`).
 	 */
 	#is_held(diskfile: Diskfile): boolean {
 		return this.drafts.has(diskfile.path) || this.app.editor.has_file_tab(diskfile.path);
 	}
 
 	/**
-	 * Forgets the diskfile at `path` if it's outside what the index covers — deleted on
-	 * disk, uncovered, or kept from an unfocused repo for its draft or tab
-	 * (`release_uncovered`) — and nothing holds it anymore (`#is_held`): no draft and no tab.
-	 * Called when its draft is discarded, when its last tab closes, and — in a
-	 * microtask — when its path's last holder lets go (`release`). The path may name a newer
-	 * cell than the caller's (one replaced at the same path); that's safe, since the check is on
-	 * that cell's own state.
+	 * Forgets the diskfile at `path` if it has no draft and no tab and is deleted
+	 * on disk, uncovered, or kept from an unfocused repo (`release_uncovered`).
+	 * Does nothing otherwise.
+	 *
+	 * Call it after discarding a draft.
 	 */
 	release_if_unneeded(path: DiskfilePath): void {
 		const diskfile = this.peek(path);
@@ -1074,10 +1038,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Called when the last tab of the file at `path` closes. A diskfile deleted on disk or
-	 * uncovered with no draft is forgotten now (see `release_if_unneeded`). Otherwise its
-	 * editing state resets what it shows (`DiskfileEditorState.reset_view`), so a
-	 * reopen shows the draft if there is one, else the disk content.
+	 * Called when the last tab of the file at `path` closes. A file with no draft
+	 * that's deleted on disk, uncovered, or in an unfocused repo is forgotten now
+	 * (`release_if_unneeded`). Otherwise its editing state resets what it shows
+	 * (`DiskfileEditorState.reset_view`), so a reopen shows the draft if there is
+	 * one, else the disk content.
 	 */
 	handle_diskfile_detached(path: DiskfilePath): void {
 		this.release_if_unneeded(path);
@@ -1085,12 +1050,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Removes a diskfile with its editor tabs and editing state (disposed with
-	 * the diskfile). If it was selected, selection follows the editor's newly
-	 * selected tab, or clears.
+	 * Removes a diskfile with its record and editing state, and drops it from the
+	 * tabs that can be reopened. Callers check `#is_held` first, so it has no draft
+	 * and no open tab.
 	 */
 	#forget(diskfile: Diskfile): void {
-		// remove first, so closing its tabs re-entering `handle_diskfile_detached` is a no-op
 		this.#write(() => this.#remove_cell(diskfile, false));
 		this.app.editor.remove_address(to_file_tab_address(diskfile.path));
 	}
@@ -1103,16 +1067,16 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * With `expected_hash` — the hash of the disk content the edit is based on
 	 * (`DiskfileEditorState.last_seen_disk_hash`, from a read's
 	 * `Diskfile.content_hash` or a save's response) — the backend writes only
-	 * if the file still holds those bytes, else fails
+	 * if the file, read again just before, still holds those bytes, else fails
 	 * with `conflict` (`data.reason` `disk_changed`, `ERROR_DISK_CHANGED`),
-	 * writing nothing. `null` writes over whatever is there.
+	 * writing nothing. `null` writes over whatever is there, and creates the file,
+	 * with any missing parents, when nothing is.
 	 *
 	 * Refuses, without sending, to write over a known file whose content isn't
 	 * loaded (`Diskfile.content_loaded` — not yet, or not loadable): nobody has
 	 * seen what it would overwrite. Fails with `conflict` (`data.reason`
-	 * `content_not_loaded`). The check reads the cell at `path`, so it holds
-	 * for a caller that keeps one — an editing state, the one caller here; a
-	 * path with no cell is sent unchecked.
+	 * `content_not_loaded`). The check reads the cell at `path`: a path with no
+	 * cell is sent unchecked.
 	 *
 	 * @returns the RPC result — on failure, callers surface `error` themselves
 	 */
@@ -1156,12 +1120,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Settles `diskfile` after a save recreated it (`create_exclusive`): no
-	 * longer deleted on disk, and — where the index won't report it (out of
-	 * every index, or skipped by its rules) — flagged `uncovered`, so it
-	 * isn't listed as an indexed file it would never be. One the index
-	 * covers is unflagged, its `add` on the way (`upsert`), and so is one in
-	 * an unfocused repo, as `release_uncovered` keeps it.
+	 * Settles `diskfile` after a save recreated it (`create_exclusive`): it's no
+	 * longer `deleted_on_disk`. Where the index won't report it (`is_indexed`,
+	 * `to_unindexed`), it's flagged `uncovered` instead, except in an unfocused
+	 * repo, where it stays unflagged, as `release_uncovered` keeps it.
 	 */
 	settle_recreated(diskfile: Diskfile): void {
 		this.#write(() => {
@@ -1186,32 +1148,28 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * The renames in flight (`rename`), by each old path that may move — the
-	 * file's and its transcript sidecars' — so a delete of one the filer
-	 * reports before the reply changes nothing yet (the file is moving, not
-	 * gone, and `#move_path` moves its cell and record), and is remembered,
-	 * so a rename that fails applies it, unless the file was reported on disk
-	 * again since (`upsert`). `done` resolves once the rename
-	 * settles, moved or not — a save waits on it (`pending_rename`).
+	 * The renames in flight (`rename`), by each old path that may move: the file's
+	 * and its transcript sidecars'. The filer can report a delete of one before the
+	 * reply. It's only remembered (`deleted`), since the file is moving, not gone.
+	 * It's applied if the rename fails or doesn't move that path, unless the file
+	 * was reported on disk again since (`upsert`). `done` resolves once the rename
+	 * settles, moved or not.
 	 */
 	readonly #pending_renames: Map<DiskfilePath, { deleted: boolean; done: Promise<void> }> =
 		new Map();
 
 	/**
-	 * Resolves once a rename of the file at `path` settles, `null` when none
-	 * is in flight. A save waits on it (`DiskfileEditorState.save_changes`),
-	 * then saves at wherever the file is, so it never writes to the name the
-	 * file is leaving.
+	 * Resolves once a rename that may move the file at `path` settles, its own or
+	 * its audio file's, moved or not. `null` when none is in flight.
 	 */
 	pending_rename(path: DiskfilePath): Promise<void> | null {
 		return this.#pending_renames.get(path)?.done ?? null;
 	}
 
 	/**
-	 * Whether the file at `path` is on disk to rename — not a dormant draft's
-	 * nor deleted on disk — so the rename entries show for it. `rename`
-	 * refuses more (a file saving or being recorded, a taken new name), with
-	 * a reason.
+	 * Whether to offer a rename of the file at `path`: `false` for one that's
+	 * dormant (`is_dormant`) or deleted on disk, `true` for any other path, even
+	 * one with no file known. `rename` refuses more, with a reason.
 	 */
 	can_rename(path: DiskfilePath): boolean {
 		return !this.is_dormant(path) && !this.#cells.get(path)?.deleted_on_disk;
@@ -1222,13 +1180,17 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * (`diskfile_rename`), the daemon carrying its transcript sidecars, and
 	 * moves everything here that follows a file (`#move_path`) for each file
 	 * it moved — its cell, editing state, draft, tab, tree row, and
-	 * file parts — so nothing reads it as deleted. Refused here, before the
-	 * daemon, for a name that isn't one plain path component or is the
-	 * file's own, a file that's dormant, deleted on disk, saving, or being
-	 * recorded, and a new path with a file kept here (a draft or a tab).
+	 * file parts — so nothing reads it as deleted.
 	 *
-	 * @returns the file's new path, or the refusal — the daemon's error, or
-	 * one of these as a `conflict` / `invalid_params`
+	 * Refused here, before the daemon, as `invalid_params` for a `name` that isn't
+	 * one plain path component or is the file's own, and as `conflict` for:
+	 *
+	 * - a file that's dormant, deleted on disk, saving, being recorded, or already
+	 *   being renamed
+	 * - a new path, the file's or a sidecar's, that has a draft or a tab here, or a
+	 *   file kept here as deleted on disk (`data.reason` `already_exists`)
+	 *
+	 * @returns the file's new path, or the refusal, the daemon's or one of these
 	 */
 	async rename(
 		path: DiskfilePath,
@@ -1331,15 +1293,16 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Moves everything here that follows the file at `from` to `to`, which a
-	 * rename put it at (`rename`): the same cell, unflagged deleted on disk
-	 * (a delete the filer reported first) and with its record at the new path
-	 * — a cell made there meanwhile for a hold (the filer's add, first) is
-	 * dropped for it, unless it has something to keep; a read in flight reads
-	 * again at the new path; the editing state, the markdown view mode (when
-	 * the new name is still markdown), the draft (its id kept), the tab and
-	 * its reopen entry, the tree's active row, and every file part at `from`.
-	 * A path with no cell moves its record (unless the new name is one the
-	 * index skips) and the rest.
+	 * rename put it at (`rename`): the same cell, not deleted on disk, with its
+	 * record at the new path. It's `uncovered`, with no record, when the index skips
+	 * the new name, or when it was uncovered before and the filer hasn't reported
+	 * the new path. A read in flight reads again there. The editing state, the draft
+	 * (its id kept), the tab and its reopen entry, the tree's active row, and every
+	 * file part at `from` follow. A path with no cell moves its record (unless the
+	 * index skips the new name) and the rest.
+	 *
+	 * A cell made at `to` meanwhile for a hold (the filer's add came first) is
+	 * dropped for this one, unless its editing state has something to keep.
 	 *
 	 * @returns whether it moved — `false` when a file edited at `to`
 	 * meanwhile is kept there instead
@@ -1361,11 +1324,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			this.#cells.set(to, diskfile);
 			this.absent.delete(to);
 			if (diskfile.deleted_on_disk) diskfile.deleted_on_disk = false;
-			// a new name the index skips (git-ignored in a focused checkout — coverage is otherwise
-			// the folder's, the same for both names) gets no filer events: kept, as uncovered; one
-			// the filer already reported (its add came first) is on disk and covered
-			// — its record taken, metadata and all, as `upsert` takes one: the filer's report is
-			// the file now, a change after the rename included
+			// a new name the index skips (git-ignored, or an ignored name such as `dist`) gets no
+			// filer events: kept, as uncovered; one the filer already reported (its add came first) is
+			// on disk and covered — its record taken, metadata and all, as `upsert` takes one: the
+			// filer's report is the file now, a change after the rename included
 			const skipped = this.to_unindexed(to) !== null;
 			const reported = skipped ? undefined : untrack(() => this.index.get(to));
 			if (skipped) {
@@ -1421,7 +1383,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	readonly index_coverage: {
 		trees: ReadonlyArray<DiskfileDirectoryPath>;
 		top_levels: ReadonlyArray<DiskfileDirectoryPath>;
-		/** A registry's entry dirs that aren't focused — named, but not indexed. */
+		/** The dirs of the registries' entries that aren't focused, a missing entry's included. */
 		unfocused_dirs: ReadonlyArray<DiskfileDirectoryPath>;
 	} = $derived.by(() => {
 		const { zzz_dir, scoped_dirs, projects } = this.app;
@@ -1447,12 +1409,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * The part of `path` the file index skips — skipped only where every
 	 * filer holding it skips it (`to_innermost_unindexed_part`), each by its
 	 * root's rule: git's answer for a focused directory the daemon sent one
-	 * for (`Projects.ignore_rules`), fixed names for every other root. Reactive,
-	 * so a refresh of a project's `ignored` reaches the tree and the create
-	 * notice.
+	 * for (`Projects.ignore_rules`), fixed names for every other root. Reactive.
 	 *
 	 * @param path - a normalized file path, or a folder's with a trailing `/`
-	 * @returns the skipped part, `null` when the index enters it all or no root holds it
+	 * @returns the skipped part, `null` when some filer indexes it or none holds it
 	 */
 	to_unindexed(path: string): FileIndexUnindexedPart | null {
 		return to_innermost_unindexed_part(
@@ -1464,9 +1424,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Whether the index covers `path`, by what's held here: under a root it
-	 * indexes whole — the app dir, a scoped dir, a project's focus — or a
-	 * registry root's loose file, which its top-level filer indexes.
+	 * Whether `path` is where the index looks: under a root it indexes whole — the
+	 * app dir, a scoped dir, a project's focus — or a registry root's loose file,
+	 * which its top-level filer indexes. Goes by location alone, so it's `true`
+	 * for a path the index skips there (`to_unindexed`).
 	 */
 	is_indexed(path: string): boolean {
 		const { trees, top_levels } = this.index_coverage;
@@ -1486,9 +1447,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Whether `path` is in a repo of an open registry project — a present
-	 * entry — that isn't focused, and outside everything else the index covers:
-	 * on disk, but never reported, so a file there is neither listed nor
-	 * watched.
+	 * entry — that isn't focused, and outside everything else the index covers,
+	 * so nothing that happens to a file there is reported. One kept there for a
+	 * draft or a tab can still be in the index, unflagged (`release_uncovered`).
 	 */
 	is_in_unfocused_repo(path: string): boolean {
 		// a nested registry's loose files included, which its root's top-level filer indexes
@@ -1501,11 +1462,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * The directories the file tree shows as roots, each with a trailing `/`:
-	 * the app directory, the scoped dirs, and the open projects' roots. A
-	 * project's index covers its focused directories and, for a registry, the
-	 * root's loose files — an unfocused repo has no files, and the tree shows
-	 * it from the project's entries (`Projects.repos`).
+	 * The app directory, the scoped dirs, and the open projects' roots, each with a
+	 * trailing `/`. A path under none is out of the daemon's scope (`is_dormant`).
+	 * Not all of a registry's root is indexed (`index_coverage`).
 	 */
 	readonly indexed_roots: ReadonlyArray<DiskfileDirectoryPath> = $derived.by(() => {
 		const { zzz_dir, scoped_dirs, projects } = this.app;
@@ -1545,10 +1504,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	);
 
 	/**
-	 * Marks `diskfile` gone from disk, or back — the one writer of
-	 * `Diskfile.deleted_on_disk` besides `upsert`, so `index` stays in step. A delete clears `uncovered`, and ends any
-	 * showing of the disk version (`DiskfileEditorState.showing_disk`), so the
-	 * file reappearing shows the draft, not the disk.
+	 * Flags `diskfile` deleted on disk, or clears the flag, keeping `index` in
+	 * step — don't set `Diskfile.deleted_on_disk` directly. Flagging it clears
+	 * `uncovered`, and ends any showing of the disk version
+	 * (`DiskfileEditorState.showing_disk`), so the file reappearing shows the
+	 * draft, not the disk.
 	 */
 	set_deleted_on_disk(diskfile: Diskfile, deleted_on_disk: boolean): void {
 		if (diskfile.deleted_on_disk === deleted_on_disk) return;
@@ -1561,9 +1521,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Marks `diskfile` out of the index though not seen deleted, or back — the
-	 * one writer of `Diskfile.uncovered` besides `upsert`, so `index` stays
-	 * in step. Never set on a file deleted on disk.
+	 * Flags `diskfile` out of the index though not seen deleted, or clears the
+	 * flag, keeping `index` in step — don't set `Diskfile.uncovered` directly.
+	 * Flagging a file deleted on disk does nothing.
 	 */
 	set_uncovered(diskfile: Diskfile, uncovered: boolean): void {
 		if (diskfile.uncovered === uncovered || (uncovered && diskfile.deleted_on_disk)) return;
@@ -1653,7 +1613,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Opens the file at `path` in a tab, as a preview unless `open_not_preview`
-	 * (see `select`) — only a file on disk in the index. A markdown file's
+	 * (see `select`) — only a file in the index. A markdown file's
 	 * markdown view then reveals the heading `fragment` names (see
 	 * `DiskfileEditorState.markdown_pending_fragment`).
 	 *
@@ -1663,7 +1623,6 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		path: string,
 		options?: { fragment?: string | null; open_not_preview?: boolean }
 	): boolean {
-		// on disk in the index — never one kept off it for a draft or a tab
 		if (!untrack(() => this.index.has(path))) return false;
 		this.open_in_tab(path as DiskfilePath, {
 			permanent: options?.open_not_preview,
@@ -1673,10 +1632,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Opens the file at `path` in a tab and selects it — a preview unless
-	 * `permanent` — whether or not it's indexed (a tab may name a path the
-	 * index doesn't hold). A markdown file's view then reveals the heading
-	 * `fragment` names. The `tab_open` intent's implementation.
+	 * Opens the file at `path` in a tab and selects it, as a preview unless
+	 * `permanent`, whether or not it's indexed. A markdown file's view then reveals
+	 * the heading `fragment` names. With no file known at `path`, the fragment is
+	 * dropped.
 	 */
 	open_in_tab(
 		path: DiskfilePath,
@@ -1696,19 +1655,13 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Creates a new file in `new_files_dir` — never overwriting one: the
-	 * backend's `diskfile_create` creates the final name exclusively, so an
-	 * existing file (indexed or not) is left untouched. The new file is
-	 * selected and opened in a permanent tab, like VS Code's new file — now if
-	 * its `filer_change` already arrived, else when it does.
+	 * Creates a new file in `new_files_dir`, never overwriting one, and selects it
+	 * as `create_file_at` does.
 	 *
-	 * @param filename - the file's path relative to `new_files_dir`, parsed by
-	 * `parse_new_diskfile_name`: trimmed, with leading slashes dropped; refused
-	 * when blank, naming the directory itself, with a whitespace-only segment,
-	 * climbing out with `..`, or ending in an empty, `.`, or `..` segment
-	 * @param content - the new file's content
-	 * @throws Error when no project is open, the name is refused, the file
-	 * already exists, or the write fails
+	 * @param filename - the file's path relative to `new_files_dir`, as
+	 * `parse_new_diskfile_name` takes it
+	 * @throws Error when no project is open, the name is refused, or
+	 * `create_file_at` throws
 	 */
 	async create_file(filename: string, content: string = ''): Promise<void> {
 		const dir = this.new_files_dir;
@@ -1723,22 +1676,23 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Creates a new file at an absolute path — never overwriting one, like
-	 * `create_file` — and selects it, opened in a permanent tab, now or when
-	 * its `filer_change` arrives — never, for a path the index skips
-	 * (`to_unindexed`), which isn't waited for. It's revealed in the
-	 * tree then too (`DiskfileTreeState.reveal_created`), which the tree mode
-	 * shows, now or on a later switch to it — so a copy made by "edit a copy"
-	 * in the audio and transcript views is revealed as well. Not if the
-	 * group's selection moved since the call, the user's or not
-	 * (`EditorGroup.selection_count`).
+	 * Creates a new file at an absolute path, and any missing parents, never
+	 * overwriting one: the backend creates the final name exclusively, so an
+	 * existing file (indexed or not) is left untouched.
+	 *
+	 * The file is then opened and selected in a permanent tab of the group active
+	 * at the call, and revealed in the tree if that group is still the active one
+	 * (`DiskfileTreeState.reveal_created`). That happens now if the file is already
+	 * known here, else when its `filer_change` arrives, which it never does for a
+	 * path the index skips (`to_unindexed`). It doesn't happen if the group's
+	 * selection moved since the call, the user's doing or not
+	 * (`EditorGroup.selection_count`), or its project closed. Only one created
+	 * file is waited for at a time: another create drops the one waiting.
 	 *
 	 * A path in a registry project where the index doesn't look — a repo
 	 * that isn't focused, a directory no entry names — is refused before
 	 * anything is written (`is_unfocused_path`): the file would never arrive.
 	 *
-	 * @param path - the new file's absolute path
-	 * @param content - the new file's content
 	 * @throws Error when the path is refused as above, the file already
 	 * exists, or the write fails
 	 */
@@ -1756,7 +1710,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 		// the backend normalizes the path, and the filer reports it that way
 		const created_path = parse_or_throw(DiskfilePath, normalize_path(path));
-		// on disk already, or kept here off the index (deleted or uncovered, for a draft or a tab)
+		// on disk already, or kept here off the index (deleted or uncovered)
 		if (untrack(() => this.index.has(created_path) || this.#cells.has(created_path))) {
 			this.#select_created(created_path, group, selection);
 		} else {
@@ -1776,13 +1730,12 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Creates a new directory in `new_files_dir`.
+	 * Creates a new directory in `new_files_dir`, as `create_directory_at` does.
 	 *
-	 * @param dirname - the directory's path relative to `new_files_dir`, parsed
-	 * by `parse_new_diskfile_name` as for `create_file`, except that its last
-	 * segment may be empty, `.`, or `..` (`src/`, `a/b/..`)
-	 * @throws Error when no project is open, the name is refused or already
-	 * taken, or the backend refuses
+	 * @param dirname - the directory's path relative to `new_files_dir`, as
+	 * `parse_new_diskfile_name` takes it
+	 * @throws Error when no project is open, the name is refused, or
+	 * `create_directory_at` throws
 	 */
 	async create_directory(dirname: string): Promise<void> {
 		const dir = this.new_files_dir;
@@ -1798,14 +1751,13 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Creates a new directory at an absolute path, and any missing parents —
-	 * never reusing an existing one, like `create_directory`. The index lists
+	 * never reusing an existing one. The index lists
 	 * files only, so an empty directory never arrives in it; the file tree
 	 * keeps one it created itself (`DiskfileTreeState.created_dirs`).
 	 *
 	 * A folder whose files would be refused (`create_file_at`) is refused
 	 * too (`is_unfocused_path`).
 	 *
-	 * @param path - the new directory's absolute path
 	 * @throws Error when the folder is refused as above, the path is taken, or
 	 * the backend refuses
 	 */
@@ -1824,8 +1776,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	/**
 	 * Why a held path has no file here (`DiskfileAbsence`), for a file tab
 	 * with no cell to show — what `check_absent` found. Forgotten when the
-	 * path's last holder lets go or it gets a cell; asked again on every
-	 * snapshot and project close (`#recheck_absent`).
+	 * path's last holder lets go or it gets a cell. Asked again when what the
+	 * index covers may have changed (`#recheck_absent`).
 	 */
 	readonly absent: SvelteMap<DiskfilePath, DiskfileAbsence> = new SvelteMap();
 
@@ -1837,9 +1789,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Asks again about every path in `absent`, keeping each answer until the
-	 * new one lands — what the daemon watches changed (a snapshot: a resync, a
-	 * project opened or focused; a project closed), so a failed read or a
-	 * scope change doesn't stand for good. A read out across it asks again.
+	 * new one lands — on every snapshot, and when directories leave the index
+	 * (`release_uncovered`), so a failed read or a scope change doesn't stand for
+	 * good.
 	 */
 	#recheck_absent(): void {
 		this.#absent_generation++;
@@ -1848,12 +1800,13 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Asks the daemon why a held `path` has no file here — read it, and keep
-	 * what the read says in `absent`: refused (missing, outside every root,
-	 * protected, …) or read (on disk in scope, not in the index). Once per
-	 * path until it's forgotten, unless `again`; nothing for a path with a
-	 * cell, or one let go of, or given a cell, while the read was out. The
-	 * content read is dropped: a file the index doesn't hold gets no cell.
+	 * Asks the daemon why a held `path` has no file here, by reading it, and keeps
+	 * the answer in `absent`: refused (missing, outside every root, protected, …),
+	 * or on disk in scope but not in the index. The content read is dropped.
+	 *
+	 * Asks once per path until the answer is forgotten, unless `again`. Does nothing
+	 * for a path with a cell. The answer is dropped if the path has a cell or no
+	 * holder by the time it lands.
 	 *
 	 * @param again - ask even with an answer kept, which stays until the new one lands
 	 */
@@ -1883,17 +1836,14 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		);
 	}
 
-	/**
-	 * The cell at `path`, if there is one — never creates one. A file is held
-	 * by `acquire`; reading the cell needs nothing else. Reactive.
-	 */
+	/** The cell at `path`, if there is one. Never creates one (`acquire` does). Reactive. */
 	peek(path: DiskfilePath): Diskfile | undefined {
 		return this.#cells.get(path);
 	}
 
 	/**
-	 * The index's record of the file at `path` — `undefined` for a file not on
-	 * disk in the index, including one kept for a draft or a tab
+	 * The index's record of the file at `path` — `undefined` for a file not in
+	 * the index, including one kept off it, deleted on disk or uncovered
 	 * (`has_path`). Subscribes a reactive reader to `path`
 	 * (`DiskfileIndex.get`); read it per path only in component effects, or
 	 * deriveds that live in one.
@@ -1936,13 +1886,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Whether the file at `path` is kept off the index (`uncovered` or
-	 * `deleted_on_disk`, for a draft or a tab) under none of `indexed_roots`
-	 * — its project isn't open here, so the daemon refuses to read or write
-	 * it (its scope is those roots). Reopening the project (`Projects.open`
-	 * on its directory, reconciling — `DiskfileDormantNotice`) binds it
-	 * again. A file in the index is in scope by how it got there, and with
-	 * no roots known yet (the session not loaded — the app directory is
-	 * always one after) nothing is. Reactive.
+	 * `deleted_on_disk`) under none of `indexed_roots`: its project isn't open here,
+	 * so the daemon refuses to read or write it. Reopening the project binds it
+	 * again (`Projects.open` on its directory, reconciling). `false` for a file in
+	 * the index, for a path with no cell, and while no roots are known (before the
+	 * session loads). Reactive.
 	 */
 	is_dormant(path: DiskfilePath): boolean {
 		const diskfile = this.peek(path);
@@ -1952,11 +1900,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * Whether a file is known at `path`: on disk in the index, or kept off it
-	 * for a draft or a tab (deleted on disk, or uncovered). Subscribes a
-	 * reactive reader to `path` (`DiskfileIndex.has`) and, on an index miss,
-	 * to the whole `#unindexed_files` map too, so any file kept or released
-	 * off the index re-runs it. Read it per path only in component effects,
-	 * or deriveds that live in one.
+	 * (deleted on disk, or uncovered). Subscribes a reactive reader to `path`
+	 * (`DiskfileIndex.has`) and, on an index miss, to the whole `#unindexed_files`
+	 * map too, so any file kept or released off the index re-runs it. Read it per
+	 * path only in component effects, or deriveds that live in one.
 	 */
 	has_path(path: string): boolean {
 		if (this.index.has(path)) return true;
@@ -1968,9 +1915,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * The paths beside the audio file at `source_path` that may be its
-	 * transcripts, by name (`find_transcript_candidates`) — looked up among
+	 * transcripts, by name (`find_transcript_candidate_paths`) — looked up among
 	 * its folder's files in the tree index, not a scan of every file. Only
-	 * files on disk; their contents say which are transcripts
+	 * files in the index; their contents say which are transcripts
 	 * (`find_transcripts`), so a view holds them (`hold_all`) and reads their
 	 * cells (`peek`).
 	 */
@@ -1996,7 +1943,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	// TODO make this a derived property?
-	/** The value `undefined` means uninitialized, `null` means loading, `''` means none. */
+	/**
+	 * `path` relative to the zzz dir when it's inside it, else unchanged. Without a
+	 * zzz dir, `Frontend.zzz_dir`'s own `undefined` or `null`.
+	 */
 	to_relative_path(path: string): string | null | undefined {
 		const { zzz_dir } = this.app;
 		return zzz_dir && to_relative_path(path, zzz_dir);
@@ -2022,8 +1972,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 }
 
 /**
- * The refusal of a new file or folder where the file index doesn't look — in
- * a registry project, below its root's top level and in no focused repo.
+ * The refusal of a new file or folder where the file index doesn't look
+ * (`Diskfiles.is_unfocused_path`).
  */
 const unindexed_location_error = (path: string): Error =>
 	new Error(
@@ -2031,9 +1981,10 @@ const unindexed_location_error = (path: string): Error =>
 	);
 
 /**
- * The most cells `Diskfiles` checks its index against after every write in
- * DEV (`assert_diskfile_index_in_step`) — a scan of every cell, so a large
- * tree skips it.
+ * The most cells and records, counted together, that `Diskfiles` checks after
+ * every write in DEV (`assert_diskfile_index_in_step`). The check scans them
+ * all, so a large tree skips it. `to_diskfile_index_mismatches` applies it to
+ * the records alone, for its check of the directories.
  */
 export const DISKFILE_INDEX_CHECK_LIMIT = 2000;
 
@@ -2112,8 +2063,8 @@ export const to_diskfile_index_mismatches = (diskfiles: Diskfiles): Array<string
 	});
 
 /**
- * Throws when `diskfiles.index` differs from its cells — see
- * `to_diskfile_index_mismatches`.
+ * Checks that `diskfiles.index` agrees with its cells
+ * (`to_diskfile_index_mismatches`).
  *
  * @throws Error listing the differences
  */
