@@ -96,11 +96,12 @@ Directory scoping on top of the app directory and the scoped dirs
   a linked worktree outside it, focuses nothing. Focus is daemon-wide; each
   open of a path in another repo adds its focus (`project_changed`
   `update`), and `repo_focus` / `repo_unfocus` add or drop a registry's
-  present entries one by one without resolving the registry again. A focus
-  lasts until it's unfocused, the project closes, or a later open finds its
-  entry gone; a checkout's or plain directory's root is its one focus while
-  it's open (`project_not_registry`), and a registry may keep none, as
-  opening its root alone leaves it. An open may also request more focus
+  present entries one by one without resolving the registry again. A
+  registry's focus lasts until it's unfocused, the project closes, or a later
+  open of the project finds it's no longer a present entry. A checkout's or
+  plain directory's one focus is its root
+  (`project_not_registry`), and a registry may keep none, as opening its
+  root alone leaves it. An open may also request more focus
   (`focus`, the shape a reopen after a restart takes): each requested
   directory is checked against the fresh resolve as a kept focus is (a
   present entry; a checkout's or plain directory's root lands, anything else
@@ -554,8 +555,8 @@ The limits of projects, focus, and the filer; the app's other limits are
 - **Projects and focus** — focus is by hand: a repo is indexed only once
   it's focused (opening a path in it, the file tree's lazy row, the
   projects view), and stays focused until it's unfocused, its project
-  closes, or a later open finds it's no longer a present entry or the
-  root's kind changed. Under a registry's root the registry's project
+  closes, or a later open of the project finds it's no longer a present
+  entry. Under a registry's root the registry's project
   indexes only its loose files and its focused repos — an unregistered
   directory only as its own project, once a path in it is opened. A new file where
   nothing indexes it is refused, since it would never show; a file another
