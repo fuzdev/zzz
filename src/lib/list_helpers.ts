@@ -1,5 +1,7 @@
 /**
- * Reorders an array, mutating it by moving an item from one index to another.
+ * Moves an item of `items` in place, so it ends up at `to_index` — at the end
+ * when that's `items.length`. Equal indices change nothing. Others outside the
+ * list log an error and change nothing.
  */
 export const reorder_list = (items: Array<any>, from_index: number, to_index: number): void => {
 	if (from_index === to_index) return;
@@ -18,7 +20,8 @@ export const reorder_list = (items: Array<any>, from_index: number, to_index: nu
 };
 
 /**
- * Creates a new reordered array without modifying the original.
+ * Like `reorder_list` on a copy, leaving `items` as it is. Returns `items`
+ * itself, not a copy, when the indices are equal or outside the list.
  */
 export const to_reordered_list = <T>(
 	items: Array<T>,
@@ -37,7 +40,7 @@ export const to_reordered_list = <T>(
 
 	const item_moved = items[from_index];
 	if (item_moved === undefined) {
-		// Defensive check: should never happen due to validation above
+		// TODO an `undefined` item isn't moved, though `reorder_list` moves one
 		console.error('Unexpected undefined item at validated index', from_index);
 		return items;
 	}
@@ -138,7 +141,8 @@ export const find_scroll_container = (el: Element): HTMLElement | null => {
  * indices within the list, stated so it can't hit another item when
  * replayed after the list changed.
  *
- * @returns `null` for indices outside the list, or a move to where it is
+ * @returns `null` for indices outside the list (`keys.length` too, unlike
+ *   `reorder_list`), or a move to where it is
  */
 export const to_keyed_move = <T>(
 	keys: ReadonlyArray<T>,

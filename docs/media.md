@@ -124,9 +124,8 @@ The daemon's side — the queue, cancellation, a panic's containment — is
 - Jobs live in the daemon's memory, like terminals: a restart forgets them.
   Finished ones are kept as a bounded history.
 
-On the frontend, `Jobs` (`jobs.svelte.ts`) mirrors the backend's list and
-holds nothing of its own: `job_changed` adds or updates a `Job` in place,
-and every session snapshot (`session_load`'s `jobs`) replaces the collection
+On the frontend, `Jobs` (`jobs.svelte.ts`) mirrors the backend's list:
+`job_changed` adds or updates a `Job` in place, and every session snapshot (`session_load`'s `jobs`) replaces the collection
 — so a reload shows the running job again, and after a daemon restart the
 list is empty. The `/jobs` page lists them plainly; the place a
 transcription is actually watched is the audio file's view.

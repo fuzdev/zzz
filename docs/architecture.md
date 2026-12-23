@@ -243,21 +243,22 @@ and listed in `all_intent_specs`; every `local_call` spec is one (a test
 holds the roster to it). An intent spec adds three fields fuz_app doesn't
 know: `label`, what the UI calls it; `version`, bumped when its input's
 meaning changes; and `history` —
-`layout` (open, close, move, toggle: what a later undo reverses),
-`navigation` (what moves the URL, so the browser's back / forward walks
-it), or `none`.
+`layout` (close or move a tab, toggle a panel: for a later undo),
+`navigation` (open or select a tab, show a view: a change of the URL it
+makes is a new history entry, so the browser's back / forward walks it), or
+`none`.
 
 - **One surface for every driver.** A click, a keyboard shortcut, and
   tests call `app.intents.*` (typed
   `FrontendIntentsApi`). `app.api` is the RPC surface and resolves no
   intent; `app.intents` resolves nothing else.
 - **Sync, mostly.** The handler applies the change before the call
-  returns. An expected no-op is reported in the output; a call throws only
-  on a bug —
-  input or output that fails its schema, or a handler that throws (an
-  output failure comes after the handler's change applied). The call runs
-  untracked, so an `$effect` that calls an intent doesn't depend on what
-  the handler reads; never call one from a `$derived` or a template
+  returns. An expected no-op is reported in the output. A call throws when
+  its input is refused (by its schema, or by the handler, such as an unknown
+  group or a view `id` of the wrong form), or on a bug: a handler that throws,
+  or an output that fails its schema, after the handler's change applied. The
+  call runs untracked, so an `$effect` that calls an intent doesn't depend on
+  what the handler reads; never call one from a `$derived` or a template
   expression, which the untrack would let through. A handler changes
   state through cell methods, never `app.intents` — a nested call would
   record one gesture twice (development builds warn).
@@ -634,10 +635,11 @@ An index is maintained one of two ways:
     nothing changed — fine for occasional lookups, but code that adds an item
     and then reads the index in a loop is O(n²)
 - **Incremental** — `onadd`/`onremove` hooks update the index on membership
-  changes only (O(1) per change, per-key reactive via `SvelteMap`), which is
-  correct only while an item's indexed values never change. Single and multi
-  indexes opt in with `immutable_key: true`; use it for identity-like keys on
-  large or busy collections (`Projects.by_root`, and `Jobs`' id index). Derived-array
+  changes only, which is correct only while an item's indexed values never
+  change. Single and multi indexes are then reactive per key via `SvelteMap`,
+  and never scan the whole collection. They opt in with `immutable_key: true`;
+  use it for identity-like keys on large or busy collections
+  (`Projects.by_root`, and `Jobs`' id index). Derived-array
   indexes (`create_derived_index`) are incremental and can be replaced by
   assignment (e.g. `items.indexes.manual_order = reordered`).
 

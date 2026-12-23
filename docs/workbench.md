@@ -270,12 +270,12 @@ phase on `window`:
 | Ctrl+K, Ctrl+Space | `palette_toggle` | anywhere but a terminal taking keys |
 | Ctrl+B | `sidebar_toggle` | anywhere but a terminal taking keys |
 | Ctrl+J | `panel_toggle` | anywhere but a terminal taking keys |
-| Ctrl+Q | `tab_close` with no tab (the active group's selected one) | anywhere but a text field or a terminal taking keys |
-| Ctrl+Shift+Q | `tab_reopen_closed` | anywhere but a text field or a terminal taking keys |
+| Ctrl+Q | `tab_close` with no tab (the active group's selected one) | anywhere but an editable element (any `input`, a checkbox included) or a terminal taking keys |
+| Ctrl+Shift+Q | `tab_reopen_closed` | anywhere but an editable element (any `input`, a checkbox included) or a terminal taking keys |
 | Ctrl+backslash | `group_split` | anywhere but a terminal taking keys |
 | Ctrl+1, Ctrl+2, Ctrl+3 | `group_focus` (the first three groups) | anywhere but a terminal taking keys |
 | Ctrl+S, Cmd+S | `file_save` (the active group's selected file tab) | anywhere but a terminal taking keys |
-| backtick, `~` | `nav_toggle`, `auxbar_toggle` | anywhere but a text field or a terminal taking keys, and only without Ctrl, Alt, or Meta (AltGr typing the symbol aside) |
+| backtick, `~` | `nav_toggle`, `auxbar_toggle` | anywhere but an editable element (any `input`, a checkbox included) or a terminal taking keys, and only without Ctrl, Alt, or Meta (AltGr typing the symbol aside) |
 | Ctrl+backtick | `terminal_toggle` | anywhere, a terminal included |
 
 - **Ctrl+backtick** is the one chord a terminal yields, which

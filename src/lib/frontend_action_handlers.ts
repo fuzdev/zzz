@@ -28,8 +28,8 @@ const to_input_group = (frontend: Frontend, id: Uuid | undefined): EditorGroup =
 
 /**
  * Opens `tab` in `group` — selecting it where it's open, a preview unless
- * `permanent` — or refuses a view tab whose `id` doesn't fit its view. What
- * `tab_open` and `view_show` both do.
+ * `permanent` or a terminal's — or refuses a view tab whose `id` doesn't fit its
+ * view.
  */
 const open_tab = (
 	frontend: Frontend,

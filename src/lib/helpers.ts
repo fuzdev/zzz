@@ -5,8 +5,10 @@ export const DURATION_LG = 1000;
 export const DURATION_SM = 180;
 
 // TODO configure
-// this is a guesstimate, is lower to better estimate for code,
-// and in general I think it's better better to overestimate counts (which lower does)
+/**
+ * A guess, low on purpose: that estimates code better, and an overestimated
+ * count is better than an underestimated one.
+ */
 export const ESTIMATED_CHARS_PER_TOKEN = 3;
 
 /**
@@ -24,14 +26,10 @@ export const estimate_token_count = (text: string): number =>
 export const estimate_token_count_from_length = (length: number): number =>
 	Math.ceil(length / ESTIMATED_CHARS_PER_TOKEN);
 
-// text, not an `icon_*` SVG from fuz_ui, because an attribute can't host markup
+/** Text, not an `icon_*` SVG from fuz_ui, because an attribute can't host markup. */
 const PLACEHOLDER_GLYPH = '↳';
 
-/**
- * Formats input `placeholder` text, prefixed with a `↳` arrow.
- * The arrow is a text glyph rather than an `icon_*` SVG
- * because the `placeholder` attribute can't host markup.
- */
+/** Formats input `placeholder` text, prefixed with a `↳` arrow. Without `text` it's the arrow alone. */
 export const format_placeholder = (text?: string | null): string =>
 	text ? `${PLACEHOLDER_GLYPH} ${text}` : PLACEHOLDER_GLYPH;
 
@@ -39,10 +37,9 @@ export const format_placeholder = (text?: string | null): string =>
 export const create_client_id = (): string => Math.random().toString(36).substring(2);
 
 /**
- * Returns `name`, or `name` suffixed with the lowest number from 2 up that
+ * Returns `name`, or `name` with a space and the lowest number from 2 up that
  * makes it unique among `existing_names`.
  *
- * @param name - the preferred name
  * @param existing_names - the taken names, like a `Set` or a `Map` keyed by name
  */
 export const get_unique_name = (
@@ -57,6 +54,7 @@ export const get_unique_name = (
 	return result;
 };
 
+/** @throws Error if `value` is `undefined` — `null` passes */
 export const defined = <T>(value: T | undefined): T => {
 	if (value === undefined) {
 		throw new Error('Value must be defined');
@@ -64,6 +62,7 @@ export const defined = <T>(value: T | undefined): T => {
 	return value;
 };
 
+/** `content` cut to `max_length` characters, plus `...` when it was longer. `''` for no content. */
 export const to_preview = (
 	content: string | null | undefined,
 	max_length: number = CONTENT_PREVIEW_LENGTH

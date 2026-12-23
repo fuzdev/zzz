@@ -27,10 +27,19 @@ export interface IndexDefinition<T extends IndexedItem, TResult = any> {
 	/** The category the typed accessors check before reading the index. */
 	type?: IndexType;
 
-	/** Function to compute the index value from scratch. */
+	/**
+	 * Computes the index value from scratch, applying `matches` itself.
+	 *
+	 * Without `reactive` it only ever sees an empty collection, at construction
+	 * (before `initial_items` are added) and in `clear`, so it gives the empty
+	 * value and `onadd` does the rest.
+	 */
 	compute: (collection: IndexedCollection<T>) => TResult;
 
-	/** Optional predicate to determine if an item is relevant to this index. */
+	/**
+	 * Whether an item belongs in the index, every item when omitted.
+	 * `onadd` and `onremove` aren't called for one that doesn't.
+	 */
 	matches?: (item: T) => boolean;
 
 	/**
@@ -45,11 +54,11 @@ export interface IndexDefinition<T extends IndexedItem, TResult = any> {
 	 */
 	reactive?: boolean;
 
-	/** Optional function to update the index when an item is added. */
+	/** Returns the index's value with `item` added: `result` mutated in place, or a new value. */
 	onadd?: (result: TResult, item: T, collection: IndexedCollection<T>) => TResult;
 
 	/**
-	 * Optional function to update the index when an item is removed.
+	 * Returns the index's value with `item` removed: `result` mutated in place, or a new value.
 	 * Runs after the item (and every other item removed in the same call) has left `by_id`.
 	 */
 	onremove?: (result: TResult, item: T, collection: IndexedCollection<T>) => TResult;
@@ -69,20 +78,17 @@ export interface IndexedCollectionOptions<T extends IndexedItem> {
 /**
  * A reactive collection of items keyed by `id`, with indexes kept current
  * as items are added and removed (see `IndexDefinition` for how each index is maintained).
- *
- * @param T - the type of items stored in the collection
  */
 export class IndexedCollection<T extends IndexedItem> {
 	/** The main source of truth, the full collection keyed by `Uuid`. */
 	readonly by_id: SvelteMap<Uuid, T> = new SvelteMap();
 
 	// TODO change to `ReadonlyArray`s? problem is downstream usage type errors
-	// TODO `derived_index` likewise returns a mutable `Array<T>` — the index's own `$state` proxy,
-	// mutated in place by `onadd`/`onremove` — unlike `where`, which returns a `ReadonlyArray`
+	// TODO `derived_index` likewise returns a mutable `Array<T>`, the index's own value,
+	// unlike `where`, which returns a `ReadonlyArray`
 	readonly values: Array<T> = $derived(Array.from(this.by_id.values()));
 	readonly keys: Array<Uuid> = $derived(Array.from(this.by_id.keys()));
 
-	/** Get the current count of items. */
 	readonly size: number = $derived(this.by_id.size);
 
 	/**
@@ -92,10 +98,10 @@ export class IndexedCollection<T extends IndexedItem> {
 	 */
 	readonly indexes: Record<string, any> = {};
 
-	// the `type` of each index that declares one, checked by the typed accessors
+	/** The `type` of each index that declares one, checked by the typed accessors. */
 	readonly #index_types: Map<string, IndexType> = new Map();
 
-	// incrementally maintained index definitions (the ones with `onadd`/`onremove` hooks)
+	/** The definitions that aren't `reactive`, kept current by their `onadd` and `onremove`. */
 	readonly #incremental_definitions: ReadonlyArray<IndexDefinition<T>> = [];
 
 	readonly #dispose_item: ((item: T) => void) | undefined;
@@ -125,7 +131,7 @@ export class IndexedCollection<T extends IndexedItem> {
 	}
 
 	/**
-	 * Get a single-value index.
+	 * Get a `single` index's map, each key to its item.
 	 *
 	 * @throws Error if `key` isn't a `single` index
 	 */
@@ -135,7 +141,8 @@ export class IndexedCollection<T extends IndexedItem> {
 	}
 
 	/**
-	 * Get a derived index.
+	 * Get a `derived` index. The result is the index's own array,
+	 * so copy it before changing it.
 	 *
 	 * @throws Error if `key` isn't a `derived` index
 	 */
@@ -144,13 +151,7 @@ export class IndexedCollection<T extends IndexedItem> {
 		return this.indexes[key];
 	}
 
-	/**
-	 * Ensures that the index exists and is of the expected type.
-	 *
-	 * @param key - the index key to check
-	 * @param expected_type - the expected `IndexType` of the index
-	 * @throws Error if the index doesn't exist or has the wrong type
-	 */
+	/** @throws Error if the index doesn't exist or isn't of `expected_type` */
 	#ensure_index(key: string, expected_type: IndexType): void {
 		// checks the definition, not the value — reading a `reactive` index outside
 		// a reactive context costs a walk of its dependencies, so callers read it once
@@ -167,7 +168,8 @@ export class IndexedCollection<T extends IndexedItem> {
 	}
 
 	/**
-	 * Add an item to the collection and update all indexes.
+	 * Add an item to the collection and update all indexes. An item whose `id` is already
+	 * in the collection is ignored, with an error logged in development only.
 	 */
 	add(item: T): void {
 		const { by_id } = this;
@@ -187,18 +189,12 @@ export class IndexedCollection<T extends IndexedItem> {
 		this.#update_indexes_for_added_item(item);
 	}
 
-	/**
-	 * Add multiple items to the collection at once.
-	 */
 	add_many(items: Array<T>): void {
 		for (const item of items) {
 			this.add(item);
 		}
 	}
 
-	/**
-	 * Update all incremental indexes when an item is added.
-	 */
 	#update_indexes_for_added_item(item: T): void {
 		for (const def of this.#incremental_definitions) {
 			if (def.onadd && (!def.matches || def.matches(item))) {
@@ -207,9 +203,6 @@ export class IndexedCollection<T extends IndexedItem> {
 		}
 	}
 
-	/**
-	 * Update all incremental indexes when an item is removed.
-	 */
 	#update_indexes_for_removed_item(item: T): void {
 		for (const def of this.#incremental_definitions) {
 			if (def.onremove && (!def.matches || def.matches(item))) {
@@ -221,6 +214,8 @@ export class IndexedCollection<T extends IndexedItem> {
 	/**
 	 * Remove an item by its id and update all indexes.
 	 * Disposes the item when the collection has `dispose_item`.
+	 *
+	 * @returns whether the item was in the collection
 	 */
 	remove(id: Uuid): boolean {
 		const item = this.by_id.get(id);
@@ -237,8 +232,10 @@ export class IndexedCollection<T extends IndexedItem> {
 	}
 
 	/**
-	 * Remove multiple items efficiently.
+	 * Remove multiple items. Ids not in the collection are ignored.
 	 * Disposes the items when the collection has `dispose_item`.
+	 *
+	 * @returns how many items were removed
 	 */
 	remove_many(ids: Array<Uuid>): number {
 		if (!ids.length) return 0;
@@ -267,16 +264,10 @@ export class IndexedCollection<T extends IndexedItem> {
 		return removed.length;
 	}
 
-	/**
-	 * Get an item by its id.
-	 */
 	get(id: Uuid): T | undefined {
 		return this.by_id.get(id);
 	}
 
-	/**
-	 * Check if the collection has an item with the given id.
-	 */
 	has(id: Uuid): boolean {
 		return this.by_id.has(id);
 	}
@@ -327,9 +318,7 @@ export class IndexedCollection<T extends IndexedItem> {
 	}
 }
 
-/**
- * A reactive holder for one index value.
- */
+/** A reactive holder for one index value. */
 interface IndexHolder {
 	value: any;
 }
@@ -346,9 +335,7 @@ class IncrementalIndexHolder implements IndexHolder {
 	}
 }
 
-/**
- * Holds a `reactive` index, recomputed lazily from its definition's `compute`.
- */
+/** Holds a `reactive` index, recomputed lazily from its definition's `compute`. */
 class ReactiveIndexHolder<T extends IndexedItem> implements IndexHolder {
 	readonly #def: IndexDefinition<T>;
 	readonly #collection: IndexedCollection<T>;

@@ -12,9 +12,9 @@ import { find_scroll_container } from './list_helpers.ts';
  * scrolls it.
  *
  * Every row must have the same height, measured as the distance between the
- * first two rows' tops (so margins count). The visible area is the
- * scroller's box clipped to the window, which keeps a scroller that isn't
- * height-constrained from rendering every row.
+ * first two rows' tops (so margins count), or as the height of the only one
+ * rendered. The visible area is the scroller's box clipped to the window,
+ * which keeps a scroller that isn't height-constrained from rendering every row.
  */
 export class ListViewport {
 	/** `0` until the first rows render. */
@@ -52,7 +52,11 @@ export class ListViewport {
 		if (end !== this.viewport_end) this.viewport_end = end;
 	}
 
-	/** Measures the list it's attached to now, and whenever it or the layout moves. */
+	/**
+	 * Measures the list it's attached to: at once, on any scroll, and when the
+	 * window, the list, or its scroller resizes. Call `remeasure` for a move those
+	 * miss.
+	 */
 	measure: Attachment<HTMLElement> = (list) => {
 		const scroller = find_scroll_container(list);
 
@@ -91,7 +95,7 @@ export class ListViewport {
 	/**
 	 * Measures the attached list again now — for a layout change its observers
 	 * miss: something above the list coming or going moves it without resizing
-	 * it or its scroller, and scrolls nothing. Does nothing before `measure` is
+	 * it or its scroller, and scrolls nothing. Does nothing while `measure` isn't
 	 * attached.
 	 */
 	remeasure(): void {
@@ -101,8 +105,8 @@ export class ListViewport {
 
 	/**
 	 * The index of the first row whose top is in the visible area, of `count`
-	 * rows — `0` before a measurement, and the last row when the area is past
-	 * the end. A row clipped by a pixel or less still counts, since layout
+	 * rows — `0` before a measurement or with no rows, and the last row when the
+	 * area is past the end. A row clipped by a pixel or less still counts, since layout
 	 * positions are fractional.
 	 */
 	first_visible_index(count: number): number {

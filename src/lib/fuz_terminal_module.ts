@@ -7,11 +7,7 @@
  * `static/fuz_terminal/ghostty-vt.wasm`, so a checkout or build without it
  * serves a 404 (or, from a server with an SPA fallback, an HTML page). Either
  * rejects with a message saying how to build it, which a view shows as its
- * `failed` state. So does a load that doesn't finish within
- * `FUZ_TERMINAL_MODULE_LOAD_TIMEOUT_MS` — that's what ends a load that would
- * never finish: the view fails, the output it held is released (and the
- * terminal paced again), and its retry is offered. A failed load isn't kept:
- * the next view to mount, or a retry, tries again.
+ * `failed` state, with a retry.
  *
  * @module
  */
@@ -38,7 +34,6 @@ const WASM_MAGIC = [0x00, 0x61, 0x73, 0x6d];
 
 /** What loading the module takes: fetching it and compiling it, and a timer to bound both. */
 export interface FuzTerminalModuleDeps {
-	/** The module's URL. */
 	url: string;
 	/** Fetch `url`, aborted through `signal` when the load times out. */
 	fetch: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
@@ -48,19 +43,29 @@ export interface FuzTerminalModuleDeps {
 	/** Run `callback` once after `ms` milliseconds, returning an id `clear_timeout` takes. */
 	set_timeout: (callback: () => void, ms: number) => unknown;
 	clear_timeout: (id: unknown) => void;
-	/** The bound on the load; defaults to `FUZ_TERMINAL_MODULE_LOAD_TIMEOUT_MS`. */
+	/**
+	 * The bound on the whole load, in milliseconds.
+	 *
+	 * @default FUZ_TERMINAL_MODULE_LOAD_TIMEOUT_MS
+	 */
 	timeout_ms?: number;
 }
 
 /**
  * Fetch and compile the module once. Compiles while it downloads when the
- * response is served as `application/wasm`, and from the bytes otherwise (a
- * server that sends another type isn't an error). Rejects, with a message
- * naming the URL and saying how to build the module, when the response isn't
- * ok (a 404 for a module that was never built), isn't wasm (an HTML fallback
- * page), or the fetch or compile fails — or when the whole load hasn't
- * settled within `timeout_ms`, aborting the fetch (a compile in progress
- * can't be stopped; its result is dropped).
+ * response is served as `application/wasm` and the platform can, and from the
+ * bytes otherwise (a server that sends another type isn't an error).
+ *
+ * Rejects when:
+ *
+ * - the response isn't ok (a 404 for a module that was never built), or it
+ *   isn't compiled while it downloads and its bytes aren't wasm (an HTML
+ *   fallback page). The message names the URL and says how to build the module
+ * - the load hasn't settled within `timeout_ms`, with the same two in the
+ *   message. The fetch is aborted. A compile in progress can't be stopped,
+ *   and its result is dropped
+ * - no response arrives. The message names the URL
+ * - reading the body or compiling it fails, with that error as it is
  */
 export const fetch_fuz_terminal_module = (
 	deps: FuzTerminalModuleDeps
@@ -157,8 +162,9 @@ export const create_fuz_terminal_module_loader = (
 const to_asset_url = (file: string): string => asset(file as AssetPath);
 
 /**
- * The page's module: fetched from the app's static assets with the browser's
- * `fetch` and `WebAssembly`, once, on the first call (never on the server).
+ * Loads the page's module from the app's static assets with the browser's
+ * `fetch` and `WebAssembly`, on the first call. Later calls share that load
+ * unless it failed (`create_fuz_terminal_module_loader`).
  */
 export const load_fuz_terminal_module = create_fuz_terminal_module_loader(() => ({
 	url: to_asset_url(FUZ_TERMINAL_MODULE_ASSET),

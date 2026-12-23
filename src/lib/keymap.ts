@@ -1,32 +1,16 @@
 /**
- * The workbench's keymap: each global chord as data — the chord, the intent
- * it calls, and where it applies — run by one handler in the capture phase
- * on `window` (`Dashboard`), so it wins over whatever has focus. Ctrl+K and
- * Ctrl+Space toggle the command palette, backtick the nav, Ctrl+B the
- * sidebar, `~` the auxbar, Ctrl+J the panel, and Ctrl+backtick the terminal;
- * Ctrl+Q closes the selected tab and Ctrl+Shift+Q reopens the last closed
- * one, outside a text field; Ctrl+backslash splits the editor right and
- * Ctrl+1, Ctrl+2, and Ctrl+3 focus the first three editor groups — left to
- * the browser, whose tab switch they are, where there's no such group to
- * focus or only one. Ctrl+S (and Cmd+S, Shift held neither) saves the
- * active group's selected file tab — left to an editor that saves itself
- * (`is_save_shortcut_target`, a prompt part's file) and, with no file tab
- * selected or off the workbench, to the browser; a file tab whose view
- * doesn't edit (an image, audio) takes it and saves nothing.
+ * The workbench's keymap. Each global chord is data (`KEYMAP`): the chord, the
+ * intent it calls, and where it applies. One handler (`handle_keymap_keydown`)
+ * runs them in the capture phase on `window` (`Dashboard`), so a chord wins
+ * over whatever has focus.
  *
- * A key meant for what has focus is left alone: a terminal view that takes
- * keys (`is_fuz_terminal_key_target`) keeps every key but one — a backtick,
- * a `~`, Ctrl+K (kill-line), Ctrl+Space (NUL), Ctrl+B (back a character),
- * Ctrl+J (a newline) — since
- * any may be the program's. The one is Ctrl+backtick, which a terminal
- * yields (`always`, `is_terminal_yield_key`), so the focus can leave it. A
- * text field keeps the printable keys and the tab chords (Ctrl+Q,
- * Ctrl+Shift+Q), but not the other chords with Ctrl: they act from
- * anywhere but a terminal (a binding's `when`). The terminal's chord and
- * the tab chords (and Ctrl+S) wait out a modal dialog, whose inert page
- * would refuse the terminal's focus and which the tab chords would act behind. Off the
- * workbench (about, tabs, a page not found) the tab chords do nothing: the
- * editor area is hidden there, its tabs out of sight.
+ * A key meant for what has focus is left alone (`KeymapWhen`). In a terminal
+ * view that takes keys, that's every key but Ctrl+backtick, which lets the focus
+ * leave it. In an editable element it's the printable keys, Ctrl+Q, and
+ * Ctrl+Shift+Q.
+ *
+ * @see `docs/workbench.md` §The keymap for the chords, and when each is left to
+ * the browser or does nothing
  *
  * @module
  */
@@ -85,11 +69,11 @@ export type KeymapMethod = KeymapBareMethod | 'group_focus';
 /**
  * Where a binding applies: `always` everywhere, a terminal view taking keys
  * included; `not_in_terminal` everywhere but such a view; `not_in_text`
- * nowhere a text field or a terminal has focus.
+ * everywhere but such a view or an editable element, which any `input` is, a
+ * checkbox included (`is_editable`).
  */
 export type KeymapWhen = 'always' | 'not_in_terminal' | 'not_in_text';
 
-/** One chord of the keymap. */
 export type KeymapBinding = {
 	readonly chord: KeyChord;
 	/** The chord as shown in the UI — Ctrl on every platform. */
@@ -261,12 +245,18 @@ export const is_key_composing = (event: {
 export const is_terminal_yield_key = (event: KeyChordEvent): boolean =>
 	find_keymap_binding(event)?.when === 'always';
 
-/** Whether a binding leaves a key at `target` to it. */
+/**
+ * Whether a binding with this `when` leaves a key pressed at `target` to what's
+ * there, a terminal or an editable element.
+ */
 export const is_keymap_excluded = (when: KeymapWhen, target: EventTarget | null): boolean =>
 	when !== 'always' &&
 	(is_fuz_terminal_key_target(target) || (when === 'not_in_text' && is_editable(target)));
 
-/** The bindings past the palette's (its own branch) that do nothing while a modal dialog is open. */
+/**
+ * The bindings that don't run while a modal dialog is open. The palette's is
+ * handled in its own branch.
+ */
 const MODAL_WAITING_METHODS: ReadonlySet<KeymapMethod> = new Set([
 	'terminal_toggle',
 	'file_save',
@@ -276,7 +266,11 @@ const MODAL_WAITING_METHODS: ReadonlySet<KeymapMethod> = new Set([
 	'group_focus'
 ]);
 
-/** The bindings past the palette's that do nothing off the workbench, whose tabs are hidden there. */
+/**
+ * The bindings swallowed without running off the workbench, where the tabs they
+ * act on are hidden. `group_focus` never gets that far: its chord is then the
+ * browser's.
+ */
 const WORKBENCH_METHODS: ReadonlySet<KeymapMethod> = new Set([
 	'tab_close',
 	'tab_reopen_closed',
@@ -298,10 +292,15 @@ export interface KeymapApp {
 }
 
 /**
- * Run the binding `event` is, if any, swallowing it.
+ * Run the binding `event` is, if any, swallowing it. A held chord's repeats are
+ * swallowed without running it. So are a chord that waits out a modal dialog, and
+ * the tab and split chords off the workbench. Off the workbench, Ctrl+S and
+ * Ctrl+digit are left to the browser.
  *
  * @param workbench - whether the route shows the editor area (`is_workbench_route`)
- * @returns whether a binding ran
+ * @returns whether the event was swallowed. A chord left to what has focus or to the
+ *   browser isn't, nor is the open palette's: that goes on to the palette, with the
+ *   browser's default prevented
  */
 export const handle_keymap_keydown = (
 	event: KeyboardEvent,
@@ -311,7 +310,8 @@ export const handle_keymap_keydown = (
 	if (is_key_composing(event)) return false;
 	const binding = find_keymap_binding(event);
 	if (!binding || is_keymap_excluded(binding.when, event.target)) return false;
-	// Ctrl+digit is the browser's tab switch: claimed only where it focuses another group
+	// Ctrl+digit is the browser's tab switch: claimed only for a group that exists,
+	// with another beside it
 	if (
 		binding.method === 'group_focus' &&
 		(!workbench ||

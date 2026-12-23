@@ -11,17 +11,17 @@ import { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { DiskfilePath } from './diskfile_types.ts';
 
-/** What a job does. */
 export const JobKind = literals(['transcription']);
 export type JobKind = Infer<typeof JobKind>;
 
-/** Where a job is in its life. The last three are final. */
+/** The last three are final. */
 export const JobStatus = literals(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
 export type JobStatus = Infer<typeof JobStatus>;
 
 /**
  * A job as the backend reports it: long-running work on a file that outlives
- * the request that started it. Twin of the backend's `JobSnapshot`.
+ * the request that started it. Twin of `JobSnapshot` in
+ * `crates/zzz_server/src/job_manager.rs`.
  */
 export const JobSnapshot = object({
 	job_id: Uuid,
@@ -35,7 +35,7 @@ export const JobSnapshot = object({
 	output_path: nullable(DiskfilePath),
 	/** The command lines run so far, in order, for display. */
 	commands: array(string),
-	/** Milliseconds since the epoch. */
+	/** When it was queued, in milliseconds since the epoch, as are `started_at` and `ended_at`. */
 	queued_at: number,
 	started_at: nullable(number),
 	ended_at: nullable(number),
@@ -46,6 +46,5 @@ export const JobSnapshot = object({
 });
 export type JobSnapshot = Infer<typeof JobSnapshot>;
 
-/** Whether a job in `status` is over. */
 export const is_job_finished = (status: JobStatus): boolean =>
 	status === 'succeeded' || status === 'failed' || status === 'cancelled';

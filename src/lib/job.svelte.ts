@@ -41,9 +41,8 @@ export type JobJsonInput = InferInput<typeof JobJson>;
 export interface JobOptions extends CellOptions<typeof JobJson> {}
 
 /**
- * A job on the backend: long-running work on a file — a transcription — that
- * outlives the request that started it. Mirrors the backend's state: every
- * `job_changed` notification replaces these fields (`Jobs.receive_changed`).
+ * A job on the backend (`JobSnapshot`). Every `job_changed` notification
+ * replaces the snapshot's fields (`Jobs.receive_changed`).
  */
 export class Job extends Cell<typeof JobJson> {
 	job_id: JobJson['job_id'] = $state.raw()!;
@@ -68,10 +67,12 @@ export class Job extends Cell<typeof JobJson> {
 
 	readonly finished: boolean = $derived(is_job_finished(this.status));
 
-	/** Whether the job can still be cancelled. */
 	readonly cancellable: boolean = $derived(!this.finished);
 
-	/** How long the job ran, in milliseconds — `null` until it has ended. */
+	/**
+	 * How long the job ran, in milliseconds — `null` until it ends, and for one
+	 * cancelled before it started.
+	 */
 	readonly run_duration: number | null = $derived(
 		this.started_at !== null && this.ended_at !== null ? this.ended_at - this.started_at : null
 	);

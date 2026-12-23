@@ -2,8 +2,11 @@
  * The window's location — what the URL names: the focused tab of the
  * active editor group, or `/` for an empty editor area. `LocationSync`
  * writes it as state moves and applies it when the URL moves (back,
- * forward, a reload, a pasted link, a link clicked). These are its pure
- * halves: an address to a path, and a route back to an address.
+ * forward, a reload, a pasted link, a link clicked). This module has the two
+ * mappings it needs: an address to a path, and a route back to an address.
+ *
+ * Throughout, `root` is the window's project root, `null` with no project, and
+ * `home_dir` the daemon's home, `null` when it has none.
  *
  * @module
  */
@@ -19,11 +22,16 @@ import { to_project_url, to_project_url_param } from './project_url.ts';
 import type { Frontend } from './frontend.svelte.ts';
 
 /**
- * What a URL asks of the window: a tab focused (opened as a preview where it
- * isn't open), the editor area empty (`/`, home), a sidebar view shown (a
- * bare `/files`, `/chats`, or `/projects`, not a location: the URL is
- * rewritten to the focused one), or nothing — a route outside the workbench
- * (about, tabs), whose page renders whole.
+ * What a URL asks of the window:
+ *
+ * - `tab`: a tab focused. One that isn't open is opened, as a preview unless
+ *   it's a terminal's
+ * - `home` (`/`): home shown, by its tab when the active group has tabs, and by
+ *   the empty editor area otherwise
+ * - `sidebar` (a bare `/files`, `/chats`, or `/projects`): a sidebar view shown.
+ *   That's no location, so the URL is rewritten to the focused one
+ * - `outside`: nothing. The route is outside the workbench (about, tabs), and
+ *   its page renders whole
  */
 export type LocationRequest =
 	| { readonly kind: 'tab'; readonly address: TabAddress }
@@ -34,14 +42,10 @@ export type LocationRequest =
 /**
  * A file's path in its URL, `/files/` followed by: the path under the
  * window's project root; else `~/` and the path under the daemon's home;
- * else the absolute path, its leading `/` making a double slash. A path
- * under the root that would read as one of the others (a first segment
- * named `~`) takes the longer form. Each segment is percent-encoded, so
- * a name with `#`, `?`, `%`, or a space round-trips.
- *
- * @param path - the file's absolute path
- * @param root - the window's project root with its trailing `/`, `null` with no project
- * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
+ * else the absolute path, its leading `/` making a double slash. A path in a
+ * folder named `~` directly under the root isn't written the first way, since
+ * it would read as the second. Each segment is percent-encoded, so a name with
+ * `#`, `?`, `%`, or a space round-trips.
  */
 export const to_file_location_path = (
 	path: DiskfilePath,
@@ -61,13 +65,11 @@ export const to_file_location_path = (
 
 /**
  * The absolute path a `/files/[...path]` param names — see
- * `to_file_location_path` — or `null` when it names none (empty, a `~`
- * with no home known, a relative path with no project, a path that isn't
- * one). Read as written, never trimmed: a file's name may end in a space.
+ * `to_file_location_path` — or `null` when it names none (empty, a `~/`
+ * path with no home known, a relative path with no project). Read as
+ * written, never trimmed: a file's name may end in a space.
  *
  * @param param - the route's rest param, decoded
- * @param root - the window's project root with its trailing `/`, `null` with no project
- * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
  */
 export const parse_file_location_param = (
 	param: string,
@@ -87,9 +89,6 @@ export const parse_file_location_param = (
 /**
  * The path of the URL naming `address` focused — `/` for none (an empty
  * editor area), home's tab too.
- *
- * @param root - the window's project root with its trailing `/`, `null` with no project
- * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
  */
 export const to_location_path = (
 	address: TabAddress | null,
@@ -134,8 +133,6 @@ export const to_location_path = (
  * modified click's new browser tab opens in the same project.
  *
  * @param path - an absolute path, as `to_location_path` gives it
- * @param root - the window's project root with its trailing `/`, `null` with no project
- * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
  */
 export const to_location_href = (
 	path: string,
@@ -153,8 +150,9 @@ export const to_location_href = (
 /**
  * `address` as its URL names it: a terminal's tab by the daemon's
  * `terminal_id`, which a reload keeps, rather than its cell's id, which a
- * reload remakes — the cell's while it has none yet (starting). Reactive:
- * a restart's new `terminal_id` moves it. See `from_url_tab_address`.
+ * reload remakes — the cell's while it has none (starting, or failed to
+ * start). Reactive: a restart's new `terminal_id` moves it. See
+ * `from_url_tab_address`.
  */
 export const to_url_tab_address = (app: Frontend, address: TabAddress): TabAddress => {
 	if (address.kind !== 'terminal') return address;
@@ -163,10 +161,11 @@ export const to_url_tab_address = (app: Frontend, address: TabAddress): TabAddre
 };
 
 /**
- * The tab address a URL's names (`to_url_tab_address`): a terminal's by the
- * cell of the terminal its id names — by `terminal_id`, one it had before a
- * restart (an earlier entry's), else the cell's own id — and one naming no
- * terminal here as it is, so its tab says it's gone.
+ * The tab address that a URL's address names, the inverse of
+ * `to_url_tab_address`. A terminal's id becomes that of its cell, found by the
+ * `terminal_id` it has, one it had before a restart (which an earlier history
+ * entry can name), or the cell's own id. An id naming no terminal here is kept
+ * as it is, so its tab says it's gone.
  */
 export const from_url_tab_address = (app: Frontend, address: TabAddress): TabAddress => {
 	if (address.kind !== 'terminal') return address;
@@ -201,7 +200,10 @@ export const to_tab_href = (app: Frontend, address: TabAddress): string =>
 export const to_view_href = (app: Frontend, view: ViewName): string =>
 	to_location_href(to_view_url(view), app.projects.active?.root ?? null, app.home_dir);
 
-/** The routes that each name a view's tab, by route id. */
+/**
+ * The routes that each name a view's tab, by route id. A new `EditorViewName`
+ * goes here too, or its URL asks for nothing.
+ */
 const VIEW_ROUTES: ReadonlyMap<string, EditorViewName> = new Map(
 	(
 		[
@@ -219,12 +221,11 @@ const VIEW_ROUTES: ReadonlyMap<string, EditorViewName> = new Map(
 
 /**
  * What the route a URL matched asks of the window — see `LocationRequest`
- * — `null` for no route (a page not found).
+ * — `null` for no route (a page not found), and for a param that gives no
+ * address, such as a file's relative path with no project. The id of something
+ * gone still asks for its tab.
  *
- * @param route_id - the matched route's id, `null` for none
  * @param params - its params, decoded
- * @param root - the window's project root with its trailing `/`, `null` with no project
- * @param home_dir - the daemon's home with its trailing `/`, `null` when it has none
  */
 export const to_location_request = (
 	route_id: string | null,

@@ -10,9 +10,7 @@ import type { IndexDefinition, IndexedCollection } from './indexed_collection.sv
 // particularly type safety, performance, and integration with Svelte patterns -
 // consider the whole graph's POV, not just individual collections, for relationships/transactions
 
-/**
- * Interface for objects that can be stored in an `IndexedCollection`.
- */
+/** What an `IndexedCollection` can store. */
 export const IndexedItem = object({
 	id: UuidWithDefault
 });
@@ -21,31 +19,26 @@ export type IndexedItem = Infer<typeof IndexedItem>;
 // TODO I think these helpers should be on the base cell for type inference, `this.create_single_index`,
 // but the extracted logic could still be here if it made the base class cleaner, or if these are usefully reusable
 
-/**
- * Common options interface for all index types.
- */
 export interface IndexOptions<T extends IndexedItem> {
 	/** Unique key for this index. */
 	key: string;
 
-	/** Optional predicate to determine if an item is relevant to this index. */
+	/** Whether an item belongs in the index, every item when omitted. */
 	matches?: (item: T) => boolean;
 }
 
-/**
- * Options shared by the key-extracting single-value and multi-value indexes.
- */
 export interface KeyedIndexOptions<T extends IndexedItem> extends IndexOptions<T> {
 	/**
 	 * Declares that the extracted key(s) of an item never change while it's in
-	 * the collection, so the index is maintained incrementally on add and remove
-	 * (O(1) per change, reactive per key through a `SvelteMap`).
+	 * the collection, so the index is maintained incrementally on add and remove,
+	 * and is reactive per key through a `SvelteMap`. Adding or removing an item
+	 * never scans the collection, only the items that share a key with it.
 	 * `matches` must likewise give the same answer for an item for as long as it's in
 	 * the collection. If a key or a match does change, lookups go stale, and a single
 	 * index can fall back to an item that has left — only use it for identity-like
 	 * fields (like a diskfile's `path`).
 	 *
-	 * By default the index is `reactive`: a `$derived` rebuilt in O(n) on the next read
+	 * By default the index is `reactive`: a `$derived` rebuilt from every item on the next read
 	 * after the collection or any reactive field the extractor (or `matches`) reads changes,
 	 * so it stays correct when a field like `name` is edited. The costs:
 	 *
@@ -60,19 +53,15 @@ export interface KeyedIndexOptions<T extends IndexedItem> extends IndexOptions<T
 	immutable_key?: boolean;
 }
 
-/**
- * Options for single-value indexes.
- */
 export interface SingleIndexOptions<T extends IndexedItem, K> extends KeyedIndexOptions<T> {
-	/** Function that extracts the key from an item. */
+	/** The item's key. `undefined` leaves the item out of the index. */
 	extractor: (item: T) => K;
 }
 
 /**
  * Create a single-value index (one key maps to one item).
  * When several items share a key, the last one added wins, and removing it
- * falls back to the last remaining one. An `immutable_key` index tracks the
- * shadowed items of each shared key, so a removal never scans the collection.
+ * falls back to the last remaining one.
  */
 export const create_single_index = <T extends IndexedItem, K>(
 	options: SingleIndexOptions<T, K>
@@ -163,20 +152,18 @@ export const create_single_index = <T extends IndexedItem, K>(
 	};
 };
 
-/**
- * Options for multi-value indexes.
- */
 export interface MultiIndexOptions<T extends IndexedItem, K> extends KeyedIndexOptions<T> {
-	/** Function that extracts the key(s) from an item. */
+	/**
+	 * The item's key or keys. `undefined` leaves the item out of the index, and a key
+	 * given twice lists the item twice under it.
+	 */
 	extractor: (item: T) => K | Array<K> | undefined;
 
-	/** Optional sort function for items in each bucket. */
+	/** Sorts the items of each key. Without it they're in the order they were added. */
 	sort?: (a: T, b: T) => number;
 }
 
-/**
- * Create a multi-value index (one key maps to many items).
- */
+/** Create a multi-value index (one key maps to many items). */
 export const create_multi_index = <T extends IndexedItem, K>(
 	options: MultiIndexOptions<T, K>
 ): IndexDefinition<T, Map<K, Array<T>>> => {
@@ -240,32 +227,37 @@ export const create_multi_index = <T extends IndexedItem, K>(
 // TODO maybe renamed? obviously overlaps with Svelte derived and doesn't use it -
 // the goal is the be incremental, but that's the right API here?
 // see the comment at the top of the file too
-/**
- * Options for derived indexes.
- */
 export interface DerivedIndexOptions<
 	T extends IndexedItem,
 	TResult extends Array<T> = Array<T>
 > extends IndexOptions<T> {
-	/** Function that computes the derived collection from the full collection. */
+	/**
+	 * Computes the array the index starts from. It only ever sees an empty collection
+	 * (`IndexDefinition.compute`), so filtering here does nothing: filter with `matches`
+	 * or `onadd`.
+	 */
 	compute: (collection: IndexedCollection<T>) => TResult;
 
 	/**
-	 * Optional sort function for the derived array. `compute`'s result is
-	 * copied before sorting, so `compute` can return an array it doesn't own
-	 * (like `collection.values`).
+	 * Sorts the array on each add, unless `onadd` replaces the default. Without
+	 * either, items are in the order they were added.
 	 */
 	sort?: (a: T, b: T) => number;
 
-	/** Optional custom add handler. */
+	/** Replaces the default, which appends the item, then sorts by `sort` if given. */
 	onadd?: (items: TResult, item: T, collection: IndexedCollection<T>) => TResult;
 
-	/** Optional custom remove handler. */
+	/** Replaces the default, which removes the item by its `id`. */
 	onremove?: (items: TResult, item: T, collection: IndexedCollection<T>) => TResult;
 }
 
 /**
- * Creates an incremental derived collection index.
+ * Creates an incremental index holding an array of items, all of them or those
+ * `matches` accepts.
+ *
+ * `matches` must give the same answer for an item for as long as it's in the
+ * collection: one it no longer accepts stays in the index after it's removed.
+ * A change to a field `sort` reads doesn't move the item until the next add.
  */
 export const create_derived_index = <T extends IndexedItem, TResult extends Array<T> = Array<T>>(
 	options: DerivedIndexOptions<T, TResult>
@@ -315,19 +307,12 @@ export const create_derived_index = <T extends IndexedItem, TResult extends Arra
 	};
 };
 
-/**
- * Helper function to check if an item matches the index criteria.
- */
 const should_include_item = <T extends IndexedItem>(
 	item: T,
 	matches?: (item: T) => boolean
 ): boolean => !matches || matches(item);
 
-/**
- * Fills `map` with the single-index entries of `items`, later items winning.
- *
- * @mutates map - sets an entry per included item with a defined key
- */
+/** Fills `map` with the single-index entries of `items`, later items winning. */
 const fill_single_map = <T extends IndexedItem, K, TMap extends Map<K, T>>(
 	map: TMap,
 	items: Iterable<T>,
@@ -343,9 +328,7 @@ const fill_single_map = <T extends IndexedItem, K, TMap extends Map<K, T>>(
 	return map;
 };
 
-/**
- * Calls `fn` with each key a multi-index extractor returned.
- */
+/** Calls `fn` with each key a multi-index extractor returned. */
 const for_each_key = <K>(keys: K | Array<K> | undefined, fn: (key: K) => void): void => {
 	if (keys === undefined) return;
 	if (Array.isArray(keys)) {
@@ -355,9 +338,6 @@ const for_each_key = <K>(keys: K | Array<K> | undefined, fn: (key: K) => void): 
 	}
 };
 
-/**
- * Helper function to add an item to a multi-value map.
- */
 const add_to_multi_map = <T extends IndexedItem, K>(
 	map: Map<K, Array<T>>,
 	key: K,
@@ -378,9 +358,6 @@ const add_to_multi_map = <T extends IndexedItem, K>(
 	}
 };
 
-/**
- * Helper function to remove an item from a multi-value map.
- */
 const remove_from_multi_map = <T extends IndexedItem, K>(
 	map: Map<K, Array<T>>,
 	key: K,

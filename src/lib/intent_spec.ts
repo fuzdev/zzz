@@ -5,11 +5,13 @@ import { untrack } from 'svelte';
 import type { FrontendActionsApi, LocalCallActionMethod } from './action_metatypes.ts';
 
 /**
- * What a recent-intents entry is for once undo exists. `layout` intents
- * (open, close, move a tab, toggle a panel) are the undoable ones, each with
- * an inverse; `navigation` intents (select a tab, show a view) move the
- * URL, so the browser's back / forward walk them instead; `none` changes
- * nothing worth undoing.
+ * How an intent can be taken back:
+ *
+ * - `layout` (close or move a tab, toggle a panel) — for undo, which isn't built yet
+ * - `navigation` (open or select a tab, show a view) — by the browser's back and
+ *   forward, since a change of the URL it makes is a new history entry
+ *   (`Frontend.take_location_push`)
+ * - `none` — neither, such as a save, a rename, or the palette's toggle
  */
 export type IntentHistory = 'layout' | 'navigation' | 'none';
 
@@ -19,22 +21,19 @@ export type IntentHistory = 'layout' | 'navigation' | 'none';
  * driver (a click, a shortcut, a test) calls the same spec through
  * `app.intents`.
  *
- * A `local_call` spec with three fields fuz_app doesn't know: `label`,
- * `version`, bumped when the input's meaning changes so a buffered or
- * persisted entry can't be replayed against the wrong shape, and
- * `history`. Specs declare `satisfies IntentActionSpec`; the base type's
- * excess-property check would refuse the extra fields.
+ * A `local_call` spec with three fields fuz_app doesn't know. Specs declare
+ * `satisfies IntentActionSpec`, since the base type's excess-property check
+ * would refuse them.
  *
  * Most intents are sync: the handler applies the change before the call
- * returns, an expected no-op (the tab is already gone) is reported in the
- * output, and a throw is a bug. An intent that waits on the daemon or the
- * disk (`path_open`, `file_save`, `file_rename`, `terminal_restart`,
- * `terminal_remove`, `tab_close_resolve`) is `async`: it applies what it can
- * before its first `await`, returns a `Result`, and is recorded when it
- * settles — an expected failure (the daemon refused the path or the
- * rename, the close dialog's save failed) is the `Result`'s error, recorded
- * `failed` with its message. `file_save` reports a failed or blocked save in
- * its output instead (`not_saved`).
+ * returns, and an expected no-op (the tab is already gone) is reported in the
+ * output. Input it refuses, such as a view tab's `id` of the wrong form, throws.
+ *
+ * An intent that waits on the daemon or the disk, such as `path_open`, is
+ * `async`: it returns a `Result`, and is recorded when it settles. An
+ * expected failure (the daemon refused the path) is the `Result`'s error,
+ * recorded `failed` with its message. `file_save` reports a blocked or failed
+ * save in its output instead (`not_saved`).
  */
 export interface IntentActionSpec extends LocalCallActionSpec {
 	/**
@@ -43,6 +42,10 @@ export interface IntentActionSpec extends LocalCallActionSpec {
 	 * input may name itself more precisely (`palette_commands.ts`).
 	 */
 	readonly label: string;
+	/**
+	 * Bumped when the input's meaning changes, so a buffered or persisted entry
+	 * can't be replayed against the wrong shape.
+	 */
 	readonly version: number;
 	readonly history: IntentHistory;
 }
@@ -57,13 +60,12 @@ export type FrontendRpcApi = Omit<FrontendActionsApi, LocalCallActionMethod>;
  * Wraps the intents client so every call runs untracked: an intent is a
  * user's action, never a derivation, so neither its handler's reads nor the
  * recent-intents record may become dependencies of an `$effect` that calls
- * it (`nav_toggle()` reads the flag it flips, and would loop one). An
- * async intent's part after its first `await` runs outside any reaction
- * anyway; the nesting warning covers only its sync part.
+ * it (`nav_toggle()` reads the flag it flips, and would loop one).
  *
  * Also warns in development when an intent is called while another runs:
  * a handler changes state through cell methods, never `app.intents`, or one
- * gesture would land in the recent intents twice, inner call first.
+ * gesture would land in the recent intents twice, inner call first. An async
+ * handler is covered only up to its first `await`.
  */
 export const create_untracked_intents = <T extends object>(intents: T): T => {
 	let depth = 0;
@@ -89,9 +91,8 @@ export const create_untracked_intents = <T extends object>(intents: T): T => {
 };
 
 /**
- * Whether `spec` is an intent. Every `local_call` spec in zzz is one — a
- * test holds the roster to it, so the `local_call` kind and the intents
- * surface can't drift apart.
+ * Whether `spec` is an intent. Every `local_call` spec in zzz must be one, since
+ * `FrontendIntentsApi` and `FrontendRpcApi` split the methods by that kind.
  */
 export const is_intent_action_spec = (spec: ActionSpecUnion): spec is IntentActionSpec =>
 	spec.kind === 'local_call' &&
