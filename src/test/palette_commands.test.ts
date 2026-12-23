@@ -319,6 +319,15 @@ describe('the page and project commands', () => {
 		assert.include(labels(create_palette_commands(app, '/')), 'go to files', 'the sidebar hidden');
 	});
 
+	test("home's own tab selected is home shown, another tab beside it isn't", () => {
+		app.intents.view_show({ view: 'settings' });
+		app.intents.tab_open({ tab: { kind: 'view', view: 'home' }, permanent: true });
+		assert.notInclude(labels(create_palette_commands(app, '/')), 'go home');
+		assert.include(labels(create_palette_commands(app, '/about')), 'go home', 'its tab hidden');
+		app.intents.view_show({ view: 'settings' });
+		assert.include(labels(create_palette_commands(app, '/')), 'go home');
+	});
+
 	test('going to a sidebar view asks the sidebar for the focus, a toggle doesn’t', () => {
 		app.intents.sidebar_toggle({ view: 'files', show: true });
 		find('go to chats').run();

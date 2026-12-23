@@ -348,8 +348,8 @@ export const create_palette_commands = (
 /**
  * Whether `view` shows already where `view_show` would show it, on the route
  * `route_id` names — the sidebar showing it; on a workbench route, the
- * active group's selected tab its own (a prompt's by id is another), home
- * an empty editor area; off one, the route's own view
+ * active group's selected tab its own (a prompt's by id is another), or for
+ * home an empty editor area; off one, the route's own view
  * (`to_route_outside_view`), the editor area not shown — so going there
  * would do nothing. Not the URL's path, which follows the focused tab a
  * navigation later.
@@ -361,7 +361,7 @@ export const is_view_shown = (app: Frontend, view: ViewName, route_id: string | 
 	}
 	if (!is_workbench_route(route_id)) return view === to_route_outside_view(route_id);
 	const group = app.editor.active_group;
-	if (view === 'home') return group.ordered_tabs.length === 0;
+	if (view === 'home' && !group.ordered_tabs.length) return true;
 	const address = group.selected_tab?.address;
 	return address?.kind === 'view' && address.view === view && address.id === undefined;
 };
