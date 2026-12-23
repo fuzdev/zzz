@@ -128,6 +128,53 @@ describe('a registry root', () => {
 	});
 });
 
+describe('a file kept for its tab in an unfocused repo', () => {
+	const KEPT = parse_or_throw(DiskfilePath, '/dev/app/src/a.ts');
+
+	beforeEach(() => {
+		app.diskfiles.select(KEPT, true);
+	});
+
+	test('the active row falls back to the repo’s lazy row', () => {
+		const { tree } = app.diskfiles.explorer;
+		assert.isTrue(tree.reveal(KEPT));
+		app.projects.receive_remote_change(create_dev_registry_info([], 2));
+		assert.isTrue(app.diskfiles.has_path(KEPT), 'kept');
+		const row = tree.active_row;
+		assert.ok(row);
+		assert.strictEqual(row.path, APP);
+		assert.strictEqual(row.kind, 'unfocused');
+	});
+
+	test('revealing it changes nothing, since the lazy row shows no files', () => {
+		const { tree } = app.diskfiles.explorer;
+		app.projects.receive_remote_change(create_dev_registry_info([], 2));
+		tree.collapse_all();
+		const { scroll_request } = tree;
+		assert.isFalse(tree.reveal(KEPT));
+		assert.isFalse(tree.reveal('/dev/app/src/'));
+		assert.strictEqual(tree.expanded.size, 0);
+		assert.isTrue(tree.collapsed_roots.has(DEV));
+		assert.isNull(tree.active_key);
+		assert.strictEqual(tree.scroll_request, scroll_request);
+
+		// the repo's own row does show
+		assert.isTrue(tree.reveal(APP));
+		assert.strictEqual(tree.active_row?.kind, 'unfocused');
+	});
+
+	test('it still reveals under the repo’s own root, when the repo is a scoped dir too', () => {
+		app.scoped_dirs = [APP];
+		app.projects.receive_remote_change(create_dev_registry_info([], 2));
+		const { tree } = app.diskfiles.explorer;
+		assert.isTrue(tree.reveal(KEPT));
+		const row = tree.active_row;
+		assert.ok(row);
+		assert.strictEqual(row.root, APP);
+		assert.strictEqual(row.path, KEPT);
+	});
+});
+
 describe('focusing a lazy row', () => {
 	test('ArrowRight focuses it, then shows it expanded with its files, still active', async () => {
 		const target = render_tree();

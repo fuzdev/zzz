@@ -734,9 +734,9 @@ export class DiskfileTreeState {
 
 	/**
 	 * The index of `active_row` in `rows`, `-1` when there's none. When the
-	 * active row is hidden — its folder collapsed, or its file deleted — it's the
-	 * deepest visible row that holds its path, as in VS Code, so the keyboard
-	 * picks up there and not at the top.
+	 * active row is hidden — its folder collapsed, its file deleted, or its
+	 * repo unfocused — it's the deepest visible row that holds its path, as in
+	 * VS Code, so the keyboard picks up there and not at the top.
 	 */
 	readonly active_index: number = $derived.by(() => {
 		const { active_key, rows } = this;
@@ -750,12 +750,11 @@ export class DiskfileTreeState {
 		let found = -1;
 		for (let i = 0; i < rows.length; i++) {
 			const row = rows[i]!;
-			if (
-				(row.kind === 'root' || row.kind === 'dir') &&
-				row.root === root &&
-				path.startsWith(row.chain[0]!)
-			) {
-				found = i;
+			if (row.root !== root) continue;
+			if (row.kind === 'root' || row.kind === 'dir') {
+				if (path.startsWith(row.chain[0]!)) found = i;
+			} else if (row.kind === 'unfocused') {
+				if (path.startsWith(row.path)) found = i;
 			}
 		}
 		return found;
@@ -1279,6 +1278,10 @@ export class DiskfileTreeState {
 		const folders = path.endsWith('/') ? [path, ...dirs] : dirs;
 		for (let i = 0; i + 1 < folders.length; i++) {
 			if (this.#source.is_ignored_dir(folders[i]!)) return false;
+		}
+		// nor does an unfocused repo's row show what's below it, such as a file kept for its tab
+		if (dirs.some((dir) => dir !== root && this.#source.get_repo(dir)?.focused === false)) {
+			return false;
 		}
 		const siblings = this.get_children(parent);
 		if (!(path.endsWith('/') ? siblings.dirs : siblings.files).includes(path)) return false;
