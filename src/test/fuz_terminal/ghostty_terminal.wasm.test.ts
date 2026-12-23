@@ -301,7 +301,7 @@ describe('memory', () => {
 		for (const terminal of [unlimited, limited, by_default]) terminal.write(lines);
 		const kept = (terminal: GhosttyTerminal): number => terminal.format_text().split('\n').length;
 		assert.strictEqual(kept(unlimited), 20_000);
-		// pruned in whole pages, so more than the limit is kept — but far fewer than all
+		// pruned in whole pages, and never below about a page, so more than this small limit is kept
 		assert.isAtLeast(kept(limited), 100);
 		assert.isBelow(kept(limited), 20_000);
 		assert.isBelow(kept(by_default), 20_000);

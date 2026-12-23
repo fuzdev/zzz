@@ -5,11 +5,7 @@
  *
  * A `GhosttyRenderState` is libghostty-vt's render state — a copy of what
  * one frame needs, updated in place and tracking what changed — read into JS
- * values once per update. The renderer calls `GhosttyRenderState.update` once
- * per animation frame, draws what changed, and calls
- * `GhosttyRenderState.clean`. Everything it reads is plain data with no
- * reference into wasm memory, and is never mutated: a value that changes is
- * replaced, so comparing references tells a renderer what to redraw.
+ * values once per update.
  *
  * No DOM here: turning a run's style into CSS, boxing wide characters, and
  * drawing the cursor are the renderer's.
@@ -41,7 +37,7 @@ import { GHOSTTY_HOST_LITTLE_ENDIAN } from './ghostty_memory.ts';
 import type { GhosttyTerminal, GhosttyTerminalDependent } from './ghostty_terminal.ts';
 import type { GhosttyVt } from './ghostty_vt.ts';
 
-/** The manifest constants a render state uses, resolved once per module. */
+/** The manifest constants a render state uses. */
 export interface GhosttyRenderConstants {
 	/** `GhosttyRenderStateData` keys read once per update, in order. */
 	frame_keys: ReadonlyArray<number>;
@@ -118,7 +114,7 @@ export interface GhosttyRenderConstants {
 	flag_overline: number;
 	underline_shift: number;
 	underline_mask: number;
-	/** Every bit `GhosttyStyleFlags` defines. */
+	/** The bits of the flags above and of the underline. */
 	flags_mask: number;
 	/** Each `GhosttySgrUnderline` value's kind. */
 	underlines: ReadonlyMap<number, GhosttyRenderUnderline>;
@@ -133,11 +129,10 @@ export interface GhosttyRenderConstants {
 	cell_wide: GhosttyBitReader;
 	cell_hyperlink: GhosttyBitReader;
 	/**
-	 * Whether the fast path for the common cell — narrow, one code point,
-	 * the default style, no hyperlink — is on: it is when each of those
-	 * fields' plain value is zero, so the cell is recognized by `plain_lo`
-	 * and `plain_hi`, the bits of those fields in its low and high words,
-	 * all being zero.
+	 * Whether the fast path is on for the common cell: narrow, one code point
+	 * or none, the default style, no hyperlink. It is when zero is the plain
+	 * value of each of those fields. A cell is then plain when it has none of
+	 * the bits of `plain_lo` in its low word or `plain_hi` in its high word.
 	 */
 	plain: boolean;
 	plain_lo: number;
@@ -156,7 +151,9 @@ export interface GhosttyRenderConstants {
 
 /**
  * The `GhosttyRenderStateData` keys an update reads in one call, in order,
- * with the type each gives (`cursor` and `colors` the sized structs).
+ * with the type each gives (`cursor` and `colors` the sized structs). Where
+ * each is written is `frame_outs` in `#write_scratch_constants`, in the same
+ * order.
  */
 const FRAME_KEYS: ReadonlyArray<readonly [string, string]> = [
 	['DIRTY', 'GhosttyRenderStateDirty'],
@@ -166,7 +163,11 @@ const FRAME_KEYS: ReadonlyArray<readonly [string, string]> = [
 	['COLORS', 'colors']
 ];
 
-/** The `GhosttyRenderStateRowData` keys read per row in one call, in order, with their types. */
+/**
+ * The `GhosttyRenderStateRowData` keys read per row in one call, in order, with
+ * their types. Where each is written is `row_outs` in
+ * `#write_scratch_constants`, in the same order.
+ */
 const ROW_KEYS: ReadonlyArray<readonly [string, string]> = [
 	['DIRTY', 'bool'],
 	['ID', 'GhosttyRenderStateRowId'],
@@ -273,7 +274,8 @@ export const resolve_ghostty_render_constants = (
 		key_value(manifest, 'GhosttyRenderStateRowData', key, type);
 	const cells = (key: string, type: string): number =>
 		key_value(manifest, 'GhosttyRenderStateRowCellsData', key, type);
-	// the key arrays the `_get_multi` calls take are of these enums, written as i32s
+	// the `_get_multi` key arrays are written as i32s of the first two enums,
+	// and values of the last two are read as i32s
 	for (const name of [
 		'GhosttyRenderStateData',
 		'GhosttyRenderStateRowData',
@@ -678,30 +680,20 @@ const to_scratch_layout = (constants: GhosttyRenderConstants): ScratchLayout => 
  * rows by `GhosttyRenderRow.id` re-renders only rows whose object changed.
  *
  * It's freed by `GhosttyRenderState.dispose`, or with its terminal, which
- * disposes it first. Any use afterward throws `GhosttyDisposedError`; on a
- * poisoned instance (`GhosttyVt.poisoned`) every method but `dispose` throws
- * `GhosttyPoisonedError` before calling in, and `dispose` frees nothing.
+ * disposes it first. The getters then keep the last update's values.
  *
- * A terminal has at most one live render state: an update consumes the
- * terminal's change tracking, so a second one would miss what the first
- * took. Its output is plain immutable data, so any number of views can share
- * one reader's rows. Once it's disposed, a new one can be made; its first
- * update is a full frame.
+ * A terminal has at most one live render state, since an update consumes the
+ * terminal's change tracking: share its rows between views. Once it's
+ * disposed, a new one can be made; its first update is a full frame.
  *
- * All of it may be used from the terminal's effect handlers, which run in
- * the middle of its `write` or `resize`: an update reads the terminal and
- * consumes its change tracking but never changes what it shows, and the
- * library fires every effect between whole steps of the parse, so the
- * terminal is consistent there. That's what a `render_hold` handler does
- * (`GhosttyTerminalEffectHandlers.render_hold`). Nothing here throws
- * `GhosttyReentrancyError`.
+ * All of it may be used from the terminal's effect handlers, in the middle of
+ * a `write` or `resize`: an update changes nothing the terminal shows. A
+ * `render_hold` handler needs that (`GhosttyTerminalEffectHandlers.render_hold`).
  *
- * The library misses one change: with grapheme clustering (mode 2027) off, a
- * combining mark or other zero-width character that arrives in a write of
- * its own joins the cell before it without marking the row changed, so the
- * update is `clean` and the row keeps showing the cell without it — until
- * anything else changes that row, which brings it back right. With mode
- * 2027 on, or the mark in the same write as its base, it's tracked.
+ * With grapheme clustering (mode 2027) off, the library misses one change: a
+ * zero-width character, such as a combining mark, joins the cell before it
+ * without marking the row changed. When an update has already read that cell,
+ * the row stays stale until another change has it read again.
  */
 // TODO: the selection — `ROW_DATA_SELECTION` per row, once selections are
 // bound — as a column range on the row, so it changes without new runs
@@ -765,11 +757,14 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 
 	/**
 	 * Create a render state for a terminal. Nothing is read until the first
-	 * `GhosttyRenderState.update`; until then `rows` is empty.
+	 * `GhosttyRenderState.update`; until then `rows` is empty, `cols` is 0,
+	 * the cursor is hidden, and the foreground, background, and palette are
+	 * all black.
 	 *
 	 * @throws GhosttyLoadError when the module was built without its
 	 *   `render_state` feature, or the host isn't little-endian
 	 * @throws GhosttyManifestError when the manifest lacks what it reads
+	 * @throws GhosttyResultError when the library fails (`OUT_OF_MEMORY`)
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
 	 * @throws Error when the terminal already has a live render state
 	 * @throws GhosttyDisposedError when the terminal is disposed
@@ -828,12 +823,15 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 		}
 	}
 
-	/** Whether `GhosttyRenderState.dispose` has freed it (itself, or with its terminal). */
+	/** Whether it has been disposed, itself or with its terminal. */
 	get disposed(): boolean {
 		return this.#state === 0;
 	}
 
-	/** What the last update found changed; `clean` before the first. */
+	/**
+	 * What the last update found changed; `clean` before the first.
+	 * `GhosttyRenderState.clean` doesn't reset it.
+	 */
 	get dirty(): GhosttyRenderDirty {
 		return this.#dirty;
 	}
@@ -864,13 +862,12 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 
 	/**
 	 * Capture the terminal's current frame, and read what changed into
-	 * `rows`, `cursor`, `colors`, and `cols`. A `clean` update costs two calls
-	 * into the module and allocates nothing (unless the cursor or a color
-	 * changed). An update only ever adds to what's dirty — the result stays
-	 * `partial` or `full` until `GhosttyRenderState.clean`.
+	 * `rows`, `cursor`, `colors`, and `cols`. An update only ever adds to
+	 * what's dirty — the result stays `partial` or `full` until
+	 * `GhosttyRenderState.clean`.
 	 *
-	 * @returns what changed since the render state was last cleaned
 	 * @throws GhosttyResultError when the library fails (`OUT_OF_MEMORY`)
+	 * @throws GhosttyLoadError when the library's rows end before the count it gave
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
 	 * @throws GhosttyDisposedError after `dispose`, its terminal's included
 	 */
@@ -943,19 +940,19 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 	}
 
 	/**
-	 * Take the views again if a call detached them. Every call this reader
-	 * makes after an update's first ones only writes buffers the reader
-	 * passed — none reaches the library's allocator, so none can grow memory
-	 * — but this keeps a view from being read detached if one ever did.
+	 * Take the views again if a call detached them. The calls that read rows
+	 * and styles only write buffers the reader passed, so none should grow
+	 * memory: this keeps a view from being read detached if one ever did.
+	 * `#read_grapheme`, which can allocate, takes the views again itself.
 	 */
 	#check_views(): void {
 		if (this.#words.length === 0) this.#take_views();
 	}
 
 	/**
-	 * Mark the frame drawn: the render state's dirty tracking — the frame's
-	 * and every row's — is cleared, so the next update reports only what
-	 * changes after this. Call it once a frame has been drawn completely.
+	 * Mark the frame drawn: clears the render state's dirty tracking, the
+	 * frame's and every row's, so the next update reports only what changed
+	 * since the last one. Call it once a frame has been drawn completely.
 	 *
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
 	 * @throws GhosttyDisposedError after `dispose`
@@ -1107,7 +1104,7 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 		this.#colors = { foreground, background, cursor, palette };
 	}
 
-	/** Walk every captured row: ids for all, contents for the dirty ones. */
+	/** Walk every captured row: ids for all, contents for the ones that are dirty or new. */
 	#read_rows(count: number, full: boolean): void {
 		const vt = this.#vt;
 		const { exports } = vt;
@@ -1201,9 +1198,9 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 
 	/**
 	 * Decode one row's cells into runs. `cells_ptr` is the borrowed view of
-	 * the row's raw cells, valid until the next update. The views of memory
-	 * are re-read from `#words` after each call — checked by the call's
-	 * method, taken again after an allocation.
+	 * the row's raw cells, valid until the next update. Reading a style or
+	 * a grapheme can replace `#words`, so the local is taken from it again after
+	 * each.
 	 */
 	#read_row(key: string, cells_ptr: number, cells_len: number): GhosttyRenderRow {
 		const c = this.#constants;
@@ -1446,7 +1443,7 @@ export class GhosttyRenderState implements GhosttyTerminalDependent {
 		this.#check_views();
 	}
 
-	/** The interned style with these codes, made the first time it's seen. */
+	/** The interned style with these codes, made when neither generation of `#styles` has it. */
 	#intern_style(fg: number, bg: number, underline: number, flags: number): StyleEntry {
 		if (
 			fg === DEFAULT_COLOR &&

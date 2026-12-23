@@ -6,8 +6,8 @@
  * Nothing here draws or takes input (`GhosttyKeyEncoder` turns keys into
  * bytes for the PTY, and `GhosttyTerminal.encode_paste` a paste). A query
  * in the output (cursor position, device attributes) is answered only
- * through a registered `write_pty`
- * effect — with none, it gets no reply. No clipboard effect exists.
+ * through a registered `write_pty` effect — with none, it gets no reply. The
+ * library's clipboard effects aren't bound.
  *
  * @module
  */
@@ -39,11 +39,9 @@ import type { GhosttyVt } from './ghostty_vt.ts';
 /**
  * The largest width or height, in cells, a terminal may have. The C API takes
  * any `uint16_t`, but the screen is allocated up front and wasm memory never
- * shrinks: at 16000 × 16000 a terminal takes about 3 GB, and a failed create
- * or resize near the `uint16_t` limit leaves about 4 GB grown for good. At
- * this cap, a full screen of styled text — created, formatted, resized —
- * takes tens of MB, and it's still far wider and taller than any real
- * viewport, so a bad cell measurement is refused rather than obeyed.
+ * shrinks, so a size from a bad cell measurement could grow memory by
+ * gigabytes for good. The cap refuses one, and is still far wider and taller
+ * than any real viewport.
  */
 export const GHOSTTY_TERMINAL_MAX_SIZE = 2048;
 
@@ -55,8 +53,8 @@ export interface GhosttyTerminalOptions {
 	rows: number;
 	/**
 	 * The most scrollback memory to keep, in bytes; `Infinity` keeps all.
-	 * Pruned in whole pages, so the history kept is somewhat more. Defaults
-	 * to the library's small limit.
+	 * Approximate, since it's pruned in whole pages. Defaults to the
+	 * library's small limit.
 	 */
 	scrollback_max_bytes?: number;
 	/**
@@ -86,7 +84,7 @@ export interface GhosttyTerminalMode {
 	value: boolean;
 }
 
-/** DEC private mode 2027, grapheme clustering: a multi-code-point grapheme takes one cell. */
+/** DEC private mode 2027, grapheme clustering: a multi-code-point grapheme is one character, one or two cells wide. */
 export const GHOSTTY_MODE_GRAPHEME_CLUSTER = 2027;
 
 /** `GhosttyTerminalModeConfig`'s size and its fields' offsets: a mode and its value, set or read. */
@@ -96,13 +94,13 @@ export interface GhosttyModeConfigLayout {
 	value_offset: number;
 }
 
-/** The manifest constants for setting a mode default, resolved once per module and only when used. */
+/** The manifest constants for setting a mode default. */
 export interface GhosttyModeConstants extends GhosttyModeConfigLayout {
 	/** `GHOSTTY_TERMINAL_OPT_MODE_DEFAULT`. */
 	option_mode_default: number;
 }
 
-/** The manifest constants for reading a mode, resolved once per module and only when used. */
+/** The manifest constants for reading a mode. */
 export interface GhosttyModeQueryConstants extends GhosttyModeConfigLayout {
 	/** `GHOSTTY_TERMINAL_DATA_MODE`. */
 	data_mode: number;
@@ -110,7 +108,8 @@ export interface GhosttyModeQueryConstants extends GhosttyModeConfigLayout {
 
 /**
  * Resolve the mode-default constants from a manifest: the option takes a
- * `GhosttyTerminalModeConfig`, a `GhosttyMode` (a `u16`) and a `bool`.
+ * `GhosttyTerminalModeConfig`, a struct of a `GhosttyMode` (a `u16`) and a
+ * `bool`.
  *
  * @throws GhosttyManifestError when an entry is missing or reshaped
  */
@@ -173,9 +172,17 @@ export interface GhosttyTerminalResizeOptions {
 	cols: number;
 	/** Height in cells, from 1 to `GHOSTTY_TERMINAL_MAX_SIZE`. */
 	rows: number;
-	/** A cell's width in pixels, for size reports and image protocols. Defaults to 0. */
+	/**
+	 * A cell's width in pixels, for size reports and image protocols.
+	 *
+	 * @default 0
+	 */
 	cell_width_px?: number;
-	/** A cell's height in pixels, for size reports and image protocols. Defaults to 0. */
+	/**
+	 * A cell's height in pixels, for size reports and image protocols.
+	 *
+	 * @default 0
+	 */
 	cell_height_px?: number;
 }
 
@@ -183,15 +190,20 @@ export interface GhosttyTerminalResizeOptions {
 export interface GhosttyFormatTextOptions {
 	/**
 	 * Join rows the terminal soft-wrapped into the one line the program
-	 * wrote, as a copy would. Defaults to `true`; `false` gives one line
-	 * per row.
+	 * wrote, as a copy would; `false` gives one line per row.
+	 *
+	 * @default true
 	 */
 	unwrap?: boolean;
-	/** Trim trailing spaces from each line. Defaults to `true`. */
+	/**
+	 * Trim trailing spaces from each line.
+	 *
+	 * @default true
+	 */
 	trim?: boolean;
 }
 
-/** The manifest constants a terminal uses, resolved once per module. */
+/** The manifest constants every terminal uses. */
 export interface GhosttyTerminalConstants {
 	/** `GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES`. */
 	option_scrollback_max_bytes: number;
@@ -282,7 +294,6 @@ const WRITE_CHUNK_CODE_UNITS = Math.floor(WRITE_CHUNK_BYTES / 3);
 
 const U32_MAX = 0xffff_ffff;
 
-/** The first effect handler exception during one library call, and how many threw. */
 interface EffectFailure {
 	effect: GhosttyTerminalEffectName;
 	error: unknown;
@@ -308,22 +319,15 @@ export interface GhosttyTerminalDependent {
  *
  * Its handle and the formatter it reads text through are freed by
  * `GhosttyTerminal.dispose`, which nothing does for you: call it when the
- * terminal is done with. Any use after that throws `GhosttyDisposedError`.
- *
- * Handles made over it — a `GhosttyRenderState`, a `GhosttyKeyEncoder` — are
- * disposed with it, first.
+ * terminal is done with.
  *
  * Effect handlers (`GhosttyTerminal.set_effect`) run inside `write` and
- * `resize`, while the library is mid-parse. From a handler the terminal can
- * be read (`format_text`, `disposed`, a `GhosttyRenderState` of it updated),
- * but `write`, `resize`, `dispose`, and
- * `set_effect` throw `GhosttyReentrancyError`: the library isn't reentrant
- * and doesn't check. A handler's exception is caught inside the callback,
- * the call finishes, and the call then throws a `GhosttyEffectError` with the
- * first exception as its `cause`. An exception that escapes the library
- * anyway (a trap, the JS stack running out) poisons the instance
- * (`GhosttyVt.poisoned`): every method then throws `GhosttyPoisonedError`,
- * and `dispose` frees nothing.
+ * `resize`, in the middle of a library call. From one the terminal can be
+ * read (such as by `format_text`, `get_mode`, or updating its
+ * `GhosttyRenderState`), but `write`, `resize`, `dispose`, `set_effect`, and
+ * `encode_paste` throw `GhosttyReentrancyError`: the library isn't reentrant
+ * and doesn't check. What a handler's exception does is on
+ * `GhosttyTerminalEffectHandlers`.
  */
 export class GhosttyTerminal {
 	/** The module the terminal lives in. */
@@ -358,13 +362,14 @@ export class GhosttyTerminal {
 	/**
 	 * Create a terminal.
 	 *
-	 * @throws RangeError when a size is over `GHOSTTY_TERMINAL_MAX_SIZE`, a
-	 *   limit doesn't fit its C type, or a mode number is out of range
-	 * @throws GhosttyManifestError when `modes` is given and the manifest
-	 *   lacks the mode option or reshapes its struct
+	 * @throws RangeError when a size isn't an integer from 0 to
+	 *   `GHOSTTY_TERMINAL_MAX_SIZE`, a limit doesn't fit its C type, or a mode
+	 *   number is out of range
+	 * @throws GhosttyManifestError when the manifest lacks or reshapes an entry
+	 *   this reads; the mode entries are read only when `modes` has any
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
 	 * @throws GhosttyResultError when the library refuses the options (a zero
-	 *   size is `INVALID_VALUE`)
+	 *   size, or a mode that can't be a reset default, such as 1049)
 	 */
 	constructor(vt: GhosttyVt, options: GhosttyTerminalOptions) {
 		vt.assert_not_poisoned('new GhosttyTerminal');
@@ -420,7 +425,7 @@ export class GhosttyTerminal {
 		}
 	}
 
-	/** Whether `GhosttyTerminal.dispose` has freed the terminal. */
+	/** Whether the terminal has been disposed. */
 	get disposed(): boolean {
 		return this.#ptr === 0;
 	}
@@ -438,9 +443,11 @@ export class GhosttyTerminal {
 	 *   whole write, every byte of which was written
 	 * @throws GhosttyPoisonedError once the instance is poisoned
 	 *   (`GhosttyVt.poisoned`), or when a call made during the write — a
-	 *   handler's, say — poisoned it: that wins over a handler's exception,
-	 *   which is dropped. An exception escaping this write's own call into the
-	 *   module propagates as itself, having poisoned the instance.
+	 *   handler's, say — poisoned it: that wins over a handler's exception.
+	 *   An exception escaping this write's own call into the module propagates
+	 *   as itself, having poisoned the instance.
+	 * @throws GhosttyResultError when the write buffer can't be allocated
+	 *   (`OUT_OF_MEMORY`), before anything is written
 	 * @throws GhosttyReentrancyError from an effect handler
 	 * @throws GhosttyDisposedError after `dispose`
 	 */
@@ -486,10 +493,10 @@ export class GhosttyTerminal {
 
 	/**
 	 * Resize the terminal. The primary screen reflows soft-wrapped lines to
-	 * the new width; the alternate screen doesn't.
+	 * the new width while autowrap (DECAWM) is on; the alternate screen never does.
 	 *
-	 * @throws RangeError when a size is over `GHOSTTY_TERMINAL_MAX_SIZE` or a
-	 *   pixel size doesn't fit its C type
+	 * @throws RangeError when a size isn't an integer from 0 to
+	 *   `GHOSTTY_TERMINAL_MAX_SIZE`, or a pixel size doesn't fit its C type
 	 * @throws GhosttyResultError when the library refuses it (a zero size is `INVALID_VALUE`)
 	 * @throws GhosttyEffectError when an effect handler threw (a resize can
 	 *   send a size report through `write_pty`) — after the resize
@@ -578,14 +585,14 @@ export class GhosttyTerminal {
 	}
 
 	/**
-	 * Encode text for a paste under the terminal's modes as they are now
-	 * (see `ghostty_paste.ts`): bracketed when the program has turned on
-	 * bracketed paste (mode 2004), and refused when it could inject commands
-	 * (`get_ghostty_paste_hazard`) unless `allow_unsafe` names that hazard in
-	 * this mode. Nothing is sent — send the bytes as a key's are — and
-	 * nothing in the terminal changes.
+	 * Encode text for a paste under the terminal's modes as they are now,
+	 * without sending it: send the bytes as a key's are. They're bracketed
+	 * when the program has turned on bracketed paste (mode 2004). The result
+	 * is `rejected`, not a throw, when the text could inject commands
+	 * (`get_ghostty_paste_hazard`), unless `allow_unsafe` names that hazard in
+	 * this mode, and `empty` for empty text.
 	 *
-	 * Like `write`, it's refused from an effect handler: the bytes would land
+	 * Like `write`, it throws from an effect handler: the bytes would land
 	 * among the replies the running call is sending.
 	 *
 	 * @param text - the text to paste; a lone surrogate is encoded as U+FFFD
@@ -619,7 +626,7 @@ export class GhosttyTerminal {
 
 	/**
 	 * The active screen as plain text, scrollback included: each line ends in
-	 * `\n` except the last, and blank lines at the end are dropped.
+	 * `\n` except the last, and empty rows at the end are dropped.
 	 *
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
 	 * @throws GhosttyResultError when the module lacks the formatter feature (`UNSUPPORTED`)
@@ -668,8 +675,8 @@ export class GhosttyTerminal {
 
 	/**
 	 * The terminal handle, for a handle of the binding's own made over this
-	 * terminal (`GhosttyRenderState`, `GhosttyKeyEncoder`) to pass to the library. Never keep it:
-	 * it's freed with the terminal.
+	 * terminal (`GhosttyRenderState`, `GhosttyKeyEncoder`) to pass to the
+	 * library. Never keep it: it's freed with the terminal.
 	 *
 	 * @param caller - the method asking, for the errors
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
@@ -711,20 +718,15 @@ export class GhosttyTerminal {
 	/**
 	 * Free the terminal, the formatter it reads through, and its write buffer
 	 * — its dependents first: each `GhosttyRenderState` and `GhosttyKeyEncoder`
-	 * made over it is disposed before anything of the terminal's is freed. Idempotent; any
-	 * other use afterward throws `GhosttyDisposedError`.
-	 *
-	 * The terminal is detached from effect dispatch before anything is freed.
-	 * Its library-side effect registrations aren't cleared one by one: they
-	 * live in the terminal, which `ghostty_terminal_free` releases whole, and
-	 * nothing can fire them once the handle is gone.
+	 * made over it is disposed before anything of the terminal's is freed.
+	 * Idempotent.
 	 *
 	 * On a poisoned instance (`GhosttyVt.poisoned`) nothing is freed — no
 	 * call goes into the module — and the handles are just dropped: the
-	 * memory goes with the instance. That never throws.
+	 * memory goes with the instance.
 	 *
 	 * @throws GhosttyReentrancyError from an effect handler: the terminal is
-	 *   mid-write, and freeing it would pull it out from under the parser
+	 *   in the middle of a library call, which may still use it
 	 */
 	dispose(): void {
 		if (this.#busy) throw this.#reentrancy_error('dispose');
@@ -743,6 +745,9 @@ export class GhosttyTerminal {
 		this.#write_buffer = 0;
 		this.#write_buffer_len = 0;
 		this.#handlers = {};
+		// detached before anything of the terminal's own is freed. The effects
+		// registered with the library aren't cleared one by one: they live in
+		// the terminal, which `ghostty_terminal_free` releases whole
 		if (this.#attached) {
 			this.#attached = false;
 			this.vt.effect_router.detach(terminal);
@@ -788,8 +793,8 @@ export class GhosttyTerminal {
 	}
 
 	/**
-	 * The terminal handle for a method that mutates the terminal: a throw
-	 * after `dispose`, or from an effect handler.
+	 * The terminal handle for a method refused from an effect handler: throws
+	 * there, and when `#live` does.
 	 */
 	#idle(method: string): number {
 		const terminal = this.#live(method);
@@ -806,9 +811,9 @@ export class GhosttyTerminal {
 	/**
 	 * Run a library call that can fire effects, marked busy. Then, if a call
 	 * made during it poisoned the instance (a handler's own call, say), throw
-	 * `GhosttyPoisonedError`, dropping any kept handler exception; otherwise
-	 * throw the first exception a handler threw, if any. An exception out of
-	 * `call` itself propagates unchanged.
+	 * `GhosttyPoisonedError`; otherwise, if a handler threw, throw a
+	 * `GhosttyEffectError` with the first exception. An exception out of `call`
+	 * itself propagates unchanged.
 	 */
 	#with_effects<T>(method: string, call: () => T): T {
 		// TODO: every library call that can fire effects goes through here: the

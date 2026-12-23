@@ -6,14 +6,13 @@
  * a plain JS function can't go in. `create_wasm_trampoline` makes one that
  * can: it assembles a tiny module that imports the JS function under a given
  * signature and exports it again, and the export is a wasm function wrapping
- * the import. This works in every engine, with no reliance on the
- * `WebAssembly.Function` constructor.
+ * the import. It doesn't use the `WebAssembly.Function` constructor, which not
+ * every engine has.
  *
- * The module is compiled synchronously. That's fine on a browser's main
- * thread: engines refuse a synchronous compile there only for a module over a
- * size limit of kilobytes, and a trampoline is tens of bytes. A page whose
- * Content-Security-Policy doesn't allow wasm compilation (`'wasm-unsafe-eval'`)
- * can't compile it — nor, under the same policy, the module it serves.
+ * The module is compiled synchronously, on a browser's main thread too: at
+ * tens of bytes it is far under the size limits engines put on that. A page's
+ * Content-Security-Policy has to allow wasm compilation
+ * (`'wasm-unsafe-eval'`).
  *
  * @module
  */
@@ -141,6 +140,7 @@ const to_signature_key = (signature: WasmFunctionSignature): string =>
  * with a library must make sure it never throws.
  *
  * @throws RangeError when the signature has more than one result
+ * @throws TypeError when a type isn't a `WasmValueType`
  */
 export const create_wasm_trampoline = (
 	fn: (...args: Array<any>) => unknown,

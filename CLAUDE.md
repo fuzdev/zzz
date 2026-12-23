@@ -122,9 +122,9 @@ three layers: the DOM-free binding (`ghostty_*.ts`), the renderer
   come from `ghostty_manifest.ts`; every `GhosttyResult` is checked.
 - **Memory** — retake linear-memory views after any export call that can
   allocate; free scratch on every path.
-- **Effects** run synchronously mid-parse; `write`, `resize`, `dispose`,
-  `set_effect`, and `encode_paste` on the same terminal inside one throw
-  `GhosttyReentrancyError`. No clipboard effects.
+- **Effects** run synchronously inside `write` and `resize`; `write`,
+  `resize`, `dispose`, `set_effect`, and `encode_paste` on the same terminal
+  inside one throw `GhosttyReentrancyError`. No clipboard effects.
 - **Poisoning** — an escaped exception poisons the instance; recover with a
   fresh one. Each view instantiates its own.
 - **One render state per terminal**; grapheme clustering (mode 2027) is on

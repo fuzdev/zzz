@@ -30,8 +30,9 @@ dependency, so its behavior is tested in Node:
   resize (reflowing the primary screen), plain-text format (`format_text`:
   the active screen with its scrollback, trimmed, soft wraps unwrapped),
   paste encoding, effects, and an idempotent `dispose`, after which every
-  use throws `GhosttyDisposedError`. A query in the output gets a reply
-  only through a registered `write_pty` handler. Width and height are
+  method that needs the terminal throws `GhosttyDisposedError`. A query in
+  the output gets a reply only through a registered `write_pty` handler.
+  Width and height are
   capped at `GHOSTTY_TERMINAL_MAX_SIZE` cells: the screen is allocated up
   front and wasm memory never shrinks, so an absurd size (a bad cell
   measurement) is refused before it can grow memory by gigabytes. Writes
@@ -124,8 +125,8 @@ write(bytes) ─ busy ─ ghostty_terminal_vt_write ── parser hits ESC[6n
        idle; a kept handler exception is thrown now, as GhosttyEffectError
 ```
 
-The rules follow from callbacks running in the middle of the library's
-parse: a handler can read the terminal but not write, resize, dispose, or
+The rules follow from callbacks running in the middle of a library
+call: a handler can read the terminal but not write, resize, dispose, or
 re-register it, or encode a paste for it (`GhosttyReentrancyError`);
 the data it's passed is borrowed, so the binding copies or decodes it before
 the handler sees it; it may write other terminals; its return value is ignored, so an async handler catches
@@ -147,11 +148,11 @@ Content-Security-Policy would have to allow wasm compilation
 ## Poisoning
 
 A handler's exception is caught inside the callback and
-surfaced after the call. One can still escape a call into the module: a
+surfaced after the call. Other exceptions can escape a call into the module: a
 trap, or the JS stack running out inside the module's frames or at the
 callback boundary, before the catch is reached. Unwinding through wasm
-skips the frames' epilogues, so the stack pointer the module keeps in
-linear memory stays moved (enough escapes and an ordinary call traps), the
+skips the frames' epilogues, so the module's stack pointer stays
+moved (enough escapes and an ordinary call traps), the
 write it abandoned left that terminal mid-parse, and it may have landed
 mid-allocation in the heap every terminal on the instance shares. Rather
 than guess at what survived, `GhosttyVt` wraps each function export once at
@@ -257,11 +258,10 @@ so any number of views can share one reader. After it's disposed a new one
 can be made, and its first update is a full frame.
 
 The library misses one change: with grapheme clustering (mode 2027) off, a
-combining mark or other zero-width character that arrives in a write of its
-own joins the cell before it without marking that row changed. The update is
-`clean` and the row keeps showing the cell without the mark until anything
-else changes the row, which brings it back right. With mode 2027 on, or the
-mark in the same write as its base, it's tracked. The reader can't detect
+combining mark or other zero-width character joins the cell before it
+without marking that row changed. When an update has already read that cell,
+the row keeps showing it without the mark until another change has the row
+read again. With mode 2027 on, it's tracked. The reader can't detect
 it, so `FuzTerminal` creates every terminal with the mode on (below); a
 program that turns it off brings the gap back for that terminal.
 

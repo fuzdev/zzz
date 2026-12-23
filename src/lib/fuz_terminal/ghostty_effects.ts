@@ -40,7 +40,8 @@ import type { WasmFunctionSignature } from './wasm_trampoline.ts';
  * `GhosttyReentrancyError`.
  *
  * An exception it throws is caught, and the method that fired it throws a
- * `GhosttyEffectError` once the library call has finished. Its return value
+ * `GhosttyEffectError` once the library call has finished, or a
+ * `GhosttyPoisonedError` if the instance was poisoned during it. Its return value
  * is ignored — a promise included, so an async handler must catch its own
  * errors, or its rejection goes unhandled.
  */

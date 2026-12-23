@@ -25,10 +25,11 @@ import { GhosttyMemory, type GhosttyMemoryExports } from './ghostty_memory.ts';
 
 /**
  * The exports the binding calls. Every C API function is exported whatever
- * features the module was built with — one compiled out returns
- * `GHOSTTY_UNSUPPORTED` — so a module lacking one of these isn't
- * libghostty-vt. Pointers and handles are `number`s; an `i32` result above
- * 2 GiB arrives negative and is read with `>>> 0`.
+ * features the module was built with — one compiled out does nothing, and
+ * most then return `GHOSTTY_UNSUPPORTED` — so a module lacking one of these is
+ * another version of libghostty-vt, or something else. Pointers and handles
+ * are `number`s; an `i32` result above 2 GiB arrives negative and is read with
+ * `>>> 0`.
  */
 export interface GhosttyVtExports extends GhosttyMemoryExports {
 	/** The function table a C function pointer indexes; callbacks are slots added to it. */
@@ -118,6 +119,11 @@ export interface GhosttyVtExports extends GhosttyMemoryExports {
 	// TODO: the mouse encoder and focus encoding join this list with the modules that call them
 }
 
+/**
+ * The functions `to_ghostty_vt_exports` requires of a module. The type refuses
+ * a name `GhosttyVtExports` lacks, not one missing here: a function added to
+ * that interface is added here by hand.
+ */
 const REQUIRED_FUNCTIONS = [
 	'ghostty_wasm_alloc',
 	'ghostty_wasm_free',
@@ -177,7 +183,10 @@ export type GhosttyVtSource = BufferSource | Response | WebAssembly.Module;
 export interface GhosttyBuildInfo {
 	/** The library version, such as `1.0.0`. */
 	version: string;
-	/** The optimization mode by its manifest name, such as `RELEASE_SMALL`. */
+	/**
+	 * The optimization mode by its manifest name, such as `RELEASE_SMALL`;
+	 * `UNKNOWN` when the manifest has no name for it.
+	 */
 	optimize: string;
 	/**
 	 * Whether the library's SIMD code paths — its native SIMD dependencies —
@@ -193,9 +202,7 @@ export interface GhosttyBuildInfo {
 	features: ReadonlyMap<string, boolean>;
 }
 
-/**
- * The constants the core reads from the manifest, resolved and validated at load.
- */
+/** The constants the core reads from the manifest, resolved and validated at load. */
 export interface GhosttyVtConstants {
 	/** `GHOSTTY_SUCCESS`. */
 	success: number;
@@ -227,11 +234,16 @@ export const resolve_ghostty_vt_constants = (manifest: GhosttyManifest): Ghostty
  * Compile and instantiate the libghostty-vt module, then read and validate
  * its manifest and build info.
  *
- * @param source - the module's bytes, a response carrying them (an
- *   unsuccessful status is refused), or a compiled module
- * @throws GhosttyLoadError when the bytes don't compile, the module imports
- *   anything, or it isn't libghostty-vt
- * @throws GhosttyManifestError when its manifest lacks what the binding reads
+ * @param source - the module's bytes, a response carrying them, or a compiled
+ *   module
+ * @throws GhosttyLoadError when the response's status is unsuccessful, the
+ *   bytes don't compile, or the module isn't a libghostty-vt this binding can
+ *   use, such as one that imports anything or lacks an export in
+ *   `GhosttyVtExports`
+ * @throws GhosttyManifestError when its manifest lacks what loading reads; what
+ *   only a handle reads is checked when the handle first needs it
+ *   (`GhosttyVt.resolve`)
+ * @throws GhosttyResultError when reading its build info fails
  */
 export const load_ghostty_vt = async (source: GhosttyVtSource): Promise<GhosttyVt> => {
 	let module: WebAssembly.Module;
@@ -286,26 +298,23 @@ export interface GhosttyVtPoison {
  *
  * An exception that escapes a call into the module — a trap, or the JS stack
  * running out inside its frames or at a callback boundary — unwinds past the
- * frames' epilogues, leaving the stack pointer kept in linear memory moved, a
- * write abandoned mid-parse, and possibly the shared heap mid-allocation. So
- * every function export is guarded once, here: the first escape **poisons**
- * the module instance (`GhosttyVt.poisoned`) — every `GhosttyVt` wrapping
- * it sees the same poison. The exception reaches the caller of the call it
- * escaped from unchanged (cleanup on its way out skips its calls in), and
- * every later call throws `GhosttyPoisonedError` before entering wasm. A
- * `GhosttyTerminal.write` or `resize` during which a nested call poisoned
- * the instance throws `GhosttyPoisonedError` too, and no effect handler runs
- * once it's poisoned. A stack overflow at a call's very entry poisons as
- * well, though it disturbed nothing: the guard can't tell it from one that
- * did. An effect handler's own exception doesn't escape — the terminal
- * catches it inside the callback — so it never poisons.
+ * frames' epilogues, leaving the module's stack pointer moved, a write
+ * abandoned mid-parse, and possibly the shared heap mid-allocation. So every
+ * function export is guarded once, here: the first escape **poisons** the
+ * module instance (`GhosttyVt.poisoned`) — every `GhosttyVt` wrapping it sees
+ * the same poison. The exception reaches the caller of the call it escaped
+ * from unchanged (cleanup on its way out skips its calls in), and every later
+ * call throws `GhosttyPoisonedError` before entering wasm. An effect handler's
+ * own exception doesn't escape — the terminal catches it inside the callback —
+ * so it never poisons.
  */
 export class GhosttyVt {
 	/**
-	 * The exports, for the binding's own modules: each function guarded as
-	 * above, the memory, table, and globals as they are. A function that
-	 * replaces an export before the instance is wrapped (a test's stand-in) is
-	 * guarded the same way, so a throw from it poisons too.
+	 * The exports, for the binding's own modules: each function guarded
+	 * against an escaping exception (`GhosttyVt`), the memory, table, and
+	 * globals as they are. A function that replaces an export before the
+	 * instance is wrapped (a test's stand-in) is guarded the same way, so a
+	 * throw from it poisons too.
 	 */
 	readonly exports: GhosttyVtExports;
 	/** The validated type manifest. */
@@ -329,8 +338,11 @@ export class GhosttyVt {
 	 * Wrap an instance of the module. `load_ghostty_vt` compiles and
 	 * instantiates one; use this directly for an instance made elsewhere.
 	 *
-	 * @throws GhosttyLoadError when the instance isn't libghostty-vt
-	 * @throws GhosttyManifestError when its manifest lacks what the binding reads
+	 * @throws GhosttyLoadError when the instance isn't a libghostty-vt this
+	 *   binding can use, such as one that lacks an export in `GhosttyVtExports`
+	 * @throws GhosttyManifestError when its manifest lacks what this reads
+	 *   (`load_ghostty_vt`)
+	 * @throws GhosttyResultError when reading its build info fails
 	 */
 	constructor(instance: WebAssembly.Instance) {
 		const exports = to_ghostty_vt_exports(instance.exports);
