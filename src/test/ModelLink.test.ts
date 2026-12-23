@@ -31,9 +31,9 @@ afterEach(() => {
 	fake_page.url = new URL('http://localhost/');
 });
 
-const mount_link = (name: string): HTMLAnchorElement => {
+const mount_link = (name: string, props: Record<string, unknown> = {}): HTMLAnchorElement => {
 	const model = new Model({ app, json: { name, provider_name: 'claude' } });
-	target = mount_in_app(app, cleanups, ModelLink, { model }).target;
+	target = mount_in_app(app, cleanups, ModelLink, { ...props, model }).target;
 	const a = target.querySelector('a');
 	assert.ok(a);
 	return a;
@@ -48,6 +48,14 @@ test('a name with reserved characters links to its encoded location, highlighted
 	fake_page.url = new URL(`http://localhost${path}`);
 	flushSync();
 	assert.isTrue(a.classList.contains('selected'));
+});
+
+test('a class passed in joins its own, `selected` included', () => {
+	const a = mount_link('m', { class: 'row' });
+	assert.deepEqual(Array.from(a.classList), ['selected-plain', 'row']);
+	fake_page.url = new URL('http://localhost/models/m');
+	flushSync();
+	assert.deepEqual(Array.from(a.classList), ['selected-plain', 'row', 'selected']);
 });
 
 test('another model at the URL leaves it unhighlighted', () => {

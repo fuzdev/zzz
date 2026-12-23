@@ -71,93 +71,100 @@
 </div>
 
 {#if diskfile && editor_state}
-	<div>
-		{#if editor_state.content_loading}
-			<DiskfileLoadingNotice suffix="read-only until it arrives" small attrs={{ class: 'mb_xs' }} />
-		{:else if !editor_state.content_loaded}
-			<p class="mb_xs color_c_60">
-				<small>{to_diskfile_unloaded_message(diskfile)} — read-only</small>
-			</p>
-		{:else if editor_state.dormant}
-			<DiskfileDormantNotice {diskfile} small />
-		{:else if diskfile.deleted_on_disk}
-			<p class="mb_xs color_c_60">
-				<small>
-					deleted on disk — save to recreate it with your edits, or
-					<button
-						type="button"
-						class="inline sized_sm"
-						onclick={() => editor_state?.discard_draft()}
-						title="discard the unsaved edits and forget the file"
-					>
-						discard them
-					</button>
-				</small>
-			</p>
-		{:else if diskfile.uncovered}
-			<p class="mb_xs text_50">
-				<small>{DISKFILE_UNCOVERED_LABEL} — saving checks it hasn't changed on disk</small>
-			</p>
-		{/if}
-		<DiskfileConflictNotice
-			bind:this={conflict_notice}
-			{editor_state}
-			onresolve={() => content_editor?.focus()}
-			attrs={{ class: 'mb_xs' }}
-		/>
-		<div class="column">
-			<ContentEditor
-				bind:this={content_editor}
-				bind:content={
-					() => editor_state?.shown_content ?? '',
-					(content) => {
-						if (editor_state) editor_state.current_content = content;
-					}
-				}
-				token_count={editor_state.current_token_count}
-				placeholder={editor_state.content_loaded
-					? format_placeholder(diskfile.path_label)
-					: editor_state.content_loading
-						? ''
-						: '[content not loaded]'}
-				show_stats={false}
-				readonly={!editor_state.can_edit}
-				onsave={save}
+	<!-- keyed, so one file's cleared text can't be restored into the next one picked -->
+	{#key diskfile}
+		<div>
+			{#if editor_state.content_loading}
+				<DiskfileLoadingNotice
+					suffix="read-only until it arrives"
+					small
+					attrs={{ class: 'mb_xs' }}
+				/>
+			{:else if !editor_state.content_loaded}
+				<p class="mb_xs color_c_60">
+					<small>{to_diskfile_unloaded_message(diskfile)} — read-only</small>
+				</p>
+			{:else if editor_state.dormant}
+				<DiskfileDormantNotice {diskfile} small />
+			{:else if diskfile.deleted_on_disk}
+				<p class="mb_xs color_c_60">
+					<small>
+						deleted on disk — save to recreate it with your edits, or
+						<button
+							type="button"
+							class="inline sized_sm"
+							onclick={() => editor_state?.discard_draft()}
+							title="discard the unsaved edits and forget the file"
+						>
+							discard them
+						</button>
+					</small>
+				</p>
+			{:else if diskfile.uncovered}
+				<p class="mb_xs text_50">
+					<small>{DISKFILE_UNCOVERED_LABEL} — saving checks it hasn't changed on disk</small>
+				</p>
+			{/if}
+			<DiskfileConflictNotice
+				bind:this={conflict_notice}
+				{editor_state}
+				onresolve={() => content_editor?.focus()}
+				attrs={{ class: 'mb_xs' }}
 			/>
+			<div class="column">
+				<ContentEditor
+					bind:this={content_editor}
+					bind:content={
+						() => editor_state?.shown_content ?? '',
+						(content) => {
+							if (editor_state) editor_state.current_content = content;
+						}
+					}
+					token_count={editor_state.current_token_count}
+					placeholder={editor_state.content_loaded
+						? format_placeholder(diskfile.path_label)
+						: editor_state.content_loading
+							? ''
+							: '[content not loaded]'}
+					show_stats={false}
+					readonly={!editor_state.can_edit}
+					onsave={save}
+				/>
 
-			{#if show_actions}
-				<div class="mt_xs">
-					<DiskfileActions {diskfile} {editor_state} readonly={!editor_state.content_loaded} />
+				{#if show_actions}
+					<div class="mt_xs">
+						<DiskfileActions {diskfile} {editor_state} readonly={!editor_state.content_loaded} />
+					</div>
+				{:else if editor_state.save_error !== null}
+					<div class="mt_xs" transition:slide>
+						<ErrorMessage>
+							<small class="font_family_mono">save failed: {editor_state.save_error}</small>
+						</ErrorMessage>
+					</div>
+				{/if}
+			</div>
+
+			{#if editor_state}
+				<div class="my_xs font_size_sm">
+					<DiskfileMetrics {editor_state} />
 				</div>
-			{:else if editor_state.save_error !== null}
-				<div class="mt_xs" transition:slide>
-					<ErrorMessage>
-						<small class="font_family_mono">save failed: {editor_state.save_error}</small>
-					</ErrorMessage>
+			{/if}
+
+			{#if editor_state.has_history}
+				<div transition:slide>
+					<DiskfileHistoryView
+						{editor_state}
+						onselectentry={(entry_id) => {
+							if (editor_state) {
+								editor_state.set_content_from_history(entry_id);
+								content_editor?.focus();
+							}
+						}}
+					/>
 				</div>
 			{/if}
 		</div>
-
-		{#if editor_state}
-			<div class="my_xs font_size_sm">
-				<DiskfileMetrics {editor_state} />
-			</div>
-		{/if}
-
-		{#if editor_state.has_history}
-			<div transition:slide>
-				<DiskfileHistoryView
-					{editor_state}
-					onselectentry={(entry_id) => {
-						if (editor_state) {
-							editor_state.set_content_from_history(entry_id);
-							content_editor?.focus();
-						}
-					}}
-				/>
-			</div>
-		{/if}
-	</div>
+	{/key}
 {:else}
 	<ContentEditor
 		content={diskfile_part.content || ''}

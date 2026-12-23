@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
-	import { is_interactive } from '@fuzdev/fuz_util/dom.ts';
+	import { is_interactive, swallow } from '@fuzdev/fuz_util/dom.ts';
 
 	import type { Chat } from './chat.svelte.ts';
 	import type { Thread } from './thread.svelte.ts';
@@ -53,7 +53,8 @@
 			: undefined}
 		onkeydown={selectable
 			? (e) => {
-					if (e.key !== 'Enter' || from_nested_control(e)) return;
+					if ((e.key !== 'Enter' && e.key !== ' ') || from_nested_control(e)) return;
+					swallow(e);
 					chat.select_thread(thread.id);
 				}
 			: undefined}

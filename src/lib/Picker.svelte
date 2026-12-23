@@ -5,6 +5,7 @@
 
 	import type { Sorter } from './sortable.svelte.ts';
 	import SortableList, { to_sortable_list_option_id } from './SortableList.svelte';
+	import { is_key_composing } from './keymap.ts';
 	import { create_text_filter } from './list_helpers.ts';
 
 	const {
@@ -71,7 +72,7 @@
 
 	const onkeydown = (e: KeyboardEvent): void => {
 		// the Enter that confirms an input method's text isn't a pick
-		if (e.isComposing) return;
+		if (is_key_composing(e)) return;
 		if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
 		const count = shown_items.length;
 		switch (e.key) {

@@ -100,6 +100,24 @@ describe('Picker active row', () => {
 		assert.deepEqual(picked, ['beta']);
 	});
 
+	test("the Enter that confirms an input method's text isn't a pick", () => {
+		const { target, picked } = render(ITEMS);
+		const input = get_input(target);
+		// `keyCode` 229 is how Safari marks it
+		for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+			const event = new KeyboardEvent('keydown', {
+				key: 'Enter',
+				bubbles: true,
+				cancelable: true,
+				...init
+			});
+			input.dispatchEvent(event);
+			flushSync();
+			assert.isFalse(event.defaultPrevented, JSON.stringify(init));
+		}
+		assert.deepEqual(picked, []);
+	});
+
 	test('a click still picks', () => {
 		const { target, picked } = render(ITEMS);
 		target.querySelectorAll<HTMLButtonElement>('button.listitem')[2]!.click();

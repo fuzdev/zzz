@@ -62,7 +62,7 @@
 
 <!-- whitespace is tricky here, the icon branches control it with an explicit nbsp -->
 {#if provider}
-	<a {...rest} {href} {onclick} class="selected-plain" class:selected>
+	<a {...rest} {href} {onclick} class={['selected-plain', rest.class]} class:selected>
 		{#if children}
 			{@render children()}
 		{:else}

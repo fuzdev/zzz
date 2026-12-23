@@ -3,6 +3,7 @@
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	import type { TerminalPreset } from './terminal_preset.svelte.ts';
+	import { is_key_composing } from './keymap.ts';
 	import { parse_terminal_command } from './terminal_helpers.ts';
 
 	const {
@@ -32,6 +33,8 @@
 	};
 
 	const handle_add_keydown = (e: KeyboardEvent): void => {
+		// the Enter that confirms an input method's text isn't a submit
+		if (is_key_composing(e)) return;
 		if (e.key === 'Enter') {
 			handle_add_submit();
 		} else if (e.key === 'Escape') {

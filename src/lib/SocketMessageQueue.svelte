@@ -40,7 +40,10 @@
 	});
 
 	const queued_messages_count = $derived(queued_messages.length);
-	const selected_count = $derived(selected_queued_messages.size);
+	// counted from the list, since a selected message can leave it by being sent or retried
+	const selected_count = $derived(
+		queued_messages.filter((message) => selected_queued_messages.has(message.id)).length
+	);
 	const all_selected = $derived(
 		selected_count === queued_messages_count && queued_messages_count > 0
 	);

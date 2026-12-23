@@ -43,7 +43,7 @@
 
 <!-- TODO this contextmenu appears as a duplicate, I think a de-duped key is the best fix, not manually disabling it -->
 <ModelContextmenu {model}>
-	<a {...rest} {href} {onclick} class="selected-plain" class:selected>
+	<a {...rest} {href} {onclick} class={['selected-plain', rest.class]} class:selected>
 		{#if children}
 			{@render children()}
 		{:else}

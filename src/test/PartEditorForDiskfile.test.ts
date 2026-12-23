@@ -97,6 +97,29 @@ describe('PartEditorForDiskfile', () => {
 		assert.strictEqual(textarea_of(part_view.target).value, 'typed in a tab');
 		assert.strictEqual(part.content, 'typed in a tab');
 	});
+
+	test("a file's cleared text isn't restored into the next file picked", async () => {
+		const { part } = await setup();
+		await disk.load(PATH_B, '');
+		const { target } = render(PartEditorForDiskfile, { diskfile_part: part });
+		const find_button_titled = (title: string): HTMLButtonElement => {
+			const button = target.querySelector<HTMLButtonElement>(`button[title="${title}"]`);
+			assert.ok(button, title);
+			return button;
+		};
+		find_button_titled('clear').click();
+		flushSync();
+		assert.strictEqual(part.content, '');
+
+		part.path = PATH_B;
+		flushSync();
+		const restore = find_button_titled('restore');
+		assert.isTrue(restore.disabled, 'nothing of its own to restore');
+		restore.click();
+		flushSync();
+		assert.strictEqual(part.content, '');
+		assert.isFalse(app.diskfiles.drafts.has(PATH_B));
+	});
 });
 
 describe('PartEditorForDiskfile deleted on disk', () => {
