@@ -20,7 +20,11 @@
 
 {#if chat}
 	<ChatContextmenu {chat}>
-		<ChatView {chat} />
+		<!-- keyed so component-local state (a name being edited, the editor's clear/restore value, a
+		 send in flight) doesn't carry across chats, whose tabs share this instance -->
+		{#key chat}
+			<ChatView {chat} />
+		{/key}
 	</ChatContextmenu>
 {:else}
 	<div class="box height:100%">

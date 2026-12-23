@@ -21,6 +21,7 @@ import {
 } from './diskfile_test_helpers.ts';
 import {
 	click_button,
+	find_button,
 	mount_in_app,
 	stub_element_animate,
 	textarea_of,
@@ -264,6 +265,46 @@ describe('DiskfileCloseDialog', () => {
 		const { view } = await setup_pending();
 		click_button(view.target, 'cancel');
 		assert.isNull(app.ui.pending_element_to_focus_key);
+	});
+
+	test('cancel closes the native dialog in the document, which returns the focus', async () => {
+		const opener = document.createElement('button');
+		document.body.append(opener);
+		cleanups.push(() => opener.remove());
+		opener.focus();
+		// as a browser does it: a close returns the focus, but not of a dialog already removed
+		dialog_proto.close = function (this: HTMLDialogElement) {
+			this.open = false;
+			if (this.isConnected) opener.focus();
+		};
+		const { view } = await setup_pending();
+		find_button(view.target, 'cancel').focus();
+		click_button(view.target, 'cancel');
+
+		assert.isNull(view.target.querySelector('dialog'));
+		assert.strictEqual(document.activeElement, opener);
+	});
+
+	test('cancel answers the asked group when the returned focus activates another', async () => {
+		const { a, tab, view } = await setup_pending();
+		const asked = tab.group;
+		app.intents.group_split();
+		const other = app.editor.active_group;
+		assert.notStrictEqual(other, asked);
+		const b = await disk.load(PATH_B, 'b');
+		app.diskfiles.select(b.path, true);
+		app.intents.tab_close({ tab: { kind: 'file', path: a.path }, group: other.id });
+		app.intents.group_focus({ group: asked.id });
+		app.intents.tab_close({ tab: { kind: 'file', path: a.path }, group: asked.id });
+		flushSync();
+		// as the focus returned into the other group does (`EditorGroupView`'s `onfocusin`)
+		dialog_proto.close = function (this: HTMLDialogElement) {
+			this.open = false;
+			app.intents.group_focus({ group: other.id });
+		};
+		click_button(view.target, 'cancel');
+
+		assert.isTrue(asked.pending_close_request === null, 'the question is answered');
 	});
 
 	test('closes itself when the draft is discarded elsewhere', async () => {

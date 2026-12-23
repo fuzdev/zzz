@@ -59,7 +59,7 @@
 
 	// Restore the previous URL
 	const restore_previous_url = () => {
-		if (previous_url) {
+		if (has_undo_state) {
 			socket.url_input = previous_url;
 			previous_url = '';
 			has_undo_state = false;
