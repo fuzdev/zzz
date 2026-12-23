@@ -16,7 +16,7 @@ import {
 } from './transcript_types.ts';
 
 /**
- * Parses a transcript sidecar's content.
+ * Parses a transcript sidecar's content. Its `version` isn't checked.
  *
  * @param content - the file's text, or `null` when it isn't loaded
  * @returns the transcript, or `null` when the content isn't one
@@ -169,7 +169,8 @@ export const TRANSCRIPT_PARAGRAPH_PAUSE_MS = 2000;
 
 /**
  * Joins a transcript's segments into paragraphs of plain text, starting a new
- * one at each pause of `pause_ms` or more. Untimed segments never break.
+ * one at each pause of `pause_ms` or more. An untimed segment never starts one,
+ * and the next pause is measured from the last timed segment with text.
  *
  * @param segments - the transcript's segments, in order
  * @param pause_ms - the shortest silence that starts a new paragraph
@@ -201,9 +202,11 @@ export const transcript_to_paragraphs = (
 };
 
 /**
- * Makes the text of an editable copy of a transcript: a link to the audio
- * beside it, then the speech as paragraphs split at pauses. The transcript
- * itself is tool output and is never edited — this is what gets edited.
+ * Makes the text of an editable copy of a transcript: the audio's `./` path,
+ * then the speech as paragraphs split at pauses. Markdown views link the path,
+ * but only up to the first character a bare link can't hold, such as a space or
+ * a non-ASCII letter. The transcript itself is tool output and is never edited —
+ * this is what gets edited.
  *
  * @param transcript - the transcript to copy
  * @param source_name - the audio's file name (`to_transcript_source_name`)

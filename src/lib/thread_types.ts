@@ -16,7 +16,7 @@ import { TurnJson } from './turn_types.ts';
 // TODO add thread name and make it editable
 export const ThreadJson = cell_json_schema(
 	{
-		// '' means no model is selected
+		/** The model's name, trimmed. `''` means no model is selected. */
 		model_name: with_default(
 			pipe(
 				string,

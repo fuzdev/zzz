@@ -207,9 +207,9 @@ table, one per account and root) and resumed on the next load
   else keeping it and saving it over.
 - **What a snapshot holds** — it leaves out chat tabs (chats are page
   memory, so they'd come back dead) and keeps the panel's terminal and
-  each terminal tab by its daemon `terminal_id`, bound again only if that
-  terminal still runs (a terminal tab whose terminal ended resumes saying
-  so, one restarted here is kept by its last id even if the restart
+  each terminal tab by its daemon `terminal_id`, bound again to the
+  terminal here with that id (a terminal tab with none resumes saying it
+  ended, one restarted here is kept by its last id even if the restart
   failed, one that never had a `terminal_id` is left out); a file gone
   since resumes struck through, as a parked tab does.
 - **Saving** — saves are debounced (`WORKSPACE_SAVE_DEBOUNCE`, 1 s after
@@ -430,8 +430,8 @@ Tab order, the filter input keeping the focus.
 
 - **Saved workspaces** — the last save wins: windows don't coordinate, so
   two on one project overwrite each other's layout. Chat tabs aren't
-  saved, and a snapshot from another version of the schema is dropped, not
-  migrated (§ Saved workspaces)
+  saved, and a snapshot from an older version of the schema is dropped,
+  not migrated (§ Saved workspaces)
 - **A parked workspace forgets its closed tabs** — a closed project's
   workspace keeps its tabs and layout but not its groups' reopen stacks
   (§ The workspace)

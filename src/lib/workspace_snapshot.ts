@@ -6,11 +6,11 @@
  * What's left out of it: chat tabs (chats live in page memory, so a reload
  * would bring each back dead) and terminals by their cell ids, which a
  * reload remakes — the panel's and each terminal tab's are kept by the
- * daemon `terminal_id` instead and bound again on resume if that terminal
- * still runs (one restarted here is kept by its last id, even if the
+ * daemon `terminal_id` instead and bound again on resume to the terminal
+ * here with that id (one restarted here is kept by its last id, even if the
  * restart failed; one that never had an id loses its tab).
  * A file tab whose file is gone by then resumes struck through, as a parked
- * one does, and a terminal tab whose terminal ended resumes saying so.
+ * one does, and a terminal tab with no such terminal resumes saying it ended.
  *
  * @module
  */
@@ -25,10 +25,11 @@ import type { SavedWorkspace, WorkspaceData } from './action_specs.ts';
 import { WorkspaceJson, type Workspace } from './workspace.svelte.ts';
 
 /**
- * The saved snapshot's version. A snapshot saved at another is dropped on
- * resume, not migrated — so bump it whenever the snapshot's shape changes:
- * `WorkspaceSnapshot`, `WorkspaceJson`, and every schema inside it (the
- * groups, the tabs, their addresses and view state).
+ * The version a snapshot is saved at. Bump it whenever the snapshot's shape
+ * changes: `WorkspaceSnapshot`, `WorkspaceJson`, and every schema inside it (the
+ * groups, the tabs, their addresses and view state). On resume an older snapshot
+ * is dropped, not migrated, and a newer one is left as it is
+ * (`WorkspaceResumeStatus`).
  */
 export const WORKSPACE_SNAPSHOT_VERSION = 3;
 
@@ -46,8 +47,8 @@ export type WorkspaceSnapshot = Infer<typeof WorkspaceSnapshot>;
 /**
  * `group` with its tabs replaced by `items` — a subset of its tabs, some
  * perhaps moved — keeping the order, the recent ids, the selection, and the
- * preview consistent with the tabs left: a selection that left moves as a
- * close moves it, to the most recent tab left, else the first in order.
+ * preview consistent with the tabs left: a removed selection moves to the
+ * most recent remaining tab, else the first in order.
  */
 export const to_group_json_with_items = (
 	group: EditorGroupJson,
@@ -124,11 +125,12 @@ export const to_workspace_snapshot = (app: Frontend, workspace: Workspace): Work
 };
 
 /**
- * The workspace JSON a saved workspace resumes as — its panel terminal and
- * terminal tabs bound to the terminals here running the ones it saved, else
- * the panel's none and the tabs saying theirs ended — or `null` when
- * it was saved at another `WORKSPACE_SNAPSHOT_VERSION` or doesn't parse at
- * this one, so it's dropped.
+ * The workspace JSON a saved workspace resumes as, or `null` when it was saved
+ * at another `WORKSPACE_SNAPSHOT_VERSION` or doesn't parse at this one.
+ *
+ * Its panel terminal and terminal tabs are bound to the terminals here with the
+ * saved `terminal_id`s. With no match, the panel's is `null` and a tab keeps the
+ * saved id, so it shows as ended.
  */
 export const from_saved_workspace = (
 	app: Frontend,
@@ -142,7 +144,7 @@ export const from_saved_workspace = (
 	return {
 		...workspace,
 		active_terminal_id: (terminal_id && terminals.get_by_terminal_id(terminal_id)?.id) ?? null,
-		// a terminal tab's daemon id to the cell running it, else kept: the tab says it ended
+		// a terminal tab's daemon id to the cell that has it, else kept: the tab says it ended
 		groups: workspace.groups.map((group) =>
 			group.items.some((tab) => tab.address.kind === 'terminal')
 				? {
@@ -199,9 +201,9 @@ export const to_workspace_json_without_shown_terminals = (
 };
 
 /**
- * `snapshot`'s text without its tabs' caret and scroll — what a workspace
- * changed by: a capture as a view hides (a page hiding, a tab switch)
- * writes those without anyone changing the workspace.
+ * `snapshot` as JSON text without its tabs' caret and scroll, to tell whether a
+ * workspace changed: a view writes those as it hides, without anyone changing
+ * the workspace.
  */
 export const to_workspace_fingerprint = (snapshot: WorkspaceSnapshot): string =>
 	JSON.stringify({

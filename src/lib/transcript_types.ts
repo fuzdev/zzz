@@ -35,7 +35,7 @@ export type TranscriptSegment = Infer<typeof TranscriptSegment>;
 
 /**
  * Whether `name` is one path component: not empty, not `.` or `..`, and with
- * no separator in it.
+ * no slash, backslash, or NUL in it.
  */
 export const is_plain_file_name = (name: string): boolean =>
 	name !== '' && name !== '.' && name !== '..' && !/[/\\\0]/.test(name);
@@ -57,7 +57,8 @@ export const TRANSCRIPT_MODEL_SLUG_REGEX = /^[a-z0-9_-]+$/;
  * link) and what made it. Twin of the backend's `Transcript`, version 2.
  *
  * Loose, because it's a file on disk: one written by a newer zzz may carry
- * fields this one doesn't know.
+ * fields this one doesn't know. Its segments and words are strict: an unknown
+ * field in one fails the parse.
  */
 export const Transcript = loose_object({
 	version: number,

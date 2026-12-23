@@ -15,8 +15,8 @@ import { cell_json_schema } from './cell_types.ts';
 import { CompletionRequest, CompletionResponse, CompletionRole } from './completion_types.ts';
 
 /**
- * Turn is a conversation turn (like A2A Message) that references one or more parts (content entities).
- * Turns contextualize reusable content within conversations, providing role, metadata, and ordering.
+ * A conversation turn (like an A2A Message), referencing its parts by id: a part
+ * belongs to `app.parts`, and several turns can reference one.
  */
 export const TurnJson = cell_json_schema(
 	{

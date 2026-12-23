@@ -60,13 +60,14 @@ interface UnclaimedTerminal {
 }
 
 /**
- * Every terminal, in spawn order — app-level, so they outlive the views that
- * render them. A terminal has one view: the panel's, or an editor tab's
- * (`EditorArea.terminal_ids`). The panel lists the window's project's
- * (`listed`) and shows the one its workspace picked (`active`).
+ * Every terminal, in the order they were added — app-level, so they outlive
+ * the views that render them. A terminal has one view: the panel's, or an
+ * editor tab's (`EditorArea.terminal_ids`). The panel lists some of its own
+ * (`listed`) and shows one of those (`active`).
  *
- * Every terminal spawns a shell (`sh`) and types its command line into it,
- * so the session stays alive for follow-up input.
+ * A terminal with a command line spawns `sh` and types the line into it, so
+ * the session stays alive for follow-up input. One with none spawns the
+ * user's own shell.
  *
  * Each `session_load` snapshot reconciles them (`reconcile`): a terminal the
  * backend no longer has becomes `lost`, and one it lists that none here has —
@@ -78,7 +79,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	});
 
 	/**
-	 * The terminals whose view is the panel's, in spawn order — every one
+	 * The terminals whose view is the panel's, in `items`' order — every one
 	 * no open workspace shows in an editor tab (`EditorArea.terminal_ids`).
 	 */
 	readonly in_panel: Array<Terminal> = $derived.by(() => {
@@ -87,7 +88,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	});
 
 	/**
-	 * The terminals the panel lists, in spawn order: of those in it
+	 * The terminals the panel lists, in `items`' order: of those in it
 	 * (`in_panel`), the ones whose cwd the active project's root holds —
 	 * nested open projects' included — and those no open project holds
 	 * (`is_terminal_listed`).
@@ -159,9 +160,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		this.init();
 	}
 
-	/**
-	 * Looks up a terminal by its backend `terminal_id`.
-	 */
+	/** Looks up a terminal by its backend `terminal_id`. */
 	get_by_terminal_id(terminal_id: Uuid): Terminal | undefined {
 		return this.#by_terminal_id.get(terminal_id);
 	}
@@ -179,7 +178,8 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	/**
 	 * The `terminal_id` a terminal restarting here had last (`#past`) — what
 	 * a snapshot taken while its new process starts keeps for it, so its tab
-	 * isn't left out (it reads as ended after a reload).
+	 * isn't left out (it reads as ended after a reload). `undefined` for one
+	 * with no earlier id, or whose last was forgotten (`PAST_MAX`).
 	 */
 	find_past_terminal_id(terminal: Terminal): Uuid | undefined {
 		let found: Uuid | undefined;
@@ -187,9 +187,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		return found;
 	}
 
-	/**
-	 * Adds a terminal cell without spawning a process. See `create` to spawn one.
-	 */
+	/** Adds a terminal cell without spawning a process. See `create` to spawn one. */
 	add(json?: TerminalJsonInput): Terminal {
 		const terminal = new Terminal({ app: this.app, json });
 		this.items.add(terminal);
@@ -221,7 +219,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	}
 
 	/**
-	 * Runs a preset as the panel's terminal named for it — one per project,
+	 * Runs a preset as the terminal named for it — one per project,
 	 * the project its `cwd` (else `default_cwd`) is in: shows its terminal
 	 * if it's running or starting, restarts it if it ended, else opens one.
 	 * The `terminal_preset_run` intent's implementation — UI calls
@@ -268,13 +266,11 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	}
 
 	/**
-	 * Shows `terminal` and asks for its view to be focused: a terminal in an
-	 * editor tab selects that tab, switching first to the tab's project when
-	 * another's workspace holds it (`EditorArea.terminal_ids` — a tab in
-	 * the hidden no-project window holds nothing, so its terminal shows in
-	 * the panel); else it becomes the panel's shown one,
-	 * the panel showing, switching first to its project when the panel
-	 * doesn't list it (another project's, `listed`).
+	 * Shows `terminal` and asks for its view to be focused, switching project
+	 * first when the active one's workspace or panel doesn't have it:
+	 *
+	 * - in an editor tab (`EditorArea.terminal_ids`), by selecting the tab
+	 * - else in the panel, by opening it with `terminal` as its shown one
 	 */
 	show(terminal: Terminal): void {
 		const tab = this.app.editor.terminal_ids.has(terminal.id)
@@ -330,8 +326,10 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 
 	/**
 	 * Closes the terminal's process if it's running, then spawns a fresh one
-	 * with a new `terminal_id` and cleared output. Does nothing if the close
-	 * fails — the error is on the terminal — to avoid orphaning a live process.
+	 * with a new `terminal_id` and cleared output. Does nothing while the
+	 * terminal is starting. Spawns nothing if the close fails (the error is on
+	 * the terminal) or another close is in flight, to avoid orphaning a live
+	 * process. A spawn failure is recorded as in `create`.
 	 */
 	async restart(terminal: Terminal): Promise<void> {
 		if (terminal.status === 'running') await terminal.close();
@@ -347,8 +345,9 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	/**
 	 * Closes the terminal's process if it's running, then removes and disposes
 	 * the terminal, its editor tab closing (`EditorArea.remove_address`).
-	 * Keeps it if the close fails, so the process stays reachable. A terminal
-	 * removed while starting has its process closed once spawned.
+	 * Keeps it if the close fails, so the process stays reachable, or if another
+	 * close is in flight, even once that one succeeds. A terminal removed while
+	 * starting has its process closed once spawned.
 	 */
 	async remove(terminal: Terminal): Promise<void> {
 		if (terminal.status === 'running') {
@@ -366,9 +365,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		this.items.remove(terminal.id);
 	}
 
-	/**
-	 * Removes and disposes every terminal without closing their processes.
-	 */
+	/** Removes and disposes every terminal without closing their processes. */
 	clear(): void {
 		this.items.clear();
 		this.#by_terminal_id.clear();
@@ -415,9 +412,7 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 		}
 	}
 
-	/**
-	 * The backend ids of the running terminals.
-	 */
+	/** The backend ids of the running terminals. */
 	running_terminal_ids(): Set<Uuid> {
 		const ids: Set<Uuid> = new Set();
 		for (const terminal of this.items.values) {
@@ -449,10 +444,10 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 	 * running terminal it doesn't list is marked `lost`, since its
 	 * `terminal_exited` (if any) was missed; one it lists that no terminal
 	 * here has is adopted (`Terminal.adopt`), in the snapshot's order after
-	 * the ones held. While a spawn is in flight, adoption waits for it to
-	 * settle — the snapshot may list the spawning terminal before its
-	 * `terminal_create` reply names it — and then takes the latest
-	 * snapshot's.
+	 * the ones held, unless its process is known gone here (`#gone`). While a
+	 * spawn is in flight, adoption waits for it to settle — the snapshot may
+	 * list the spawning terminal before its `terminal_create` reply names it —
+	 * and then takes the latest snapshot's.
 	 *
 	 * @param live - the snapshot's `terminals`
 	 * @param known_terminal_ids - the ids running when the snapshot was
@@ -636,9 +631,9 @@ export class Terminals extends Cell<typeof TerminalsJson> {
 
 /**
  * What `terminal_create` keeps of a terminal to list it later
- * (`TerminalDisplay`): its name, command line, and preset — none for a bare
- * shell, and none when it's past the daemon's bounds, so a long command
- * line still runs, coming back after a reload as a bare shell.
+ * (`TerminalDisplay`): its name, command line, and preset. `undefined` for a
+ * terminal with none of them, and for one past the daemon's bounds, so a long
+ * command line still runs, coming back after a reload as a bare shell.
  */
 export const to_terminal_display = (
 	terminal: Pick<Terminal, 'name' | 'command' | 'args' | 'preset_id'>

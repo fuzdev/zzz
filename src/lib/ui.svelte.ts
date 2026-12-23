@@ -26,7 +26,10 @@ export class Ui extends Cell<typeof UiJson> {
 	tutorial_for_diskfiles: boolean = $state.raw()!;
 
 	// TODO revisit this API, maybe with an associated attachment?
-	/** Consumed by components like `ContentEditor` for focusing elements. */
+	/**
+	 * The key of the element asked to take the focus, `null` for none. A component
+	 * given that key, such as a `ContentEditor`, takes the focus and clears it.
+	 */
 	pending_element_to_focus_key: string | number | null = $state.raw(null);
 
 	/**
@@ -39,8 +42,8 @@ export class Ui extends Cell<typeof UiJson> {
 
 	/**
 	 * Asks the element `key` names to take the focus once it mounts
-	 * (`pending_element_to_focus_key`) — a tab's editor or terminal, by the
-	 * tab's id — dropping the ask after this update if nothing took it, so a
+	 * (`pending_element_to_focus_key`) — such as a tab's editor or terminal, by
+	 * the tab's id — dropping the ask after this update if nothing took it, so a
 	 * view with nothing to focus never pulls the focus in later.
 	 */
 	request_element_focus(key: string | number): void {

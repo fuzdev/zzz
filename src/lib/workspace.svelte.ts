@@ -91,8 +91,7 @@ export const EDITOR_GROUP_SIZE_MIN = 0.1;
 
 /**
  * Scales the groups' shares to sum to 1 — a group with no usable share
- * (zero, negative, not finite) taking an even one first — so a saved or
- * hand-made row lays out whatever its numbers.
+ * (zero, negative, not finite) taking an even one first.
  *
  * @mutates groups - each group's `size`
  */
@@ -116,7 +115,7 @@ export const WorkspaceJson = cell_json_schema(
 		panes: with_default_fn(WorkspacePanesJson, create_workspace_panes_default),
 		/** The view the sidebar shows. */
 		sidebar_view: with_default(SidebarViewName, 'files'),
-		/** Every file view's details drawer, shared by every file. */
+		/** Whether file views show their details drawer, shared by every file. */
 		show_diskfile_details: with_default(boolean, true),
 		/** Whether diffs show the two versions side by side, shared by every diff. */
 		diff_split: with_default(boolean, false),
@@ -124,17 +123,17 @@ export const WorkspaceJson = cell_json_schema(
 		explorer_mode: with_default(DiskfileExplorerMode, 'tree'),
 		/** The panel's shown terminal, by its cell's id — see `Terminals.active`. */
 		active_terminal_id: with_default(nullable(Uuid), null),
-		/** The editor area's groups, left to right — see `groups`. */
+		/** The editor area's groups, left to right. */
 		groups: with_default_fn(array(EditorGroupJson), () => []),
-		/** The group tabs open in and the tab intents address by default, by id — see `active_group`. */
+		/** The group tabs open in and the tab intents address by default, by id — see `Workspace.active_group`. */
 		active_group_id: with_default(nullable(Uuid), null),
-		/** The explorer tree's expanded folders, by path with a trailing `/` — see `tree_expanded`. */
+		/** The explorer tree's expanded folders, by path with a trailing `/`. */
 		tree_expanded: with_default_fn(array(string), () => []),
-		/** The explorer tree's collapsed roots — see `tree_collapsed_roots`. */
+		/** The explorer tree's collapsed roots. */
 		tree_collapsed_roots: with_default_fn(array(string), () => []),
-		/** What the explorer tree's last collapse-all closed — see `tree_collapsed_all`. */
+		/** What the explorer tree's last collapse-all closed — see `DiskfileTreeState.collapse_all`. */
 		tree_collapsed_all: with_default(nullable(WorkspaceTreeExpansionJson), null),
-		/** The explorer tree's active row's `key` — see `tree_active_key`. */
+		/** The explorer tree's active row's `key` — see `DiskfileTreeState.active_key`. */
 		tree_active_key: with_default(nullable(string), null)
 	},
 	'Workspace'
@@ -146,9 +145,9 @@ export interface WorkspaceOptions extends CellOptions<typeof WorkspaceJson> {}
 
 /**
  * One project's window state — its layout, its editor groups and their
- * tabs, its explorer's, and its panel's shown terminal — so switching
- * project swaps all of it (`Workspaces`). Page memory for now; a closed
- * project's is parked as JSON for its reopen.
+ * tabs, its explorer tree's state, and its panel's shown terminal — so
+ * switching project swaps all of it. `Workspaces` saves it for the account, and parks a
+ * closed project's as JSON for its reopen.
  */
 export class Workspace extends Cell<typeof WorkspaceJson> {
 	root: DiskfileDirectoryPath | null = $state.raw()!;
@@ -211,7 +210,7 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 		this.init();
 	}
 
-	/** Keeps a group — the first, if the JSON has none — and the groups' shares summing to 1. */
+	/** Adds a group if the JSON leaves none, and scales the groups' shares to sum to 1. */
 	override set_json(value: WorkspaceJsonInput | undefined): void {
 		super.set_json(value);
 		if (!this.groups.length) this.groups.push(new EditorGroup({ app: this.app }));
@@ -264,8 +263,8 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 * with its last tab, so an empty one would have no way to close — nor
 	 * for a terminal's when it's the group's only tab, which would empty it.
 	 *
-	 * @returns the new group, or `null` for a `group` not the workspace's or
-	 * with no such tab
+	 * @returns the new group, or `null` when nothing split, as for a `group` that
+	 * isn't the workspace's
 	 */
 	split_group(group: EditorGroup, address?: TabAddress): EditorGroup | null {
 		const index = this.groups.indexOf(group);
@@ -314,8 +313,9 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	 * takes the difference, so the others don't move. The `group_resize`
 	 * intent's implementation — UI calls `app.intents.group_resize`, not this.
 	 *
-	 * @returns the share `group` took, or `null` for a group that isn't the
-	 * workspace's or has no group on its right
+	 * @returns the share `group` has now — its old one when the two are too narrow
+	 * for both minimums — or `null` for a group that isn't the workspace's or has no
+	 * group on its right
 	 */
 	resize_group(group: EditorGroup, size: number): number | null {
 		const index = this.groups.indexOf(group);
@@ -331,10 +331,9 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	}
 
 	/**
-	 * Takes `from`'s layout — the panes, the file views' preferences, the
-	 * explorer's mode — leaving its own root, tree, and terminal.
-	 *
-	 * @mutates this - the layout fields
+	 * Takes `from`'s layout — the nav, the panes, the sidebar's view, the file and
+	 * diff views' preferences, the explorer's mode — leaving its own root, editor
+	 * groups, tree, and terminal.
 	 */
 	copy_layout(from: Workspace): void {
 		this.show_nav = from.show_nav;
@@ -357,8 +356,8 @@ export class Workspace extends Cell<typeof WorkspaceJson> {
 	/**
 	 * Show or hide the sidebar, or show a view in it — VS Code's activity bar:
 	 * a `view` with no `show` shows that view, or hides the sidebar when it
-	 * already shows it. The `sidebar_toggle` intent's implementation — UI calls
-	 * `app.intents.sidebar_toggle`, not this.
+	 * already shows it. Hiding the sidebar ignores `view`. The `sidebar_toggle`
+	 * intent's implementation — UI calls `app.intents.sidebar_toggle`, not this.
 	 *
 	 * @returns whether the sidebar shows, and its view
 	 */

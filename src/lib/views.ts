@@ -50,7 +50,7 @@ export type ViewIdKind = 'uuid' | 'name' | null;
 
 /** What the frame knows about one view. */
 export interface ViewInfo {
-	/** How the rail and the palette name it. */
+	/** How the rail and a view's tab name it. */
 	readonly label: string;
 	readonly icon: SvgData;
 	readonly home: ViewHome;
@@ -117,7 +117,7 @@ export const VIEWS: Readonly<Record<ViewName, ViewInfo>> = {
 /** Every view's name, in `VIEWS`' order. */
 export const VIEW_NAMES: ReadonlyArray<ViewName> = Object.keys(VIEWS) as Array<ViewName>;
 
-/** The views the command palette goes to (`view_show`), in its order — all but the experimental. */
+/** The views the command palette goes to, in its order — all but the experimental. */
 export const LISTED_VIEW_NAMES: ReadonlyArray<ViewName> = VIEW_NAMES.filter(
 	(view) => !VIEWS[view].experimental
 );
@@ -128,10 +128,9 @@ export const EXPERIMENTAL_VIEW_NAMES: ReadonlyArray<ViewShowName> = VIEW_NAMES.f
 );
 
 /**
- * The pages the rail lists at its foot, above settings: the listed views not
- * the sidebar's, nor home and settings, which have the rail's logo and its
- * last item, nor about, whose icon is the logo's — home links it, and the
- * palette goes there.
+ * The pages the rail lists at its foot, above settings: the listed views
+ * except the sidebar's, home (the rail's logo), settings (its last item), and
+ * about (linked from home).
  */
 export const RAIL_PAGE_VIEW_NAMES: ReadonlyArray<ViewShowName> = LISTED_VIEW_NAMES.filter(
 	(view): view is ViewShowName =>

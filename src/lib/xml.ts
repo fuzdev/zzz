@@ -26,7 +26,7 @@ export const XmlAttributeValueWithDefault = with_default(XmlAttributeValue, '');
 export type XmlAttributeValueWithDefault = Infer<typeof XmlAttributeValueWithDefault>;
 
 // TODO is strict desired?
-// Default attribute applies defaults and includes id with default
+/** Every field has a default, the `id` a fresh one. */
 export const XmlAttributeWithDefaults = object({
 	id: UuidWithDefault,
 	key: XmlAttributeKeyWithDefault,

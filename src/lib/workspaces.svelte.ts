@@ -20,10 +20,15 @@ import { WORKSPACE_DATA_MAX_BYTES } from './action_specs.ts';
 export const WORKSPACE_SAVE_DEBOUNCE = 1000;
 
 /**
- * Where a workspace's saved state stands: `resuming` while its saved
- * snapshot loads, `resumed` once it's applied (or there was none, or none
- * this version reads) — only then is it saved — and `failed` when the load
- * failed, so it isn't saved over what it couldn't read.
+ * Where a workspace's saved state stands:
+ *
+ * - `resuming` while its saved snapshot loads
+ * - `resumed` once that's settled: the snapshot applied, none saved, one dropped
+ *   as older or unparseable, or the workspace kept over it because it changed
+ *   since an earlier load failed. A reopened project's is `resumed` at once if it was
+ *   when the project closed. Only a resumed workspace is saved.
+ * - `failed` when the load failed or a newer version saved the snapshot, so the
+ *   workspace isn't saved over what it couldn't read
  */
 export type WorkspaceResumeStatus = 'resuming' | 'resumed' | 'failed';
 
@@ -92,7 +97,7 @@ export class Workspaces {
 	/** Set by `dispose`: nothing more is sent or applied. */
 	#disposed = false;
 
-	/** The roots warned of as too large to save, warned once each. */
+	/** The roots warned of as too large to save, each until a snapshot of it is sent. */
 	readonly #too_large_warned: Set<DiskfileDirectoryPath | null> = new Set();
 
 	/** Whether any workspace's saved snapshot is still loading — the URL waits for them (`LocationSync`). */
@@ -234,7 +239,7 @@ export class Workspaces {
 	 * load, when the account is known. The first resumes every workspace
 	 * open then (the window's, and each project's the session opened), and
 	 * each made later as it's made; a later one (a reconnect's) retries the
-	 * workspaces whose load failed.
+	 * `failed` ones (`WorkspaceResumeStatus`).
 	 */
 	start_persistence(): void {
 		const retry = this.#persisting;
@@ -258,7 +263,10 @@ export class Workspaces {
 		this.#failed_fingerprint.clear();
 	}
 
-	/** Where `workspace`'s saved state stands, `undefined` before persistence starts. */
+	/**
+	 * Where `workspace`'s saved state stands, `undefined` before persistence
+	 * starts and once the workspace is closed.
+	 */
 	resume_status_of(workspace: Workspace): WorkspaceResumeStatus | undefined {
 		return this.#resume_status.get(workspace);
 	}
@@ -274,8 +282,8 @@ export class Workspaces {
 
 	/**
 	 * Loads `workspace`'s saved snapshot and applies it, replacing what the
-	 * workspace held — a snapshot of another version, or one that doesn't
-	 * parse, is dropped and the workspace kept as it is.
+	 * workspace held. The workspace is kept as it is when nothing is applied —
+	 * see `WorkspaceResumeStatus` for each case.
 	 */
 	#resume(workspace: Workspace): Promise<void> {
 		const existing = this.#resumes.get(workspace);
@@ -417,7 +425,6 @@ export class Workspaces {
 	 */
 	flush(): void {
 		this.active.capture_views();
-		// every workspace, so one whose last send failed goes again
 		for (const workspace of this.all) this.save(workspace);
 		for (const root of [...this.#pending.keys()]) this.#send_pending(root);
 	}

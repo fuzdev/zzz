@@ -174,7 +174,7 @@ shows the same segments read-only, with the audio's player when the audio is
 beside it.
 
 **Editing a copy.** "Edit a copy" (`transcript_to_text`) creates `<name>.md`
-beside the audio — a link to it, then the speech as paragraphs split at
+beside the audio — its `./` path, then the speech as paragraphs split at
 pauses — and opens it in the editor. That file is yours; the sidecar stays
 as the tool wrote it.
 

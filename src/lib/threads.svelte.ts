@@ -34,11 +34,9 @@ export class Threads extends Cell<typeof ThreadsJson> {
 			)
 		};
 
-		// Initialize explicitly after all properties are defined
 		this.init();
 	}
 
-	// Consistent method signature with other collection classes
 	add_thread(thread: Thread): Thread {
 		this.items.add(thread);
 		return thread;
@@ -82,9 +80,7 @@ export class Threads extends Cell<typeof ThreadsJson> {
 		return unreferenced.length ? this.#remove_detached(unreferenced) : 0;
 	}
 
-	/**
-	 * Removes threads no chat has, with their turns' parts unless another turn references them.
-	 */
+	/** Removes threads no chat has, with their turns' parts unless another turn references them. */
 	#remove_detached(ids: Array<Uuid>): number {
 		const part_ids: Array<Uuid> = [];
 		for (const id of ids) {

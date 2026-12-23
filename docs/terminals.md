@@ -45,8 +45,8 @@ User types in a focused FuzTerminal (TerminalView.svelte), or pastes from its co
 ## Cells, the panel, and tabs
 
 Terminal state lives in app-level Cells, not components: `app.terminals`
-(`Terminals`, every terminal in spawn order; those whose view is the
-panel's, `in_panel`; the panel's list, `listed`, and the shown one,
+(`Terminals`, every terminal in the order they were added; those whose
+view is the panel's, `in_panel`; the panel's list, `listed`, and the shown one,
 `active`, the workspace's pick) and `app.terminal_presets`
 (`TerminalPresets`, seeded once with the default presets).
 
@@ -322,8 +322,8 @@ arrives, the queued input is discarded.
 - **Adoption** — the terminal list is in page memory, and the daemon's
   list is the truth it's rebuilt from: `terminal_create` sends the
   terminal's `display` (its name, command line, and preset — the daemon
-  spawns a shell and never reads it; omitted for a bare shell or past its
-  bounds), which the daemon keeps with the `cwd` and lists in
+  spawns a shell and never reads it; omitted when it has none of these or is
+  past its bounds), which the daemon keeps with the `cwd` and lists in
   `session_load`'s `terminals`, in the order they were created. Each
   snapshot adopts the listed terminals no cell here has
   (`Terminals.reconcile`, `Terminal.adopt`) — after a reload, or another

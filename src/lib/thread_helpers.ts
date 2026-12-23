@@ -2,9 +2,7 @@ import type { Turn } from './turn.svelte.ts';
 import type { CompletionMessage, CompletionRole } from './completion_types.ts';
 
 // TODO refactor where?
-/**
- * Renders a single message with an XML tag that includes the role attribute.
- */
+/** Wraps `content` in an XML tag with a `role` attribute. The content isn't escaped. */
 export const render_message_with_role = (
 	role: CompletionRole,
 	content: string,
@@ -58,6 +56,10 @@ export const joined_content_length = (
 	return count > 1 ? length + 2 * (count - 1) : length;
 };
 
+/**
+ * The turns' content, each as `render_message_with_role` renders it, joined with
+ * `'\n\n'`. Skips a turn whose `enabled` is `false`.
+ */
 export const render_messages_to_string = (
 	turns: Iterable<{ role: CompletionRole; content: string; enabled?: boolean }>,
 	tag = 'message'
@@ -75,7 +77,7 @@ export const render_messages_to_string = (
 };
 
 /**
- * Creates a thread history array for model consumption from a collection of turns.
+ * The messages a completion request sends as its history, from a thread's turns.
  *
  * Every turn contributes its current `content`, so edits to a completed
  * assistant turn are what later requests see. Skips disabled turns, errored
@@ -88,8 +90,7 @@ export const render_messages_to_string = (
  * `system` turns are kept wherever they are.
  *
  * @param turns - the thread's turns in order
- * @param completion_messages - array to append to
- * @returns `completion_messages` with the rendered turns appended
+ * @returns `completion_messages` itself
  * @mutates completion_messages - appends one message per included turn
  */
 export const render_completion_messages = (

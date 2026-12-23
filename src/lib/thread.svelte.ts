@@ -26,10 +26,7 @@ import type { TurnJson } from './turn_types.ts';
 // TODO add `thread.name` and lots of other things probably
 
 export interface ThreadOptions extends CellOptions<typeof ThreadJson> {}
-/**
- * A thread is a linear sequence of turns that maintains a chronological
- * record of interactions between the user and the AI.
- */
+/** A conversation with one model at a time (`model_name`): a linear sequence of turns, oldest first. */
 export class Thread extends Cell<typeof ThreadJson> {
 	model_name: string = $state.raw()!;
 	readonly model: Model | undefined = $derived.by(() =>
@@ -87,17 +84,17 @@ export class Thread extends Cell<typeof ThreadJson> {
 		return part_ids;
 	}
 
-	// Imperative handle for the in-flight completion_create call. Not reactive —
-	// UI state tracks `pending` below, which mirrors this controller's lifecycle.
+	/** Aborts the send in flight. Not reactive: UI state tracks `pending`, which mirrors its lifecycle. */
 	#pending_controller: AbortController | null = null;
-	// The assistant turn receiving the in-flight completion, settled on cancel.
+	/** The assistant turn of the send in flight, settled on cancel. */
 	#pending_turn: Turn | null = null;
 
 	/**
-	 * Reactive flag: true while `send_message` has an in-flight `completion_create`.
-	 * Owned by the thread so multiple views of the same thread stay in sync.
-	 * Callers that bypass `send_message` and call `app.api.completion_create`
-	 * directly will not update this flag.
+	 * Whether a `send_message` is in flight, from its call until it settles or
+	 * is cancelled, the wait for file contents included. Owned by the thread so
+	 * multiple views of the same thread stay in sync. Callers that bypass
+	 * `send_message` and call `app.api.completion_create` directly will not update
+	 * this flag.
 	 */
 	pending: boolean = $state.raw(false);
 
@@ -126,26 +123,18 @@ export class Thread extends Cell<typeof ThreadJson> {
 		this.init();
 	}
 
-	/**
-	 * Add a turn to this thread.
-	 */
+	/** Appends `turn`, setting its `thread_id` to this thread's. */
 	add_turn(turn: Turn): void {
 		turn.thread_id = this.id;
 		this.turns.add(turn);
 	}
 
-	/**
-	 * Create and add a user turn with the given content.
-	 */
 	add_user_turn(content: string, request?: CompletionRequest): Turn {
 		const turn = create_turn_from_text(content, 'user', { thread_id: this.id, request }, this.app);
 		this.add_turn(turn);
 		return turn;
 	}
 
-	/**
-	 * Create and add an assistant turn with the given content.
-	 */
 	add_assistant_turn(content: string, json?: Partial<TurnJson>): Turn {
 		const turn = create_turn_from_text(
 			content,
@@ -184,9 +173,8 @@ export class Thread extends Cell<typeof ThreadJson> {
 	}
 
 	/**
-	 * Send a message to the AI and create corresponding turns.
-	 * Returns null if a send is already in flight, or if the model or provider
-	 * is unavailable (defensive checks - UI should prevent these).
+	 * Sends `content` to the thread's model after the thread's earlier turns,
+	 * adding a user turn for it and an assistant turn that the reply streams into.
 	 *
 	 * The turns are created and `pending` set synchronously. A file part in
 	 * the history whose content is still on its way is awaited before the
@@ -198,6 +186,10 @@ export class Thread extends Cell<typeof ThreadJson> {
 	 * send without them (`to_failed_file_parts_message`). A file part whose
 	 * file can't load as text (over 4 MiB, not UTF-8) is sent as the marker
 	 * its `Turn.content` holds.
+	 *
+	 * @returns the assistant turn, once the completion succeeded, failed
+	 * (`Turn.error_message`), or was cancelled (`Turn.cancelled`), or `null` with
+	 * no turn added when `can_send` is `false`
 	 */
 	async send_message(content: string): Promise<Turn | null> {
 		// TODO rethink this API with the completion request/response (see OpenAI/MCP/A2A)
@@ -244,13 +236,12 @@ export class Thread extends Cell<typeof ThreadJson> {
 		// built now unless the history waits on file contents, or one failed to read
 		let completion_request = history_waits ? null : create_request();
 
-		// Create assistant turn with the request info so streaming updates can find it
+		// created before the call: streaming updates find it by id
 		const assistant_turn = this.add_assistant_turn(
 			'',
 			completion_request ? { request: completion_request } : undefined
 		);
 
-		// Update the user turn with the request
 		if (completion_request) user_turn.request = completion_request;
 
 		// Send the prompt with thread history. Attach an AbortController so the
@@ -285,8 +276,8 @@ export class Thread extends Cell<typeof ThreadJson> {
 				{ signal: controller.signal }
 			);
 		} finally {
-			// Only clear if this is still the active controller — a concurrent
-			// send is guarded against above, but this is cheap insurance.
+			// only while this is still the active send: after a cancel, another can
+			// start before this one settles
 			if (this.#pending_controller === controller) {
 				this.#pending_controller = null;
 				this.#pending_turn = null;
@@ -299,10 +290,8 @@ export class Thread extends Cell<typeof ThreadJson> {
 	}
 
 	/**
-	 * Abort the in-flight `completion_create` call (if any). Safe to call when
-	 * nothing is pending — no-op. The frontend WS client rejects the pending
-	 * promise with `request_cancelled` and fires a `cancel` notification so the
-	 * server can stop its provider stream.
+	 * Cancels the send in flight, aborting its `completion_create` if that was
+	 * called. Does nothing when no send is in flight.
 	 *
 	 * The in-flight assistant turn is marked `cancelled` (unless it already
 	 * settled) so it stops showing as pending even if no content streamed in,
@@ -329,6 +318,7 @@ export class Thread extends Cell<typeof ThreadJson> {
 		return true;
 	}
 
+	/** Sets the thread's model. An unknown id logs an error and changes nothing. */
 	switch_model(model_id: Uuid): void {
 		const model = this.app.models.items.by_id.get(model_id);
 		if (model) {

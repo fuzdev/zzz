@@ -5,12 +5,14 @@ import { BROWSER } from 'esm-env';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { cell_json_schema } from './cell_types.ts';
 
-// ticks land this far past each boundary, so a timer firing a hair early
-// (clock adjustments, timer coalescing) still reads the new minute
+/**
+ * How far past each boundary ticks land, so a timer firing a hair early
+ * (clock adjustments, timer coalescing) still reads the new minute.
+ */
 const TICK_SLACK_MS = 10;
 
 /**
- * The longest `Time` interval, in milliseconds (about 24.8 days): the largest
+ * The longest `Time` interval, in milliseconds (just under 25 days): the largest
  * delay `setTimeout` takes — a longer one overflows and fires at once.
  */
 export const TIME_INTERVAL_MAX = 2_147_483_647;
@@ -19,15 +21,12 @@ export const TimeJson = cell_json_schema({}, 'Time');
 export type TimeJson = Infer<typeof TimeJson>;
 export type TimeJsonInput = InferInput<typeof TimeJson>;
 
-/**
- * Options for configuring a Time instance.
- */
 export interface TimeOptions extends CellOptions<typeof TimeJson> {
 	/**
-	 * Interval in milliseconds for updating now — positive, at most
-	 * `TIME_INTERVAL_MAX`.
+	 * Interval in milliseconds for updating `now`. The constructor throws unless
+	 * it's positive and at most `TIME_INTERVAL_MAX`.
 	 * Ticks land on local wall-clock multiples of it (see `Time.start`).
-	 * @default 60_000 (1 minute)
+	 * @default 60_000
 	 */
 	interval?: number;
 
@@ -39,42 +38,28 @@ export interface TimeOptions extends CellOptions<typeof TimeJson> {
 }
 
 /**
- * Reactive time management class that provides time-related utilities.
- * Has a configurable update interval that defaults to
- * a full minute to minimize wasteful reactivity,
- * so it's suitable for any cases that need at best 1-minute precision, unless reconfigured.
+ * A reactive clock: `now` updates on a timer. The interval defaults to a
+ * minute to limit reactive updates, so a finer display needs a shorter one.
  */
 export class Time extends Cell<typeof TimeJson> {
-	/**
-	 * Default update interval in milliseconds (1 minute).
-	 * The idea is to minimize reactivity and CPU usage for a common use case.
-	 */
+	/** The default `interval`, in milliseconds. */
 	static DEFAULT_INTERVAL = 60_000;
 
-	/**
-	 * Current time that updates on the configured interval.
-	 * This is reactive and can be used in derived computations.
-	 */
+	/** The time as last set, first at construction and then by each `update_now`. Reactive. */
 	readonly now: SvelteDate = new SvelteDate();
 	readonly now_ms: number = $derived(this.now.getTime());
 
-	/**
-	 * The interval in milliseconds between time updates. Change it with `restart`.
-	 */
+	/** The interval in milliseconds between time updates. Change it with `restart`. */
 	get interval(): number {
 		return this.#interval;
 	}
 	#interval: number = $state.raw(Time.DEFAULT_INTERVAL);
 
-	/**
-	 * Whether the interval timer is currently running.
-	 */
 	running: boolean = $state.raw(false);
 
 	#timer?: ReturnType<typeof setTimeout>;
 
 	constructor(options: TimeOptions) {
-		// Pass schema and options to base constructor
 		super(TimeJson, options);
 
 		if (options.interval !== undefined) {
@@ -82,13 +67,11 @@ export class Time extends Cell<typeof TimeJson> {
 			this.#interval = options.interval;
 		}
 
-		// Auto-start based on options or default to browser environment
 		const autostart = options.autostart ?? BROWSER;
 		if (autostart) {
 			this.start();
 		}
 
-		// Initialize cell
 		this.init();
 	}
 
@@ -99,8 +82,10 @@ export class Time extends Cell<typeof TimeJson> {
 	 * half-hour timezone) — so a displayed `h:mm` changes when the clock does
 	 * instead of up to a full interval late. The UTC offset is read at each
 	 * tick, so a DST change realigns the next one. An interval that doesn't
-	 * divide a day evenly has no natural boundary: it still ticks every
-	 * `interval`, at an arbitrary phase.
+	 * divide a day evenly has no natural boundary, so its ticks land at an
+	 * arbitrary phase.
+	 *
+	 * @returns `false` if it was already running
 	 */
 	start(): boolean {
 		if (this.running) return false;
@@ -112,8 +97,11 @@ export class Time extends Cell<typeof TimeJson> {
 		return true;
 	}
 
-	// a `setTimeout` chain rather than `setInterval`, so each tick re-aligns
-	// to the boundary after timer drift or background-tab throttling
+	/**
+	 * Sets the timer for the next tick — a `setTimeout` chain rather than
+	 * `setInterval`, so each tick re-aligns to the boundary after timer drift or
+	 * background-tab throttling.
+	 */
 	#schedule(): void {
 		const now = Date.now();
 		// local wall-clock ms — the offset is in minutes, positive west of UTC
@@ -131,7 +119,9 @@ export class Time extends Cell<typeof TimeJson> {
 	}
 
 	/**
-	 * Stops the interval timer if it's running.
+	 * Stops the interval timer.
+	 *
+	 * @returns `false` if it wasn't running
 	 */
 	stop(): boolean {
 		if (!this.running) return false;
@@ -146,7 +136,8 @@ export class Time extends Cell<typeof TimeJson> {
 	}
 
 	/**
-	 * Restarts the interval timer, optionally with a new interval.
+	 * Restarts the interval timer, optionally with a new interval. Starts it if
+	 * it was stopped.
 	 *
 	 * @throws Error when `interval` isn't a positive number of milliseconds
 	 * up to `TIME_INTERVAL_MAX`
@@ -161,16 +152,12 @@ export class Time extends Cell<typeof TimeJson> {
 		this.start();
 	}
 
-	/**
-	 * Updates the now to the current time immediately.
-	 */
+	/** Sets `now` to `value`, in milliseconds since the epoch. The next tick stays where it was. */
 	update_now(value = Date.now()): void {
 		this.now.setTime(value);
 	}
 
-	/**
-	 * Override `Cell.dispose` to stop the interval timer before unregistering.
-	 */
+	/** Stops the interval timer too. */
 	override dispose(): void {
 		this.stop();
 		super.dispose();

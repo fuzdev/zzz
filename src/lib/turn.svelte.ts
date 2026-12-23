@@ -20,8 +20,8 @@ import type { CompletionRequest, CompletionResponse, CompletionRole } from './co
 export interface TurnOptions extends CellOptions<typeof TurnJson> {}
 
 /**
- * Turn represents a conversation turn (like A2A Message).
- * Contextualizes parts within a conversation, providing role, metadata, and ordering.
+ * One turn of a thread's conversation: a role, and the parts that make up its
+ * content, referenced by id in order (`TurnJson`).
  */
 export class Turn extends Cell<typeof TurnJson> {
 	part_ids: Array<Uuid> = $state()!;
@@ -38,6 +38,10 @@ export class Turn extends Cell<typeof TurnJson> {
 			.filter((part): part is PartUnion => !!part)
 	);
 
+	/**
+	 * Whether every part is enabled, `false` with no part. Setting it sets each
+	 * part's, which any other turn referencing the part shares.
+	 */
 	get enabled(): boolean {
 		return this.parts.length > 0 && this.parts.every((part) => part.enabled);
 	}
@@ -98,6 +102,10 @@ export class Turn extends Cell<typeof TurnJson> {
 	);
 	readonly token_count: number = $derived(estimate_token_count_from_length(this.length));
 
+	/**
+	 * Whether the turn has parts and none is a file part with no file at its path.
+	 * A file still loading, or that can't load, counts as loaded.
+	 */
 	readonly is_content_loaded: boolean = $derived(
 		this.parts.length > 0 && this.parts.every((part) => part.content !== undefined)
 	);
@@ -113,8 +121,8 @@ export class Turn extends Cell<typeof TurnJson> {
 
 	/**
 	 * Why the final response was cut off — the output token limit or the
-	 * context window — or `null` when it finished. A truncated turn's content is
-	 * a partial reply.
+	 * context window — or `null` when it wasn't, or there's no response
+	 * (`to_completion_truncation`). A truncated turn's content is a partial reply.
 	 */
 	readonly truncation: CompletionTruncation | null = $derived(
 		to_completion_truncation(this.response)
@@ -122,6 +130,11 @@ export class Turn extends Cell<typeof TurnJson> {
 
 	readonly truncated: boolean = $derived(this.truncation !== null);
 
+	/**
+	 * Whether an assistant turn's parts are still empty and it isn't `settled`.
+	 * Turns `false` at the first streamed text, while the completion may still
+	 * run (`Thread.pending`).
+	 */
 	readonly pending: boolean = $derived(
 		this.role === 'assistant' && this.is_content_loaded && this.is_content_empty && !this.settled
 	);
@@ -133,7 +146,6 @@ export class Turn extends Cell<typeof TurnJson> {
 
 	/**
 	 * Appends streamed completion text to `completion_part`.
-	 * @param text - the chunk to append
 	 * @returns `false` if the turn has no `completion_part`, leaving it unchanged
 	 */
 	append_completion_text(text: string): boolean {
@@ -145,7 +157,6 @@ export class Turn extends Cell<typeof TurnJson> {
 
 	/**
 	 * Replaces the text of `completion_part` with a final completion response.
-	 * @param text - the full response text
 	 * @returns `false` if the turn has no `completion_part`, leaving it unchanged
 	 */
 	set_completion_text(text: string): boolean {
@@ -159,7 +170,7 @@ export class Turn extends Cell<typeof TurnJson> {
 	 * Removes a part from this turn, and from `app.parts` unless another turn
 	 * still references it. Removing the `completion_part` while its thread's
 	 * in-flight completion streams into this turn cancels that completion
-	 * first — its output has nowhere to go. An idle turn is left as is.
+	 * first — its output has nowhere to go.
 	 *
 	 * @returns whether the turn had the part
 	 */
@@ -196,6 +207,10 @@ export class Turn extends Cell<typeof TurnJson> {
 	// }
 }
 
+/**
+ * Makes a turn with one text part, adding the part to `app.parts`. The turn isn't
+ * added to a thread, even with a `thread_id` in `json` (`Thread.add_turn`).
+ */
 export const create_turn_from_text = (
 	content: string,
 	role: CompletionRole,
