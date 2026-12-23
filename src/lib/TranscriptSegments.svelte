@@ -1,14 +1,14 @@
+<!--
+@component
+
+A transcript's segments as text, each with its start time if it has one. With `onseek`, a timed
+segment is a button that seeks there.
+
+Transcript text is whatever was said near a microphone, so it's rendered as text, never as markup.
+-->
 <script lang="ts">
 	import type { TranscriptSegment } from './transcript_types.ts';
 	import { format_transcript_time } from './transcript_helpers.ts';
-
-	/*
-
-	A transcript's segments as text, each with its start time. With `onseek`, a timed
-	segment is a button that seeks there. Transcript text is whatever was said
-	near a microphone — it's rendered as text, never as markup.
-
-	*/
 
 	const {
 		segments,

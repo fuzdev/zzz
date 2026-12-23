@@ -23,11 +23,11 @@
 		windowed = false,
 		children: children_prop
 	}: {
-		/** The collection of items - required */
 		items: Array<T>;
 		/**
-		 * Handle both picking an item or no item.
-		 * Return `false` to prevent closing.
+		 * Called with the picked item. `Picker` ignores the return value. `PickerDialog` stays
+		 * open when a pick returns `false`, and when it's dismissed calls this with `undefined`
+		 * and closes whatever is returned.
 		 */
 		onpick: (item: T | undefined) => boolean | void;
 		filter?: ((item: T) => boolean) | undefined;
@@ -52,7 +52,7 @@
 		 * height. See `SortableList`.
 		 */
 		windowed?: boolean | undefined;
-		/** Called once per rendered item */
+		/** Renders an item. A click picks the item only if this calls `pick`. */
 		children: Snippet<[item: T, pick: (item: T) => void]>;
 	} = $props();
 

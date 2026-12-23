@@ -1,15 +1,14 @@
+<!--
+@component
+
+The edge between a pane and the main area (`Splitter`). It sizes a side pane's width, or the
+panel's height, through `pane_resize`.
+-->
 <script lang="ts">
 	import type { PaneName } from './action_specs.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import Splitter from './Splitter.svelte';
 	import { PANE_SIZES } from './workspace.svelte.ts';
-
-	/*
-
-	The edge between a pane and the main area (`Splitter`): resizes the pane — a side pane's
-	width, the panel's height — ending in one `pane_resize` call.
-
-	*/
 
 	const {
 		pane,
@@ -19,8 +18,8 @@
 	}: {
 		pane: PaneName;
 		/**
-		 * The pane's size as rendered, which a small window can hold under the
-		 * app's — the value a drag and the keys start from.
+		 * The pane's size as rendered, in pixels, which a drag and the keys start from.
+		 * In a small window it can be less than the workspace's size.
 		 */
 		size: number;
 		/** Names the separator, like "resize the sidebar". */

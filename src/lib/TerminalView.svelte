@@ -1,11 +1,13 @@
+<!--
+@component
+
+One view of a terminal cell's process: a `FuzTerminal` fed the cell's output, its keys and replies
+sent back as input, its size the PTY's (`TerminalViewLink`). Unmounting detaches the view, and the
+process keeps running.
+
+The host must give it a definite height, which it fills.
+-->
 <script lang="ts">
-	// One view of a terminal cell's process: a `FuzTerminal` fed the cell's
-	// output, its keys and replies sent back as input, its size the PTY's — see
-	// `TerminalViewLink`. Unmounting detaches the view; the process keeps running.
-	//
-	// The host gives it a definite height (it fills its parent). The emulator
-	// fills `.terminal-box`, which is positioned over `.terminal-screen`, a flex
-	// item stretched in this column, so its box has a size by construction.
 	import { untrack } from 'svelte';
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
 
@@ -26,6 +28,7 @@
 		load_module = load_fuz_terminal_module
 	}: {
 		terminal: Terminal;
+		/** Hands the parent a function that reads the view's screen and scrollback as text. */
 		get_text?: (fn: () => string) => void;
 		/**
 		 * Hands the parent the view's paste: give it a clipboard read started
@@ -33,9 +36,17 @@
 		 * in the view, never thrown.
 		 */
 		get_paste?: (fn: (text: Promise<string>) => Promise<TerminalPasteOutcome>) => void;
-		/** Asks whether to paste text that could inject commands; defaults to `confirm`. */
+		/**
+		 * Asks whether to paste text that could inject commands. `true` pastes it.
+		 *
+		 * @default confirm
+		 */
 		confirm_paste?: (message: string) => boolean;
-		/** The compiled emulator module's loader; defaults to the page's shared one. */
+		/**
+		 * Loads the compiled emulator module. The default shares one across the page.
+		 *
+		 * @default load_fuz_terminal_module
+		 */
 		load_module?: () => Promise<WebAssembly.Module>;
 	} = $props();
 
@@ -43,12 +54,10 @@
 	let link: TerminalViewLink | null = null;
 	let status: FuzTerminalStatus = $state.raw({ kind: 'loading' });
 	let copy_text: string = $state.raw('');
-	/** Why the last paste failed, until the next paste that doesn't fail, or it's dismissed. */
+	// why the last paste failed, until the next paste that doesn't fail, or it's dismissed
 	let paste_notice: string | null = $state.raw(null);
-	/**
-	 * Bumped to remount the emulator — a fresh instance, the cell's history
-	 * replayed into it: "reopen" for a poisoned view, "retry" for a failed one.
-	 */
+	// bumped to remount the emulator — a fresh instance, the cell's history
+	// replayed into it: "reopen" for a poisoned view, "retry" for a failed one
 	let generation = $state(0);
 
 	const get_terminal_text = (): string => view?.get_text() ?? '';
@@ -102,7 +111,6 @@
 	// browser (Tab moves focus on) rather than taking them only to drop them
 	const accepts_input = $derived(terminal.status === 'running' || terminal.status === 'starting');
 
-	/** Move focus to the terminal. */
 	export const focus = (): void => view?.focus();
 
 	const reopen = (): void => {

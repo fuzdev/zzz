@@ -25,18 +25,20 @@
 	}: Omit<SvelteHTMLElements['a'], 'onclick'> & {
 		provider: Provider | null | undefined;
 		/**
-		 * Icon rendered before the label. `SvgData` renders via `Svg`;
-		 * `'logo'` renders the provider's brand logo.
+		 * Icon rendered before the label, `'logo'` for the provider's brand logo.
+		 * `children` replaces the icon and the label, so passing it with an icon logs an
+		 * error in development.
 		 */
 		icon?: SvgData | 'logo' | undefined;
-		/**
-		 * Props forwarded to the rendered icon, `ProviderLogo` or `Svg`.
-		 */
+		/** Props for the rendered icon: `ProviderLogo` for `'logo'`, else `Icon`. */
 		icon_props?: Record<string, any> | undefined;
 		/**
-		 * Which provider field labels the link. Defaults to `'title'`.
+		 * Which provider field labels the link.
+		 *
+		 * @default 'title'
 		 */
 		label?: 'title' | 'name' | undefined;
+		/** Shown without a `provider`, in place of a "missing provider" label. */
 		fallback?: Snippet | undefined;
 	} = $props();
 

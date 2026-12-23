@@ -1,3 +1,13 @@
+<!--
+@component
+
+A terminal tab's body (`EDITOR_TAB_VIEWS.terminal`): the terminal, or word that it isn't running
+here. It takes the focus a tab selection asks for (`Ui.request_element_focus`, by the tab's id).
+
+Switching tabs in its group replays nothing (`keep_mounted`). Showing its group again, or moving
+the terminal between the panel and a tab, mounts a new view, which replays the terminal's buffered
+output.
+-->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 
@@ -5,17 +15,6 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 	import TerminalBodyView from './TerminalBodyView.svelte';
-
-	/*
-
-	A terminal tab's body (`EDITOR_TAB_VIEWS.terminal`): the terminal, its one view while the tab
-	is open, or word that it isn't running here. Kept mounted while another tab of its group is
-	selected (`keep_mounted`), so a tab switch replays nothing — but not while its group isn't
-	shown (another project's workspace, a page outside the workbench): showing it again replays
-	the terminal's buffered output, as a move between the panel and a tab does. Takes the focus a tab
-	selection asks for (`Ui.request_element_focus`, by the tab's id).
-
-	*/
 
 	const { tab, address }: { tab: EditorTab; address: TerminalTabAddress } = $props();
 

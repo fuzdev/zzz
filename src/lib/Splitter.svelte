@@ -1,16 +1,19 @@
+<!--
+@component
+
+An edge between two areas, such as a pane and the main area, or two editor groups. Dragging it
+resizes one of them, by its width or its height.
+
+With the focus, the arrow keys along that axis move it, Shift for a bigger step, and Home and End
+go to `min` and `max`. A double click restores `initial`.
+
+A drag calls `onresize` only as it ends, so an intent behind it is recorded once and not on every
+pointer move.
+-->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
 	import { clamp } from '@fuzdev/fuz_util/maths.ts';
-	/*
-
-	An edge between two areas — a pane and the main area, two editor groups: drag it, or focus it
-	and press the arrow keys, to resize the area it sizes — a width, left and right; a height, up
-	and down. A drag previews its size through `onpreview` and ends in one `onresize` call, so an
-	intent behind it is recorded once, not every pointer move. A double click restores the
-	initial size.
-
-	*/
 
 	const {
 		size,
@@ -24,9 +27,8 @@
 		onresize
 	}: {
 		/**
-		 * The area's size as rendered, in pixels — the value a drag and the keys
-		 * start from. It may follow a drag's preview, so a drag's end compares
-		 * with where it started.
+		 * The area's size as rendered, in pixels, which a drag and the keys start from. It may
+		 * follow a drag's preview.
 		 */
 		size: number;
 		min: number;
@@ -41,7 +43,10 @@
 		label: string;
 		/** A drag's size as it moves, then `null` when it ends or is cancelled. */
 		onpreview: (size: number | null) => void;
-		/** The size a drag ended at, a key moved to, or a double click restored — unclamped past the keys' bounds. */
+		/**
+		 * The size a drag ended at, a key moved to, or a double click restored, rounded and then clamped
+		 * to `min` and `max`. Not called for a drag that is cancelled or ends at the size it started at.
+		 */
 		onresize: (size: number) => void;
 	} = $props();
 
@@ -51,7 +56,7 @@
 	const KEY_STEP = 16;
 	const KEY_STEP_LARGE = 64;
 
-	/** The drag under way: not reactive, the preview carries what renders. */
+	// the drag under way: not reactive, the preview carries what renders
 	let drag: { pointer_id: number; start: number; start_size: number; size: number } | null = null;
 
 	const to_position = (e: PointerEvent): number => (resizes_height ? e.clientY : e.clientX);

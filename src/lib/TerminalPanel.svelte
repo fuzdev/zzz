@@ -1,3 +1,15 @@
+<!--
+@component
+
+The panel's terminals: a toolbar over the shown terminal (`Terminals.active`), with the list to
+pick it from (`Terminals.listed`) beside it.
+
+Every terminal in the panel (`Terminals.in_panel`) keeps its view mounted: the hidden ones, other
+projects', and all of them while the panel is hidden. So showing one replays nothing, since its
+emulator kept parsing. One in an editor tab isn't here, since a terminal has one view.
+
+The panel answers `Terminals.focus_requests` by focusing the shown terminal.
+-->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import PopoverButton from '@fuzdev/fuz_ui/PopoverButton.svelte';
@@ -12,21 +24,6 @@
 	import { TERMINAL_PANEL_ATTRIBUTE, format_terminal_status } from './terminal_panel.ts';
 	import { create_pane_focus } from './pane_focus.svelte.ts';
 
-	/*
-
-	The panel's terminals (`Dashboard` places it in the frame's panel row): the shown one, with
-	the list of the window's project's (`Terminals.listed`) beside it, under a toolbar — a new terminal, the presets, a restart of
-	the shown one, and the panel's hide.
-
-	Every terminal's view stays mounted, the hidden ones, other projects', and the hidden panel's
-	too (`Dashboard` keeps its box sized), so showing one replays nothing: its emulator kept
-	parsing. A terminal in an editor tab isn't here (`Terminals.in_panel`): that's its one view.
-
-	The panel answers `Terminals.focus_requests` by focusing the shown terminal. When the panel
-	hides with the focus in it, the focus goes back to where it came from (`create_pane_focus`).
-
-	*/
-
 	const app = frontend_context.get();
 	const { terminals, terminal_presets } = app;
 
@@ -36,7 +33,7 @@
 	);
 	const hide_title = 'hide the panel' + to_keymap_title_suffix('panel_toggle');
 
-	/** Each terminal's view, to focus — `bind:this` targets, not reactive. */
+	// each terminal's view, to focus — `bind:this` targets, not reactive
 	const views: Record<Uuid, TerminalBodyView | null | undefined> = {};
 
 	// a request made before the panel mounted is not for it

@@ -1,3 +1,10 @@
+<!--
+@component
+
+A terminal tab's context menu (`EDITOR_TAB_VIEWS.terminal`): the tab's close entry, and the
+terminal's own while it exists here. Closing the tab sends the terminal back to the panel.
+Removing a running terminal closes it first.
+-->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Contextmenu from '@fuzdev/fuz_ui/Contextmenu.svelte';
@@ -9,12 +16,6 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import EditorTabCloseContextmenu from './EditorTabCloseContextmenu.svelte';
 
-	/**
-	 * A terminal tab's context menu (`EDITOR_TAB_VIEWS.terminal`) — closing
-	 * the tab, which sends the terminal back to the panel, then the
-	 * terminal's own: the move to the panel, a restart, and the close and
-	 * remove that ends it.
-	 */
 	const {
 		tab,
 		address,

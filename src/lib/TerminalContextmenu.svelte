@@ -17,13 +17,21 @@
 		move_label,
 		children
 	}: {
+		/**
+		 * The view's text for "copy output" (`TerminalView`'s `get_text`), or `null` to leave
+		 * the entry out.
+		 */
 		get_terminal_text: Thunk<string> | null;
 		/**
 		 * The view's paste (`TerminalView`'s `get_paste`), or `null` while the
 		 * terminal takes no input, which disables the entry.
 		 */
 		paste: ((text: Promise<string>) => unknown) | null;
-		/** Reads the clipboard's text; defaults to `read_clipboard_text`. */
+		/**
+		 * Reads the clipboard's text.
+		 *
+		 * @default read_clipboard_text
+		 */
 		read_clipboard?: () => Promise<string>;
 		display_command: string;
 		/** Moves the terminal to its other place (`terminal_move`), named by `move_label`. */

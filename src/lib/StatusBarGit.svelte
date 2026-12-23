@@ -1,3 +1,10 @@
+<!--
+@component
+
+The status bar's git item: the branch and state of the active project's repo, a checkout's or a
+registry's focused entry (`select_project_repo`). It polls that repo alone, while shown and the
+browser tab is visible. A click reads it again.
+-->
 <script lang="ts">
 	import { untrack } from 'svelte';
 
@@ -9,14 +16,6 @@
 		to_project_repo_status,
 		type ProjectRepo
 	} from './repo_status_poll.svelte.ts';
-
-	/*
-
-	The status bar's git item: the branch and state of the active project's repo — a checkout's,
-	or a registry's focused entry (`select_project_repo`) — polled alone while shown and the tab
-	visible. A click reads it again.
-
-	*/
 
 	const {
 		root,

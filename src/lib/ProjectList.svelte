@@ -1,15 +1,14 @@
+<!--
+@component
+
+The status bar's project switcher: the open projects, each a button that makes it the active one,
+and a link to the projects view in the sidebar.
+-->
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_view_href } from './location.ts';
 	import { PROJECT_DEGRADED_NOTICE } from './project_helpers.ts';
 	import { create_sidebar_link_onclick } from './nav.ts';
-
-	/*
-
-	The open projects, each a button that makes it the active one, and a link to the projects
-	view in the sidebar — the status bar's project switcher.
-
-	*/
 
 	const {
 		onpick

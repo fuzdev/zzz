@@ -22,7 +22,7 @@
 
 	const recent_intents = $derived(app.recent_intents);
 
-	/** Newest first. */
+	// newest first
 	const shown = $derived(recent_intents.entries.slice(-limit).reverse());
 </script>
 

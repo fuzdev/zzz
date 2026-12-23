@@ -1,3 +1,10 @@
+<!--
+@component
+
+The sidebar's projects view. Its field opens the project of a file or folder, and an indexed file
+in a tab too. Below are the open projects, each to make active or close, and a registry's entries,
+the present ones to focus or unfocus.
+-->
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_home_path } from './diskfile_helpers.ts';
@@ -12,14 +19,6 @@
 	import { icon_delete, icon_project } from '@fuzdev/fuz_ui/icons.ts';
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import ProjectRegistryEntries from './ProjectRegistryEntries.svelte';
-
-	/*
-
-	The projects view, in the sidebar: open a file or folder — its project, and a file in a tab — and
-	the open projects, each to make active or close, a registry's with its entries to focus or
-	unfocus.
-
-	*/
 
 	const app = frontend_context.get();
 

@@ -19,9 +19,14 @@
 		children: children_prop
 	}: {
 		show: boolean;
+		/**
+		 * Called with the picked model, where returning `false` keeps the dialog open, or with
+		 * `undefined` when the dialog is dismissed.
+		 */
 		onpick: (model: Model | undefined) => boolean | void;
 		filter?: ((model: Model) => boolean) | undefined;
 		dialog_props?: OmitStrict<ComponentProps<typeof Dialog>, 'children'> | undefined;
+		/** Rendered in every model's row, before its button. */
 		children?: Snippet | undefined;
 	} = $props();
 </script>

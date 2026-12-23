@@ -12,8 +12,8 @@ through are ./files.md § File bytes.
 `Recorder` (`recorder.svelte.ts`) is an app-level cell that records the
 microphone to a file on disk. Being app-level, a recording carries on across
 route changes; `RecorderIndicator` in the status bar shows it — status,
-duration, pause and stop — on every workbench page while the microphone may
-be open.
+duration, pause and stop — on every workbench page until the recording is
+saved.
 
 Two places record, over the same `Recorder`: the explorer's record button
 (beside new file and new folder; disabled without an open project) records

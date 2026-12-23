@@ -1,3 +1,10 @@
+<!--
+@component
+
+The status bar's recorder item. It shows while a recording is starting, under way, or being saved,
+with the controls to pause and stop. Afterward it shows what went wrong, if anything did, until
+that's dismissed or another recording starts.
+-->
 <script lang="ts">
 	import { icon_close, icon_pause, icon_stop } from '@fuzdev/fuz_ui/icons.ts';
 
@@ -6,13 +13,6 @@
 	import { icon_record } from './media_icons.ts';
 	import type { Recorder } from './recorder.svelte.ts';
 	import { format_recording_duration } from './recording_helpers.ts';
-
-	/*
-
-	The status bar's recorder item: says the microphone is live, with the controls to pause and
-	stop — and afterward, why a recording failed.
-
-	*/
 
 	const {
 		recorder

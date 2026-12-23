@@ -1,16 +1,13 @@
+<!--
+@component
+
+A source editor: fuz_code's `CodeTextarea`, with the focus and the caret handled for its parent.
+The save shortcut, stats, clear / restore, and paste are `ContentEditor`'s.
+-->
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import CodeTextarea from '@fuzdev/fuz_code/CodeTextarea.svelte';
 	import { clamp } from '@fuzdev/fuz_util/maths.ts';
-
-	/**
-	 * A basic source editor: fuz_code's `CodeTextarea`, a textarea highlighted
-	 * as `lang`, plus the editors' save shortcut and focus handling. The
-	 * primitive richer editing builds on — stats, clear / restore, and paste
-	 * stay `ContentEditor`'s.
-	 *
-	 * @module
-	 */
 
 	let {
 		value = $bindable(),
@@ -23,7 +20,10 @@
 		attrs,
 		wrapper_attrs
 	}: {
-		/** The source text. */
+		/**
+		 * Pass `\r\n` line breaks as `\n` (`to_textarea_value`): the caret's offsets, in `oncaret` and
+		 * `place_caret`, count each as one character.
+		 */
 		value: string;
 		/**
 		 * The fuz_code language to highlight as — a language registered on
@@ -37,9 +37,9 @@
 		focus_key?: string | number | null | undefined;
 		pending_element_to_focus_key?: string | number | null | undefined;
 		/**
-		 * Called with the caret's offset into `value` as it moves — typing,
-		 * clicks, keys, selecting (the moving end of a selection) — and with
-		 * `null` when the textarea goes away.
+		 * Called with the caret's offset into `value` as it moves: typing, clicks, keys,
+		 * selecting (the moving end of a selection). When the textarea goes away it's called
+		 * with `null`, if an offset was ever reported.
 		 */
 		oncaret?: ((offset: number | null) => void) | undefined;
 		/** Attributes for the `<textarea>`. */
@@ -50,17 +50,13 @@
 
 	let textarea_el: HTMLTextAreaElement | undefined = $state.raw();
 
-	/**
-	 * Focus the textarea element - exposed for parent components.
-	 */
 	export const focus = (): void => {
 		textarea_el?.focus();
 	};
 
 	/**
 	 * Focus the textarea with the caret at `offset` (clamped to the source),
-	 * scrolled to its top row (as near as the scroll range allows) - exposed for
-	 * parent components, like an outline.
+	 * scrolled to its top row (as near as the scroll range allows).
 	 */
 	export const place_caret = (offset: number): void => {
 		const el = textarea_el;
@@ -75,16 +71,15 @@
 		emit_caret(el);
 	};
 
-	/** The textarea, the element that scrolls - exposed for parent components. */
+	/** The textarea, the element that scrolls. */
 	export const get_scroll_element = (): HTMLTextAreaElement | undefined => textarea_el;
 
 	let measure_range: Range | undefined;
 
 	/**
-	 * The content y of the line holding the character at `offset` (clamped to
-	 * the source) — its top and bottom, where a `scrollTop` of `top` puts the
-	 * line at the textarea's top edge — or `null` when it can't be measured
-	 * (no layout) - exposed for parent components, like scroll sync.
+	 * The top and bottom of the character at `offset` (clamped to the source), in pixels from
+	 * the top of the scrolled content: a `scrollTop` of `top` puts it at the textarea's top
+	 * edge. `null` when it can't be measured, such as without layout.
 	 */
 	export const measure_offset = (offset: number): { top: number; bottom: number } | null => {
 		const el = textarea_el;

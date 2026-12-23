@@ -1,13 +1,12 @@
+<!--
+@component
+
+The status bar's connection item: the socket's state. When the server closed this connection as
+the account's oldest over the limit (`Socket.superseded`), which never reopens on its own, it adds
+a button to reconnect.
+-->
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
-
-	/*
-
-	The status bar's connection item: the socket's state, and — when the server closed this
-	connection as the account's oldest over the limit (`superseded`, never reopened on its own) —
-	a button to reconnect.
-
-	*/
 
 	const app = frontend_context.get();
 

@@ -35,6 +35,10 @@
 		filter?: ((item: T) => boolean) | undefined;
 		exclude_ids?: Array<string> | undefined;
 		sorters?: Array<Sorter<T>> | undefined;
+		/**
+		 * The `key` of the sorter that starts active, the first sorter when it names none.
+		 * Read only when the component is created.
+		 */
 		sort_key_default?: string | undefined;
 		show_sort_controls?: boolean | undefined;
 		no_items?: Snippet | string | undefined;
@@ -45,12 +49,11 @@
 		 * which is measured from the rendered rows. Rows scrolled out of range
 		 * unmount, taking their DOM state (like focus) with them.
 		 *
-		 * The nearest ancestor whose computed `overflow-y` is `auto` or `scroll`
-		 * (see `find_scroll_container`) must be the one that scrolls the list, with
-		 * a constrained height — or have none, so the page scrolls it. An ancestor
-		 * that only scrolls horizontally, or grows to fit the list, is still picked;
-		 * the visible area is clipped to the window, so such a list renders the
-		 * rows on screen, not all of them, but can over-render and waste work.
+		 * The ancestor `find_scroll_container` picks must be the one that scrolls
+		 * the list, with a constrained height — or there must be none, so the page
+		 * scrolls it. A nearer ancestor that only scrolls horizontally, or grows to
+		 * fit the list, is picked too: rows out of view can render, and `listbox` can't
+		 * scroll its active option into view.
 		 */
 		windowed?: boolean | undefined;
 		/** Extra rows rendered above and below the visible ones when `windowed`. */
@@ -62,15 +65,13 @@
 		 * Makes the list a listbox whose active option a combobox names by
 		 * `aria-activedescendant` (`Picker`'s filter input): the list gets
 		 * `id` (`to_sortable_list_option_id` names each option), and the option
-		 * at `active_index` in the shown order is marked and kept scrolled into
-		 * view. `-1` marks none. When `windowed`, an active option scrolled out
-		 * of the window isn't rendered until it's scrolled back, so for that
-		 * moment the combobox names an id that isn't there.
+		 * at `active_index` in the shown order is marked, and scrolled into view
+		 * at first and when the index changes. `-1` marks none. When `windowed`, an active
+		 * option scrolled out of range isn't rendered.
 		 */
 		listbox?: { id: string; label: string; active_index: number } | undefined;
 		/** Called with the items as shown — filtered and sorted — whenever they change. */
 		onitems?: ((items: ReadonlyArray<T>) => void) | undefined;
-		/** Called once per rendered item. */
 		children: Snippet<[item: T]>;
 	} = $props();
 

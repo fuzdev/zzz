@@ -13,6 +13,7 @@
 		filter,
 		heading = 'pick a model'
 	}: {
+		/** Called with the picked model, never `undefined`. The return value is ignored. */
 		onpick: (model: Model | undefined) => boolean | void;
 		items?: Array<Model>;
 		filter?: ((model: Model) => boolean) | undefined;

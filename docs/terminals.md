@@ -51,7 +51,7 @@ panel's, `in_panel`; the panel's list, `listed`, and the shown one,
 (`TerminalPresets`, seeded once with the default presets).
 
 - **The panel** (`TerminalPanel`, in the frame's panel row) shows one
-  terminal beside the list of the window's project's, under a toolbar: a
+  terminal beside the list (`Terminals.listed`), under a toolbar: a
   new terminal, the presets (run, add, delete), a restart of the shown
   one, and the panel's hide. Each terminal's view in the panel
   (`TerminalBodyView`) stays mounted while it's hidden — and while the

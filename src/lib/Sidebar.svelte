@@ -1,3 +1,9 @@
+<!--
+@component
+
+The sidebar, the frame's left pane beside the nav. It shows the view `Workspace.sidebar_view`
+names: the file explorer, the chats, or the projects.
+-->
 <script lang="ts">
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 	import { onMount, untrack } from 'svelte';
@@ -7,13 +13,6 @@
 	import ChatsSidebarView from './ChatsSidebarView.svelte';
 	import ProjectsSidebarView from './ProjectsSidebarView.svelte';
 	import { create_pane_focus } from './pane_focus.svelte.ts';
-
-	/*
-
-	The sidebar, the frame's left pane beside the nav (`Dashboard` places it): the view the rail
-	picked (`Workspace.sidebar_view`) — the file explorer, the chats, or the projects.
-
-	*/
 
 	const app = frontend_context.get();
 	const { capabilities } = app;

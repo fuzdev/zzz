@@ -31,7 +31,7 @@
 	const { diskfile } = $derived(diskfile_part);
 
 	// the file's app-level editing state, shared with its other views — disk changes
-	// reach it while this is unmounted, and the part reads its content from it
+	// reach it while this is unmounted
 	const editor_state = $derived(diskfile ? app.diskfiles.get_editor_state(diskfile) : undefined);
 
 	// loads the content on view — the editing state then keeps it current
@@ -39,7 +39,6 @@
 		if (editor_state) void app.diskfiles.ensure_content(editor_state.diskfile);
 	});
 
-	// Keep track of the content editor for focusing
 	let content_editor: { focus: () => void } | undefined = $state.raw();
 	let conflict_notice: { focus: () => boolean } | undefined = $state.raw();
 

@@ -6,7 +6,6 @@
 	import type { RecentIntent } from './recent_intents.svelte.ts';
 	import { format_datetime, format_time } from './time_helpers.ts';
 
-	/** One recent intent's whole entry, as the actions page shows a selected one. */
 	const {
 		entry
 	}: {

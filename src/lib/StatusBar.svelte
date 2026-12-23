@@ -1,3 +1,9 @@
+<!--
+@component
+
+The status bar, the frame's bottom row. Its jobs count includes the queued ones, and its terminals
+count is of the running ones in `Terminals.listed`.
+-->
 <script lang="ts">
 	import PopoverButton from '@fuzdev/fuz_ui/PopoverButton.svelte';
 	import {
@@ -19,15 +25,6 @@
 	import { create_view_link_onclick } from './nav.ts';
 	import { select_project_repo } from './repo_status_poll.svelte.ts';
 	import type { DiskfilePath } from './diskfile_types.ts';
-
-	/*
-
-	The status bar, the frame's bottom row (`Dashboard` places it): the sidebar's toggle, the project
-	switcher, the active project's git status, running jobs, the recorder while the microphone is
-	live, the connection, the panel's toggle with its running terminals (the project's,
-	`Terminals.listed`), and the auxbar's toggle.
-
-	*/
 
 	const app = frontend_context.get();
 
@@ -194,7 +191,7 @@
 	.status-bar :global(.status-bar-item.selectable:not([aria-pressed='true'])) {
 		border-color: transparent;
 	}
-	/* the toggles keep their size, so a narrow window shrinks the items between them instead */
+	/* the toggles and the connection's state keep their size, so a narrow window shrinks the rest */
 	.status-bar :global(.status-bar-fixed) {
 		flex-shrink: 0;
 		min-width: auto;

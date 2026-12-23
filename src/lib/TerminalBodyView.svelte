@@ -1,3 +1,9 @@
+<!--
+@component
+
+One terminal's body, in the panel or an editor tab: its last error over its view, inside its
+context menu. A restart remounts the view, with a fresh emulator for the new process.
+-->
 <script lang="ts">
 	import TerminalContextmenu from './TerminalContextmenu.svelte';
 	import TerminalView from './TerminalView.svelte';
@@ -5,14 +11,6 @@
 	import type { TerminalPasteOutcome } from './terminal_paste.ts';
 	import type { TerminalPlace } from './action_specs.ts';
 	import { frontend_context } from './frontend.svelte.ts';
-
-	/*
-
-	One terminal's body, in the panel or an editor tab: its last error over its view, inside its
-	contextmenu (paste, copy, and the move to the other place). A restart remounts the view, a
-	fresh emulator for the new process.
-
-	*/
 
 	const {
 		terminal,
@@ -31,7 +29,6 @@
 
 	const accepts_input = $derived(terminal.status === 'running' || terminal.status === 'starting');
 
-	/** Move focus to the terminal. */
 	export const focus = (): void => view?.focus();
 </script>
 

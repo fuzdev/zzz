@@ -21,8 +21,9 @@
 	}: Omit<SvelteHTMLElements['a'], 'onclick'> & {
 		model: Model;
 		/**
-		 * Icon rendered before the model name. `SvgData` renders via `Svg`;
-		 * `'logo'` renders the provider's brand logo.
+		 * Icon rendered before the model name, `'logo'` for the provider's brand logo.
+		 * `children` replaces the icon and the name, so passing it with an icon logs an
+		 * error in development.
 		 */
 		icon?: SvgData | 'logo' | undefined;
 	} = $props();

@@ -118,12 +118,15 @@ The status bar holds, left to right:
 - the sidebar's toggle
 - the project switcher (the active project, its popover the open projects,
   `ProjectList`)
+- the notice about the URL's project, when the window didn't switch to it
+  (`Projects.url_notice`)
 - the active project's git status (`StatusBarGit` — a checkout's, or a
   registry's focused entry, polled alone through `project_status`'s `key`
   while shown and the tab visible, so a big registry's other entries cost
   nothing, a click reading it again)
-- the running jobs
-- the recorder while the microphone may be open (`RecorderIndicator`)
+- the count of unfinished jobs, queued or running
+- the recorder, from a recording's start until it's saved, then what went
+  wrong, if anything did (`RecorderIndicator`)
 - the connection (`StatusBarConnection`, with a reconnect button once the
   server closed this socket as the account's oldest over the limit, which
   never reopens on its own)
@@ -138,8 +141,8 @@ Each pane shows and hides by its intent (`nav_toggle`, `sidebar_toggle`,
 separator a drag or the arrow keys along its axis resize (Shift for a
 bigger step, Home and End to the bounds, a double click back to the
 initial size): a side pane's width, the panel's height. A drag previews
-its size in the component (`PaneSizing`) and ends in one `pane_resize`
-call, so the recent intents hold one entry per resize; the workspace
+its size in the component (`PaneSizing`) and calls `pane_resize` only as it
+ends, so the recent intents hold one entry per resize; the workspace
 clamps each size to `PANE_SIZES`.
 
 The three share one focus model (`create_pane_focus`): showing a pane
