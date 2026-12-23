@@ -42,8 +42,9 @@ import type { GroupFocusInput } from './action_specs.ts';
 /**
  * A key and its modifiers. A letter or a `code` chord matches Shift exactly;
  * a symbol's Shift is part of the character it types (`~`), so it's not
- * checked, and neither are the Ctrl and Alt an AltGr key reports on some
- * systems for a symbol typed through it.
+ * checked. A symbol typed through AltGr is its Ctrl chord when the event
+ * reports Ctrl without Alt, and otherwise its bare chord, since some systems
+ * report AltGr itself as Ctrl+Alt.
  */
 export interface KeyChord {
 	/**
@@ -110,9 +111,7 @@ const to_group_focus_binding = (n: number): KeymapBinding => ({
 
 /**
  * The keymap, first match wins. Ctrl+Space is an input method switch on
- * some systems, so Ctrl+K comes first. Ctrl+backtick follows the bare
- * backtick, so a backtick typed with AltGr (which some systems report with
- * Ctrl) is the bare one — and in a terminal, the program's.
+ * some systems, so Ctrl+K comes first.
  */
 export const KEYMAP: ReadonlyArray<KeymapBinding> = [
 	{
@@ -215,7 +214,12 @@ export const matches_key_chord = (event: KeyChordEvent, chord: KeyChord): boolea
 	}
 	// a symbol: AltGr, which some systems report as Ctrl+Alt, types it rather than modifying it
 	const altgr = event.getModifierState?.('AltGraph') ?? false;
-	if (!altgr && (event.ctrlKey !== !!chord.ctrl || event.altKey !== !!chord.alt)) return false;
+	if (altgr) {
+		// a Ctrl reported without Alt is one held with it
+		if (chord.alt || (event.ctrlKey && !event.altKey) !== !!chord.ctrl) return false;
+	} else if (event.ctrlKey !== !!chord.ctrl || event.altKey !== !!chord.alt) {
+		return false;
+	}
 	return event.key === key;
 };
 

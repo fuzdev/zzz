@@ -291,6 +291,29 @@ describe('handle_keymap_keydown', () => {
 		const event = altgr(new KeyboardEvent('keydown', { key: '`', ctrlKey: true, altKey: true }));
 		assert.strictEqual(find_keymap_binding(event)?.method, 'nav_toggle');
 		assert.isFalse(is_terminal_yield_key(event));
+		// with Ctrl held it's the Ctrl chord, which a terminal yields
+		const held = altgr(new KeyboardEvent('keydown', { key: '`', ctrlKey: true }));
+		assert.strictEqual(find_keymap_binding(held)?.method, 'terminal_toggle');
+		assert.isTrue(is_terminal_yield_key(held));
+		const tilde = altgr(new KeyboardEvent('keydown', { key: '~', ctrlKey: true }));
+		assert.isUndefined(find_keymap_binding(tilde), 'Ctrl+~ is no chord');
+	});
+
+	test('a backslash typed through AltGr is typed, and Ctrl held with AltGr splits', () => {
+		const event = (init: KeyboardEventInit): KeyboardEvent => {
+			const e = new KeyboardEvent('keydown', { key: '\\', ...init });
+			Object.defineProperty(e, 'getModifierState', {
+				value: (state: string) => state === 'AltGraph'
+			});
+			return e;
+		};
+		assert.isUndefined(find_keymap_binding(event({})), 'AltGr alone');
+		assert.isUndefined(
+			find_keymap_binding(event({ ctrlKey: true, altKey: true })),
+			'AltGr reported as Ctrl+Alt'
+		);
+		// where AltGr isn't reported as Ctrl+Alt, a Ctrl on its own is one held
+		assert.strictEqual(find_keymap_binding(event({ ctrlKey: true }))?.method, 'group_split');
 	});
 
 	test('a text field keeps its keys', () => {

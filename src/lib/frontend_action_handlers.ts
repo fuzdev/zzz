@@ -345,9 +345,15 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 			const { terminals } = frontend;
 			const terminal = terminals.items.get(input.id);
 			if (!terminal) return { found: false };
+			const { terminal_id } = terminal;
 			await terminals.restart(terminal);
-			// a close that failed leaves the old process running; a spawn that failed is recorded
-			if (terminal.status === 'failed' || terminal.error_message !== null) {
+			// a close that failed leaves the old process running; a spawn that failed is recorded —
+			// an error on a new process (input dropped while it started) isn't the restart's
+			const close_failed =
+				terminal.status === 'running' &&
+				terminal.terminal_id === terminal_id &&
+				terminal.error_message !== null;
+			if (terminal.status === 'failed' || close_failed) {
 				throw new ThrownJsonrpcError(
 					JSONRPC_ERROR_CODES.internal_error,
 					terminal.error_message ?? 'the terminal did not restart'

@@ -7,6 +7,7 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { TERMINAL_PANEL_ATTRIBUTE } from '#lib/terminal_panel.ts';
 import { TERMINAL_DISPLAY_TEXT_MAX_LENGTH } from '#lib/action_specs.ts';
+import { TERMINAL_INPUT_PENDING_MAX_LENGTH } from '#lib/terminal_helpers.ts';
 
 import { calls_of, stub_terminal_api, type StubbedTerminalCall } from './terminal_test_helpers.ts';
 import { flush } from './test_helpers.ts';
@@ -517,6 +518,18 @@ describe('the panel intents', () => {
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { found: true });
 		assert.strictEqual(terminal.status, 'running');
+	});
+
+	test('a restart that worked isn’t an error when input typed while it started was dropped', async () => {
+		const terminal = app.terminals.add({ command: 'ls', status: 'exited' });
+		const restarting = app.intents.terminal_restart({ id: terminal.id });
+		terminal.send_input('x'.repeat(TERMINAL_INPUT_PENDING_MAX_LENGTH + 1));
+		last_call('terminal_create').resolve(result_ok({ terminal_id: create_uuid() }));
+		const result = await restarting;
+		assert.include(terminal.error_message, 'input dropped');
+		assert.strictEqual(terminal.status, 'running');
+		assert.ok(result.ok);
+		assert.deepEqual(result.value, { found: true });
 	});
 
 	test('terminal_toggle shows the shown terminal, or opens one, and hides the panel when asked', () => {
