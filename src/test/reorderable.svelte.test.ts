@@ -161,6 +161,23 @@ describe('Reorderable', () => {
 			assert.strictEqual(list.dataset.reorderable_list_id, reorderable.id);
 		});
 
+		test('the direction option holds over the detected layout, and a list param over both', () => {
+			list.style.display = 'flex'; // detected as horizontal
+			document.body.append(list);
+			reorderable = new Reorderable({ direction: 'vertical' });
+
+			attach_list(reorderable, list, { onreorder: mock_callback, direction: 'horizontal' })();
+			assert.strictEqual(reorderable.direction, 'horizontal');
+
+			cleanup_fn = attach_list(reorderable, list, { onreorder: mock_callback });
+			assert.strictEqual(reorderable.direction, 'vertical');
+
+			const detected = new Reorderable();
+			attach_list(detected, list, { onreorder: mock_callback })();
+			assert.strictEqual(detected.direction, 'horizontal');
+			list.remove();
+		});
+
 		test('re-attachment changes callbacks', () => {
 			const mock_callback2 = vi.fn();
 			const cleanup1 = attach_list(reorderable, list, { onreorder: mock_callback });

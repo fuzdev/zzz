@@ -278,11 +278,11 @@ describe('Socket', () => {
 			assert.strictEqual(socket.reconnect_delay_max, 20_000);
 		});
 
-		test('empty, null, and NaN writes keep the current value', () => {
+		test('empty, blank, null, and NaN writes keep the current value', () => {
 			const socket = new Socket({ app });
 			socket.heartbeat_interval = 45_000;
 			socket.reconnect_delay = 2500;
-			for (const bad of ['', null, undefined, NaN, 'abc', Infinity]) {
+			for (const bad of ['', ' ', '\t', null, undefined, NaN, 'abc', Infinity, []]) {
 				socket.heartbeat_interval = bad as unknown as number;
 				socket.reconnect_delay = bad as unknown as number;
 				socket.reconnect_delay_max = bad as unknown as number;

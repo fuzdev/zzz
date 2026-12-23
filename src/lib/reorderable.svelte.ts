@@ -94,6 +94,7 @@ export class Reorderable implements ReorderableStyleOptions {
 	active_indicator_item_id: ReorderableItemId | null = null;
 	current_indicator: ReorderableDropPosition = 'none';
 	direction: ReorderableDirection = 'vertical';
+	readonly #direction_option: ReorderableDirection | undefined;
 
 	readonly id: ReorderableId = `r${create_client_id()}`;
 
@@ -157,6 +158,7 @@ export class Reorderable implements ReorderableStyleOptions {
 		this.drag_over_left_class = drag_over_left_class;
 		this.drag_over_right_class = drag_over_right_class;
 		this.invalid_drop_class = invalid_drop_class;
+		this.#direction_option = direction;
 		if (direction) this.direction = direction;
 	}
 
@@ -431,8 +433,9 @@ export class Reorderable implements ReorderableStyleOptions {
 				this.initialized = false;
 			}
 
-			if (params.direction) {
-				this.direction = params.direction;
+			const direction = params.direction ?? this.#direction_option;
+			if (direction) {
+				this.direction = direction;
 			} else if (!this.initialized) {
 				this.direction = detect_reorderable_direction(node);
 			}

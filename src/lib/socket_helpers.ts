@@ -31,7 +31,8 @@ export const RECONNECT_DELAY_BOUNDS: MsSettingBounds = { min: 100, max: 300_000 
  * @returns the clamped value, or `null` when `value` isn't a finite number (the caller keeps the current one)
  */
 export const to_bounded_ms = (value: unknown, bounds: MsSettingBounds): number | null => {
-	if (value === null || value === '' || typeof value === 'boolean') return null;
+	// `Number` reads a blank string, `null`, a boolean, and `[]` as numbers
+	if (typeof value === 'string' ? !value.trim() : typeof value !== 'number') return null;
 	const n = Number(value);
 	if (!Number.isFinite(n)) return null;
 	return Math.min(bounds.max, Math.max(bounds.min, Math.round(n)));
