@@ -57,7 +57,9 @@
 
 	/** Ends a compare whose base is what the editor holds, then calls `onresolve`. */
 	const resolve = (): void => {
-		if (tab?.comparing && tab.compare_base_content === editor_state.current_content) {
+		// not `tab.compare_base_content`, whose disk version is stale until an overwrite is read back
+		const base = tab?.compare_base_entry?.content ?? editor_state.last_seen_disk_content;
+		if (tab?.comparing && base === editor_state.current_content) {
 			app.intents.file_compare_set({ tab: tab.address, group: tab.group.id, base: null });
 			flushSync();
 		}

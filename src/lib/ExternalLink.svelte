@@ -68,7 +68,7 @@
 			{:else if known_logo}
 				<Svg data={known_logo} size="var(--font_size_xs)" fill="var(--palette_i_50)" inline />
 			{:else}
-				<Icon data={external_icon} />
+				<Icon data={external_icon} label="external link" />
 			{/if}
 		{/snippet}
 	</ExternalLinkIcon>

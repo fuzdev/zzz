@@ -26,14 +26,15 @@
 	let input_el: HTMLInputElement | undefined = $state.raw();
 	let span_el: HTMLSpanElement | undefined = $state.raw();
 
-	export const save = async (): Promise<void> => {
-		const trimmed = edited_value.trim(); // TODO parse with an optional schema
-		if (!trimmed) {
-			is_editing = false;
-			return;
-		}
-		value = trimmed;
+	/** Ends the edit, keeping the trimmed text unless it's blank. */
+	const commit = (): void => {
 		is_editing = false;
+		const trimmed = edited_value.trim(); // TODO parse with an optional schema
+		if (trimmed) value = trimmed;
+	};
+
+	export const save = async (): Promise<void> => {
+		commit();
 		await finalize_editing();
 	};
 
@@ -61,7 +62,14 @@
 		{...input_attrs}
 		bind:this={input_el}
 		bind:value={edited_value}
-		onblur={save}
+		onblur={() => {
+			commit();
+			// once the focus has moved, take it back only if nothing has it, as when the window lost it
+			setTimeout(() => {
+				const { activeElement } = document;
+				if (!activeElement || activeElement === document.body) span_el?.focus();
+			});
+		}}
 		onkeydown={async (event) => {
 			const { key } = event;
 			if (key === 'Enter' || key === 'F2') {

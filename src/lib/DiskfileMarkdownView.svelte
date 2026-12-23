@@ -185,10 +185,10 @@
 		if (link) reveal(link.start, () => preview?.reveal_link(index, { focus: mode === 'preview' }));
 	};
 
-	// a link from another file named a heading here - reveal it once this file shows
+	// a link from another file named a heading here - reveal it once this file shows its content
 	$effect(() => {
 		const fragment = editor_state.markdown_pending_fragment;
-		if (!fragment) return;
+		if (!fragment || editor_state.content_loading) return;
 		editor_state.markdown_pending_fragment = null;
 		const index = headings.findIndex((heading) => heading.id === fragment);
 		if (index === -1) return;

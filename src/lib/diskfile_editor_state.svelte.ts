@@ -200,8 +200,8 @@ export class DiskfileEditorState {
 	save_error: string | null = $state.raw(null);
 
 	/**
-	 * The id of a heading the markdown view reveals once it shows this file,
-	 * then clears — set by following a link with a `#fragment` here from
+	 * The id of a heading the markdown view reveals once it shows this
+	 * file's content, then clears — set by following a link with a `#fragment` here from
 	 * another file (`Diskfiles.open_path`).
 	 */
 	markdown_pending_fragment: string | null = $state.raw(null);
@@ -1138,10 +1138,12 @@ export class DiskfileEditorState {
 
 	/**
 	 * Resets what the editor shows when the file's last tab closes, so reopening
-	 * it shows the draft if there is one, else the disk content.
+	 * it shows the draft if there is one, else the disk content. Also drops a
+	 * heading still waiting to be revealed (`markdown_pending_fragment`).
 	 */
 	reset_view(): void {
 		this.#show_disk = false;
+		this.markdown_pending_fragment = null;
 		const { draft } = this;
 		const held = this.#held_content;
 		if (draft) {

@@ -508,7 +508,8 @@ notice) and the save button write nothing, and a notice offers:
   is picked from the history, or when the file is deleted on disk (so its
   return shows the draft), and isn't offered while the file is gone.
 - a **compare** toggle — the diff from the disk version to yours in place
-  of the editor (§ Compare); keeping the disk version ends it.
+  of the editor (§ Compare); settling it in the notice ends it when it
+  leaves nothing to show.
 
 A disk change equal to the draft settles the conflict, the content of our
 own save in flight landing on disk (our broadcast, with typing continuing
@@ -684,8 +685,8 @@ index carries no type):
 
 - audio — the player (`DiskfileAudioView`, ./media.md § Playing audio)
 - a raster image — `DiskfileImageView`: the image from the byte route, fit
-  to the view or at its own size, its text never read (the extensions the
-  route serves as images, never SVG)
+  to the view or at its own size (the extensions the route serves as
+  images, never SVG)
 - a transcript sidecar — `DiskfileTranscriptView` (./media.md
   § Transcription)
 - markdown (`.md`, `.markdown`) — `DiskfileMarkdownView` (§ The markdown
@@ -746,15 +747,15 @@ the content being edited, unified or split (`Workspace.diff_split`, the
 `file_compare_set` intent — from the actions in the details, the conflict
 notice, or the palette — and its base is kept by the tab
 (`EditorTab.compare_base`): a newly opened tab of the file shows the
-editor, a split or a reopened closed tab its compare again, and keeping
-the disk version in a conflict ends it when it leaves the compare nothing
-to show (a compare from a history entry with other text stays). The editor
-stays mounted beneath it, hidden, so its undo survives. However a compare
-stops — the diff's close, a compare toggle, the palette, a settled conflict —
-the view's shown pane takes the focus back, as a mode switch's does, when the
-focus was in the view or nowhere (`return_focus_on_compare_stop`); a focus
-elsewhere stays. The diff is computed
-in the browser; above `DISKFILE_COMPARE_FOLD_MAX_LENGTH` a diff leaves its
+editor, a split or a reopened closed tab its compare again, and settling
+a conflict in its notice ends it when it leaves the compare nothing to
+show (a compare from a history entry with other text stays). An editor
+the view's mode shows stays mounted beneath it, hidden, so its undo survives.
+However a compare stops — the diff's close, a compare toggle, the palette,
+a settled conflict — the view's shown pane takes the focus back, as a mode
+switch's does, when the focus was in the view or nowhere
+(`return_focus_on_compare_stop`); a focus elsewhere stays. The diff is
+computed in the browser; above `DISKFILE_COMPARE_FOLD_MAX_LENGTH` a diff leaves its
 unchanged regions out rather than folding them, which would still render
 every line, and isn't highlighted. A base with CRLF or CR line endings is
 compared as LF, as the editor reads it, with a note saying whether saving
@@ -845,7 +846,7 @@ split, three things track the editor:
   way a repository host reads it), with any query dropped and the fragment
   kept. A link to an indexed file opens it in the preview tab — a middle-
   or Ctrl/Cmd-click in a kept tab instead — and a fragment on a markdown
-  file reveals that heading once its view shows
+  file reveals that heading once its content shows
   (`markdown_pending_fragment` on the target's `DiskfileEditorState`). A
   link to a folder opens the folder's README if the index has one.
 - **Broken** — a link the file index says is missing, inside a root it
@@ -1007,9 +1008,10 @@ ignored name, such as a folder `node_modules` on the way under fixed names,
 or a `.zzz-tmp-` name; under a focused git root a path git ignores or a repo
 of its own) is created but never shows, so a note says why — the name it
 skips, the path git ignores, or the repo — kept in view at the top of the
-tree until it's dismissed, the next key in the tree, or the next create —
-not a click, which would shift the rows under a double click — and a file
-there isn't waited for. Any file this client creates
+tree until it's dismissed, the next key in the tree, or the next create,
+rename, or repo focus or unfocus — not a click on a file or folder, which
+would shift the rows under a double click — and a file there isn't waited
+for. Any file this client creates
 (`Diskfiles.create_file_at`) is revealed the same way, an audio or
 transcript view's "edit a copy" included.
 

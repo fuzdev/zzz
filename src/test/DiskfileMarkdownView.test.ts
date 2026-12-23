@@ -17,6 +17,7 @@ import { to_file_tab_address } from '#lib/tab_address.ts';
 
 import { to_visible_text } from './test_helpers.ts';
 import {
+	flush_reads,
 	install_fake_disk,
 	open_file_tab,
 	with_file_tab,
@@ -537,6 +538,41 @@ describe('DiskfileMarkdownView outline and links', () => {
 		assert.deepEqual(scrolls, ['H2']);
 		const textarea = view.textarea()!;
 		assert.strictEqual(textarea.selectionStart, DOC.indexOf('## Part Two'));
+	});
+
+	test("a link's heading waits for the file's content", async () => {
+		const a = disk.write(PATH_A, DOC);
+		assert.strictEqual(a.content_status, 'unrequested');
+		app.intents.tab_open({ tab: to_file_tab_address(PATH_A), fragment: 'part-two' });
+		const view = render(DiskfileMarkdownView, { diskfile: a });
+		const editor_state = app.diskfiles.get_editor_state(a);
+		assert.isTrue(editor_state.content_loading);
+
+		await flush_reads();
+		flushSync();
+
+		assert.isTrue(editor_state.content_loaded);
+		assert.isNull(editor_state.markdown_pending_fragment, 'consumed');
+		assert.strictEqual(view.textarea()!.selectionStart, DOC.indexOf('## Part Two'));
+	});
+
+	test('closing the tab before the content loads drops the heading and the file', async () => {
+		const a = disk.write(PATH_A, DOC);
+		const release_reads = disk.hold_reads();
+		const tab = to_file_tab_address(PATH_A);
+		app.intents.tab_open({ tab, fragment: 'part-two' });
+		const view = render(DiskfileMarkdownView, { diskfile: a });
+		const editor_state = app.diskfiles.get_editor_state(a);
+		assert.strictEqual(editor_state.markdown_pending_fragment, 'part-two', 'still waiting');
+
+		view.destroy();
+		app.intents.tab_close({ tab });
+		release_reads();
+		await flush_reads();
+		flushSync();
+
+		assert.isNull(editor_state.markdown_pending_fragment);
+		assert.isUndefined(app.diskfiles.peek(PATH_A), 'nothing keeps the file');
 	});
 
 	test("a link's heading wins over the position the file's tab kept", async () => {

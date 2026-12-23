@@ -177,6 +177,41 @@ describe('the compare view', () => {
 		assert.isFalse(is_hidden(textarea_of(target)));
 	});
 
+	test('overwriting ends the compare it empties, before the save is read back', async () => {
+		for (const view of [DiskfileEditorView, DiskfileMarkdownView]) {
+			for (const base of ['disk', 'draft']) {
+				const diskfile = await disk.load(view === DiskfileEditorView ? PATH_TXT : PATH_MD, 'v1');
+				const { path } = diskfile;
+				const target = render(view, { diskfile });
+				type_into(textarea_of(target), `mine from ${base}`);
+				await write_externally(disk, path, `theirs over ${base}`);
+				const { draft_entry } = app.diskfiles.get_editor_state(diskfile);
+				assert.ok(draft_entry);
+				app.intents.file_compare_set({
+					tab: to_file_tab_address(path),
+					base: base === 'disk' ? 'disk' : draft_entry.id
+				});
+				flushSync();
+				const alert = target.querySelector<HTMLElement>('[role="alert"]');
+				assert.ok(alert);
+
+				click(find_buttons(alert, 'overwrite with your draft')[0]);
+				await flush_reads();
+				flushSync();
+
+				assert.strictEqual(disk.files.get(path), `mine from ${base}`);
+				assert.strictEqual(
+					diskfile.content,
+					`theirs over ${base}`,
+					'the save is not read back yet'
+				);
+				assert.isNull(open_file_tab(app, path).compare_base, `${path} from the ${base}`);
+				assert.strictEqual(document.activeElement, textarea_of(target));
+				for (const cleanup of cleanups.splice(0)) cleanup();
+			}
+		}
+	});
+
 	test('settling keeps a compare from a history entry, which still has changes to show', async () => {
 		const a = await disk.load(PATH_TXT, 'v1');
 		const target = render(DiskfileEditorView, { diskfile: a });
