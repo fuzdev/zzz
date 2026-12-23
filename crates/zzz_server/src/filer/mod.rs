@@ -52,11 +52,10 @@
 //!   re-prune past `REPRUNE_BROADCAST_MAX` changes on the wire sends none
 //!   and bumps the set's resync count instead, so each client pulls the
 //!   dir once.
-//! - **Degraded mode.** When the OS runs out of watches (inotify's
-//!   `max_user_watches`), or no watcher can be created at all, the index still
-//!   comes from the scan; the directories left without a watch are rescanned
-//!   periodically instead ([`WatchStatus::Degraded`]), retrying their watches
-//!   each time.
+//! - **Degraded mode.** Some directories are rescanned periodically
+//!   ([`WatchStatus::Degraded`]), such as those left without a watch when
+//!   the OS runs out (inotify's `max_user_watches`), or one whose listing
+//!   failed transiently. Each rescan retries the watches they lack.
 //! - **Stat-only.** The index holds each file's identity, size, timestamps,
 //!   and `lstat` stamp (`FileStat`) — never its contents. A scan or an
 //!   event costs an `lstat` per file and reads nothing; a client reads a
@@ -140,7 +139,7 @@ const EVENT_CHANNEL_CAPACITY: usize = 1024;
 const WALK_CHANNEL_CAPACITY: usize = 256;
 
 /// Shortest interval between rescans of the directories a degraded filer
-/// couldn't watch. The actual interval also scales with how long the last
+/// polls. The actual interval also scales with how long the last
 /// one took ([`DEGRADED_RESCAN_COST_FACTOR`]), so a huge unwatched tree
 /// isn't rescanned back to back.
 const DEGRADED_RESCAN_INTERVAL: Duration = Duration::from_secs(5);
@@ -288,16 +287,14 @@ const REPRUNE_BROADCAST_MAX: usize = 1024;
 /// bounded, at a second's lag on what the wire says is ignored.
 const IGNORED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Whether every directory a filer indexes has a watch — returned by
-/// `project_open` as `watch_status`.
+/// The state of a filer's file watching, sent to clients as `watch_status`.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WatchStatus {
     /// Every indexed directory is watched; changes arrive as events.
     Full,
-    /// Some directories have no watch — the OS watch limit (inotify's
-    /// `max_user_watches`) was reached, no watcher could be created, or the
-    /// root went missing. They're rescanned periodically, so their changes
+    /// Some directories are rescanned periodically, such as when the OS watch
+    /// limit (inotify's `max_user_watches`) was reached, so their changes can
     /// arrive late (after up to `DEGRADED_RESCAN_INTERVAL` or longer).
     Degraded,
 }

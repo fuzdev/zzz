@@ -2,7 +2,8 @@
 @component
 
 Text that turns into an input on a click, Enter, Space, or F2. Enter, F2, or leaving the input keeps
-the new text, trimmed. Escape drops it, as does leaving it blank.
+the new text, trimmed. Escape drops it, as does leaving it blank. Text left as it was sets nothing,
+so a `value` set meanwhile stays.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -31,15 +32,21 @@ the new text, trimmed. Escape drops it, as does leaving it blank.
 
 	let is_editing = $state.raw(false);
 	let edited_value = $state.raw('');
+	// What `edited_value` started as, so `commit` can tell whether it changed.
+	let initial_value = '';
 	let input_el: HTMLInputElement | undefined = $state.raw();
 	let span_el: HTMLSpanElement | undefined = $state.raw();
 
-	/** Ends the edit, keeping the trimmed text unless it's blank. Does nothing with no edit under way. */
+	/**
+	 * Ends the edit, keeping the trimmed text unless it's blank or unchanged. Does nothing with no
+	 * edit under way.
+	 */
 	const commit = (): void => {
 		if (!is_editing) return;
 		is_editing = false;
+		if (edited_value === initial_value) return;
 		const trimmed = edited_value.trim(); // TODO parse with an optional schema
-		if (trimmed) value = trimmed;
+		if (trimmed && trimmed !== initial_value) value = trimmed;
 	};
 
 	export const save = async (): Promise<void> => {
@@ -55,6 +62,7 @@ the new text, trimmed. Escape drops it, as does leaving it blank.
 
 	export const edit = async (): Promise<void> => {
 		is_editing = true;
+		initial_value = value;
 		edited_value = value;
 		await tick().then(() => input_el?.select());
 	};

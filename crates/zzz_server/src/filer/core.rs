@@ -35,8 +35,7 @@ pub struct FilerConfig {
     /// limit (inotify's `max_user_watches`, shared by every process of the
     /// user); reaching either puts the filer in degraded mode.
     pub watch_limit: Option<usize>,
-    /// Shortest interval between degraded-mode rescans of the unwatched
-    /// directories.
+    /// Shortest interval between degraded-mode rescans.
     pub degraded_rescan_interval: Duration,
     /// The protected directory the root is, or is inside ([`protected_dir`]:
     /// a credential directory, or a `.zzz` directory other than the app dir)
@@ -192,7 +191,7 @@ pub struct Filer {
     /// Requests a full rescan on the event loop; the reply fires once the
     /// index matches the disk.
     pub(super) rescan_tx: mpsc::Sender<oneshot::Sender<()>>,
-    /// How many listed directories have no watch.
+    /// How many directories are polled (`DirWatches::unwatched`).
     unwatched_count: Arc<AtomicUsize>,
     /// What the filer ignores, as its event loop keeps it.
     rule: SharedRule,
@@ -235,7 +234,7 @@ impl Drop for Filer {
 }
 
 impl Filer {
-    /// Whether every directory this filer indexes has a watch.
+    /// `Degraded` while any directory is polled, else `Full`.
     pub fn watch_status(&self) -> WatchStatus {
         if self.unwatched_count.load(Ordering::Relaxed) == 0 {
             WatchStatus::Full
@@ -430,7 +429,7 @@ fn watcher_factory(
 /// (`PermissionDenied`), missing (`NotFound`), or not a directory — or is
 /// refused: a root in a protected directory
 /// ([`FilerConfig::root_protected`], `PermissionDenied`). Every other
-/// failure is per directory (skipped, or left unwatched in degraded mode),
+/// failure is per directory (skipped, or polled in degraded mode),
 /// including failing to create the watcher at all.
 pub async fn start_filer(
     path: &str,

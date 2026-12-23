@@ -16,6 +16,7 @@ import type { DiskfileEditorState } from '#lib/diskfile_editor_state.svelte.ts';
 import { Part } from '#lib/part.svelte.ts';
 import { to_diskfile_index_mismatches } from '#lib/diskfiles.svelte.ts';
 
+import { type ApiResult } from './api_test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { read_in_derived, run_in_effect } from './reactive_test_helpers.svelte.ts';
 
@@ -194,6 +195,105 @@ describe('a rename while content is copied', () => {
 		await flush_reads();
 		release_reads();
 		assert.strictEqual(await loading, 'v1');
+	});
+
+	test('still copies when started at the new path before the reply', async () => {
+		const { diskfiles } = app;
+		const x = disk.write(old_path, 'v1');
+		const release = diskfiles.hold(x.path);
+		const reply = Promise.withResolvers<ApiResult<'diskfile_rename'>>();
+		app.api.diskfile_rename = () => reply.promise;
+		const renaming = diskfiles.rename(old_path, 'y.ts');
+		disk.move(old_path, new_path);
+		const y = disk.write(new_path, 'v1'); // the filer's add, first
+		const release_reads = disk.hold_reads();
+		const loading = diskfiles.load_content(y);
+		await flush_reads();
+		reply.resolve({ ok: true, value: { renamed: [{ path: old_path, new_path }] } });
+		assert.isTrue((await renaming).ok);
+		assert.strictEqual(diskfiles.peek(new_path), x, 'the moved cell took its place');
+		release_reads();
+		assert.strictEqual(await loading, 'v1');
+		assert.isFalse(diskfiles.is_acquired(new_path));
+		release();
+	});
+
+	test('still copies when renamed again before the first read lands', async () => {
+		const { diskfiles } = app;
+		const x = disk.write(old_path, 'v1');
+		const release = diskfiles.hold(x.path);
+		const reply = Promise.withResolvers<ApiResult<'diskfile_rename'>>();
+		app.api.diskfile_rename = () => reply.promise;
+		const renaming = diskfiles.rename(old_path, 'y.ts');
+		disk.move(old_path, new_path);
+		const y = disk.write(new_path, 'v1'); // the filer's add, first
+		const release_reads = disk.hold_reads();
+		const loading = diskfiles.load_content(y);
+		await flush_reads();
+		reply.resolve({ ok: true, value: { renamed: [{ path: old_path, new_path }] } });
+		assert.isTrue((await renaming).ok);
+		const last_path = at('/dev/r/z.ts');
+		app.api.diskfile_rename = () => {
+			disk.move(new_path, last_path);
+			return Promise.resolve({
+				ok: true,
+				value: { renamed: [{ path: new_path, new_path: last_path }] }
+			});
+		};
+		assert.isTrue((await diskfiles.rename(new_path, 'z.ts')).ok);
+		assert.strictEqual(diskfiles.peek(last_path), x);
+		release(); // the copy's own hold alone from here
+		assert.isTrue(diskfiles.is_acquired(last_path), 'the hold follows');
+		assert.isFalse(diskfiles.is_acquired(new_path));
+		release_reads();
+		assert.strictEqual(await loading, 'v1');
+		assert.isFalse(diskfiles.is_acquired(last_path));
+	});
+
+	test('still copies when the file is replaced, then renamed, before the read lands', async () => {
+		const { diskfiles } = app;
+		const x = disk.write(old_path, 'v1');
+		const release_reads = disk.hold_reads();
+		const loading = diskfiles.load_content(x);
+		await flush_reads();
+		diskfiles.remove_by_path(old_path);
+		assert.notStrictEqual(disk.write(old_path, 'v2'), x);
+		app.api.diskfile_rename = () => {
+			disk.move(old_path, new_path);
+			return Promise.resolve({
+				ok: true,
+				value: { renamed: [{ path: old_path, new_path }] }
+			});
+		};
+		assert.isTrue((await diskfiles.rename(old_path, 'y.ts')).ok);
+		assert.isTrue(diskfiles.is_acquired(new_path));
+		assert.isFalse(diskfiles.is_acquired(old_path));
+		release_reads();
+		assert.strictEqual(await loading, 'v2');
+		assert.isFalse(diskfiles.is_acquired(new_path));
+	});
+
+	test('a copy asked of a replaced cell moves its hold too', async () => {
+		const { diskfiles } = app;
+		const stale = disk.write(old_path, 'v1');
+		diskfiles.remove_by_path(old_path);
+		assert.notStrictEqual(disk.write(old_path, 'v2'), stale);
+		app.api.diskfile_rename = () => {
+			disk.move(old_path, new_path);
+			return Promise.resolve({
+				ok: true,
+				value: { renamed: [{ path: old_path, new_path }] }
+			});
+		};
+		const release_reads = disk.hold_reads();
+		const loading = diskfiles.load_content(stale);
+		await flush_reads();
+		assert.isTrue((await diskfiles.rename(old_path, 'y.ts')).ok);
+		assert.isTrue(diskfiles.is_acquired(new_path));
+		assert.isFalse(diskfiles.is_acquired(old_path));
+		release_reads();
+		assert.strictEqual(await loading, 'v2');
+		assert.isFalse(diskfiles.is_acquired(new_path));
 	});
 });
 

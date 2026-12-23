@@ -85,7 +85,8 @@ pub struct RepoStatusInfo {
     pub state: RepoStatusState,
     /// Whether a probe of it is in flight.
     pub probing: bool,
-    /// When the status was read (unix ms); `None` while pending.
+    /// When the status was read (unix ms); `None` when it never was, as while
+    /// pending.
     pub probed_at: Option<u64>,
     /// The branch the primary checkout is on; `None` when detached or not
     /// read.
@@ -119,7 +120,8 @@ pub enum RepoStatusState {
     Ok,
     /// The probe failed; `error` says why, and the facts may be partial.
     Failed,
-    /// Nothing at the entry's dir.
+    /// Nothing was at the entry's dir when it was last checked. An entry
+    /// missing when the project was opened stays so until it's opened again.
     Missing,
     /// The dir holds no repo.
     NotARepo,

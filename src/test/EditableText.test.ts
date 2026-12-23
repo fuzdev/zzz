@@ -127,3 +127,44 @@ test('`save` with no edit under way keeps a value set since the last edit', asyn
 
 	assert.strictEqual(target.textContent.trim(), 'newer');
 });
+
+test.each([
+	['Enter', 'nothing', 'new chat', 'new chat'],
+	['blur', 'nothing', 'new chat', 'new chat'],
+	['Enter', 'nothing in padded text', ' new chat ', ' new chat '],
+	['Enter', 'only whitespace', 'new chat', 'new chat '],
+	['blur', 'only whitespace', 'new chat', 'new chat ']
+])(
+	'leaving by %s with %s typed keeps a value set meanwhile',
+	async (leave, _typed, initial, text) => {
+		const target = document.createElement('div');
+		document.body.append(target);
+		const props = create_reactive_props({ value: initial });
+		const mounted = mount(EditableText, { target, props });
+		cleanups.push(() => {
+			void unmount(mounted);
+			target.remove();
+		});
+		flushSync();
+		await mounted.edit();
+		const input = target.querySelector('input')!;
+		input.focus();
+		input.value = text;
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+
+		props.value = 'autonamed';
+		flushSync();
+		if (leave === 'blur') {
+			input.blur();
+			await wait();
+		} else {
+			input.dispatchEvent(
+				new KeyboardEvent('keydown', { key: leave, bubbles: true, cancelable: true })
+			);
+		}
+		await settle();
+
+		assert.strictEqual(target.textContent.trim(), 'autonamed');
+		assert.strictEqual(props.value, 'autonamed');
+	}
+);

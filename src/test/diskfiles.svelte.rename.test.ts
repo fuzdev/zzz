@@ -369,6 +369,34 @@ describe('Diskfiles.rename', () => {
 		assert.isNull(app.diskfiles.pending_rename(sidecar));
 	});
 
+	test("an audio file's rename is refused while its sidecar is saving", async () => {
+		const audio = at('/w/rec.webm');
+		const sidecar = at('/w/rec.webm.m.transcript.json');
+		await disk.load(audio, null);
+		const sidecar_file = await disk.load(sidecar, 'v1');
+		open_file_tab(app, sidecar);
+		const editor_state = app.diskfiles.get_editor_state(sidecar_file);
+		editor_state.current_content = 'v2';
+		const release_updates = disk.hold_updates();
+		const saving = editor_state.save_changes();
+		await flush_reads();
+		assert.isTrue(editor_state.saving);
+
+		app.api.diskfile_rename = (input) => {
+			calls.push(input);
+			return Promise.resolve(
+				moved([audio, at('/w/talk.webm')], [sidecar, at('/w/talk.webm.m.transcript.json')])
+			);
+		};
+		const refused = await app.diskfiles.rename(audio, 'talk.webm');
+		assert.ok(!refused.ok, 'refused');
+		assert.strictEqual(refused.error.code, JSONRPC_ERROR_CODES.conflict);
+		assert.deepEqual(calls, [], 'the daemon never asked');
+		release_updates();
+		assert.isTrue(await saving);
+		assert.strictEqual(disk.files.get(sidecar), 'v2');
+	});
+
 	test("a sidecar's new name open here refuses the rename", async () => {
 		const audio = at('/w/rec.webm');
 		await disk.load(audio, null);

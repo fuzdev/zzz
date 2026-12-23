@@ -201,10 +201,10 @@ was reported on disk again since. A save started meanwhile waits for the
 rename to settle, then writes at wherever the file is. Refused here,
 before the daemon, for a name that isn't one plain path component, a
 file that's saving, being recorded, already being renamed, dormant, or
-deleted on disk, an audio file with a sidecar already being renamed, and
-a new name — the file's or a sidecar's — with a draft or a tab here, or
-of a file kept here as deleted on disk. A new name the index skips
-(git-ignored, or an ignored name such as `dist`) keeps the file as
+deleted on disk, an audio file with a sidecar saving or already being
+renamed, and a new name — the file's or a sidecar's — with a draft or a
+tab here, or of a file kept here as deleted on disk. A new name the index
+skips (git-ignored, or an ignored name such as `dist`) keeps the file as
 uncovered. The tree renames inline (§ Renaming in the tree); the
 file's menu elsewhere ("rename file" on the list, tabs, and file views)
 and the palette ("rename the file", for the selected tab) ask by a

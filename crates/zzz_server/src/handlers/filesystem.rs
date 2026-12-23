@@ -149,9 +149,9 @@ struct DiskfileUpdateInput {
     path: String,
     content: String,
     /// The `hash` of the `diskfile_read` the edit is based on: when present,
-    /// the save writes only if the file still holds those bytes. Absent, it
-    /// writes whatever is there (recreating a deleted file, or forcing a
-    /// write the client can't base on a read).
+    /// the save writes only if the file, read again just before, still holds
+    /// those bytes. Absent, it writes whatever is there (recreating a deleted
+    /// file, or forcing a write the client can't base on a read).
     #[serde(default, deserialize_with = "crate::handlers::present")]
     expected_hash: Option<String>,
 }

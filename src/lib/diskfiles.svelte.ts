@@ -519,8 +519,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	readonly #read_queue: TaskQueue = new TaskQueue(DISKFILE_READ_CONCURRENCY);
 
-	/** The copies in flight (`load_content`), each the holder of its file's path. Not reactive. */
-	readonly #copies: Set<{ readonly diskfile: Diskfile; path: DiskfilePath }> = new Set();
+	/**
+	 * The copies in flight (`load_content`), each the holder of its `path`, which `#move_path`
+	 * changes on a rename. Not reactive.
+	 */
+	readonly #copies: Set<{ path: DiskfilePath }> = new Set();
 
 	/** What holds each path's cell — see `acquire`. Not reactive. */
 	readonly #holders: Map<DiskfilePath, Set<object>> = new Map();
@@ -588,24 +591,26 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * `ensure_content` doesn't, since it runs in effects that would loop on a
 	 * failure. Content kept through a failed re-read or a delete is returned as it
 	 * is, so it may be out of date (`Diskfile.content_error`,
-	 * `Diskfile.deleted_on_disk`).
+	 * `Diskfile.deleted_on_disk`). When another cell has the file's path before the
+	 * read lands (a rename's reply moved one there, or the file was replaced on
+	 * disk), it returns that cell's content, and `diskfile.content` stays `null`.
 	 *
 	 * @throws Error saying why the content can't be loaded
 	 */
 	async load_content(diskfile: Diskfile): Promise<string> {
 		// held while it reads, at the path `#move_path` moves it to on a rename
-		const copy = { diskfile, path: diskfile.path };
+		const copy = { path: diskfile.path };
 		this.#copies.add(copy);
 		this.acquire(copy.path, copy);
 		try {
-			return await this.#load_content(diskfile);
+			return await this.#load_content(diskfile, copy);
 		} finally {
 			this.#copies.delete(copy);
 			this.release(copy.path, copy);
 		}
 	}
 
-	async #load_content(diskfile: Diskfile): Promise<string> {
+	async #load_content(diskfile: Diskfile, copy: { path: DiskfilePath }): Promise<string> {
 		if (
 			diskfile.content_status === 'unloadable' &&
 			diskfile.content_error !== null &&
@@ -621,11 +626,15 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		await this.ensure_content(diskfile);
 		const { content } = diskfile;
 		if (content === null) {
-			throw new Error(
-				diskfile.content_status === 'unloadable'
-					? (to_diskfile_unloaded_message(diskfile) ?? DISKFILE_CONTENT_NOT_LOADED_MESSAGE)
-					: 'content not loaded — the file is gone'
-			);
+			if (diskfile.content_status === 'unloadable') {
+				throw new Error(
+					to_diskfile_unloaded_message(diskfile) ?? DISKFILE_CONTENT_NOT_LOADED_MESSAGE
+				);
+			}
+			// another cell took the path: a rename's reply moved one there, or the file was replaced on disk
+			const there = this.#cells.get(copy.path);
+			if (there && there !== diskfile) return this.#load_content(there, copy);
+			throw new Error('content not loaded — the file is gone');
 		}
 		return content;
 	}
@@ -1191,7 +1200,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 *
 	 * - a file that's dormant, deleted on disk, saving, being recorded, or already
 	 *   being renamed, on its own or with its audio file
-	 * - an audio file with a transcript sidecar already being renamed
+	 * - an audio file with a transcript sidecar saving or already being renamed
 	 * - a new path, the file's or a sidecar's, that has a draft or a tab here, or a
 	 *   file kept here as deleted on disk (`data.reason` `already_exists`)
 	 *
@@ -1218,12 +1227,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		}
 		const to = parse_or_throw(DiskfilePath, path.slice(0, path.length - current.length) + name);
 		const diskfile = untrack(() => this.#cells.get(path));
-		const editor_state = untrack(() => this.#editor_states.get(path));
 		if (this.is_dormant(path) || diskfile?.deleted_on_disk) {
 			return refuse(JSONRPC_ERROR_CODES.conflict, "the file isn't on disk to rename");
-		}
-		if (editor_state && (editor_state.saving || editor_state.save_pending)) {
-			return refuse(JSONRPC_ERROR_CODES.conflict, 'the file is being saved — rename it after');
 		}
 		if (this.app.recorder.path === path) {
 			return refuse(JSONRPC_ERROR_CODES.conflict, 'the file is being recorded');
@@ -1237,6 +1242,12 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 				parse_or_throw(DiskfilePath, to + sidecar.slice(path.length))
 			])
 		];
+		for (const [from] of moving) {
+			const editor_state = untrack(() => this.#editor_states.get(from));
+			if (editor_state && (editor_state.saving || editor_state.save_pending)) {
+				return refuse(JSONRPC_ERROR_CODES.conflict, 'the file is being saved — rename it after');
+			}
+		}
 		for (const [, target] of moving) {
 			if (
 				this.drafts.has(target) ||
@@ -1303,9 +1314,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * the new name, or when it was uncovered before and the filer hasn't reported
 	 * the new path. A read in flight reads again there. The editing state, the draft
 	 * (its id kept), the tab and its reopen entry, the tree's active row, every
-	 * file part at `from`, and the holds of the cell's copies in flight follow. A
-	 * path with no cell moves its record (unless the index skips the new name) and
-	 * the rest.
+	 * file part at `from`, and the holds of the copies in flight at `from` follow.
+	 * A path with no cell moves its record (unless the index skips the new name)
+	 * and the rest.
 	 *
 	 * A cell made at `to` meanwhile for a hold (the filer's add came first) is
 	 * dropped for this one, unless its editing state has something to keep.
@@ -1365,7 +1376,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		this.app.parts.move_path(from, to);
 		this.app.prompts.move_path(from, to);
 		for (const copy of this.#copies) {
-			if (copy.diskfile !== diskfile) continue;
+			if (copy.path !== from) continue;
 			this.acquire(to, copy);
 			this.release(from, copy);
 			copy.path = to;

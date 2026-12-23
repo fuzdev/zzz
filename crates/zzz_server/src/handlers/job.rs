@@ -29,8 +29,8 @@ struct JobCancelInput {
 /// `job_cancel` — stop a job.
 ///
 /// A queued one never starts, and the running one has its tool process
-/// killed. Cancelling a job that's already over does nothing. The job's
-/// `job_changed` notification carries the outcome.
+/// killed. Cancelling a job that's already over does nothing. For a
+/// job that wasn't over, its `job_changed` notification carries the outcome.
 ///
 /// # Errors
 ///

@@ -118,7 +118,7 @@ impl Eq for OpenProject {}
 /// Which rule rooted an open project ([`crate::project::ProjectKind`]).
 ///
 /// Only a registry has entries and a focus to change; a checkout's or plain
-/// directory's one focus is its root, for as long as it's open.
+/// directory's one focus is its root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenKind {
     Registry {
@@ -134,9 +134,9 @@ pub enum OpenKind {
     PlainDir,
 }
 
-/// Why an open checkout or plain directory isn't the registry found above
-/// it ([`crate::project::Fallback`]) — on the wire as is, the twin of
-/// `ProjectFallbackJson`, tagged by `kind`.
+/// Why an open checkout or plain directory isn't the registry found for
+/// the opened path ([`crate::project::Fallback`]) — on the wire as is, the
+/// twin of `ProjectFallbackJson`, tagged by `kind`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum OpenFallback {
@@ -251,8 +251,7 @@ pub struct ProjectInfo {
     pub registry_path: Option<String>,
     /// A registry's entries, in its order; empty for other kinds.
     pub entries: Vec<ProjectEntryInfo>,
-    /// The registry passed over, for a checkout or plain directory found
-    /// under one.
+    /// The registry passed over, for a checkout or plain directory.
     pub fallback: Option<OpenFallback>,
     /// The focused directories (trailing `/`), sorted ([`OpenProject::focused`]).
     pub focused: Vec<String>,
@@ -311,8 +310,7 @@ pub enum ProjectEntryState {
 enum ProjectChange {
     /// Newly open.
     Open,
-    /// Already open, and now different: a new focus, or the registry's
-    /// entries as resolved again.
+    /// Already open, and now different, such as a new focus.
     Update,
     Close,
 }
@@ -358,7 +356,7 @@ pub enum LifecycleError {
     #[error("{dir} isn't a focused repo of {root}")]
     NotFocused { root: String, dir: String },
     /// A focus or unfocus on a checkout or plain directory, whose one focus
-    /// is its root, kept while it's open.
+    /// is its root.
     #[error("{root} isn't a registry project — its root is its one focus")]
     NotRegistry { root: String },
     /// The directory is none of the registry's entries.
@@ -490,12 +488,10 @@ fn deepen(filers: &mut Filers, more: &Filers) {
 
 /// `existing` updated by a fresh resolve of the same root: the fresh kind,
 /// entries, and fallback — why the root is where it is now, which changes
-/// with the registry above as the kind does (one passed over as untrusted,
+/// with the registry as the kind does (one passed over as untrusted,
 /// then trusted and listing nothing that holds the path) — and the focused
 /// directories of both that the fresh resolve still supports — a present
 /// entry's dir for a registry, the root for a checkout or plain directory.
-/// So a focus outlives no change of kind (a plain `~/dev` focused on its
-/// root, then a registry there) and no entry removed or gone missing.
 pub(crate) fn merge_project(existing: &OpenProject, fresh: &OpenProject) -> OpenProject {
     let mut merged = OpenProject {
         opened_at: existing.opened_at.clone(),
@@ -620,7 +616,7 @@ async fn files_of(app: &App, filers: &Filers) -> Vec<SerializableDisknode> {
     files.into_values().collect()
 }
 
-/// Whether every filer in `filers` has every directory watched.
+/// `Degraded` when any filer in `filers` is, else `Full`.
 async fn watch_status_of(app: &App, filers: &Filers) -> WatchStatus {
     for dir in filers.keys() {
         if app.filer_manager.watch_status_for(dir).await == WatchStatus::Degraded {

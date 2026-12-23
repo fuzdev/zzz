@@ -15,11 +15,11 @@
 //! is **focused**: opening a path focuses the repo holding it — the registry
 //! entry containing it, or a checkout's or a plain directory's root — and
 //! `repo_focus` / `repo_unfocus` focus a registry's entries one by one. Focus
-//! is daemon-wide, kept until it's unfocused or the project closes; a
-//! checkout's or plain directory's root stays focused while it's open. A
+//! is daemon-wide. A registry's lasts until it's unfocused, the project
+//! closes, or a later open of the project finds it's no longer a present
+//! entry. A checkout's or plain directory's one focus is its root. A
 //! registry's root itself is indexed only at its top level (its loose files):
-//! its subdirectories are its repos, and an unfocused one isn't indexed at
-//! all.
+//! its subdirectories are its repos, and an unfocused one isn't indexed at all.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -51,7 +51,7 @@ pub const ERROR_PROJECT_NOT_OPEN: &str = "project_not_open";
 
 /// `repo_focus` / `repo_unfocus` on a project that isn't a registry
 /// (`invalid_params`): a checkout's or plain directory's one focus is its
-/// root, kept while it's open.
+/// root.
 pub const ERROR_PROJECT_NOT_REGISTRY: &str = "project_not_registry";
 
 /// `project_status` on a plain directory (`invalid_params`): it holds no
@@ -140,14 +140,13 @@ struct ProjectListResult {
 #[derive(Serialize)]
 struct ProjectOpenResult {
     project: ProjectInfo,
-    /// The directory the open focused (trailing `/`), or `None` when it
-    /// focused none — a registry's root, or a directory in no entry.
+    /// The directory the open focused (trailing `/`), or `None` when it opened
+    /// a registry at its root or from a linked worktree outside it.
     focus: Option<String>,
     /// The index of every filer of the project — the frontend seeds its file
     /// tree from this, since a filer's initial scan broadcasts nothing.
     files: SnapshotFiles,
-    /// Whether every indexed directory of the project has a file watch —
-    /// `degraded` when the OS watch limit left some to periodic rescans.
+    /// `degraded` when any of the project's filers is.
     watch_status: WatchStatus,
     /// Each requested focus that didn't land, and why.
     refused: Vec<FocusRefusal>,
@@ -360,9 +359,9 @@ fn focus_refusal_reason(error: &LifecycleError) -> &'static str {
 }
 
 /// The directory an open of `project` focuses: the deepest present registry
-/// entry holding the opened directory — none for the root itself, a
-/// directory in no entry, or an opened worktree outside the root — or the
-/// root of a checkout or plain directory.
+/// entry holding the opened directory — none for the root itself or an
+/// opened worktree outside the root — or the root of a checkout or plain
+/// directory.
 fn focus_of(project: &Project) -> Option<&Path> {
     match &project.kind {
         ProjectKind::Registry { entries, .. } => entries
@@ -497,16 +496,15 @@ pub async fn project_list(
 /// manager ([`crate::project_manager::ProjectManager::open`]): the filers the
 /// project now needs start, its root enters `ScopedFs`, and `project_changed`
 /// is broadcast — `open` for a new project, `update` for an open one this
-/// changed (a new focus, or its registry's entries as resolved again).
+/// changed (such as a new focus).
 ///
 /// `focus` names more registry entry dirs to focus once the open lands — a
 /// client reopening a project after a daemon restart restores its whole
 /// focus in one call. Each is checked against the registry as just resolved
 /// (a present entry, as a reopen keeps a focus) and lands or is refused
-/// alone, reported in `refused` with the code `repo_focus` would refuse it
-/// with (`focus_refusal_reason`): none of the entries
-/// (`repo_not_in_project`), missing, refused, or gone since the resolve
-/// (`repo_not_present`), not a registry (`project_not_registry` — a
+/// alone, reported in `refused` with a code (`focus_refusal_reason`):
+/// none of the entries (`repo_not_in_project`), missing, refused, or gone
+/// since the resolve (`repo_not_present`), not a registry (`project_not_registry` — a
 /// checkout's or plain directory's root is its one focus, so a request for
 /// it lands), or unlistable (`permission_denied`, `repo_index_failed`). The
 /// kind isn't the client's to know before the resolve, so a focus on a
@@ -813,9 +811,9 @@ async fn read_repo_files(app: &App, root: &str, dir: &str) -> Result<ActionOutpu
 /// # Errors
 ///
 /// `invalid_params` for a malformed input, a root that names no open project
-/// (`project_not_open`), a project that isn't a registry, whose root focus
-/// lasts while it's open (`project_not_registry`), or a directory that's
-/// none of its entries (`repo_not_in_project`); an internal error if the
+/// (`project_not_open`), a project that isn't a registry, whose one
+/// focus is its root (`project_not_registry`), or a directory that's none of
+/// its entries (`repo_not_in_project`); an internal error if the
 /// notification fails to serialize.
 pub async fn repo_unfocus(
     params: Value,
