@@ -487,16 +487,15 @@ describe('the conflict notice showing the disk version', () => {
 
 	test('the actions leave the disk version alone: paste and clear are hidden', async () => {
 		const { view } = await setup();
-		const titled = (title: string): number =>
-			view.target.querySelectorAll(`button[title="${title}"]`).length;
-		assert.strictEqual(titled('paste from clipboard'), 1);
-		assert.strictEqual(titled('clear'), 1);
+		const count = (selector: string): number => view.target.querySelectorAll(selector).length;
+		assert.strictEqual(count('button[aria-label="paste"]'), 1);
+		assert.strictEqual(count('button[title="clear"]'), 1);
 
 		click_button(view.target, 'show disk version');
 
-		assert.strictEqual(titled('paste from clipboard'), 0);
-		assert.strictEqual(titled('clear'), 0);
-		assert.strictEqual(titled('copy to clipboard'), 1);
+		assert.strictEqual(count('button[aria-label="paste"]'), 0);
+		assert.strictEqual(count('button[title="clear"]'), 0);
+		assert.strictEqual(count('button[aria-label="copy to clipboard"]'), 1);
 	});
 
 	test('copy copies the text shown, the disk version included', async () => {
@@ -511,7 +510,8 @@ describe('the conflict notice showing the disk version', () => {
 				}
 			}
 		});
-		const copy = () => view.target.querySelector<HTMLButtonElement>('[title="copy to clipboard"]');
+		const copy = () =>
+			view.target.querySelector<HTMLButtonElement>('[aria-label="copy to clipboard"]');
 		try {
 			copy()?.click();
 			click_button(view.target, 'show disk version');

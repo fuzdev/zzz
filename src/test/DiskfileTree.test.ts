@@ -230,11 +230,14 @@ describe('the tree’s keyboard', () => {
 		assert.isTrue(menu_key(), 'a root');
 		assert.deepEqual(menuitem_labels(), ['folder']);
 
+		// an open menu takes the arrows
+		press(target, 'Escape');
 		press(target, 'ArrowDown');
 		assert.strictEqual(active_text(target), 'a');
 		assert.isTrue(menu_key(), 'a folder');
 		assert.deepEqual(menuitem_labels(), ['folder']);
 
+		press(target, 'Escape');
 		press(target, 'End');
 		assert.strictEqual(active_text(target), 'b.md');
 		assert.isTrue(menu_key());

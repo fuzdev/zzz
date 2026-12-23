@@ -199,9 +199,8 @@
 								title={transcripts.length > 0
 									? 'delete the recording and its transcripts'
 									: 'delete the recording'}
-							>
-								<Icon data={icon_delete} />
-							</ConfirmButton>
+								icon={icon_delete}
+							/>
 						{/if}
 					</div>
 					{#if job &&

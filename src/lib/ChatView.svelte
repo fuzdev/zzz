@@ -70,10 +70,8 @@
 							onconfirm={() => chat.id && chats.remove(chat.id)}
 							title="delete chat {'"' + chat.name + '"'}"
 							class="plain"
-						>
-							<Icon data={icon_delete} />
-							{#snippet popover_button_content()}<Icon data={icon_delete} />{/snippet}
-						</ConfirmButton>
+							icon={icon_delete}
+						/>
 					</div>
 				</div>
 			</section>

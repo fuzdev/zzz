@@ -101,6 +101,7 @@
 		<div class="flex mt_xs">
 			<CopyToClipboard text={content} class="plain" />
 			<PasteFromClipboard
+				aria-label="paste"
 				onclipboardtext={(value) => {
 					const new_content = content + value;
 					content = new_content;

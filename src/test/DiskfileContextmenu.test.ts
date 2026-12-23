@@ -310,6 +310,7 @@ describe('DiskfileContextmenu on a file nothing holds', () => {
 		});
 		const path = parse_or_throw(DiskfilePath, '/w/lazy.txt');
 		app.diskfiles.add_initial([{ id: path, source_dir: SOURCE_DIR, size: 9, ctime: 1, mtime: 1 }]);
+		// eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
 		const target = render({ path } as Diskfile);
 		assert.isUndefined(app.diskfiles.peek(path), 'rendering the target makes no cell');
 

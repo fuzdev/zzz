@@ -130,6 +130,7 @@ export default defineConfig(({ mode }) => ({
 		sveltekit({
 			preprocess: [svelte_preprocess_mdz(), svelte_preprocess_fuz_code(), vitePreprocess()],
 			compilerOptions: { runes: true },
+			// eslint-disable-next-line @typescript-eslint/no-deprecated -- its replacement is a new dependency
 			inspector: true,
 			// `200.html` is the SPA shell for every route that isn't prerendered
 			// (dynamic routes like `/chats/[chat_id=uuid]`); zzzd serves it as the static

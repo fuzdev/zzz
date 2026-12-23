@@ -53,6 +53,7 @@
 
 	{#if !readonly && editor_state.can_edit}
 		<PasteFromClipboard
+			aria-label="paste"
 			onclipboardtext={(text) => {
 				editor_state.current_content += text;
 			}}
@@ -90,9 +91,8 @@
 		position={delete_position}
 		class="plain"
 		title="delete file"
-	>
-		<Icon data={icon_delete} />
-	</ConfirmButton>
+		icon={icon_delete}
+	/>
 </div>
 
 {#if !readonly && !auto_save}

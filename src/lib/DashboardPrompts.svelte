@@ -137,10 +137,8 @@
 							onconfirm={() => prompt && app.prompts.remove(prompt)}
 							title="delete prompt {'"' + prompt.name + '"'}"
 							class="plain"
-						>
-							<Icon data={icon_delete} />
-							{#snippet popover_button_content()}<Icon data={icon_delete} />{/snippet}
-						</ConfirmButton>
+							icon={icon_delete}
+						/>
 					</div>
 					<ContentPreview content={prompt.content} />
 				</section>

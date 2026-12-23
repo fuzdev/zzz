@@ -110,6 +110,7 @@ describe('to_auth_redirect', () => {
 
 	test('a pathname starting with a slash and backslash falls back too', () => {
 		// the URL parser normalizes `\` to `/` for http, so feed the pathname directly
+		// eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
 		const url = { pathname: '/\\evil.example', search: '', hash: '' } as URL;
 		assert.strictEqual(to_auth_redirect(url), '/');
 	});

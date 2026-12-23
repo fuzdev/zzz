@@ -400,6 +400,7 @@ describe('handle_keymap_keydown', () => {
 		for (const init of [
 			{ isComposing: true },
 			{ key: 'Process' },
+			// eslint-disable-next-line @typescript-eslint/no-deprecated
 			{ keyCode: 229 }
 		] as Array<KeyboardEventInit>) {
 			const { event, ran } = press(input, init.key ?? ' ', ui, {

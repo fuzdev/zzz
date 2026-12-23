@@ -78,7 +78,6 @@
 	<PopoverButton
 		position="top"
 		align="start"
-		popover_container_attrs={{ class: 'min-width:0 display:flex' }}
 		class="status-bar-item plain"
 		title={active ? `${active.root_label} — switch projects` : 'open a project'}
 	>

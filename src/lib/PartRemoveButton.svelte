@@ -5,8 +5,6 @@
 
 	import type { PartUnion } from './part.svelte.ts';
 	import type { PartOwner } from './part_helpers.ts';
-	import { icon_remove } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	const {
 		part,
@@ -34,6 +32,4 @@
 	}}
 	class="plain sized_sm"
 	title={label ? `remove part ${label}` : 'remove part'}
->
-	<Icon data={icon_remove} />
-</ConfirmButton>
+/>

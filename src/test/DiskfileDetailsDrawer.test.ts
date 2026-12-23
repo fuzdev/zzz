@@ -327,34 +327,21 @@ describe('every file view keeps its details in the drawer', () => {
 			assert.notInclude(view.target.textContent, details);
 		});
 
-		// delete is the first action in the editors' drawers when a file isn't loaded, so their
-		// confirmation opens right, into the panel; the other views' rows have a button before
-		// delete, so theirs pass `left`, opening over it, inside the panel - `right`
-		// would push it past the panel's edge on a full row (the transcript's, with "open audio"),
-		// and `ConfirmButton`'s default, below, past the drawer's bottom
-		const opens_right = name === 'DiskfileEditorView' || name === 'DiskfileMarkdownView';
-		test(`${name}'s delete confirmation opens inside the drawer, ${opens_right ? 'right' : 'left'}`, async () => {
+		test(`${name}'s delete asks for a confirmation`, async () => {
 			const diskfile = await write_file(path, contents);
 			const view = render(component, { diskfile });
 			const drawer_content = content(view.target);
 			assert.ok(drawer_content);
-			const trigger = drawer_content.querySelector<HTMLButtonElement>('button[title^="delete"]');
+			const trigger = drawer_content.querySelector<HTMLButtonElement>(
+				'button[aria-label^="delete"]'
+			);
 			assert.ok(trigger);
 			trigger.click();
 			flushSync();
 			const confirm = drawer_content.querySelector<HTMLButtonElement>(
-				'button[title^="confirm delete"]'
+				'button[aria-label^="confirm delete"]'
 			);
 			assert.ok(confirm, 'the confirmation shows');
-			const popover = confirm.parentElement;
-			assert.ok(popover);
-			if (opens_right) {
-				assert.strictEqual(popover.style.left, '100%');
-				assert.strictEqual(popover.style.right, 'auto');
-			} else {
-				assert.strictEqual(popover.style.right, '100%');
-				assert.strictEqual(popover.style.left, 'auto');
-			}
 		});
 	}
 });

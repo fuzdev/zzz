@@ -3,8 +3,6 @@
 	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 
 	import type { XmlAttributeWithDefaults } from './xml.ts';
-	import { icon_remove } from '@fuzdev/fuz_ui/icons.ts';
-	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	const {
 		attribute,
@@ -40,7 +38,5 @@
 		onconfirm={onremove}
 		title="remove attribute {attribute.key || ''}"
 		class="plain sized_sm"
-	>
-		<Icon data={icon_remove} />
-	</ConfirmButton>
+	/>
 </div>

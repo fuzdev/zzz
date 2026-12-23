@@ -183,9 +183,8 @@
 						position="left"
 						class="plain"
 						title="delete this transcript — the audio can then be transcribed again"
-					>
-						<Icon data={icon_delete} />
-					</ConfirmButton>
+						icon={icon_delete}
+					/>
 				</div>
 				{#if copy_error !== null}
 					<p class="px_md color_c_60">couldn't create the copy: {copy_error}</p>

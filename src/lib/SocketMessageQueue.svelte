@@ -7,7 +7,7 @@
 	import PopoverButton from '@fuzdev/fuz_ui/PopoverButton.svelte';
 
 	import type { Socket, QueuedMessage, FailedMessage } from './socket.svelte.ts';
-	import { icon_close, icon_info, icon_remove, icon_retry } from '@fuzdev/fuz_ui/icons.ts';
+	import { icon_close, icon_info, icon_retry } from '@fuzdev/fuz_ui/icons.ts';
 	import Svg from '@fuzdev/fuz_ui/Svg.svelte';
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { format_timestamp } from './time_helpers.ts';
@@ -145,9 +145,11 @@
 						</button>
 					{/if}
 
-					<ConfirmButton onconfirm={remove_selected} class="plain" title="remove selected messages">
-						<Icon data={icon_remove} />
-					</ConfirmButton>
+					<ConfirmButton
+						onconfirm={remove_selected}
+						class="plain"
+						title="remove selected messages"
+					/>
 				</div>
 			{/if}
 
@@ -283,9 +285,7 @@
 								position="center"
 								class="plain font_size_sm"
 								title="remove message"
-							>
-								<Icon data={icon_remove} />
-							</ConfirmButton>
+							/>
 						</div>
 					</div>
 

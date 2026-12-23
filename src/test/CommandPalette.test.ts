@@ -185,6 +185,7 @@ describe('CommandPalette', () => {
 		for (const init of [
 			{ isComposing: true },
 			{ key: 'Process' },
+			// eslint-disable-next-line @typescript-eslint/no-deprecated
 			{ keyCode: 229 }
 		] as Array<KeyboardEventInit>) {
 			const event = key(get_input(target), init.key ?? 'Enter', init);
@@ -199,6 +200,7 @@ describe('CommandPalette', () => {
 		for (const init of [
 			{ isComposing: true },
 			{ key: 'Process' },
+			// eslint-disable-next-line @typescript-eslint/no-deprecated
 			{ keyCode: 229 }
 		] as Array<KeyboardEventInit>) {
 			const event = key(get_input(target), init.key ?? ' ', {

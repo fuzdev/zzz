@@ -286,9 +286,8 @@
 					position="left"
 					class="plain"
 					title="delete file"
-				>
-					<Icon data={icon_delete} />
-				</ConfirmButton>
+					icon={icon_delete}
+				/>
 			</div>
 
 			<div class="px_md mb_lg flex flex-direction:column gap_xs width:100%">

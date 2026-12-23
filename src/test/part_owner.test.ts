@@ -30,7 +30,7 @@ const render = (component: Component<any>, props: Record<string, unknown>): HTML
 	mount_in_app(app, cleanups, component, props).target;
 
 const find_remove_button = (target: HTMLElement): HTMLButtonElement | null =>
-	target.querySelector('button[title^="remove part"]');
+	target.querySelector('button[aria-label^="remove part"]');
 
 /** Clicks the remove button, then the confirm button its popover opens. */
 const remove_part = (target: HTMLElement): void => {
@@ -84,7 +84,7 @@ describe('part remove label', () => {
 
 		const target = render(PartView, { part, owner: prompt });
 
-		assert.strictEqual(find_remove_button(target)?.title, 'remove part');
+		assert.strictEqual(find_remove_button(target)?.ariaLabel, 'remove part');
 	});
 
 	test('a named part is labeled by its name', () => {
@@ -93,7 +93,7 @@ describe('part remove label', () => {
 
 		const target = render(PartView, { part, owner: prompt });
 
-		assert.strictEqual(find_remove_button(target)?.title, 'remove part "intro"');
+		assert.strictEqual(find_remove_button(target)?.ariaLabel, 'remove part "intro"');
 	});
 
 	test('an unnamed file part is labeled by its path', () => {
@@ -104,6 +104,6 @@ describe('part remove label', () => {
 
 		const target = render(PartView, { part, owner: prompt });
 
-		assert.strictEqual(find_remove_button(target)?.title, 'remove part "/ws/a.txt"');
+		assert.strictEqual(find_remove_button(target)?.ariaLabel, 'remove part "/ws/a.txt"');
 	});
 });
