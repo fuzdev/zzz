@@ -3,7 +3,6 @@
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 
 import type { DiskfileEditorState } from '#lib/diskfile_editor_state.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
@@ -45,7 +44,7 @@ const broadcast = async (contents: string): Promise<void> => {
 /** Makes `app.diskfiles.update` wait for the returned deferred. */
 const defer_update = () => {
 	const writes: Array<string> = [];
-	const deferred = create_deferred<HeldUpdateResult>();
+	const deferred = Promise.withResolvers<HeldUpdateResult>();
 	app.diskfiles.update = (_path, content) => {
 		writes.push(content);
 		return deferred.promise.then((result) => answer_update(content, result));

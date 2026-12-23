@@ -2,7 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, assert } from 'vitest';
-import { create_deferred, type Deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
@@ -23,14 +23,14 @@ const PATH = parse_or_throw(DiskfilePath, '/ws/gone.txt');
 type ReadResult = ApiResult<'diskfile_read'>;
 
 let app: Frontend;
-let reads: Array<{ path: string; deferred: Deferred<ReadResult> }>;
+let reads: Array<{ path: string; deferred: PromiseWithResolvers<ReadResult> }>;
 
 beforeEach(() => {
 	app = new Frontend();
 	reads = [];
 	stub_app_api(app, {
 		diskfile_read: ({ path }) => {
-			const deferred = create_deferred<ReadResult>();
+			const deferred = Promise.withResolvers<ReadResult>();
 			reads.push({ path, deferred });
 			return deferred.promise;
 		}

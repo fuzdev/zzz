@@ -3,7 +3,6 @@
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { allow_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { flushSync } from 'svelte';
-import { create_deferred, type Deferred } from '@fuzdev/fuz_util/async.ts';
 
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
@@ -45,7 +44,7 @@ type RenameReply =
 
 let app: Frontend;
 let calls: Array<{ path: string; name: string }>;
-let reply: Deferred<RenameReply> | null;
+let reply: PromiseWithResolvers<RenameReply> | null;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
@@ -230,7 +229,7 @@ describe('the inline rename', () => {
 		write('/w/a.md');
 		write('/w/b.md');
 		const target = render_tree();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'b.md');
 		press(target, 'Enter', input);
@@ -257,7 +256,7 @@ describe('the inline rename', () => {
 	test('leaving after the daemon refused the name drops it, not sending it again', async () => {
 		write('/w/a.md');
 		const target = render_tree();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'b.md');
 		press(target, 'Enter', input);
@@ -389,7 +388,7 @@ describe('the inline rename', () => {
 		const target = render_tree();
 		app.diskfiles.explorer.tree.reveal('/w/a/x.md');
 		flushSync();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'x.md');
 		type_into(input, 'y.md');
 		press(target, 'Enter', input);
@@ -411,7 +410,7 @@ describe('the inline rename', () => {
 		const tree = app.diskfiles.explorer.tree;
 		tree.reveal('/w/a/x.md');
 		flushSync();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'x.md');
 		type_into(input, 'y.md');
 		press(target, 'Enter', input);
@@ -462,7 +461,7 @@ describe('the inline rename', () => {
 			window.dispatchEvent(new Event('scroll'));
 			flushSync();
 		};
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'b.md');
 		press(target, 'Enter', input);
@@ -495,7 +494,7 @@ describe('the inline rename', () => {
 			window.dispatchEvent(new Event('scroll'));
 			flushSync();
 		};
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'c.md');
 		press(target, 'Enter', input);
@@ -515,7 +514,7 @@ describe('the inline rename', () => {
 		for (let i = 0; i < 60; i++) write(`/w/f${i}.md`);
 		const layout = stub_layout();
 		const target = render_tree();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'c.md');
 		press(target, 'Enter', input);
@@ -538,7 +537,7 @@ describe('the inline rename', () => {
 		for (let i = 0; i < 60; i++) write(`/w/f${i}.md`);
 		const layout = stub_layout();
 		const target = render_tree();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'c.md');
 		press(target, 'Enter', input);
@@ -563,7 +562,7 @@ describe('the inline rename', () => {
 		write('/w/a.md');
 		write('/w/b.md');
 		const target = render_tree();
-		reply = create_deferred();
+		reply = Promise.withResolvers();
 		const input = press_f2_on(target, 'a.md');
 		type_into(input, 'c.md');
 		press(target, 'Enter', input);

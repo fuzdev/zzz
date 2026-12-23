@@ -1,7 +1,6 @@
 import { flushSync, untrack } from 'svelte';
 import { assert } from 'vitest';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { hash_blake3 } from '@fuzdev/fuz_util/hash_blake3.ts';
 import type { JsonrpcErrorObject } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
@@ -300,7 +299,7 @@ export const install_fake_disk = (
 		updates,
 		creates,
 		hold_updates: () => {
-			const deferred = create_deferred<void>();
+			const deferred = Promise.withResolvers<void>();
 			held_updates = deferred.promise;
 			return () => {
 				held_updates = null;
@@ -320,7 +319,7 @@ export const install_fake_disk = (
 			for (let i = 0; i < count; i++) failures.push(message);
 		},
 		hold_reads: () => {
-			const deferred = create_deferred<void>();
+			const deferred = Promise.withResolvers<void>();
 			held = deferred.promise;
 			return () => {
 				held = null;

@@ -3,7 +3,6 @@
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 
 import { DiskfileEditorState, SAVE_ERROR_DORMANT } from '#lib/diskfile_editor_state.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
@@ -81,7 +80,7 @@ describe('a draft', () => {
 
 	test("is rebased on our own write when its read lands before the save's response", async () => {
 		const editor_state = app.diskfiles.get_editor_state(diskfile);
-		const deferred = create_deferred<HeldUpdateResult>();
+		const deferred = Promise.withResolvers<HeldUpdateResult>();
 		app.diskfiles.update = (_path, content) =>
 			deferred.promise.then((result) => answer_update(content, result));
 

@@ -7,7 +7,7 @@ import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Thread } from '#lib/thread.svelte.ts';
 import { Turn } from '#lib/turn.svelte.ts';
-import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { create_frontend_action_handlers } from '#lib/frontend_action_handlers.ts';
 import type { FrontendActionHandlers } from '#lib/frontend_action_types.ts';
@@ -203,7 +203,7 @@ describe('a completion in flight when the socket drops', () => {
 describe('a file part still loading when sent', () => {
 	/** A turn whose file part's content isn't loaded yet, its read held by the test. */
 	const setup = () => {
-		const read = create_deferred<ApiResult<'diskfile_read'>>();
+		const read = Promise.withResolvers<ApiResult<'diskfile_read'>>();
 		const read_paths: Array<string> = [];
 		app.api.diskfile_read = ({ path }) => {
 			read_paths.push(path);
@@ -340,7 +340,7 @@ describe('a file part whose read failed when sent', () => {
 				seen.add(path);
 				return Promise.resolve(failed('connection lost'));
 			}
-			const read = create_deferred<ReadResult>();
+			const read = Promise.withResolvers<ReadResult>();
 			answers.push(read.resolve);
 			return read.promise;
 		};

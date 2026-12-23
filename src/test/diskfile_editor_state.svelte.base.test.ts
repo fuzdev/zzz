@@ -9,8 +9,6 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
-
 import {
 	answer_update,
 	type HeldUpdateResult,
@@ -450,7 +448,7 @@ describe('saving failures and concurrent edits', () => {
 	/** Makes `app.diskfiles.update` wait for the returned deferred. */
 	const defer_update = () => {
 		const writes: Array<string> = [];
-		const deferred = create_deferred<HeldUpdateResult>();
+		const deferred = Promise.withResolvers<HeldUpdateResult>();
 		app.diskfiles.update = (_path, content) => {
 			writes.push(content);
 			return deferred.promise.then((result) => answer_update(content, result));

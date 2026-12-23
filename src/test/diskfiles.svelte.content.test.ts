@@ -3,7 +3,7 @@
 import { parse, parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, afterEach, describe, assert, vi } from 'vitest';
 import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
-import { create_deferred, type Deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { assert_rejects } from '@fuzdev/fuz_util/testing.ts';
 
 import {
@@ -52,7 +52,7 @@ type ReadResult = ApiResult<'diskfile_read'>;
 /** A `diskfile_read` in flight, settled by the test. */
 interface PendingRead {
 	path: string;
-	deferred: Deferred<ReadResult>;
+	deferred: PromiseWithResolvers<ReadResult>;
 }
 
 let app: Frontend;
@@ -63,7 +63,7 @@ beforeEach(() => {
 	reads = [];
 	stub_app_api(app, {
 		diskfile_read: ({ path }) => {
-			const deferred = create_deferred<ReadResult>();
+			const deferred = Promise.withResolvers<ReadResult>();
 			reads.push({ path, deferred });
 			return deferred.promise;
 		}

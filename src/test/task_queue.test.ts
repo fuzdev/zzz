@@ -1,5 +1,5 @@
 import { test, describe, assert } from 'vitest';
-import { create_deferred, type Deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { assert_rejects } from '@fuzdev/fuz_util/testing.ts';
 
 import { TaskQueue } from '#lib/task_queue.ts';
@@ -10,8 +10,8 @@ const queue_task = (
 	started: Array<string>,
 	name: string,
 	get_priority?: () => number
-): { done: Promise<string>; deferred: Deferred<string> } => {
-	const deferred = create_deferred<string>();
+): { done: Promise<string>; deferred: PromiseWithResolvers<string> } => {
+	const deferred = Promise.withResolvers<string>();
 	const done = queue.run(() => {
 		started.push(name);
 		return deferred.promise;

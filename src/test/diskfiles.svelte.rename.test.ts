@@ -2,7 +2,6 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
-import { create_deferred, type Deferred } from '@fuzdev/fuz_util/async.ts';
 
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
@@ -33,7 +32,7 @@ type RenameReply = ApiResult<'diskfile_rename'>;
 let app: Frontend;
 let disk: FakeDisk;
 let diskfile: Diskfile;
-let reply: Deferred<RenameReply>;
+let reply: PromiseWithResolvers<RenameReply>;
 let calls: Array<{ path: string; name: string }>;
 
 beforeEach(async () => {
@@ -41,7 +40,7 @@ beforeEach(async () => {
 	disk = install_fake_disk(app, SOURCE_DIR);
 	diskfile = await disk.load(A, 'text');
 	calls = [];
-	reply = create_deferred<RenameReply>();
+	reply = Promise.withResolvers<RenameReply>();
 	app.api.diskfile_rename = (input) => {
 		calls.push(input);
 		return reply.promise;
@@ -114,7 +113,7 @@ describe('Diskfiles.rename', () => {
 			app = new Frontend();
 			disk = install_fake_disk(app, SOURCE_DIR);
 			diskfile = await disk.load(A, 'text');
-			reply = create_deferred<RenameReply>();
+			reply = Promise.withResolvers<RenameReply>();
 			app.api.diskfile_rename = () => reply.promise;
 			const { draft_id, part } = open_with_draft();
 

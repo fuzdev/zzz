@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { describe, test, assert, afterEach, beforeEach } from 'vitest';
 import { flushSync, type Component } from 'svelte';
 
@@ -189,7 +189,7 @@ describe('DiskfileCloseDialog', () => {
 
 	test('cancel while the save is in flight keeps the tab', async () => {
 		const { tab, view } = await setup_pending();
-		const deferred = create_deferred<HeldUpdateResult>();
+		const deferred = Promise.withResolvers<HeldUpdateResult>();
 		app.diskfiles.update = (_path, content) =>
 			deferred.promise.then((result) => answer_update(content, result));
 

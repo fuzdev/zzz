@@ -37,7 +37,7 @@ import {
 	write_externally,
 	read_ok
 } from './diskfile_test_helpers.ts';
-import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { jsonrpc_error_messages } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
 import {
@@ -332,7 +332,7 @@ describe('DiskfileEditorView', () => {
 describe('a file whose content loads on view', () => {
 	/** A file seeded from metadata alone, with its read held by the test. */
 	const setup = () => {
-		const read = create_deferred<ApiResult<'diskfile_read'>>();
+		const read = Promise.withResolvers<ApiResult<'diskfile_read'>>();
 		const read_paths: Array<string> = [];
 		stub_app_api(app, {
 			diskfile_read: ({ path }) => {
@@ -546,7 +546,7 @@ describe('the conflict notice showing the disk version', () => {
 	const setup_refused_overwrite = async () => {
 		const setup_result = await setup();
 		disk.files.set(PATH_A, 'newer');
-		const refusal = create_deferred<void>();
+		const refusal = Promise.withResolvers<void>();
 		app.diskfiles.update = async () => {
 			await refusal.promise;
 			return {
@@ -605,7 +605,7 @@ describe('the conflict notice showing the disk version', () => {
 
 	test('the toggle waits while an overwrite is in flight', async () => {
 		const { view, editor_state } = await setup();
-		const deferred = create_deferred<HeldUpdateResult>();
+		const deferred = Promise.withResolvers<HeldUpdateResult>();
 		app.diskfiles.update = (_path, content) =>
 			deferred.promise.then((result) => answer_update(content, result));
 

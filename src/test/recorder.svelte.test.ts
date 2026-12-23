@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { test, describe, assert, beforeEach, afterEach, vi } from 'vitest';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 
@@ -307,7 +306,7 @@ describe('Recorder.stop', () => {
 	});
 
 	test('stays stopping, and active, until the file is finalized', async () => {
-		const finalize = create_deferred<ApiResult<'media_finalize'>>();
+		const finalize = Promise.withResolvers<ApiResult<'media_finalize'>>();
 		h.finalize_result = finalize.promise;
 		await h.recorder.start(DIR);
 		const stopped = h.recorder.stop();
@@ -494,7 +493,7 @@ describe('Recorder failures and teardown', () => {
 	});
 
 	test('disposing while finalizing keeps nothing and transcribes nothing', async () => {
-		const finalize = create_deferred<ApiResult<'media_finalize'>>();
+		const finalize = Promise.withResolvers<ApiResult<'media_finalize'>>();
 		h.finalize_result = finalize.promise;
 		await h.recorder.start(DIR);
 		const stopped = h.recorder.stop();

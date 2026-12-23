@@ -4,7 +4,7 @@ import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, describe, beforeEach, assert } from 'vitest';
 import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
-import { create_deferred, wait } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { get_datetime_now } from '#lib/datetime.ts';
@@ -553,7 +553,7 @@ describe('DiskfilePart content still loading', () => {
 
 	/** A prompt with a file part whose content isn't loaded, its read held by the test. */
 	const setup = () => {
-		const read = create_deferred<ApiResult<'diskfile_read'>>();
+		const read = Promise.withResolvers<ApiResult<'diskfile_read'>>();
 		stub_app_api(app, { diskfile_read: () => read.promise });
 		app.diskfiles.add_initial([
 			{ id: LAZY_PATH, source_dir: TEST_DIR, size: 4, ctime: 1, mtime: 1 }

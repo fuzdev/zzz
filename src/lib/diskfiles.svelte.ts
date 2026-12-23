@@ -10,7 +10,6 @@ import { SvelteMap } from 'svelte/reactivity';
 import { DEV } from 'esm-env';
 import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import type { Result } from '@fuzdev/fuz_util/result.ts';
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 import type { JsonrpcErrorObject } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import {
@@ -1285,7 +1284,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			return refuse(JSONRPC_ERROR_CODES.conflict, 'the file is already being renamed');
 		}
 
-		const settled = create_deferred<void>();
+		const settled = Promise.withResolvers<void>();
 		const pendings = moving.map(([from]) => {
 			const pending = { deleted: false, done: settled.promise };
 			this.#pending_renames.set(from, pending);

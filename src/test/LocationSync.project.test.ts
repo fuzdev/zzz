@@ -2,7 +2,6 @@
 
 /** The URL's `?project=` and the window's project kept one (`LocationSync`). */
 
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { goto } from '$app/navigation';
@@ -426,7 +425,7 @@ describe('the ?project= param', () => {
 	test('an open landing after the URL moved on is not applied', async () => {
 		app.projects.add(create_project_info(A));
 		app.projects.add(create_project_info(B));
-		const opening = create_deferred<Awaited<ReturnType<Frontend['projects']['open']>>>();
+		const opening = Promise.withResolvers<Awaited<ReturnType<Frontend['projects']['open']>>>();
 		vi.spyOn(app.projects, 'open').mockReturnValue(opening.promise);
 		await mount_at('http://localhost/?project=~/c');
 		await fake_goto('http://localhost/?project=~/b');

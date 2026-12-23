@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { test, describe, beforeEach, assert } from 'vitest';
-import { wait, create_deferred } from '@fuzdev/fuz_util/async.ts';
+import { wait } from '@fuzdev/fuz_util/async.ts';
 import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import type { JsonrpcErrorCode } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
@@ -205,7 +205,7 @@ describe('Chat auto-naming', () => {
 		for (let i = 0; i < CHAT_AUTONAME_ATTEMPTS_MAX; i++) namer_replies.push(transient());
 
 		// the fast thread's reply triggers naming, which fails before the slow threads reply
-		const slow_reply = create_deferred<void>();
+		const slow_reply = Promise.withResolvers<void>();
 		hold_slow = slow_reply.promise;
 		const sent = chat.send_to_all('hello');
 		await wait();
@@ -233,7 +233,7 @@ describe('Chat auto-naming', () => {
 
 		// a failure landing after a rename made mid-request
 		const other = create_chat();
-		const namer_reply = create_deferred<void>();
+		const namer_reply = Promise.withResolvers<void>();
 		hold_namer = namer_reply.promise;
 		namer_replies.push(transient());
 		const sent = send(other);
@@ -268,7 +268,7 @@ describe('Chat auto-naming', () => {
 
 	test('keeps a rename made while naming is in flight', async () => {
 		const chat = create_chat();
-		const namer_reply = create_deferred<void>();
+		const namer_reply = Promise.withResolvers<void>();
 		hold_namer = namer_reply.promise;
 		const sent = send(chat);
 		await wait();
@@ -387,7 +387,7 @@ describe('Chat auto-naming across providers', () => {
 		namer_replies.push({ ok: true, name: 'from claude' });
 
 		// the other provider's reply lands first and is passed over
-		const slow_reply = create_deferred<void>();
+		const slow_reply = Promise.withResolvers<void>();
 		hold_slow = slow_reply.promise;
 		const sent = chat.send_to_all('hello');
 		await wait();

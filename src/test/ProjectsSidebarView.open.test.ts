@@ -6,7 +6,6 @@
  * landed (`Projects.open_notice`).
  */
 
-import { create_deferred } from '@fuzdev/fuz_util/async.ts';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
@@ -115,7 +114,7 @@ describe('?open=, and the projects view', () => {
 	});
 
 	test('an open landing mid-navigation, ending before it, still replaces the entry', async () => {
-		const opening = create_deferred<never>();
+		const opening = Promise.withResolvers<never>();
 		vi.mocked(app.projects.open).mockReturnValue(opening.promise);
 		mount_at('?open=%2Fhome%2Fme%2Fdev%2Fzzz%2F');
 		await settle();

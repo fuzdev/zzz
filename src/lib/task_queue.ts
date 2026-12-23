@@ -1,10 +1,8 @@
-import { create_deferred, type Deferred } from '@fuzdev/fuz_util/async.ts';
-
 /** A task waiting in a `TaskQueue`. */
 interface QueuedTask {
 	readonly fn: () => Promise<unknown>;
 	readonly get_priority: (() => number) | undefined;
-	readonly deferred: Deferred<unknown>;
+	readonly deferred: PromiseWithResolvers<unknown>;
 }
 
 /**
@@ -50,8 +48,8 @@ export class TaskQueue {
 	 * @returns what `fn` resolves to, or its rejection
 	 */
 	run<T>(fn: () => Promise<T>, get_priority?: () => number): Promise<T> {
-		const deferred = create_deferred<T>();
-		this.#waiting.push({ fn, get_priority, deferred: deferred as Deferred<unknown> });
+		const deferred = Promise.withResolvers<T>();
+		this.#waiting.push({ fn, get_priority, deferred: deferred as PromiseWithResolvers<unknown> });
 		this.#schedule_pump();
 		return deferred.promise;
 	}
