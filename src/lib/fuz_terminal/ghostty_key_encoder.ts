@@ -7,9 +7,7 @@
  * terminal's input modes into the library's encoder before every encode
  * (cursor and keypad application modes, backarrow mode, the alt escape
  * prefix, modifyOtherKeys, and the Kitty keyboard protocol's flags), and
- * returns the bytes for the PTY, which may be none. So a mode a program
- * changed in output written just before a key press decides what the key
- * sends.
+ * returns the bytes for the PTY, which may be none.
  *
  * @module
  */
@@ -71,31 +69,45 @@ export interface GhosttyKeyInput {
 	 * `A` is on a US keyboard is `A` on any layout.
 	 */
 	key: string;
-	/** The modifiers held, as `GHOSTTY_KEY_MODS` bits. Defaults to none. */
+	/**
+	 * The modifiers held, as `GHOSTTY_KEY_MODS` bits.
+	 *
+	 * @default 0
+	 */
 	mods?: number;
 	/**
 	 * The modifiers the layout used up to make `text` (shift, for a shifted
 	 * letter), as `GHOSTTY_KEY_MODS` bits; the encoder then treats the key as
-	 * unmodified by them. Meaningless without `text`. Defaults to none.
+	 * unmodified by them. Meaningless without `text`.
+	 *
+	 * @default 0
 	 */
 	consumed_mods?: number;
 	/**
 	 * The text the key produced in the current layout, before any Ctrl or Alt
 	 * transformation (`a` for Ctrl+A), or `''` for none — never a control
 	 * character (a function key, Enter, Tab, and Backspace have none): the
-	 * encoder derives control sequences from `key` and `mods`. Defaults to `''`.
+	 * encoder derives control sequences from `key` and `mods`.
+	 *
+	 * @default ''
 	 */
 	text?: string;
 	/**
 	 * The code point the key makes without shift (`a` for the `A` key), or 0
-	 * when unknown. Defaults to 0.
+	 * when unknown.
+	 *
+	 * @default 0
 	 */
 	unshifted_codepoint?: number;
-	/** Whether the key is part of a composition (a dead key or an IME) in progress. Defaults to `false`. */
+	/**
+	 * Whether the key is part of a composition (a dead key or an IME) in progress.
+	 *
+	 * @default false
+	 */
 	composing?: boolean;
 }
 
-/** The manifest constants a key encoder uses, resolved once per module. */
+/** The manifest constants a key encoder uses. */
 export interface GhosttyKeyConstants extends GhosttyStringLayout {
 	/** Each `GhosttyKey` value by name, without the prefix. */
 	keys: ReadonlyMap<string, number>;
@@ -152,14 +164,11 @@ export const resolve_ghostty_key_constants = (manifest: GhosttyManifest): Ghostt
 	};
 };
 
-/**
- * The output buffer's first size. Upstream: most sequences are short, and
- * 128 bytes usually does; a longer one (a long text) grows it, once.
- */
+/** The output buffer's first size, enough for most sequences. A longer one (a long text) grows it. */
 const OUTPUT_MIN_BYTES = 128;
 /** The text buffer's first size; a longer text grows it. */
 const TEXT_MIN_BYTES = 64;
-/** The scratch block: the `GhosttyString` the text is passed through, then the written count. */
+/** The offset, in the scratch block, of the `GhosttyString` the text is passed through. */
 const SCRATCH_STRING = 0;
 
 const EMPTY_BYTES = new Uint8Array(0);
@@ -168,14 +177,11 @@ const utf8_encoder = new TextEncoder();
 
 /**
  * libghostty-vt's key encoder for one terminal, with one reusable key event
- * and its own buffers: after the first few keys, encoding allocates nothing
- * in the module.
+ * and its own buffers: after the first few keys, encoding allocates in the
+ * module only when a longer text or sequence grows a buffer.
  *
- * Made over a terminal, it's freed by `GhosttyKeyEncoder.dispose` or with
- * its terminal, which disposes it first. Any use afterward throws
- * `GhosttyDisposedError`; on a poisoned instance (`GhosttyVt.poisoned`)
- * `encode` throws `GhosttyPoisonedError` before calling in, and `dispose`
- * frees nothing.
+ * Free it with `GhosttyKeyEncoder.dispose`, or leave it to its terminal, which
+ * disposes it first.
  *
  * A terminal may have any number of encoders — encoding reads the
  * terminal's modes and changes nothing in it — and `encode` may be called
@@ -207,6 +213,7 @@ export class GhosttyKeyEncoder implements GhosttyTerminalDependent {
 	 *
 	 * @throws GhosttyLoadError when the module was built without its `input_encode` feature
 	 * @throws GhosttyManifestError when the manifest lacks what it reads
+	 * @throws GhosttyResultError when a handle or a buffer can't be allocated
 	 * @throws GhosttyPoisonedError once the instance is poisoned (`GhosttyVt.poisoned`)
 	 * @throws GhosttyDisposedError when the terminal is disposed
 	 */
@@ -261,7 +268,11 @@ export class GhosttyKeyEncoder implements GhosttyTerminalDependent {
 	 * send nothing: a modifier alone, a release outside the Kitty keyboard
 	 * protocol's event reporting, a key in a composition.
 	 *
-	 * @returns the bytes, a new array the caller owns; empty for none
+	 * The bytes are the library's, except for four Ctrl chords in legacy mode
+	 * (`to_classic_ctrl_chord_bytes`).
+	 *
+	 * @returns the bytes, in a new array the caller owns, or a shared empty array
+	 *   for none
 	 * @throws RangeError when the event isn't one the library takes: an
 	 *   unknown key or action, mods outside `GHOSTTY_KEY_MODS`, a code point
 	 *   out of range, text holding a C0 control or DEL (U+0000–U+001F,
@@ -336,7 +347,7 @@ export class GhosttyKeyEncoder implements GhosttyTerminalDependent {
 	/**
 	 * Point the event's text at the text buffer, holding `text` as UTF-8. The
 	 * event doesn't copy it, so the buffer is the encoder's, reused; it's set
-	 * again on every encode, so a grown buffer is never left pointed at. The
+	 * again on every encode, since growing the buffer frees the old one. The
 	 * C function takes the `GhosttyString` by value, which the wasm C ABI
 	 * passes as a pointer to it.
 	 */
@@ -408,9 +419,8 @@ export class GhosttyKeyEncoder implements GhosttyTerminalDependent {
 	}
 
 	/**
-	 * Free the encoder, its event, and its buffers. Idempotent and total; its
-	 * terminal calls it first when it's disposed. On a poisoned instance
-	 * nothing is freed — no call goes into the module.
+	 * Free the encoder, its event, and its buffers. Idempotent. On a poisoned
+	 * instance it frees nothing and doesn't throw.
 	 */
 	dispose(): void {
 		const encoder = this.#encoder;
@@ -457,7 +467,7 @@ const CLASSIC_CTRL_CHORDS: Readonly<Record<string, number>> = {
 	'@': 0x00
 };
 
-/** The character the library takes for a key whose text isn't one byte, Ctrl alone held. */
+/** The US character of each key a chord can be found by when its text isn't one byte. */
 const CLASSIC_CTRL_CHORD_KEYS: Readonly<Record<string, string>> = {
 	BRACKET_LEFT: '[',
 	I: 'i',
@@ -469,28 +479,23 @@ const FIXTERMS_CSI_U_TAIL = /^\[\d+;\d+u$/;
 
 /**
  * The classic C0 bytes for Ctrl+[, Ctrl+I, Ctrl+M, and Ctrl+@ — ESC, Tab,
- * CR, and NUL — in place of the fixterms `CSI … u` form libghostty-vt
- * encodes them as in legacy mode, or `null` to keep the library's bytes.
+ * CR, and NUL — or `null` to keep the library's bytes.
  *
- * This departs from the library on purpose. It keeps those four distinct
- * from Escape, Tab, Enter, and Ctrl+2 even when no keyboard protocol is on,
- * but a program that has asked for nothing — bash's readline (whose vi mode
- * takes Ctrl+[ for Escape), less, nano, a plain REPL — doesn't parse CSI u,
- * and sees junk. So the rewrite applies only to the library's legacy
- * fixterms output: the caller checks the Kitty keyboard flags are off, and
- * under xterm's modifyOtherKeys mode 2, which the C API doesn't expose, the
- * library's output is `CSI 27 ; … ~`, never this form, so it's kept as the
- * program asked. Modified Enter, Tab, and Escape keep the library's
- * sequences in every mode.
+ * The caller must check that the Kitty keyboard protocol's flags are off: its
+ * output can have the form this rewrites.
  *
- * The chord is found as the library finds the character for its other C0
- * chords: the text when it's one byte, otherwise — with Ctrl alone — the
- * physical key's US character (so German Ctrl+Ü, on the US `[` key, is
- * ESC, as Ctrl+C is ^C on a Russian layout); a capital from CapsLock is
- * lowered by the unshifted code point. The chord is Ctrl alone or with Alt
- * (Shift too for `@`, which needs it on a US layout); Ctrl+Shift+I and
- * Ctrl+Shift+M stay distinct. With Alt (not used up making the text) it's
- * ESC-prefixed, as the library prefixes its other Ctrl+Alt chords.
+ * In legacy mode the library encodes the four as fixterms `CSI … u`, which a
+ * program that has asked for no keyboard protocol (bash's readline, less)
+ * doesn't parse (`docs/fuz_terminal.md` §Keyboard input). Only output of that
+ * form is rewritten, so modifyOtherKeys mode 2's `CSI 27 ; … ~` is kept.
+ *
+ * The chord's character is the text when that's one byte, a capital lowered by
+ * the unshifted code point. Shift then counts only with a capital: `@` needs it
+ * on a US layout, but a Ctrl+Shift+I whose text is `I` keeps the library's
+ * bytes. For any other text, with no Shift, it's the US character of the `[`,
+ * I, or M key, so German Ctrl+Ü, on the US `[` key, is ESC. A chord with Super
+ * keeps the library's bytes. Alt, unless it was used up making the text, adds
+ * an ESC prefix.
  *
  * @param input - the event as encoded
  * @param encoded - the library's bytes for it

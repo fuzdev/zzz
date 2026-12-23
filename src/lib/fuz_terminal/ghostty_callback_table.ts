@@ -35,14 +35,13 @@ export class GhosttyCallbackTable {
 
 	/**
 	 * Put a JS function in a new slot, as a wasm function of `signature`, and
-	 * return the slot's index — the function pointer to pass to the library.
-	 * The slot is held for the instance's life.
+	 * return the slot's index: the function pointer to pass to the library,
+	 * never `0` (C's null pointer). The slot is held for the instance's life.
 	 *
 	 * `fn` must never throw: it runs inside the wasm call that invokes it, and
 	 * an exception would unwind through that call's frames.
 	 *
-	 * @returns the index, never `0` (C's null pointer)
-	 * @throws RangeError when the table can't grow
+	 * @throws RangeError when the table can't grow, or `signature` has more than one result
 	 */
 	add(fn: (...args: Array<any>) => unknown, signature: WasmFunctionSignature): number {
 		const trampoline = create_wasm_trampoline(fn, signature);

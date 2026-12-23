@@ -4,12 +4,13 @@
  * struct sizes and field offsets, packed bit positions, and the value type
  * behind each option key.
  *
- * The binding reads every constant and offset it uses from here rather than
- * hardcoding them, as upstream asks: the layouts are only promised for the
- * build that reports them. Each lookup validates the entry it returns and
- * throws a `GhosttyManifestError` naming it when it's missing or reshaped, so
- * a bad entry fails where it's resolved — never as an `undefined` passed to a
- * wasm call.
+ * The binding reads enum values, layouts, and option types from here rather
+ * than hardcoding them, as upstream asks: the layouts are only promised for
+ * the build that reports them. The C header's `#define`s aren't in it, so those
+ * are written by hand (`GHOSTTY_KEY_MODS`). Each lookup validates the entry it
+ * returns and throws a `GhosttyManifestError` naming it when it's missing or
+ * reshaped, so a bad entry fails where it's resolved — never as an `undefined`
+ * passed to a wasm call.
  *
  * @module
  */
@@ -76,7 +77,8 @@ export interface GhosttyManifestCallback {
 
 /**
  * How a value of a manifest type is read and written in linear memory: the
- * primitive types, and each enum as its underlying integer.
+ * primitive types the binding reads, and each 4-byte enum as its underlying
+ * integer.
  */
 export type GhosttyScalar = 'bool' | 'u8' | 'u16' | 'u32' | 'i32';
 
@@ -223,7 +225,7 @@ export class GhosttyManifest {
 	 * One enum value, by its name without the prefix (`WRITE_PTY` for
 	 * `GHOSTTY_TERMINAL_OPT_WRITE_PTY`).
 	 *
-	 * @throws GhosttyManifestError when the enum or the value is missing
+	 * @throws GhosttyManifestError when the enum or the value is missing or malformed
 	 */
 	enum_value(type_name: string, value_name: string): number {
 		const value = this.enum_values(type_name).get(value_name);
@@ -262,7 +264,7 @@ export class GhosttyManifest {
 	/**
 	 * One key of a key enum, checked to go in `direction`.
 	 *
-	 * @throws GhosttyManifestError when the key is missing or goes the other way
+	 * @throws GhosttyManifestError when the key is missing or malformed, or goes the other way
 	 */
 	enum_key(type_name: string, key_name: string, direction: 'in' | 'out'): GhosttyManifestKey {
 		const key = this.enum_keys(type_name).get(key_name);
@@ -278,7 +280,7 @@ export class GhosttyManifest {
 	/**
 	 * A struct's (or union's) size in bytes.
 	 *
-	 * @throws GhosttyManifestError when the struct is missing or has no integer size
+	 * @throws GhosttyManifestError when the type is missing or has no positive integer size
 	 */
 	struct_size(type_name: string): number {
 		const { size } = this.#layout_entry(type_name);
@@ -291,8 +293,8 @@ export class GhosttyManifest {
 	/**
 	 * A struct field's (or union field's) offset, size, and type.
 	 *
-	 * @throws GhosttyManifestError when the struct or field is missing, or the
-	 *   field doesn't fit in the struct
+	 * @throws GhosttyManifestError when the struct or field is missing or
+	 *   malformed, or the field doesn't fit in the struct
 	 */
 	struct_field(type_name: string, field_name: string): GhosttyManifestField {
 		const size = this.struct_size(type_name);
@@ -318,10 +320,8 @@ export class GhosttyManifest {
 	 * A bit field of a packed type (`GhosttyCell`, `GhosttyStyleFlags`), found
 	 * by its path: a field name, or for a field inside a union of packed arms,
 	 * the union's name, the arm's, and the field's
-	 * (`['content', 'CODEPOINT', 'codepoint']`). Bit positions of packed types
-	 * aren't ABI, so they're read here rather than assumed.
+	 * (`['content', 'CODEPOINT', 'codepoint']`).
 	 *
-	 * @param path - the field's names, outermost first
 	 * @throws GhosttyManifestError when the type or a step of the path is
 	 *   missing, or a field isn't a positive width that fits inside what holds it
 	 */
@@ -405,13 +405,13 @@ export class GhosttyManifest {
 	}
 
 	/**
-	 * How a value of `type_name` passes through a wasm call: every integer
-	 * type up to 32 bits, enum, opaque handle, and pointer is an `i32` (this
-	 * is wasm32), and a 64-bit integer an `i64`; an alias is its target's.
+	 * How a value of `type_name` passes through a wasm call: a `bool`, a
+	 * pointer, an opaque handle, and an integer or enum of up to 32 bits is an
+	 * `i32` (this is wasm32), and a 64-bit integer an `i64`; an alias is its
+	 * target's.
 	 *
-	 * @throws GhosttyManifestError for any other type — a struct or union
-	 *   passed by value, which the C ABI lowers to a pointer the binding
-	 *   doesn't build
+	 * @throws GhosttyManifestError when the type is missing or is any other,
+	 *   such as a struct or union
 	 */
 	wasm_value_type(type_name: string): 'i32' | 'i64' {
 		const seen = new Set<string>();
@@ -437,8 +437,8 @@ export class GhosttyManifest {
 	}
 
 	/**
-	 * How a value of `type_name` sits in memory: a primitive's own scalar, or
-	 * an enum's underlying integer.
+	 * How a value of `type_name` sits in memory: a `GhosttyScalar`'s own
+	 * name, or an enum's underlying integer.
 	 *
 	 * @throws GhosttyManifestError when the type is neither, or an enum's
 	 *   underlying type isn't a 4-byte integer

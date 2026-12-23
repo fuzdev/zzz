@@ -41,9 +41,9 @@ dependency, so its behavior is tested in Node:
   the app's asset path) — `load_fuz_terminal_module`: the page's one fetch
   and compile of the module, for every view (./terminals.md § The view).
 - `ghostty_memory.ts` — linear memory: views cached until memory grows,
-  never held across an export call; scratch and opaque-slot allocations
-  freed on every path. Buffers the library allocates
-  (the formatter's output) are freed with `ghostty_free`.
+  taken again after an export call that can allocate; scratch and opaque-slot
+  allocations freed on every path, unless the instance is poisoned. Buffers
+  the library allocates (the formatter's output) are freed with `ghostty_free`.
 - `ghostty_render_frame.ts` — the frame data's types (`GhosttyRenderRow`,
   `GhosttyRenderRun`, `GhosttyRenderStyle`, `GhosttyRenderCursor`,
   `GhosttyRenderColors`, …) and `GHOSTTY_RENDER_DEFAULT_STYLE`: the plain,
@@ -98,9 +98,9 @@ The renderer, beside it (tested under jsdom with the built module):
 A program's output asks the terminal for things it can't do
 itself — answer a query, ring the bell, retitle the window. libghostty-vt
 hands each to a callback the host registers (`GhosttyTerminal.set_effect`,
-which replaces a handler, or clears it with `null`): `write_pty` gets a
-reply for the PTY as a copied `Uint8Array`, `bell` fires, and
-`title_changed` and `pwd_changed` are handed the new string, read from the
+which replaces a handler, or clears it with `null`): `write_pty` gets
+bytes for the PTY, such as a reply, as a copied `Uint8Array`, `bell` fires,
+and `title_changed` and `pwd_changed` are handed the new string, read from the
 terminal inside the callback. The library ignores an effect when no
 handler is registered: a cursor-position or device-attributes query
 gets no reply, and none arrives later. That's what lets a history be fed
@@ -115,7 +115,7 @@ the live output completes it.
 ```
 write(bytes) ─ busy ─ ghostty_terminal_vt_write ── parser hits ESC[6n
                                                        │ call_indirect(slot)
-                       trampoline (table slot, one per effect per instance)
+                       trampoline (table slot, one per effect per `GhosttyVt`)
                                                        │ (terminal, userdata, ptr, len)
                        GhosttyEffectRouter ── by terminal handle ──▶ the terminal's receiver
                                                        │ copy the bytes, call the handler
@@ -126,13 +126,13 @@ write(bytes) ─ busy ─ ghostty_terminal_vt_write ── parser hits ESC[6n
 
 The rules follow from callbacks running in the middle of the library's
 parse: a handler can read the terminal but not write, resize, dispose, or
-re-register it (`GhosttyReentrancyError`); the data it's passed is borrowed,
-so the binding copies or decodes it before the handler sees it; it may write
-other terminals; its return value is ignored, so an async handler catches
+re-register it, or encode a paste for it (`GhosttyReentrancyError`);
+the data it's passed is borrowed, so the binding copies or decodes it before
+the handler sees it; it may write other terminals; its return value is ignored, so an async handler catches
 its own errors. Handlers run synchronously inside `write` and `resize`; a
 handler's exception is caught inside the callback, and the call finishes
 and then throws `GhosttyEffectError` with the first exception as its `cause`.
-The callback slots are bounded: one per effect per module instance
+The callback slots are bounded: one per effect per `GhosttyVt`
 (`GhosttyCallbackTable`), added on first registration and never released,
 since a wasm table can't shrink, and `GhosttyEffectRouter` dispatches each
 by the terminal handle the library passes to the terminal attached under
@@ -217,9 +217,9 @@ update() ─ ghostty_render_state_update ─ get_multi(dirty, size, cursor, colo
   switch between the primary and alternate screens an id can come back for
   a different row, whose object then holds that row's contents.
 - **Runs** cover a row from column 0 without gaps, up to its last cell that
-  draws anything: trailing blanks in the default style are dropped (and
-  the unstyled spacer head a wrapped wide character leaves in the last
-  column), a
+  draws anything: trailing blanks and spaces in the default style, outside
+  a hyperlink, are dropped (and the unstyled spacer head a wrapped wide
+  character leaves in the last column), a
   styled blank is kept, and a cell of background only (an erase with a
   color, held in the cell rather than a style) is a space in that
   background. A run is consecutive cells with one style and one hyperlink
@@ -313,7 +313,8 @@ keydown ─ FuzTerminalState.handle_key
 - **The encoder** keeps one key event and its own buffers for its life: the
   event points into the encoder's text buffer (the library doesn't copy
   text), the output buffer grows once if a sequence doesn't fit, and after
-  the first keys an encode allocates nothing in the module. A terminal may
+  the first keys an encode allocates in the module only to grow a buffer for
+  a longer text or sequence. A terminal may
   have any number; encoding reads the terminal and changes nothing. The
   bytes are the library's encodings, Ghostty's own, which differ from what
   xterm-style terminals commonly send: modified Enter, Tab, and Escape send

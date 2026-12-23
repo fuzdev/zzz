@@ -1,9 +1,5 @@
 /**
- * The errors the libghostty-vt binding throws: a module that can't be used, a
- * type manifest missing what the binding needs, a call that returned a failing
- * `GhosttyResult`, a handle used after it was disposed, a terminal called
- * back into from its own effect handler, an effect handler that threw, and a
- * module instance an exception escaped from.
+ * The libghostty-vt binding's own error classes.
  *
  * Argument errors the C ABI can't represent — a column count that doesn't fit
  * its `uint16_t`, a fractional size — are `RangeError`s thrown before any call.
@@ -12,12 +8,16 @@
  */
 
 /**
- * The wasm module can't be used: its bytes don't compile, it imports
- * something, it lacks an export the binding calls, its manifest disagrees
- * with the library it came with, it was built without a feature a handle
- * needs (a `GhosttyRenderState` needs `render_state`, a `GhosttyKeyEncoder`
- * `input_encode`), or it breaks a promise
- * of the library's API (a render state's rows ending before its row count).
+ * The wasm module can't be loaded, or can't do what a handle made from it
+ * needs. The message says why.
+ *
+ * - Loading throws it for an unsuccessful `Response`, bytes that don't
+ *   compile, or a module that isn't libghostty-vt or disagrees with its own
+ *   manifest.
+ * - `GhosttyKeyEncoder` and `GhosttyRenderState` throw it when the module was
+ *   built without the feature they need (`input_encode`, `render_state`).
+ * - `GhosttyRenderState` also throws it on a big-endian host, and from an
+ *   update whose rows end before the row count the library gave.
  */
 export class GhosttyLoadError extends Error {
 	override name = 'GhosttyLoadError';
@@ -25,8 +25,8 @@ export class GhosttyLoadError extends Error {
 
 /**
  * The module's type manifest (`ghostty_type_json()`) is missing an entry the
- * binding reads, or has it in another shape — an unknown schema version, an
- * ABI other than little-endian wasm32, an enum value that isn't a number, a
+ * binding reads, or has it in another shape, such as an unknown schema version,
+ * an ABI other than little-endian wasm32, an enum value that isn't a number, a
  * struct field without an offset. The message names the entry.
  */
 export class GhosttyManifestError extends Error {
@@ -34,14 +34,19 @@ export class GhosttyManifestError extends Error {
 }
 
 /**
- * A libghostty-vt call returned a `GhosttyResult` other than success.
+ * A libghostty-vt call failed: it returned a `GhosttyResult` other than
+ * success, or `GhosttyMemory` couldn't allocate, which it reports as
+ * `OUT_OF_MEMORY`.
  */
 export class GhosttyResultError extends Error {
 	override name = 'GhosttyResultError';
 
-	/** The export that failed, such as `ghostty_terminal_new`. */
+	/**
+	 * The export that failed, such as `ghostty_terminal_new`, sometimes with
+	 * the key it was given: `ghostty_terminal_get(TITLE)`.
+	 */
 	readonly call: string;
-	/** The `GhosttyResult` it returned. */
+	/** The `GhosttyResult` value. */
 	readonly result_code: number;
 	/**
 	 * The result's name from the manifest without its prefix, such as
@@ -66,10 +71,10 @@ export class GhosttyDisposedError extends Error {
 }
 
 /**
- * A terminal method that mutates it was called while the terminal was busy in
- * a library call — from an effect handler, which runs in the middle of
- * `GhosttyTerminal.write` (or `resize`). The library isn't reentrant and
- * doesn't check, so the binding refuses instead of corrupting the parse.
+ * `write`, `resize`, `dispose`, `set_effect`, or `encode_paste` was called on
+ * a `GhosttyTerminal` in the middle of its own `write` or `resize`, from an
+ * effect handler. The library isn't reentrant and doesn't check, so the
+ * binding refuses.
  */
 export class GhosttyReentrancyError extends Error {
 	override name = 'GhosttyReentrancyError';
@@ -77,10 +82,13 @@ export class GhosttyReentrancyError extends Error {
 
 /**
  * An effect handler threw while the library was calling it. The binding
- * catches the exception inside the callback — it must never unwind through
- * the library's frames — lets the call finish, and then throws this from the
- * method that made the call (`GhosttyTerminal.write` or `resize`), which did
- * complete: all the output was written.
+ * catches the exception inside the callback, lets the library call finish, and
+ * then throws this from the `GhosttyTerminal.write` or `resize` that made it,
+ * with the first exception as its `cause`. All of a write's output was written.
+ *
+ * When the instance was poisoned during the call, the method throws
+ * `GhosttyPoisonedError` instead, or the exception that escaped its own call
+ * into the module.
  */
 export class GhosttyEffectError extends Error {
 	override name = 'GhosttyEffectError';
@@ -89,7 +97,7 @@ export class GhosttyEffectError extends Error {
 	readonly effect: string;
 	/**
 	 * How many handler calls threw during the one method call, the first
-	 * included; only the first exception is kept, as `cause`.
+	 * included. The later exceptions are dropped.
 	 */
 	readonly thrown_count: number;
 
@@ -102,12 +110,10 @@ export class GhosttyEffectError extends Error {
 }
 
 /**
- * A thrown value's message as a string, for an error built from it or a
- * message shown for it: an `Error`'s `message`, coerced, since a subclass or
- * a getter can make it anything, else the value itself, coerced. Total: a
- * value with no usable message (`Object.create(null)`, a throwing `toString`
- * or `message` getter, a revoked proxy) can't make building the message
- * throw and lose the value.
+ * A thrown value as text for an error message: an `Error`'s `message`, else the
+ * value coerced to a string. Never throws: a value with no usable message, such
+ * as `Object.create(null)` or one whose `toString` throws, gives
+ * `'a value that has no message'`.
  */
 export const to_thrown_message = (value: unknown): string => {
 	try {
@@ -120,28 +126,25 @@ export const to_thrown_message = (value: unknown): string => {
 };
 
 /**
- * A call into a libghostty-vt instance that an exception escaped from
- * earlier — a trap, or the JS stack running out inside its frames or at a
- * callback boundary. The unwind skipped the frames' epilogues: the stack
- * pointer kept in linear memory stays moved, the write it abandoned left a
- * terminal mid-parse, and it may have landed mid-allocation in the heap every
- * handle shares. Nothing on the instance can be trusted, so every later call
- * is refused before it enters wasm. Load a fresh instance (from the same
- * compiled module, if it's kept).
+ * An exception escaped an earlier call into the libghostty-vt instance (a
+ * trap, or the JS stack running out), so nothing on it can be trusted, and
+ * every later call is refused before it enters wasm (`GhosttyVt.poisoned`).
+ * The escaped exception is this error's `cause`. To go on, load a fresh
+ * instance, from the same compiled module if it's kept.
  */
 export class GhosttyPoisonedError extends Error {
 	override name = 'GhosttyPoisonedError';
 
-	/** The refused call, such as `ghostty_terminal_vt_write`. */
+	/**
+	 * The call that threw this: a method or constructor of the binding, such as
+	 * `GhosttyTerminal.write`, or an export, such as `ghostty_paste_encode`. It
+	 * was refused, unless it's the `write` or `resize` during which the instance
+	 * was poisoned.
+	 */
 	readonly call: string;
 	/** The export the first exception escaped from. */
 	readonly escaped_call: string;
 
-	/**
-	 * @param call - the refused call
-	 * @param escaped_call - the export the first exception escaped from
-	 * @param cause - that exception
-	 */
 	constructor(call: string, escaped_call: string, cause: unknown) {
 		super(
 			`${call} refused: an exception escaped ${escaped_call} earlier (${to_thrown_message(cause)}), so the libghostty-vt instance is in an undefined state — load a fresh one`,

@@ -5,8 +5,9 @@
  *
  * None of it references wasm memory, and none of it is mutated: a value that
  * changes is replaced, so comparing references tells a renderer what to
- * redraw. `GhosttyRenderState` (`ghostty_render_state.ts`) reads it from the
- * library; the renderer's pure helpers take it without that dependency.
+ * redraw. `GhosttyRenderState` (`fuz_terminal/ghostty_render_state.ts`) reads
+ * it from the library; the renderer's pure helpers take it without that
+ * dependency.
  *
  * @module
  */
@@ -24,8 +25,7 @@ export type GhosttyRenderDirty = 'clean' | 'partial' | 'full';
 
 /**
  * A color a style sets: an index into the palette (`GhosttyRenderColors.palette`),
- * or a direct `0xRRGGBB` value. A style's `null` color is the default — the
- * terminal's foreground or background, or for an underline, the text color.
+ * or a direct `0xRRGGBB` value.
  *
  * Palette colors stay indices, so a palette change (OSC 4) recolors without
  * changing any run, and a renderer can apply its own policy (bold text in
@@ -39,12 +39,9 @@ export type GhosttyRenderColor =
 export type GhosttyRenderUnderline = 'none' | 'single' | 'double' | 'curly' | 'dotted' | 'dashed';
 
 /**
- * How a run of cells looks. Equal styles have the same `key`; within one
- * reader they're the same object while the style is read in consecutive
- * updates that read rows (a row kept unchanged doesn't count as a read);
- * one that goes unread for such an update is let go, and a later equal one
- * is a new object with the same key — so compare keys. Derive CSS from it
- * and cache that by `key`.
+ * How a run of cells looks. Compare styles by `key`, not by reference: a
+ * reader can make a new object for a style equal to an earlier one. Derive CSS
+ * from it and cache that by `key`.
  */
 export interface GhosttyRenderStyle {
 	/** Equal for equal styles, from any reader, across frames. */
@@ -100,9 +97,9 @@ export interface GhosttyRenderRun {
 }
 
 /**
- * One row of the screen. Its runs cover its columns from 0 without gaps,
- * except that trailing blank cells of the default style are left out — a
- * blank row has no runs.
+ * One row of the screen. Its runs cover its columns from 0 without gaps, up to
+ * the last cell that draws anything: trailing blanks and spaces in the default
+ * style, outside a hyperlink, are left out, so a row can have no runs.
  *
  * A row is never mutated. An update gives a row the same object it had in
  * the previous update when its id and contents are unchanged — after an
@@ -118,8 +115,7 @@ export interface GhosttyRenderRow {
 	 * a new id, rows outside the edit included, so those rows come back as
 	 * new objects. Unique within one update. The library numbers each
 	 * screen's rows on its own, so after switching between the primary and
-	 * alternate screens an id can come back for a different row — its object
-	 * then has that row's contents, as always.
+	 * alternate screens an id can come back for a different row.
 	 */
 	readonly id: string;
 	readonly runs: ReadonlyArray<GhosttyRenderRun>;
@@ -158,16 +154,17 @@ export interface GhosttyRenderCursor {
  * The frame's colors, each `0xRRGGBB`.
  *
  * The default foreground and background are the library's placeholders —
- * white on black — until the terminal has both set (OSC 10 and 11, or the
- * host's theme): the library takes the terminal's defaults only as a pair, so
- * one set alone reports the placeholder for both.
+ * white on black — until the program has set both (OSC 10 and 11): the library
+ * takes them only as a pair, so one set alone reports the placeholder for both.
+ * Under reverse video (DECSCNM) a pair the program set is already swapped, and
+ * the placeholders aren't.
  */
 // TODO: the host's theme, through the terminal's default-color options,
 // set by the renderer
 export interface GhosttyRenderColors {
-	/** The default text color — already swapped with `background` under reverse video (DECSCNM). */
+	/** The default text color, or the placeholder. */
 	readonly foreground: number;
-	/** The default background. */
+	/** The default background, or the placeholder. */
 	readonly background: number;
 	/** The cursor's color when the program set one (OSC 12), else `null`: draw it as you choose. */
 	readonly cursor: number | null;

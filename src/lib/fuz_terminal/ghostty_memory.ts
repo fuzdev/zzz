@@ -2,19 +2,22 @@
  * Access to libghostty-vt's wasm linear memory.
  *
  * Any export that allocates can grow the memory, which detaches every
- * `ArrayBuffer` view made before it. `GhosttyMemory.bytes` and
- * `GhosttyMemory.view` are the one place that knows about growth: they return
- * views of the live memory, cached until its buffer is replaced or resized,
- * so they're cheap to call per access. Callers use a view before their next
- * export call and never hold one across it. Pointers stay
- * valid across growth; they are `number`s normalized to unsigned, since a
- * wasm `i32` result above 2 GiB arrives negative.
+ * `ArrayBuffer` view made before it. `GhosttyMemory.bytes`,
+ * `GhosttyMemory.words`, and `GhosttyMemory.view` return views of the live
+ * memory, cached until its buffer is replaced or resized, so they're cheap to
+ * call per access. Take a view again after an export call: one held across a
+ * call that allocates may be detached, and a detached typed array reads as
+ * empty. Pointers stay valid across growth; they are
+ * `number`s normalized to unsigned, since a wasm `i32` result above 2 GiB
+ * arrives negative.
  *
- * Scratch allocations go through `GhosttyMemory.with_scratch` and
- * `GhosttyMemory.with_opaque`, which free what they allocated, with the
- * length it was allocated with, on every path. Buffers the library allocates
- * itself (a formatter's output) are freed with `ghostty_free` by their
- * callers instead, per upstream's rule never to mix the families.
+ * Scratch for one call goes through `GhosttyMemory.with_scratch` and
+ * `GhosttyMemory.with_opaque`, which free it on every path, unless the
+ * instance is poisoned. A block a handle keeps comes from
+ * `GhosttyMemory.alloc`, and the handle frees it with the length it was
+ * allocated with. Buffers the library allocates itself (a formatter's output)
+ * are freed with `ghostty_free` by their callers instead, per upstream's rule
+ * never to mix the families.
  *
  * @module
  */
@@ -41,9 +44,7 @@ const utf8_decoder = new TextDecoder('utf-8', { ignoreBOM: true });
  */
 export const GHOSTTY_HOST_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 
-/**
- * Linear memory and the module's scratch allocator.
- */
+/** Linear memory and the module's scratch allocator. */
 export class GhosttyMemory {
 	readonly #exports: GhosttyMemoryExports;
 	readonly #out_of_memory: (call: string) => Error;
@@ -76,10 +77,7 @@ export class GhosttyMemory {
 		return this.#exports.memory.buffer.byteLength;
 	}
 
-	/**
-	 * A view of all of linear memory, valid until the next export call. Use it
-	 * at once; never keep it.
-	 */
+	/** A view of all of linear memory, valid until the next export call. */
 	bytes(): Uint8Array {
 		this.#refresh_views();
 		return this.#cached_bytes;
@@ -87,9 +85,9 @@ export class GhosttyMemory {
 
 	/**
 	 * A view of all of linear memory as `u32` words — the word at a 4-aligned
-	 * `ptr` is at index `ptr >>> 2` — valid until the next export call. Use it
-	 * at once; never keep it. Typed arrays have the host's byte order, so the
-	 * words read as wasm's little-endian ones only on a little-endian host
+	 * `ptr` is at index `ptr >>> 2` — valid until the next export call. Typed
+	 * arrays have the host's byte order, so the words read as wasm's
+	 * little-endian ones only on a little-endian host
 	 * (`GHOSTTY_HOST_LITTLE_ENDIAN`); a reader of them checks that first.
 	 */
 	words(): Uint32Array {
@@ -97,10 +95,7 @@ export class GhosttyMemory {
 		return this.#cached_words;
 	}
 
-	/**
-	 * A `DataView` of all of linear memory, valid until the next export call.
-	 * Use it at once; never keep it.
-	 */
+	/** A `DataView` of all of linear memory, valid until the next export call. */
 	view(): DataView {
 		this.#refresh_views();
 		return this.#cached_view;
@@ -126,9 +121,8 @@ export class GhosttyMemory {
 	 * with `GhosttyMemory.free` and the same `len`; prefer
 	 * `GhosttyMemory.with_scratch`, which does.
 	 *
-	 * @param len - a positive byte count
 	 * @returns the pointer
-	 * @throws RangeError when `len` isn't a positive integer
+	 * @throws RangeError when `len` isn't an integer from 1 to 2^32 - 1
 	 * @throws Error the out-of-memory error given to the constructor (a
 	 *   `GhosttyResultError` named `OUT_OF_MEMORY`, from `GhosttyVt`) when the
 	 *   allocation fails

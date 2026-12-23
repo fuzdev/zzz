@@ -5,9 +5,9 @@
  * while the program redraws it (`render_hold`).
  *
  * `GhosttyTerminal.set_effect` registers and clears them; this module holds
- * what they share. Each effect has **one trampoline per module instance**, a
- * slot in its function table (`GhosttyCallbackTable`) added the first time
- * any terminal registers that effect. The library passes every callback the
+ * what they share. Each effect has **one trampoline per `GhosttyVt`**, a slot
+ * in the function table (`GhosttyCallbackTable`) added the first time any of
+ * its terminals registers that effect. The library passes every callback the
  * terminal handle it fired for, and `GhosttyEffectRouter` dispatches on it to
  * the terminal attached under that handle — so the table grows by at most one
  * slot per effect however many terminals come and go. No userdata pointer is
@@ -16,11 +16,8 @@
  * An effect left unregistered is ignored by the library: a query gets no
  * answer, a bell rings nowhere. That's how output is replayed without
  * answering stale queries — feed it with no `write_pty` registered. The
- * other effects the library has (clipboard read and write, desktop
- * notifications, the size, color-scheme, device-attributes, enquiry, and
- * XTVERSION responders, semantic prompts, unknown sequences, and more)
- * aren't bound, so they're never registered. The clipboard ones stay that
- * way until there's a way to ask the person first.
+ * library's other effects aren't bound. The clipboard ones stay that way until
+ * there's a way to ask the person first.
  *
  * @module
  */
@@ -38,18 +35,21 @@ import type { WasmFunctionSignature } from './wasm_trampoline.ts';
  * The handler for each effect a terminal can register. Each runs
  * synchronously, in the middle of the `GhosttyTerminal.write` (or `resize`)
  * that fired it, so it must be quick. It may read the terminal
- * (`GhosttyTerminal.format_text`), but writing, resizing, disposing, or
- * changing effects on the same terminal throws `GhosttyReentrancyError`. An
- * exception it throws is caught, and surfaces from the method that fired it
- * once that call has finished. Its return value is ignored — a promise
- * included, so an async handler must catch its own errors, or its rejection
- * goes unhandled.
+ * (`GhosttyTerminal.format_text`), but `write`, `resize`, `dispose`,
+ * `set_effect`, and `encode_paste` on the same terminal throw
+ * `GhosttyReentrancyError`.
+ *
+ * An exception it throws is caught, and the method that fired it throws a
+ * `GhosttyEffectError` once the library call has finished. Its return value
+ * is ignored — a promise included, so an async handler must catch its own
+ * errors, or its rejection goes unhandled.
  */
 export interface GhosttyTerminalEffectHandlers {
 	/**
-	 * A reply for the program — to a cursor position or device status
-	 * report, a device attributes query, a mode query — to be written to the
-	 * PTY in order. `data` is a copy the handler may keep.
+	 * Bytes for the program, to be written to the PTY in order: a reply to a
+	 * query, such as one for the cursor's position or a mode, or the size
+	 * report a resize sends under mode 2048. `data` is a copy the handler may
+	 * keep.
 	 */
 	write_pty: (data: Uint8Array) => void;
 	/** The program rang the bell (BEL). */
@@ -67,21 +67,22 @@ export interface GhosttyTerminalEffectHandlers {
 	 */
 	pwd_changed: (pwd: string) => void;
 	/**
-	 * A render hold began (`held` is `true`: the program set synchronized
-	 * output, mode 2026, to redraw without being seen halfway) or ended
-	 * (`false`: the program reset the mode, the terminal was fully reset, or
-	 * it was resized). The library reports only real changes — setting the
-	 * mode during a hold, or resetting it without one, fires nothing — so
-	 * `true` and `false` alternate. A handler registered during a hold sees
-	 * its end without its beginning, and a terminal disposed during one never
-	 * reports its end: a renderer tracks the hold itself and drops it with
-	 * the terminal. When a hold begins the
-	 * terminal holds exactly the frame the program wants left on screen —
-	 * nothing after the mode set has been parsed yet, even later bytes of the
-	 * same write — so a renderer updates its `GhosttyRenderState` here, then
-	 * leaves it alone until the hold ends. The terminal has no clock and never
-	 * ends a hold itself: a renderer that sees one last too long (a second is
-	 * usual) stops honoring it and updates again.
+	 * A render hold began (`held` is `true`): the program set synchronized
+	 * output, mode 2026, to redraw without being seen halfway. Or it ended
+	 * (`false`): the program reset the mode, or the terminal was fully reset
+	 * or resized. Setting the mode during a hold, or resetting it without one,
+	 * fires nothing, so `true` and `false` alternate.
+	 *
+	 * When a hold begins the terminal holds exactly the frame the program
+	 * wants left on screen: nothing after the mode set has been parsed yet,
+	 * even later bytes of the same write. So a renderer updates its
+	 * `GhosttyRenderState` here, then leaves it alone until the hold ends.
+	 *
+	 * The end may never come. The terminal has no clock to time a hold out, so
+	 * a renderer that sees one last too long (a second is usual) stops honoring
+	 * it and updates again. A terminal disposed during a hold doesn't report
+	 * its end. A handler registered during one gets the end without the
+	 * beginning.
 	 */
 	// TODO: ending a stuck hold the way the library suggests — resetting the
 	// mode through `GHOSTTY_TERMINAL_OPT_MODE` — needs that option bound
@@ -101,9 +102,8 @@ export interface GhosttyTerminalEffectSpec {
 	 * The callback's parameters after the terminal and userdata, which the
 	 * terminal's receiver reads by position: manifest type names, with
 	 * `size_t` standing for the target's (`GhosttyManifest.usize_scalar`).
-	 * The manifest gives the signature; this pins it to what the receiver
-	 * reads, compared before the types are lowered to wasm ones — so a
-	 * pointer and a length swapped is refused, not read the wrong way round.
+	 * They're compared with the manifest's by name, not by wasm type, so a
+	 * pointer and a length swapped is refused.
 	 */
 	args: ReadonlyArray<string>;
 }
@@ -143,7 +143,7 @@ export interface GhosttyEffectConstant {
 	signature: WasmFunctionSignature;
 }
 
-/** The manifest constants the effects use, resolved once per module. */
+/** The manifest constants the effects use. */
 export interface GhosttyEffectConstants extends GhosttyStringLayout {
 	/** Each effect's option and signature. */
 	effects: Readonly<Record<GhosttyTerminalEffectName, GhosttyEffectConstant>>;
@@ -221,10 +221,10 @@ export type GhosttyEffectReceiver = (
 ) => void;
 
 /**
- * One module instance's effect trampolines, and the terminals they dispatch
- * to by handle. `GhosttyVt.effect_router` is its instance's; terminals
- * attach themselves at creation and detach at dispose, before their handle is
- * freed, so a callback never reaches a disposed terminal.
+ * One `GhosttyVt`'s effect trampolines (`GhosttyVt.effect_router`), and the
+ * terminals they dispatch to by handle. Terminals attach themselves at
+ * creation and detach at dispose, before their handle is freed, so a callback
+ * never reaches a disposed terminal.
  */
 export class GhosttyEffectRouter {
 	readonly #callbacks: GhosttyCallbackTable;
@@ -269,6 +269,7 @@ export class GhosttyEffectRouter {
 	 * slot, added the first time it's asked for.
 	 *
 	 * @throws GhosttyManifestError when the manifest lacks the effects' entries
+	 * @throws RangeError when the function table can't grow
 	 */
 	callback_index(effect: GhosttyTerminalEffectName): number {
 		let index = this.#indexes.get(effect);
