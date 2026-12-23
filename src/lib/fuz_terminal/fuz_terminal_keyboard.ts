@@ -5,13 +5,6 @@
  * OS. Pure functions over the event's own fields (`FuzTerminalKeyboardEvent`,
  * so tests pass plain objects); nothing here touches the DOM or the module.
  *
- * The unshifted code point is the key's text when the event shows it — an
- * unshifted key's own text, a shifted letter lowercased — and otherwise the
- * character the key makes on a US layout (`FUZ_TERMINAL_US_UNSHIFTED`): the
- * browser exposes no layout table every engine has. So on another layout a
- * shifted digit or punctuation key reports its US character, which the Kitty
- * keyboard protocol sends as the key's code.
- *
  * @module
  */
 
@@ -55,8 +48,7 @@ export type FuzTerminalKeyCodes = ReadonlyMap<string, string>;
 /**
  * The numpad's keys with NumLock off, which libghostty-vt names apart from
  * the numpad's digits — `NUMPAD_END` for `Numpad1` — and no `code` names: a
- * browser gives the digit's `code` with the navigation key's `key`. Each is
- * mapped from that pair, never from a `code` of its own.
+ * browser gives the digit's `code` with the navigation key's `key`.
  */
 export const FUZ_TERMINAL_NUMPAD_NAVIGATION_KEYS: Readonly<
 	Record<string, Readonly<Record<string, string>>>
@@ -167,9 +159,10 @@ const has_non_text = (text: string): boolean => {
 /**
  * The text a key produced: its `key` when that's a character — `a`, `A`,
  * `é`, `中`, an emoji — and `''` when it names a key (`Enter`, `Tab`,
- * `Dead`, `Process`, `Unidentified`, …) or holds a control character.
- * Before any Ctrl transformation, as the encoder wants it: a browser gives
- * `c` for Ctrl+C.
+ * `Dead`, `Process`, `Unidentified`, …), or holds a control character or one
+ * of the private-use characters macOS reports function keys in (U+F700 to
+ * U+F8FF). Before any Ctrl transformation, as the encoder wants it: a browser
+ * gives `c` for Ctrl+C.
  */
 export const get_fuz_terminal_key_text = (event: Pick<FuzTerminalKeyboardEvent, 'key'>): string => {
 	const { key } = event;
@@ -178,8 +171,10 @@ export const get_fuz_terminal_key_text = (event: Pick<FuzTerminalKeyboardEvent, 
 };
 
 /**
- * The characters the writing-system keys make unshifted on a US layout, by
- * `code` — the fallback for a key's unshifted code point.
+ * The characters the punctuation keys, Space, and the numpad make unshifted on
+ * a US layout, by `code` — the fallback for a key's unshifted code point. The
+ * letters and digits aren't here: `get_fuz_terminal_unshifted_codepoint` reads
+ * them from the `code` itself.
  */
 // TODO: `navigator.keyboard.getLayoutMap()` (Chromium only) for the
 // current layout's unshifted characters, where it's available
@@ -226,17 +221,21 @@ const is_alt_graph = (event: FuzTerminalKeyboardEvent): boolean =>
 	event.getModifierState?.('AltGraph') === true;
 
 /**
- * The code point the event's key makes without shift, or 0 when there's
- * none to tell (a function key):
+ * The code point the event's key makes without Shift:
  *
  * - a capital letter, lowercased: `a` for `A`, whether Shift or CapsLock
  *   made it uppercase. A Turkish `I` gives `i`, not `ı`
- * - otherwise, with no Shift, Alt, or AltGraph changing it, the key's own
- *   text: the current layout's character
- * - otherwise the US layout's character for the physical key — `1` for
- *   Shift+`!` — and for the letters, their letter
+ * - otherwise, with no Shift, Alt, or AltGraph held, the key's own text when
+ *   it's a single code point: the current layout's character
+ * - otherwise the US layout's character for the physical key: `1` for
+ *   Shift+`!`, and for `Numpad1` with NumLock off
  * - for a key the US layout hasn't (`IntlBackslash`, `IntlRo`, an empty
  *   `code`), the text's own character
+ * - 0 for a key with none of these, such as Enter or F1
+ *
+ * No browser API every engine has tells the layout, so on another layout a
+ * shifted digit or punctuation key gives its US character, which the Kitty
+ * keyboard protocol sends as the key's code.
  *
  * @param text - the key's text, as `get_fuz_terminal_key_text` gives it
  */
@@ -273,9 +272,11 @@ const RIGHT_MODIFIERS: Readonly<Record<string, readonly [number, number]>> = {
 };
 
 /**
- * The platform whose keyboard conventions apply: on `mac`, Option (`altKey`)
- * is the layout's level for typing characters, not a modifier for the
- * program.
+ * The platform whose keyboard conventions apply. On `mac` (iOS and iPadOS
+ * too), Option (`altKey`) types characters, and `get_fuz_terminal_key_mods`
+ * says when it still counts as Alt. The browser zooms and copies with Cmd
+ * there, so Ctrl with a zoom key is the program's, and so are the chords of
+ * `is_fuz_terminal_copy_key`.
  */
 export type FuzTerminalKeyPlatform = 'mac' | 'other';
 
@@ -290,15 +291,11 @@ export type FuzTerminalKeyPlatform = 'mac' | 'other';
  * AltGr+Q's `@` is sent as `@`, not as Ctrl+Alt+@.
  *
  * On macOS Option is the same kind of level: when it made text with neither
- * Ctrl nor Meta held, Alt is dropped, so a German Mac's Option+5 is the `[`
- * it types — never Alt+`[` (which the alt escape prefix would send as
- * `ESC [`, the start of a sequence), and under the Kitty protocol's
- * report-all flag a `[` the program receives as text. A program can't tell
- * Option was held for it. Option without text (Option+Left), or with Ctrl,
- * stays Alt.
+ * Ctrl nor Meta held, Alt is dropped, so a German Mac's Option+5 is sent as
+ * the `[` it types, not as Alt+`[`, whose `ESC [` starts a sequence.
+ * Otherwise, as in Option+Left, it stays Alt.
  *
  * @param text - the key's text, as `get_fuz_terminal_key_text` gives it
- * @param platform - whose keyboard conventions apply
  */
 // TODO: the side of a modifier held while another key is pressed, by
 // tracking the modifiers' own keydowns
@@ -337,8 +334,6 @@ export const get_fuz_terminal_key_mods = (
  * key code 229, `isComposing`) or a dead key waiting for the next — and so
  * isn't the terminal's to encode: its text comes later.
  */
-// TODO: a hidden textarea for IME composition, whose committed text is
-// sent as the program's input
 export const is_fuz_terminal_key_composing = (event: FuzTerminalKeyboardEvent): boolean =>
 	event.isComposing || event.key === 'Process' || event.keyCode === 229 || event.key === 'Dead';
 
@@ -349,26 +344,23 @@ export const is_fuz_terminal_key_composing = (event: FuzTerminalKeyboardEvent): 
 const FUZ_TERMINAL_ZOOM_KEYS: ReadonlySet<string> = new Set(['=', '+', '-', '_', '0']);
 
 /**
- * Whether the browser and the OS keep a key rather than the terminal: any
- * combination with Meta (the OS's and the browser's shortcuts — on macOS,
- * copy and paste among them), Ctrl+Shift+C and Ctrl+Shift+V, reserved for
- * copy and paste, and, except on macOS, the browser's page zoom: Ctrl with
- * `=`, `+`, `-`, `_`, or `0`, Shift or not, the numpad's `+`, `-`, and `0`
- * included. The program never sees these; every other key the encoder has
- * bytes for is the program's, Tab, Escape, Ctrl+C, Ctrl+W, and Ctrl+digit
- * included — except a copy chord while there's a selection to copy
- * (`is_fuz_terminal_copy_key`), and the keys the host keeps
- * (`FuzTerminalOptions.pass_key`).
+ * Whether the browser and the OS keep a key rather than the terminal, so the
+ * program never sees it:
  *
- * C and V are matched by the layout's character, or, when the layout's isn't
- * a Latin letter (Cyrillic, say), by the physical key. The zoom keys are
+ * - any combination with Meta: the OS's and the browser's shortcuts, on macOS
+ *   copy and paste among them
+ * - Ctrl+Shift+C and Ctrl+Shift+V, reserved for copy and paste
+ * - except on macOS, the browser's page zoom: Ctrl with `=`, `+`, `-`, `_`, or
+ *   `0`, Shift or not, the numpad's `+`, `-`, and `0` included
+ *
+ * Ctrl+C isn't kept, nor are browser shortcuts such as Ctrl+W.
+ * `FuzTerminalState.handle_key` lists what else a view doesn't send.
+ *
+ * C and V are matched by the layout's character, or, when that isn't one of
+ * `a` to `z` (Cyrillic `с`, or `é`), by the physical key. The zoom keys are
  * matched by the layout's character alone, so they follow it to whichever
- * physical key types it; a layout that types one only with AltGr (Ctrl and
- * Alt held, as Windows reports it) leaves it the program's. On macOS the
- * browser zooms with Cmd, a Meta combination, so Ctrl with these stays the
- * program's.
- *
- * @param platform - whose keyboard conventions apply
+ * physical key types it. With Alt held they're the program's, and so is one
+ * typed with AltGr on Windows, which reports it as Ctrl+Alt.
  */
 // TODO: paste on Ctrl+Shift+V once the view takes the browser's paste events
 // (a hidden textarea); Shift+Insert joins the pass-through then (other
@@ -392,10 +384,9 @@ const LATIN_SCRIPT = /^\p{Script=Latin}$/u;
 
 /**
  * Whether a key is one of the terminal's copy chords, Ctrl+Alt+C and
- * Ctrl+Insert — with no Shift or Meta, and except on macOS. A view copies
- * its selection on one only while the selection takes some of its text; with none
- * the key is the program's, as any other (`FuzTerminalState.handle_key`).
- * Ctrl+C is always the program's.
+ * Ctrl+Insert — with no Shift or Meta, and except on macOS. A view copies on
+ * one only while the selection takes some of its text; with none the key is
+ * the program's, as any other (`FuzTerminalState.handle_key`).
  *
  * C is matched by the layout's character, or, when that's a letter of
  * another script (Cyrillic `с`, say), by the physical key — never when
@@ -403,12 +394,6 @@ const LATIN_SCRIPT = /^\p{Script=Latin}$/u;
  * is a layout's third level typing it (Windows reports AltGr as Ctrl+Alt:
  * Polish AltGr+C types `ć`). Insert is matched by `key`, so the numpad's
  * Insert with NumLock off is one too.
- *
- * On macOS Cmd+C is the platform's copy and passes to the browser
- * (`should_fuz_terminal_pass_key`), so Ctrl+Option+C and Ctrl+Insert stay
- * the program's.
- *
- * @param platform - whose keyboard conventions apply
  */
 // TODO: a host option for other copy modes (Ctrl+C copying while there's a
 // selection, copy on select)
@@ -445,11 +430,11 @@ export const get_fuz_terminal_consumed_mods = (
 /**
  * A key event as the encoder takes it: its modifiers
  * (`get_fuz_terminal_key_mods`) and the ones its text used up
- * (`get_fuz_terminal_consumed_mods`).
+ * (`get_fuz_terminal_consumed_mods`). `composing` is always `false`, so leave
+ * out a composition's keys first (`is_fuz_terminal_key_composing`).
  *
  * @param action - `press` or `repeat` for a keydown (by `repeat`), `release` for a keyup
  * @param codes - the module's `code` table (`resolve_fuz_terminal_key_codes`)
- * @param platform - whose keyboard conventions apply; `other` unless the view runs on macOS
  */
 export const to_fuz_terminal_key_input = (
 	event: FuzTerminalKeyboardEvent,

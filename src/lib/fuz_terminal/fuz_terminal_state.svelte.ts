@@ -49,18 +49,18 @@ import {
 
 /**
  * How long a render hold (synchronized output, mode 2026) is honored, in
- * milliseconds. The library has no clock and never ends a hold itself, so a
- * program that sets the mode and never resets it would otherwise freeze the
- * view; past this, the view draws again.
+ * milliseconds. The library has no clock, so a program that sets the mode and
+ * never resets it would otherwise freeze the view until a resize; past this,
+ * the view draws again.
  */
 export const FUZ_TERMINAL_RENDER_HOLD_TIMEOUT_MS = 1000;
 
 /**
  * The modes every view's terminal starts with, as their reset defaults too:
  * grapheme clustering (mode 2027) on, so an emoji sequence or a base and its
- * combining marks take one cell — and so a combining mark that arrives in a
- * write of its own marks its row changed, which the library misses with the
- * mode off. A program can still turn it off.
+ * combining marks are one character, one or two cells wide — and so a
+ * combining mark that arrives in a write of its own marks its row changed,
+ * which the library misses with the mode off. A program can still turn it off.
  */
 export const FUZ_TERMINAL_MODES: ReadonlyArray<GhosttyTerminalMode> = [
 	{ mode: GHOSTTY_MODE_GRAPHEME_CLUSTER, value: true }
@@ -71,9 +71,10 @@ export const FUZ_TERMINAL_DEFAULT_SIZE: FuzTerminalSize = { cols: 80, rows: 24 }
 
 /**
  * The most writes the host's callbacks may make while one write (or resize)
- * runs — an `ondata` that writes each reply back as output, say, which would
- * otherwise loop forever. Past it, further writes from callbacks are dropped
- * and reported through `onerror`; the view goes on.
+ * and the writes queued behind it run — an `ondata` that writes each reply
+ * back as output, say, which would otherwise loop forever. Past it, further
+ * writes from callbacks are dropped and reported through `onerror`; the view
+ * goes on.
  */
 export const FUZ_TERMINAL_MAX_CALLBACK_WRITES = 256;
 
@@ -86,8 +87,9 @@ export const FUZ_TERMINAL_MAX_CALLBACK_WRITES = 256;
  *   terminal couldn't be created, or the library failed; nothing more is
  *   drawn or written
  * - `poisoned` - an exception escaped a call into the module instance
- *   (`GhosttyVt.poisoned`); nothing more is drawn or written, and the host
- *   recovers by mounting a new view
+ *   (`GhosttyVt.poisoned`); nothing more is drawn or written
+ *
+ * The last two are final: the host recovers by mounting a new view.
  */
 export type FuzTerminalStatus =
 	| { readonly kind: 'loading' }
@@ -100,11 +102,10 @@ export interface FuzTerminalWriteOptions {
 	/**
 	 * Output written earlier, replayed (a buffered history): it's processed
 	 * with no reply effects registered, so a query in it gets no reply and a
-	 * bell in it rings nothing — whenever it arrives and whatever it's
-	 * interleaved with. A title it sets still reaches `ontitle`, and a render
-	 * hold it starts is honored. What it does to the terminal's state carries
-	 * forward, as when live output continues it: a query it ends partway
-	 * through is answered once live output completes it.
+	 * bell in it rings nothing. A title it sets still reaches `ontitle`, and a
+	 * render hold it starts is honored. What it does to the terminal's state
+	 * carries forward, as when live output continues it: a query it ends
+	 * partway through is answered once live output completes it.
 	 */
 	replay?: boolean;
 }
@@ -115,11 +116,18 @@ export interface FuzTerminalWriteOptions {
  * `scrollback_max_bytes` once, when the view starts; each callback whenever
  * it's called, so a callback prop can change.
  *
- * The callbacks for the terminal's effects (`ondata`, `ontitle`, `onbell`)
- * run synchronously inside the write that fired them; none is called once
- * the view is destroyed. An exception from any callback is caught: it never
- * escapes a frame or a write, and is reported through `onerror` (or the
- * console) and the view's notice.
+ * What output sets off (`ontitle`, `onbell`, and `ondata` with a reply) is
+ * called synchronously inside the write, and `ondata` with a size report
+ * inside the resize. `onresize` is called after the resize. Once the view is
+ * destroyed nothing is called, except `onerror`, for an exception from the
+ * callback that destroyed it or from an earlier one in the same write or
+ * resize.
+ *
+ * An exception from any callback is caught: it never escapes a frame or a
+ * write, and is reported through `onerror` (or the console) and the view's
+ * notice. One may be dropped when another is thrown, or the library fails,
+ * in the same write or resize. One from `onerror` itself goes to the
+ * console.
  */
 export interface FuzTerminalOptions {
 	/**
@@ -131,11 +139,13 @@ export interface FuzTerminalOptions {
 	/** The most scrollback to keep, in bytes; defaults to the library's small limit. */
 	scrollback_max_bytes?: number;
 	/**
-	 * Whether the view takes keys; defaults to `true`. Off — say, the program
-	 * has exited — a key is neither encoded nor prevented, so the browser's
-	 * default runs (Tab moves focus); the view still draws, selects, copies
-	 * (a copy chord included, `handle_key`), and resizes, and its cursor is
-	 * drawn as when unfocused.
+	 * Whether the view takes keys and pastes. Off — say, the program has
+	 * exited — a key is neither encoded nor prevented, so the browser's default
+	 * runs (Tab moves focus); the view still draws, selects, copies (a copy
+	 * chord included, `handle_key`), and resizes, and its cursor is drawn as
+	 * when unfocused.
+	 *
+	 * @default true
 	 */
 	accepts_input?: boolean;
 	/**
@@ -143,21 +153,26 @@ export interface FuzTerminalOptions {
 	 * shortcut, say, which it handles on the way out. A key it keeps is
 	 * neither encoded nor prevented, as the browser's own pass-through keys
 	 * aren't (`should_fuz_terminal_pass_key`), and its keyup isn't encoded
-	 * either. Called for each keydown the view would take.
+	 * either. Called for each keydown the view would take, so not for a copy
+	 * chord that copies. When it throws, the view takes the key.
 	 */
 	pass_key?: (event: FuzTerminalKeyboardEvent) => boolean;
 	/**
-	 * Bytes for the PTY, in order: the keys typed into the focused view, and
-	 * the terminal's replies to the program's queries.
+	 * Bytes for the PTY, in order: the keys typed into the focused view, pastes,
+	 * and the terminal's replies to the program's queries.
 	 */
 	ondata?: (data: Uint8Array) => void;
-	/** The terminal's size in cells changed: at creation, and when the view's box or font changes. */
+	/**
+	 * The terminal's size in cells: at creation, and when a change to the view's
+	 * box or font changes it. A view that can't be measured at creation gets
+	 * `FUZ_TERMINAL_DEFAULT_SIZE`.
+	 */
 	onresize?: (size: FuzTerminalSize) => void;
 	/** The program set the title; render it as text. */
 	ontitle?: (title: string) => void;
 	/** The program rang the bell. */
 	onbell?: () => void;
-	/** The view's status changed. */
+	/** The view's status changed. `ready` comes after the writes queued while loading. */
 	onstatus?: (status: FuzTerminalStatus) => void;
 	/**
 	 * A callback threw or wrote too much, or a copy failed; the view goes on.
@@ -169,39 +184,37 @@ export interface FuzTerminalOptions {
 /** How `FuzTerminalState.paste` treats one paste. */
 export interface FuzTerminalPasteOptions {
 	/**
-	 * The risk the person pasting confirmed — a `rejected` result's hazard and
-	 * mode: text with that hazard in that mode is sent rather than refused.
-	 * Unsafe text whose hazard or mode differs now (the program toggled
-	 * bracketed paste since the person was asked) is rejected again. Defaults to `null`: unsafe text
-	 * is rejected (`GhosttyPasteOptions.allow_unsafe`).
+	 * The risk the person confirmed, from a `rejected` result. Unsafe text is
+	 * sent only when its hazard and mode now are these: the program may have
+	 * toggled bracketed paste since (`GhosttyPasteOptions.allow_unsafe`).
+	 *
+	 * @default null
 	 */
 	allow_unsafe?: GhosttyPasteRisk | null;
 	/**
 	 * The most the paste may send, in UTF-16 code units of its bytes decoded
 	 * as UTF-8 — the encoded text, framing included
-	 * (`to_ghostty_paste_length`). Over it, nothing is sent, and the result is
-	 * `too_large` before the text's safety is looked at, so a paste that
-	 * can't fit is never asked about. Defaults to no limit.
+	 * (`to_ghostty_paste_length`). Over it, the result is `too_large`. Defaults
+	 * to no limit.
 	 */
 	max_length?: number;
 }
 
 /**
- * What `FuzTerminalState.paste` did:
+ * What `FuzTerminalState.paste` did. Only `pasted` sent anything:
  *
- * - `pasted` - the bytes went to `ondata`; `length` is the encoded text's,
- *   measured as `FuzTerminalPasteOptions.max_length` is
- * - `empty` - there was no text, so nothing was sent
- * - `rejected` - the text could inject commands
- *   (`get_ghostty_paste_hazard`) and fits `max_length`, so nothing was sent;
- *   ask the person about the hazard, then paste again with `allow_unsafe`
- *   set to the hazard and mode reported here
- * - `too_large` - the encoded text's `length` is over `max_length`, so
- *   nothing was sent, whether or not the text is safe
+ * - `pasted` - the bytes went to `ondata`, even if it threw; `length` is the
+ *   encoded text's, measured as `FuzTerminalPasteOptions.max_length` is
+ * - `empty` - there was no text
+ * - `rejected` - the text could inject commands (`get_ghostty_paste_hazard`).
+ *   Ask the person about the hazard, then paste again with `allow_unsafe` set
+ *   to the hazard and mode reported here
+ * - `too_large` - the encoded text's `length` is over `max_length`, which is
+ *   checked before the text's safety
  * - `unavailable` - the view isn't taking input: not ready (`not_ready`:
  *   loading, failed, poisoned, or destroyed), its input off (`input_off`:
  *   `FuzTerminalOptions.accepts_input`), or called from one of its callbacks
- *   inside a write (`busy`), where the bytes would land among its replies
+ *   inside a write or resize (`busy`), where the bytes would land among its replies
  */
 export type FuzTerminalPasteResult =
 	| { readonly kind: 'pasted'; readonly length: number }
@@ -210,7 +223,7 @@ export type FuzTerminalPasteResult =
 	| { readonly kind: 'too_large'; readonly length: number }
 	| { readonly kind: 'unavailable'; readonly reason: 'not_ready' | 'input_off' | 'busy' };
 
-/** A write waiting its turn: while loading, or made from a callback inside a write. */
+/** A write waiting its turn: while loading, or made from a callback inside a write or resize. */
 interface QueuedWrite {
 	data: Uint8Array | string;
 	replay: boolean;
@@ -221,14 +234,14 @@ interface QueuedWrite {
  * instance and DOM elements, and serializes nothing.
  *
  * Owned by `FuzTerminal`, which calls `attach` once mounted (loading starts
- * there, never on the server) and `destroy` on unmount, which frees the
- * terminal and its reader and drops the instance, so its memory can be
- * collected.
+ * there, never on the server) and `destroy` on unmount. A failure of the
+ * library never throws out of a method: it stops the view, which `onstatus`
+ * hears of.
  *
- * Each frame — at most one per animation frame, and only after output, a
- * resize, or a render hold ending — updates the reader and takes what
- * changed: `rows` when the update wasn't clean, and `cursor` and the colors
- * by reference every frame, since they change on clean updates too.
+ * A frame is requested at the start and after output, a resize, or the end of
+ * a render hold, at most one at a time. It updates the reader and takes what
+ * changed: `rows` when the update wasn't clean, and `cursor` and the colors by
+ * reference every time, since they change on clean updates too.
  */
 // TODO: paste events (Ctrl+Shift+V, Shift+Insert, a middle click) and IME on
 // the focused root, through a hidden textarea; focus reporting; mouse reporting
@@ -255,7 +268,7 @@ export class FuzTerminalState {
 	cell_height: number | null = $state(null);
 	/** The terminal's size in cells; `null` until it's created. */
 	size: FuzTerminalSize | null = $state.raw(null);
-	/** Whether focus is in the view: the cursor is hollow and still without it. */
+	/** Whether focus is in the view. */
 	focused: boolean = $state(false);
 	/**
 	 * The last error reported — a callback's, or a failed copy's — as the
@@ -269,17 +282,13 @@ export class FuzTerminalState {
 		() => this.status.kind === 'ready' && this.#options().accepts_input !== false
 	);
 
-	/**
-	 * Where to draw the cursor, or `null` for nowhere: hollow and still unless
-	 * the view has focus and takes keys.
-	 */
+	/** Where and how to draw the cursor, or `null` for nowhere (`to_fuz_terminal_cursor_box`). */
 	readonly cursor_box: FuzTerminalCursorBox | null = $derived.by(() =>
 		this.cursor === null || this.status.kind === 'loading'
 			? null
 			: to_fuz_terminal_cursor_box(this.cursor, this.rows, this.focused && this.takes_keys)
 	);
 
-	/** The host's options, read lazily: a getter, so they're the props in effect when read. */
 	readonly #options: () => FuzTerminalOptions;
 	readonly #deps: FuzTerminalDeps;
 	readonly #frame: FuzTerminalFrameLoop;
@@ -292,8 +301,7 @@ export class FuzTerminalState {
 	#key_codes: FuzTerminalKeyCodes | null = null;
 	/**
 	 * The `code`s of the keys whose press went to the encoder and that haven't
-	 * come up: a release is encoded only for one of these, so a program never
-	 * hears a key come up that it didn't hear go down.
+	 * come up: a release is encoded only for one of these.
 	 */
 	readonly #held_keys: Set<string> = new Set();
 	/** The colors before any output: the library's palette and placeholder defaults. */
@@ -324,10 +332,6 @@ export class FuzTerminalState {
 	/** Whether the first frame should check that the box has a size (it had none at start). */
 	#size_check_pending = false;
 
-	/**
-	 * @param options - the host's options, read lazily (see `FuzTerminalOptions`)
-	 * @param deps - frames, timers, measuring, and loading
-	 */
 	constructor(options: () => FuzTerminalOptions, deps: FuzTerminalDeps) {
 		this.#options = options;
 		this.#deps = deps;
@@ -344,7 +348,7 @@ export class FuzTerminalState {
 
 	/**
 	 * Start: observe `root` and `probe` for size changes, then load the module
-	 * and create the terminal, sized to `root`. Once only.
+	 * and create the terminal, sized to `root`. A second call does nothing.
 	 *
 	 * @param root - the element the rows fill, measured for the size
 	 * @param probe - a run of cells in the terminal's font, measured for the cell
@@ -360,9 +364,11 @@ export class FuzTerminalState {
 
 	/**
 	 * Feed program output, written in the order of the calls: while loading
-	 * it's queued; from a callback inside a write it's written right after
-	 * that write (at most `FUZ_TERMINAL_MAX_CALLBACK_WRITES` of them). Ignored
-	 * once the view has failed, been poisoned, or been destroyed.
+	 * it's queued; from a callback inside a write or resize it's queued too, and
+	 * written once that call returns, behind any already waiting (at most
+	 * `FUZ_TERMINAL_MAX_CALLBACK_WRITES` of them). Ignored once the view has
+	 * failed, been poisoned, or been destroyed. A failure of the library stops
+	 * the view rather than throwing.
 	 */
 	write(data: Uint8Array | string, options?: FuzTerminalWriteOptions): void {
 		if (data.length === 0 || !this.#accepting) return;
@@ -395,8 +401,8 @@ export class FuzTerminalState {
 
 	/**
 	 * The screen as plain text, scrollback included, soft wraps joined and
-	 * trailing spaces trimmed (`GhosttyTerminal.format_text`); `''` when
-	 * there's no usable terminal.
+	 * trailing spaces trimmed (`GhosttyTerminal.format_text`); `''` unless the
+	 * view is ready, or when the library fails.
 	 */
 	get_text(): string {
 		const terminal = this.#terminal;
@@ -414,16 +420,20 @@ export class FuzTerminalState {
 	 * `keyup`'s release, encoded under the terminal's modes as they are now,
 	 * and its bytes, if any, sent to `ondata`.
 	 *
-	 * Not taken — nothing encoded or sent — while the view isn't ready or its
-	 * input is off (`FuzTerminalOptions.accepts_input`; a key held as input
-	 * turned off sends no release), for a
-	 * keydown in a composition (an IME's, or a dead key's: the composed
-	 * character arrives as a later keydown) or one the browser and the OS keep
-	 * (`should_fuz_terminal_pass_key`), and for a keyup whose keydown wasn't
-	 * taken. A taken keydown's keyup is always encoded, whatever its
-	 * modifiers are by then. A release sends bytes only under the Kitty
-	 * keyboard protocol with event reporting on; the encoder decides. The
-	 * keys follow `FuzTerminalDeps.key_platform`'s conventions.
+	 * Not taken, so nothing is encoded or sent:
+	 *
+	 * - any key while the view isn't ready or its input is off
+	 *   (`FuzTerminalOptions.accepts_input`), or from a callback inside a
+	 *   write or resize
+	 * - a keydown in a composition: an IME's, or a dead key's, whose composed
+	 *   character arrives as a later keydown
+	 * - a keydown the browser and the OS keep (`should_fuz_terminal_pass_key`),
+	 *   or the host (`FuzTerminalOptions.pass_key`)
+	 * - a keyup whose keydown wasn't taken, or was forgotten since: when focus
+	 *   left (`forget_held_keys`), or at a key event while input was off
+	 *
+	 * Any other keyup is encoded, whatever the modifiers are by then. It sends
+	 * bytes only under the Kitty keyboard protocol with event reporting on.
 	 *
 	 * A copy chord's keydown (`is_fuz_terminal_copy_key`: Ctrl+Alt+C,
 	 * Ctrl+Insert) while the selection takes some of the view's text
@@ -480,14 +490,10 @@ export class FuzTerminalState {
 	 * Paste text: encoded under the terminal's modes as they are now
 	 * (`GhosttyTerminal.encode_paste` — bracketed when the program asked for
 	 * bracketed paste, control bytes replaced) and sent to `ondata` in one
-	 * call, as a key's bytes are. Nothing is sent unless the view takes input
-	 * — ready, its input on, and not inside a write — nor for text that could
-	 * inject commands unless `allow_unsafe` names its hazard in the current
-	 * mode, nor past `max_length` — checked first: a paste goes whole or not
-	 * at all, and one too large is never reported as `rejected`.
+	 * call, whole or not at all. `FuzTerminalPasteResult` lists what keeps it
+	 * from being sent.
 	 *
-	 * A failure of the library stops the view, as for a key; the result is
-	 * then `unavailable`.
+	 * When the library fails, the result is `unavailable`.
 	 */
 	paste(text: string, options?: FuzTerminalPasteOptions): FuzTerminalPasteResult {
 		const terminal = this.#terminal;
@@ -578,7 +584,8 @@ export class FuzTerminalState {
 	/**
 	 * Stop: cancel the frame and the hold timer, stop observing, free the
 	 * terminal and its reader, and drop the instance. Idempotent; from a
-	 * callback inside a write, the freeing waits for the write to return.
+	 * callback inside a write or resize, the freeing waits for that call to
+	 * return.
 	 */
 	destroy(): void {
 		if (this.#destroyed) return;

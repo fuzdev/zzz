@@ -1,21 +1,31 @@
+<!--
+@component
+
+A terminal view over libghostty-vt: it instantiates the compiled `module` it's given, draws the
+screen as DOM text, and sends `ondata` the keys typed into it, what its host pastes (`paste`), and
+the terminal's replies. The host feeds it output through `write`. `FuzTerminalOptions` documents the
+props but `label`, and `FuzTerminalState` the behavior.
+
+The view fills its container and never sizes it, so the container needs a definite size: an explicit
+height, or a stretched flex or grid item (with `min-height: 0` in a flex column). While the box has
+no size the terminal keeps the size it had, and a view that still has none at its first frame warns
+in the console.
+
+While it takes keys (ready, with `accepts_input` on), a page's global shortcuts must leave them
+alone: check `is_fuz_terminal_key_target`.
+
+The custom properties are inputs to set on an ancestor.
+
+@cssprop --fuz_terminal_foreground - the default text color; `--text_color` unless set
+@cssprop --fuz_terminal_background - the default background; `--shade_00` unless set
+@cssprop --fuz_terminal_cursor_color - the cursor's color; the text color in effect unless set
+@cssprop --fuz_terminal_color_0 - ANSI black; `--fuz_terminal_color_1` to `--fuz_terminal_color_15` are the rest of the base 16, in ANSI order
+@cssprop --fuz_terminal_font_family - `--font_family_mono` unless set
+@cssprop --fuz_terminal_font_size - `--font_size_sm` unless set
+@cssprop --fuz_terminal_line_height - a unitless multiple of the font size; 1.2 unless set
+@cssprop --fuz_terminal_focus_outline - the `outline` shown on keyboard focus, except in forced colors; `var(--border_width) solid var(--border_color_30)` unless set
+-->
 <script lang="ts">
-	// A terminal view over libghostty-vt: it instantiates the compiled module it's
-	// given, owns that instance's terminal and render-state reader, and draws the
-	// screen as DOM text, and sends the keys typed into it — and what its host
-	// pastes (`paste`) — to `ondata`. See
-	// `FuzTerminalState` for the frame loop and the keys, and `FuzTerminalOptions`
-	// for the props.
-	//
-	// The host gives it a sized box: it fills its container (`width` and `height`
-	// 100%), so the container needs a definite size — an explicit height, or a
-	// flex or grid item that's stretched (with `min-height: 0` in a flex column).
-	// Its own content never sizes it. A box with no size is unmeasurable, and the
-	// terminal keeps its size until the box has one; a view whose first frame
-	// finds no size warns once in the console.
-	//
-	// While it takes keys (ready, `accepts_input` on) its root carries
-	// `data-fuz-terminal-keys` (`FUZ_TERMINAL_KEYS_ATTRIBUTE`): a page's global
-	// shortcuts check `is_fuz_terminal_key_target` and leave those keys alone.
 	import { onMount } from 'svelte';
 
 	import { fuz_terminal_deps_context } from './fuz_terminal_deps.ts';
@@ -38,8 +48,7 @@
 		label?: string;
 	} = $props();
 
-	// the options are read lazily: `module` and `scrollback_max_bytes` once, when
-	// the view starts; the callbacks whenever they're called
+	// a getter, so the view reads the props in effect
 	const view_state = new FuzTerminalState(() => options, fuz_terminal_deps_context.get());
 
 	let root_el: HTMLDivElement | undefined = $state.raw();
@@ -59,10 +68,8 @@
 
 	/**
 	 * Paste text as the person typing it: encoded under the terminal's modes
-	 * and sent to `ondata`, whole or not at all — refused while the view takes
-	 * no input, past `max_length`, and for text that could inject commands
-	 * unless `allow_unsafe` names the hazard the person confirmed. See
-	 * `FuzTerminalState.paste`.
+	 * and sent to `ondata`, whole or not at all. `FuzTerminalPasteResult` lists
+	 * what keeps it from being sent.
 	 */
 	export const paste = (
 		text: string,
@@ -98,12 +105,10 @@
 	};
 </script>
 
-<!-- keys typed while the root has focus go to the program, and a host's `paste`;
-TODO: a hidden textarea inside it for IME composition and the paste events -->
 <!-- TODO: a deliberate screen-reader mode, which settles the root's role (a
 `group` keeps the rows browsable as text; `application` would hand a screen
-reader's keys to the program); for now the rows are plain text in the tree, and
-nothing is a live region, so a repaint announces nothing -->
+reader's keys to the program); for now the rows are plain text in the tree, in
+no live region, so a repaint announces nothing -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	bind:this={root_el}

@@ -74,7 +74,8 @@ const UNDERLINE_STYLES: Readonly<Record<Exclude<GhosttyRenderUnderline, 'none'>,
  * - `invisible` — transparent text and lines, the background kept
  * - `bold`, `italic` — the font's weight and style; bold doesn't brighten
  * - underline (each kind its own line style), `strikethrough`, and `overline`
- *   — `text-decoration` lines, colored by `underline_color` when it's set
+ *   — `text-decoration` lines, in the text's color. With an underline, its
+ *   line style and its `underline_color`, if set, apply to all of them
  */
 // TODO: CSS draws every decoration line in one style and color, so a
 // strikethrough on curly or colored underlined text is curly or colored too
@@ -141,7 +142,7 @@ export class FuzTerminalStyleCache {
 		return this.#css.size;
 	}
 
-	/** A style's CSS, computed the first time its key is seen. */
+	/** A style's CSS, computed when its key isn't cached. */
 	get(style: GhosttyRenderStyle): string {
 		let css = this.#css.get(style.key);
 		if (css === undefined) {
@@ -171,7 +172,6 @@ export class FuzTerminalStyleCache {
  * the library swaps only colors a program set, so with the placeholders the
  * frame's colors don't change.
  *
- * The result is declarations of custom properties only, built from numbers.
  * The cursor color isn't here: the view sets it on its own property.
  */
 // TODO: once the terminal is given the theme's colors, reverse video swaps them

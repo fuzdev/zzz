@@ -19,11 +19,10 @@ export interface FuzTerminalFrameScheduler {
 /**
  * Coalesces frame requests: any number of `request` calls before a frame
  * runs schedule it once, and a request made while the frame runs schedules
- * the next one. After `stop` nothing is scheduled again.
+ * the next one.
  *
- * The frame callback runs guarded: an exception out of it is handed to
- * `on_error` rather than escaping into the scheduler (an exception out of an
- * animation-frame callback is reported as unhandled).
+ * An exception out of `on_frame` is handed to `on_error` rather than escaping
+ * into the scheduler, and the loop goes on.
  */
 export class FuzTerminalFrameLoop {
 	readonly #scheduler: FuzTerminalFrameScheduler;
@@ -33,11 +32,6 @@ export class FuzTerminalFrameLoop {
 	#pending: number | null = null;
 	#stopped = false;
 
-	/**
-	 * @param scheduler - schedules and cancels frames
-	 * @param on_frame - draws a frame
-	 * @param on_error - receives an exception `on_frame` threw
-	 */
 	constructor(
 		scheduler: FuzTerminalFrameScheduler,
 		on_frame: () => void,

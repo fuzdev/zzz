@@ -1,7 +1,5 @@
 /**
- * What a terminal view takes from its environment — loading the emulator,
- * frames, a timer, resize observation, measuring, and the selection and
- * clipboard a copy reads and writes — as one interface with
+ * What a terminal view takes from its environment (`FuzTerminalDeps`), with
  * browser defaults, provided through Svelte context so a test can step frames
  * and inject measurements without faking globals.
  *
@@ -30,10 +28,11 @@ export interface FuzTerminalDeps extends FuzTerminalFrameScheduler {
 	/**
 	 * The view's box and one cell, in CSS pixels — `root` is the element the
 	 * rows fill, and `probe` a run of `probe.textContent` cells of the
-	 * terminal's font — or `null` when there's no layout to measure.
+	 * terminal's font. `null`, or a zero in any field, means there's no layout to
+	 * measure.
 	 */
 	measure: (root: HTMLElement, probe: HTMLElement) => FuzTerminalMeasurement | null;
-	/** Whose keyboard conventions the keys follow (`to_fuz_terminal_key_input`). */
+	/** Whose keyboard conventions the keys follow. */
 	key_platform: FuzTerminalKeyPlatform;
 	/**
 	 * The page's selected text when the selection takes some of the view's
@@ -47,14 +46,13 @@ export interface FuzTerminalDeps extends FuzTerminalFrameScheduler {
 
 /**
  * The text of `selection` when one of its ranges selects some of `root`'s
- * text — something other than blanks — else `''`: as for a collapsed
- * selection, one that only touches the view's edge (a triple-click above it
- * ends at the view's start), or one of blank cells only. The whole
- * selection's text, even where it reaches outside the view: it's what the
- * user selected, and what the browser's own copy would take. Inside the
- * view that's the rows, and the status message when one shows (selectable,
- * so an error can be copied); the measuring probe and the cursor can't be
- * selected.
+ * text, else `''`: as for a collapsed selection, one that only touches the
+ * view's edge (a triple-click above it ends at the view's start), or one of
+ * blank cells only.
+ *
+ * It's the whole selection's text, even where it reaches outside the view:
+ * what the user selected, and what the browser's own copy would take. The
+ * view's message counts as its text, so an error can be copied.
  */
 export const get_fuz_terminal_selection_text = (
 	selection: Selection | null,
@@ -81,11 +79,7 @@ export const get_fuz_terminal_selection_text = (
 	return '';
 };
 
-/**
- * The browser's clipboard write, `navigator.clipboard.writeText`: it needs a
- * secure context (`localhost` is one) and a user activation (a key press
- * is one); without the API it rejects saying so.
- */
+/** `navigator.clipboard.writeText`, rejecting where the API is missing, as outside a secure context. */
 const write_browser_clipboard = (text: string): Promise<void> => {
 	const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
 	if (clipboard === undefined) {
@@ -105,8 +99,8 @@ export interface FuzTerminalNavigatorPlatform {
 
 /**
  * The keyboard platform a browser runs on: `mac` on macOS and iOS (where
- * Option types characters), else `other`. Reads the client hints' platform
- * where there are hints, else `navigator.platform`.
+ * Option types characters), else `other`, as without a `navigator`. Reads the
+ * client hints' platform when they give one, else `navigator.platform`.
  */
 export const to_fuz_terminal_key_platform = (
 	navigator: FuzTerminalNavigatorPlatform | undefined
@@ -116,10 +110,8 @@ export const to_fuz_terminal_key_platform = (
 };
 
 /**
- * The browser's capabilities: `load_ghostty_vt`, `requestAnimationFrame`,
- * `setTimeout`, `ResizeObserver` (nothing is observed where it doesn't
- * exist), layout reads, the platform from `navigator`, the document's
- * selection, and `navigator.clipboard`.
+ * The browser's capabilities. Where `ResizeObserver` doesn't exist nothing is
+ * observed, so a view keeps the size it started with.
  */
 export const create_fuz_terminal_deps = (): FuzTerminalDeps => ({
 	load_vt: (module) => load_ghostty_vt(module),

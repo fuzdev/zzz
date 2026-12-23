@@ -29,7 +29,6 @@ export interface FuzTerminalSize {
 export interface FuzTerminalMeasurement {
 	/** The box's width — the area the rows fill. */
 	readonly width: number;
-	/** The box's height. */
 	readonly height: number;
 	/** One cell's width: the font's advance, `1ch`. */
 	readonly cell_width: number;
@@ -42,7 +41,7 @@ const is_length = (value: number): boolean => Number.isFinite(value) && value > 
 
 /**
  * Floors a quotient, forgiving the float error of a box that's an exact
- * multiple of a fractional cell (`10 * 8.4` is `84.00000000000001`).
+ * multiple of a fractional cell (`61 * 8.4` is `512.4`, and `512.4 / 8.4` is `60.99999999999999`).
  */
 const floor_cells = (length: number, cell: number): number => Math.floor(length / cell + 1e-6);
 
@@ -96,9 +95,8 @@ const ASCII_TEXT = /^[\0-\x7f]*$/;
  * `cluster` run (a wide character, a multi-code-point grapheme) is one
  * piece, boxed to its width.
  *
- * @returns `runs` itself when nothing splits — the common case allocates
- *   nothing — else new runs in column order, each with its own `x`, `width`,
- *   and `text`, the style and hyperlink of the run it came from
+ * @returns `runs` itself when every run is ASCII or a cluster. Otherwise a new
+ *   array in column order, with those runs as they are
  */
 // TODO: a stretch of fallback glyphs (braille graphs, box drawing in a font
 // without it, icon fonts) still shifts within itself; boxing each such code
@@ -159,7 +157,10 @@ export interface FuzTerminalCursorBox {
  * The cursor's box, or `null` when nothing is drawn: the program hid it,
  * it's out of the viewport, or its row isn't in the frame. Over a wide
  * character — on its first cell, or its second (`wide_tail`) — it covers
- * both columns. Without focus a block is hollow and nothing blinks.
+ * both columns.
+ *
+ * @param focused - whether the view has focus and takes keys. Without it a
+ *   block is hollow and nothing blinks
  */
 export const to_fuz_terminal_cursor_box = (
 	cursor: GhosttyRenderCursor,
