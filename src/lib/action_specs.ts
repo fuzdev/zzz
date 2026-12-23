@@ -39,14 +39,10 @@ import { cancel_action_spec } from '@fuzdev/fuz_app/actions/cancel.ts';
 import { peer_ping_action_spec } from '@fuzdev/fuz_app/actions/peer_ping.ts';
 import { protocol_action_specs } from '@fuzdev/fuz_app/actions/protocol.ts';
 
-// Re-export so codegen (which builds `import * as specs from './action_specs'`)
-// resolves `specs.heartbeat_action_spec` / `specs.cancel_action_spec` /
-// `specs.peer_ping_action_spec` via the namespace lookup (the `peer/ping`
-// method's spec identifier sanitizes to `peer_ping_action_spec`). The runtime
-// array `all_action_specs` references each spec once via `protocol_action_specs`;
-// the re-exports are name aliases only — nothing is duplicated at runtime. A
-// `create_protocol_aware_qualifier`-style helper in fuz_app could eliminate this
-// enumeration; tracked as a follow-up.
+// Generated code reads each spec as `specs.<method>_action_spec` from this module's
+// namespace (`peer/ping` becomes `peer_ping`), so fuz_app's protocol specs are
+// re-exported here, and one added to `protocol_action_specs` must be too.
+// TODO a helper in fuz_app's codegen could make this list unnecessary
 export { heartbeat_action_spec, cancel_action_spec, peer_ping_action_spec };
 
 import {
@@ -83,11 +79,7 @@ export type ProgressMeta = Infer<typeof ProgressMeta>;
 
 // -- Input/output schemas ---------------------------------------------------
 
-/**
- * Output for `ping`. Echoes the JSON-RPC request id back as `ping_id`.
- * A fuz_schema `object` (refuses unknown keys), since it embeds fuz_app's
- * fuz_schema `JsonrpcRequestId`.
- */
+/** Output for `ping`: the JSON-RPC request's own id, echoed back as `ping_id`. */
 export const PingOutput = object({
 	ping_id: JsonrpcRequestId
 });
@@ -131,16 +123,11 @@ export const TerminalInfo = object({
 });
 export type TerminalInfo = Infer<typeof TerminalInfo>;
 
+// TODO extract to a session-specific module
 /**
- * Inner payload of `session_load`. The fields here are the actual session
- * snapshot — files and the roots they cover, scoped dirs, provider status,
- * projects, the caller's terminals, and the server instance. The frontend
- * loads it at boot and again after every reconnect, reconciling its state to
- * it (see `Frontend.load_session`).
- *
- * TODO extract to `diskfile_types.ts` (or a session-specific module) once
- * the Rust backend grows its own typed session response and we can move
- * this schema to the shared boundary.
+ * The session snapshot `session_load` returns. The frontend loads it at boot and
+ * again after every reconnect, reconciling its state to it
+ * (`Frontend.load_session`). Twin of `SessionLoadData` in `crates/zzz_server`.
  */
 export const SessionLoadData = object({
 	zzz_dir: DiskfileDirectoryPath,
@@ -156,16 +143,16 @@ export const SessionLoadData = object({
 	 * The roots of the backend's permanent filers and the ones the open
 	 * projects keep, each covered by `files` as deep as its filer indexes — a
 	 * whole tree, or a registry root's top level alone. A known file under one
-	 * of them that `files` lacks is no longer indexed: gone from disk, or in a
-	 * repo under a registry root that isn't focused.
+	 * of them that `files` lacks is no longer indexed, such as one gone from
+	 * disk, or in a repo that's no longer focused.
 	 */
 	file_roots: array(DiskfileDirectoryPath),
 	provider_status: array(ProviderStatus),
 	projects: array(ProjectInfoJson),
 	/**
 	 * The daemon's project rev when `projects` was read: every project change
-	 * up to it is in them, and none after. A held project the snapshot
-	 * doesn't list is closed only when the rev held of it is no newer.
+	 * up to it is in them, and none after. Close a project you hold that they
+	 * don't list only when its rev is no newer than this.
 	 * `files` are read after it, outside the lock: a change committed between
 	 * can show in them, and on a socket its `project_changed` arrives before
 	 * this reply.
@@ -183,12 +170,7 @@ export const SessionLoadData = object({
 });
 export type SessionLoadData = Infer<typeof SessionLoadData>;
 
-/**
- * Output for `session_load`. The `data` wrapper is historical; the Rust
- * backend serializes this exact shape (`SessionLoadResult` in
- * `crates/zzz_server`), so flattening it is a coordinated wire change on
- * both sides.
- */
+/** Output for `session_load`. Twin of `SessionLoadResult` in `crates/zzz_server`. */
 export const SessionLoadOutput = object({
 	data: SessionLoadData
 });
@@ -204,46 +186,47 @@ export const FilerChangeInput = object({
 });
 export type FilerChangeInput = Infer<typeof FilerChangeInput>;
 
-/** Input for `diskfile_read`. */
 export const DiskfileReadInput = object({
 	path: DiskfilePath
 });
 export type DiskfileReadInput = Infer<typeof DiskfileReadInput>;
 
 /**
- * Output for `diskfile_read`. `contents` is `null` exactly when
- * `unloaded_reason` says why, and `hash` is `null` with it: otherwise it's
- * the BLAKE3 of the bytes read (bare lowercase hex) — what a save based on
- * these contents sends back as `diskfile_update`'s `expected_hash`. `size`
- * is in bytes: the contents' length when
- * they're loaded, the bytes read when they aren't UTF-8, and for a file too
- * large, its size when opened — or the limit plus one byte, a lower bound,
- * for one that grew past the limit during the read. `ctime` /
- * `mtime` are a disknode's (whole milliseconds since the epoch, `null` when the
- * backend couldn't say), taken before the read, so a write racing it leaves
- * them older than the contents, never newer.
+ * Output for `diskfile_read`. The times are taken before the read, so a write
+ * racing it leaves them older than the contents, never newer.
  */
 export const DiskfileReadOutput = object({
+	/** The file's text, `null` exactly when `unloaded_reason` says why. */
 	contents: nullable(string),
 	unloaded_reason: nullable(DiskfileUnloadedReason),
+	/**
+	 * The BLAKE3 of the bytes read, `null` when `contents` is. A save based on
+	 * these contents sends it back as `diskfile_update`'s `expected_hash`.
+	 */
 	hash: nullable(Blake3Hash),
+	/**
+	 * The file's size in bytes. For one that grew past the size limit during the
+	 * read it's a lower bound, the limit plus one.
+	 */
 	size: number,
+	/** The birth time, as in `SerializableDisknode`. */
 	ctime: WireTime,
 	mtime: WireTime
 });
 export type DiskfileReadOutput = Infer<typeof DiskfileReadOutput>;
 
-/**
- * Input for `diskfile_update`. `expected_hash` makes the save a
- * compare-and-swap: the `hash` of the `diskfile_read` the edit is based on,
- * and the file is written only if it still holds those bytes — else
- * `conflict` / `disk_changed`, nothing written. Omitted, the save writes
- * whatever is on disk: forcing a write the client can't base on a read.
- * Recreating a deleted file is `diskfile_create`, exclusive, not this.
- */
 export const DiskfileUpdateInput = object({
 	path: DiskfilePath,
 	content: string,
+	/**
+	 * The `hash` of the read or save the edit is based on. The file is written
+	 * only if, read again just before, it still holds those bytes: one changed or
+	 * gone is `conflict` (`disk_changed`), with nothing written.
+	 *
+	 * Omitted, the save overwrites whatever is there, and creates a missing file
+	 * and its parent directories. To create without overwriting, use
+	 * `diskfile_create`.
+	 */
 	expected_hash: optional(Blake3Hash)
 });
 export type DiskfileUpdateInput = Infer<typeof DiskfileUpdateInput>;
@@ -258,14 +241,12 @@ export const DiskfileUpdateOutput = object({
 });
 export type DiskfileUpdateOutput = Infer<typeof DiskfileUpdateOutput>;
 
-/** Input for `diskfile_create`. */
 export const DiskfileCreateInput = object({
 	path: DiskfilePath,
 	content: string
 });
 export type DiskfileCreateInput = Infer<typeof DiskfileCreateInput>;
 
-/** Input for `media_finalize`. */
 export const MediaFinalizeInput = object({
 	path: DiskfilePath
 });
@@ -277,21 +258,21 @@ export const MediaFinalizeOutput = object({
 });
 export type MediaFinalizeOutput = Infer<typeof MediaFinalizeOutput>;
 
-/** Input for `transcription_create`. */
 export const TranscriptionCreateInput = object({
 	path: DiskfilePath,
-	/** A language code like `en`, or `auto` (the default) to detect it. */
+	/**
+	 * A lowercase code of two or three letters like `en`, or `auto` (the default)
+	 * to detect it. A regional code like `en-US` is refused.
+	 */
 	language: optional(string)
 });
 export type TranscriptionCreateInput = Infer<typeof TranscriptionCreateInput>;
 
-/** Output for `transcription_create`: the job that will do it. */
 export const TranscriptionCreateOutput = object({
 	job_id: Uuid
 });
 export type TranscriptionCreateOutput = Infer<typeof TranscriptionCreateOutput>;
 
-/** Input for the `transcription_progress` notification. */
 export const TranscriptionProgressInput = object({
 	job_id: Uuid,
 	/** The segments decoded since the last notification. */
@@ -299,7 +280,6 @@ export const TranscriptionProgressInput = object({
 });
 export type TranscriptionProgressInput = Infer<typeof TranscriptionProgressInput>;
 
-/** Input for `job_cancel`. */
 export const JobCancelInput = object({
 	job_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } })
 });
@@ -339,11 +319,9 @@ export const WORKSPACE_DATA_MAX_BYTES = 1024 * 1024;
 /** `workspace_save`'s refusal of a snapshot over `WORKSPACE_DATA_MAX_BYTES` (`invalid_params`). */
 export const ERROR_WORKSPACE_TOO_LARGE = 'workspace_too_large';
 
-/** Input for `workspace_load`. */
 export const WorkspaceLoadInput = object({ root: WorkspaceRoot });
 export type WorkspaceLoadInput = Infer<typeof WorkspaceLoadInput>;
 
-/** A workspace as saved: its snapshot and the version it was written at. */
 export const SavedWorkspace = object({ version: WorkspaceVersion, data: WorkspaceData });
 export type SavedWorkspace = Infer<typeof SavedWorkspace>;
 
@@ -351,10 +329,6 @@ export type SavedWorkspace = Infer<typeof SavedWorkspace>;
 export const WorkspaceLoadOutput = object({ workspace: nullable(SavedWorkspace) });
 export type WorkspaceLoadOutput = Infer<typeof WorkspaceLoadOutput>;
 
-/**
- * Input for `workspace_save`. The daemon refuses a `data` over
- * `WORKSPACE_DATA_MAX_BYTES` of compact JSON (`workspace_too_large`).
- */
 export const WorkspaceSaveInput = object({
 	root: WorkspaceRoot,
 	version: WorkspaceVersion,
@@ -362,13 +336,11 @@ export const WorkspaceSaveInput = object({
 });
 export type WorkspaceSaveInput = Infer<typeof WorkspaceSaveInput>;
 
-/** Input for the `job_changed` notification. */
 export const JobChangedInput = object({
 	job: JobSnapshot
 });
 export type JobChangedInput = Infer<typeof JobChangedInput>;
 
-/** Input for `diskfile_delete`. */
 export const DiskfileDeleteInput = object({
 	path: DiskfilePath
 });
@@ -395,34 +367,26 @@ export const DiskfileRenameOutput = object({
 });
 export type DiskfileRenameOutput = Infer<typeof DiskfileRenameOutput>;
 
-/** Input for `directory_create`. */
 export const DirectoryCreateInput = object({
 	path: DiskfilePath
 });
 export type DirectoryCreateInput = Infer<typeof DirectoryCreateInput>;
 
-/** Input for `completion_create`. */
 export const CompletionCreateInput = object({
 	completion_request: CompletionRequest,
 	_meta: optional(ProgressMeta)
 });
 export type CompletionCreateInput = Infer<typeof CompletionCreateInput>;
 
-/** Output for `completion_create`. */
 export const CompletionCreateOutput = object({
 	completion_response: CompletionResponse,
 	_meta: optional(ProgressMeta)
 });
 export type CompletionCreateOutput = Infer<typeof CompletionCreateOutput>;
 
-/**
- * Input for `completion_progress`.
- *
- * TODO improve `chunk` schema. Today it carries a loose provider-shaped
- * payload (`model`, `created_at`, `done`, `message`); add `done_reason`,
- * timing fields (`total_duration`, `load_duration`, `prompt_eval_*`,
- * `eval_*`), `thinking`, `images`, `tool_calls` as more provider streams land.
- */
+// TODO improve the `chunk` schema: add `done_reason`, timing fields (`total_duration`,
+// `load_duration`, `prompt_eval_*`, `eval_*`), `thinking`, `images`, and `tool_calls` as more
+// provider streams land
 export const CompletionProgressInput = object({
 	chunk: optional(
 		loose_object({
@@ -436,12 +400,7 @@ export const CompletionProgressInput = object({
 });
 export type CompletionProgressInput = Infer<typeof CompletionProgressInput>;
 
-/**
- * Input for the show / hide intents (`palette_toggle`, `nav_toggle`,
- * `auxbar_toggle`, `panel_toggle`, `terminal_toggle`,
- * `diskfile_details_toggle`). Optional — omit it to toggle, pass `{show}` to
- * set.
- */
+/** Input for the show / hide intents, such as `nav_toggle`: omit it to toggle, pass `{show}` to set. */
 export const UiToggleInput = optional(object({ show: optional(boolean) }));
 export type UiToggleInput = Infer<typeof UiToggleInput>;
 
@@ -449,7 +408,6 @@ export type UiToggleInput = Infer<typeof UiToggleInput>;
 export const UiToggleOutput = object({ show: boolean });
 export type UiToggleOutput = Infer<typeof UiToggleOutput>;
 
-/** Input for `explorer_mode_set`: show the file explorer as a list or a tree. */
 export const ExplorerModeSetInput = object({ mode: DiskfileExplorerMode });
 export type ExplorerModeSetInput = Infer<typeof ExplorerModeSetInput>;
 
@@ -481,7 +439,6 @@ export type FileRenameInput = Infer<typeof FileRenameInput>;
 export const FileRenameOutput = object({ path: DiskfilePath });
 export type FileRenameOutput = Infer<typeof FileRenameOutput>;
 
-/** Input for `project_activate`: the open project's root. */
 export const ProjectActivateInput = object({ root: DiskfileDirectoryPath });
 export type ProjectActivateInput = Infer<typeof ProjectActivateInput>;
 
@@ -489,10 +446,7 @@ export type ProjectActivateInput = Infer<typeof ProjectActivateInput>;
 export const ProjectActivateOutput = object({ found: boolean });
 export type ProjectActivateOutput = Infer<typeof ProjectActivateOutput>;
 
-/**
- * The app's views, each with its route — `home` is `/`. `view_show` shows
- * all but the sidebar's (`ViewShowName`), which `sidebar_toggle` shows.
- */
+/** The app's views, each with its route — `home` is `/`. */
 export const ViewName = literals([
 	'home',
 	'about',
@@ -511,7 +465,7 @@ export const ViewName = literals([
 ]);
 export type ViewName = Infer<typeof ViewName>;
 
-/** The views the sidebar shows, one at a time — the rail's. */
+/** The views the sidebar shows, one at a time. */
 export const SidebarViewName = literals(['files', 'chats', 'projects'] satisfies Array<ViewName>);
 export type SidebarViewName = Infer<typeof SidebarViewName>;
 
@@ -553,7 +507,6 @@ export type ViewShowName = Infer<typeof ViewShowName>;
 export const ViewShowInput = object({ view: ViewShowName, id: optional(Uuid) });
 export type ViewShowInput = Infer<typeof ViewShowInput>;
 
-/** A file's tab: the file at `path`. */
 export const FileTabAddress = object({ kind: literal('file'), path: DiskfilePath });
 export type FileTabAddress = Infer<typeof FileTabAddress>;
 
@@ -601,9 +554,9 @@ export const ViewTabAddress = object({
 export type ViewTabAddress = Infer<typeof ViewTabAddress>;
 
 /**
- * What an editor tab shows, tagged by `kind`. A group has one tab per
- * address; a terminal's tab is its only view, so a terminal has a tab in at
- * most one group (`TerminalTabAddress`).
+ * What an editor tab shows, tagged by `kind`. A group has at most one tab per
+ * address. An address can have a tab in several groups, except a terminal's,
+ * whose tab is its one view (`TerminalTabAddress`).
  */
 export const TabAddress = tagged_union('kind', [
 	FileTabAddress,
@@ -626,7 +579,11 @@ export const TabOpenInput = object({
 });
 export type TabOpenInput = Infer<typeof TabOpenInput>;
 
-/** Input for the intents that act on one tab: its address, in `group` (the active group when omitted). */
+/**
+ * Input for the intents that act on one tab: its address, in `group` (the active
+ * group when omitted). An id no open group has fails the call with `not_found`,
+ * here and in the other tab intents' inputs.
+ */
 export const TabInput = object({ tab: TabAddress, group: optional(Uuid) });
 export type TabInput = Infer<typeof TabInput>;
 
@@ -680,30 +637,30 @@ export const FileCompareSetInput = object({
 export type FileCompareSetInput = Infer<typeof FileCompareSetInput>;
 
 /**
- * Output for `tab_close`: `closed`, or `asking` — the file has a draft, so
- * the close dialog asks first — or `no_tab`.
+ * Output for `tab_close`: `closed`, `no_tab`, or `asking` — it's the last tab of
+ * a file with a draft, so the close dialog asks first (`tab_close_resolve`).
  */
 export const TabCloseOutput = object({ result: literals(['closed', 'asking', 'no_tab']) });
 export type TabCloseOutput = Infer<typeof TabCloseOutput>;
 
-/**
- * Input for `tab_move`: the tab to move, in `group` (the active group when
- * omitted), and the tab it moves in front of (`null` for the end) — by
- * address, so an entry replayed later can't hit whatever tab came to sit at
- * an index — in `to_group` (another group of the workspace) when given,
- * else in its own.
- */
+/** Input for `tab_move`: the tab to move, in `group` (the active group when omitted). */
 export const TabMoveInput = object({
 	tab: TabAddress,
+	/**
+	 * The tab it moves in front of, `null` for the end. By address, so an entry
+	 * replayed later can't hit whatever tab came to sit at an index.
+	 */
 	before: nullable(TabAddress),
 	group: optional(Uuid),
+	/** Another group of the same workspace to move it to. Omitted, it moves within its own. */
 	to_group: optional(Uuid)
 });
 export type TabMoveInput = Infer<typeof TabMoveInput>;
 
 /**
- * Output for `tab_move`: whether the tab moved — within its group, both
- * tabs there and the order changed; to another, the tab there now.
+ * Output for `tab_move`: whether the tab moved. Within its group, that's whether
+ * the order changed, and a `before` that isn't there moves nothing. Into another
+ * group, a `before` that isn't there counts as `null`.
  */
 export const TabMoveOutput = object({ moved: boolean });
 export type TabMoveOutput = Infer<typeof TabMoveOutput>;
@@ -718,7 +675,11 @@ export const GroupSplitInput = optional(
 );
 export type GroupSplitInput = Infer<typeof GroupSplitInput>;
 
-/** Output for `group_split`: the new group's id, `null` when there was no such group or tab. */
+/**
+ * Output for `group_split`: the new group's id, `null` when the group has no such
+ * tab, or the tab is a terminal's and the group's only one, which would move and
+ * leave it empty. An unknown group fails with `not_found`.
+ */
 export const GroupSplitOutput = object({ group: nullable(Uuid) });
 export type GroupSplitOutput = Infer<typeof GroupSplitOutput>;
 
@@ -787,8 +748,8 @@ export type TabCloseResolveInput = Infer<typeof TabCloseResolveInput>;
 
 /**
  * Output for `tab_close_resolve`: `closed`, `kept_open` (cancelled, or the
- * question was cancelled while a save was in flight), or `not_asked` — no
- * close is waiting on that tab. A failed save is the call's error:
+ * question was cancelled while a save was in flight), or `not_asked` — there's
+ * no question about that tab to answer. A failed save is the call's error:
  * `conflict` (data `{reason: 'disk_changed'}`) when the file changed on
  * disk, else `internal_error`.
  */
@@ -806,9 +767,8 @@ export const PaneName = literals(['sidebar', 'auxbar', 'panel']);
 export type PaneName = Infer<typeof PaneName>;
 
 /**
- * Input for `pane_resize`: the pane and its size in CSS pixels — a side
- * pane's width, the panel's height — clamped to the pane's bounds
- * (`PANE_SIZES`).
+ * Input for `pane_resize`: the pane and its size in CSS pixels, clamped to the
+ * pane's bounds (`PANE_SIZES`).
  */
 export const PaneResizeInput = object({ pane: PaneName, size: number });
 export type PaneResizeInput = Infer<typeof PaneResizeInput>;
@@ -817,11 +777,18 @@ export type PaneResizeInput = Infer<typeof PaneResizeInput>;
 export const PaneResizeOutput = object({ size: number });
 export type PaneResizeOutput = Infer<typeof PaneResizeOutput>;
 
-/** Input for the intents that address one panel terminal by its cell's id. */
+/** Input for the intents that act on one terminal: its cell's id, not its `terminal_id`. */
 export const TerminalIdInput = object({ id: Uuid });
 export type TerminalIdInput = Infer<typeof TerminalIdInput>;
 
-/** Output for `terminal_select`, `terminal_restart`, `terminal_remove`, and `terminal_move`: whether the terminal was found. */
+/**
+ * Output for `terminal_select`, `terminal_restart`, `terminal_remove`, and
+ * `terminal_move`: whether the terminal was found. `terminal_select` finds only
+ * the ones the panel lists, so not one in an editor tab, nor another project's.
+ *
+ * `terminal_restart` and `terminal_remove` fail with `internal_error` when closing
+ * the running process fails, and a restart also when the new one fails to start.
+ */
 export const TerminalFoundOutput = object({ found: boolean });
 export type TerminalFoundOutput = Infer<typeof TerminalFoundOutput>;
 
@@ -848,11 +815,14 @@ export type TerminalPlace = Infer<typeof TerminalPlace>;
 export const TerminalMoveInput = object({ id: Uuid, to: TerminalPlace, group: optional(Uuid) });
 export type TerminalMoveInput = Infer<typeof TerminalMoveInput>;
 
-/** Output for `terminal_open` and `terminal_preset_run`: the panel terminal's cell id, `null` for an unknown preset. */
+/**
+ * Output for `terminal_open` and `terminal_preset_run`: the terminal's cell id,
+ * `null` for an unknown preset. Neither waits for the process to start: a failed
+ * start shows on the terminal (`Terminal.status`), not here.
+ */
 export const TerminalOpenOutput = object({ id: nullable(Uuid) });
 export type TerminalOpenOutput = Infer<typeof TerminalOpenOutput>;
 
-/** Input for `terminal_preset_run`: the preset, by its id. */
 export const TerminalPresetRunInput = object({ preset_id: Uuid });
 export type TerminalPresetRunInput = Infer<typeof TerminalPresetRunInput>;
 
@@ -864,48 +834,42 @@ export type DiffSplitToggleInput = Infer<typeof DiffSplitToggleInput>;
 export const DiffSplitToggleOutput = object({ split: boolean });
 export type DiffSplitToggleOutput = Infer<typeof DiffSplitToggleOutput>;
 
-/** Input for `provider_load_status`. */
 export const ProviderLoadStatusInput = object({
 	provider_name: ProviderName,
 	reload: with_default(boolean, true)
 });
 export type ProviderLoadStatusInput = Infer<typeof ProviderLoadStatusInput>;
 
-/** Output for `provider_load_status`. */
 export const ProviderLoadStatusOutput = object({
 	status: ProviderStatus
 });
 export type ProviderLoadStatusOutput = Infer<typeof ProviderLoadStatusOutput>;
 
-/** Input for `terminal_create`. */
 export const TerminalCreateInput = object({
 	/**
 	 * The program to run; absent, the user's shell — the daemon's `$SHELL`
-	 * when absolute, else `sh`.
+	 * when it's an absolute path to an executable file, else `sh`.
 	 */
 	command: optional(string),
 	args: with_default_fn(array(string), () => []),
-	/** The working directory — absolute, never resolved against the daemon's own. */
+	/** The working directory, absolute. Omitted, it's the daemon's own. */
 	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path'))),
 	/** What the client calls the terminal, which the daemon keeps and lists (`session_load`). */
 	display: optional(TerminalDisplay)
 });
 export type TerminalCreateInput = Infer<typeof TerminalCreateInput>;
 
-/** Output for `terminal_create`. */
 export const TerminalCreateOutput = object({
 	terminal_id: Uuid
 });
 export type TerminalCreateOutput = Infer<typeof TerminalCreateOutput>;
 
-/** Input for `terminal_data_send`. */
 export const TerminalDataSendInput = object({
 	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	data: string
 });
 export type TerminalDataSendInput = Infer<typeof TerminalDataSendInput>;
 
-/** Input for `terminal_data` (backend → frontend stdout/stderr stream). */
 export const TerminalDataInput = object({
 	terminal_id: Uuid,
 	data: string,
@@ -917,7 +881,6 @@ export const TerminalDataInput = object({
 });
 export type TerminalDataInput = Infer<typeof TerminalDataInput>;
 
-/** Input for `terminal_ack`. */
 export const TerminalAckInput = object({
 	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	/**
@@ -935,7 +898,6 @@ export type TerminalAckInput = Infer<typeof TerminalAckInput>;
 export const TerminalDimension = pipe(number, integer, min_value(1), max_value(65_535));
 export type TerminalDimension = Infer<typeof TerminalDimension>;
 
-/** Input for `terminal_resize`. */
 export const TerminalResizeInput = object({
 	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	cols: TerminalDimension,
@@ -943,26 +905,28 @@ export const TerminalResizeInput = object({
 });
 export type TerminalResizeInput = Infer<typeof TerminalResizeInput>;
 
-/** A signal `terminal_close` can send. */
 export const TerminalCloseSignal = literals(['SIGTERM', 'SIGKILL']);
 export type TerminalCloseSignal = Infer<typeof TerminalCloseSignal>;
 
-/** Input for `terminal_close`. */
 export const TerminalCloseInput = object({
 	terminal_id: meta(Uuid, { id_access: { kind: 'own', grain: 'account' } }),
 	signal: with_default(TerminalCloseSignal, 'SIGTERM')
 });
 export type TerminalCloseInput = Infer<typeof TerminalCloseInput>;
 
-/** Output for `terminal_close`. */
 export const TerminalCloseOutput = object({
+	/**
+	 * `128 + signal` when a signal ended the process. `null` when the daemon
+	 * couldn't tell, such as for a process that outlives a short grace, which it
+	 * then reaps in the background. No `terminal_exited` follows either way.
+	 */
 	exit_code: nullable(number)
 });
 export type TerminalCloseOutput = Infer<typeof TerminalCloseOutput>;
 
-/** Input for `terminal_exited`. */
 export const TerminalExitedInput = object({
 	terminal_id: Uuid,
+	/** `128 + signal` when a signal ended the process, `null` when the daemon couldn't tell. */
 	exit_code: nullable(number)
 });
 export type TerminalExitedInput = Infer<typeof TerminalExitedInput>;
@@ -979,22 +943,22 @@ export const ProjectOpenInput = object({
 });
 export type ProjectOpenInput = Infer<typeof ProjectOpenInput>;
 
-/**
- * A requested focus of `project_open` that didn't land, with the code
- * `repo_focus` would refuse it with: `repo_not_in_project`,
- * `repo_not_present` (missing, refused, or gone or replaced by a file since
- * the resolve),
- * `project_not_registry` (a checkout's or plain directory's root is its one
- * focus), `permission_denied`, or `repo_index_failed` (unlistable otherwise —
- * the one a later open may get past).
- */
 export const ProjectFocusRefusal = object({
 	dir: DiskfileDirectoryPath,
+	/**
+	 * - `repo_not_in_project`: none of the registry's entries
+	 * - `repo_not_present`: an entry missing or refused, or since the resolve
+	 *   gone or replaced by a file
+	 * - `project_not_registry`: a checkout's or plain directory's root is its one
+	 *   focus
+	 * - `permission_denied`: the directory can't be listed
+	 * - `repo_index_failed`: the listing failed otherwise, which a later open may
+	 *   get past
+	 */
 	reason: string
 });
 export type ProjectFocusRefusal = Infer<typeof ProjectFocusRefusal>;
 
-/** Output for `project_open`. */
 export const ProjectOpenOutput = object({
 	project: ProjectInfoJson,
 	/** The directory the open focused, or `null` — a registry's root, or a directory in no entry. */
@@ -1013,7 +977,6 @@ export const ProjectOpenOutput = object({
 });
 export type ProjectOpenOutput = Infer<typeof ProjectOpenOutput>;
 
-/** Input for `project_close`. */
 export const ProjectCloseInput = object({
 	root: DiskfileDirectoryPath
 });
@@ -1035,7 +998,6 @@ export const RepoFocusInput = object({
 });
 export type RepoFocusInput = Infer<typeof RepoFocusInput>;
 
-/** Output for `repo_focus`. */
 export const RepoFocusOutput = object({
 	project: ProjectInfoJson,
 	/** The focused repo's index alone — the rest of the project is the client's already. */
@@ -1063,16 +1025,24 @@ export const ProjectStatusInput = object({
 	root: DiskfileDirectoryPath,
 	/** Re-probe every polled present entry now, not only the stale ones. */
 	refresh: optional(boolean),
-	/** One entry alone, by key: only it is stamped, probed, and reported; a refused entry's key answers none. */
+	/** One entry alone, by key: only it is stamped, probed, and reported. A refused entry's key answers with no entries. */
 	key: optional(string)
 });
 export type ProjectStatusInput = Infer<typeof ProjectStatusInput>;
 
-/** Where an entry's status stands. */
+/**
+ * Where an entry's status stands:
+ *
+ * - `pending`: not probed yet
+ * - `ok`: probed
+ * - `failed`: the probe failed. `error` says why, and the other fields may be partial
+ * - `missing`: nothing was at the entry's directory when it was last checked
+ * - `not_a_repo`: the directory holds no repo
+ */
 export const RepoStatusState = literals(['pending', 'ok', 'failed', 'missing', 'not_a_repo']);
 export type RepoStatusState = Infer<typeof RepoStatusState>;
 
-/** A branch's relation to origin: the counts where they mean something. */
+/** A branch's relation to origin. A count is `0` where the `kind` has none. */
 export const RepoRelationJson = object({
 	kind: literals([
 		'in_sync',
@@ -1099,12 +1069,12 @@ export const RepoStatusJson = object({
 	state: RepoStatusState,
 	/** Whether a probe of it is in flight. */
 	probing: boolean,
-	/** When the status was read (unix ms); null while pending. */
+	/** When the status was read (unix ms); null when it never was, as while pending. */
 	probed_at: nullable(safe_integer),
 	/** The branch the checkout is on; null when detached or not read. */
 	branch: nullable(string),
 	detached: boolean,
-	/** Whether it's on the branch the entry follows; null when it follows none, as a checkout does. */
+	/** Whether it's on the branch the entry follows; null when not read, or when it follows none, as a checkout. */
 	on_branch: nullable(boolean),
 	uncommitted: object({
 		staged: safe_integer,
@@ -1120,12 +1090,13 @@ export const RepoStatusJson = object({
 	 */
 	followed: nullable(RepoRelationJson),
 	stashes: safe_integer,
-	/** The newest fetch's time (unix seconds). */
+	/** The newest fetch's time (unix seconds); null when not known, as for a checkout. */
 	fetched_at: nullable(safe_integer),
 	/**
-	 * Why `repos sync` would leave it to a person, by kind — but the primary
-	 * checkout's operation, which `in_progress` says. Empty for a checkout,
-	 * which has no entry to judge it against, and whose `in_progress` is null.
+	 * Why `repos sync` would leave it to a person, by kind. An operation stopped
+	 * in the primary checkout isn't listed: `in_progress` has it. Empty for a
+	 * checkout, which has no entry to judge it against, and whose `in_progress`
+	 * is null.
 	 */
 	needs_human: array(string),
 	/** What failed, for a failed probe. */
@@ -1133,7 +1104,10 @@ export const RepoStatusJson = object({
 });
 export type RepoStatusJson = Infer<typeof RepoStatusJson>;
 
-/** Output for `project_status`: every entry but the refused, in registry order; a checkout's one. */
+/**
+ * Output for `project_status`: every entry but the refused, in registry order,
+ * or `key`'s alone; a checkout's one.
+ */
 export const ProjectStatusOutput = object({
 	entries: array(RepoStatusJson)
 });
@@ -1149,22 +1123,18 @@ export const RepoFilesInput = object({
 });
 export type RepoFilesInput = Infer<typeof RepoFilesInput>;
 
-/** Output for `repo_files`. */
 export const RepoFilesOutput = object({
-	/** The focused repo's index. */
 	files: SnapshotFiles,
 	/** Over every indexed directory of the project, as `project_open`'s. */
 	watch_status: ProjectWatchStatus,
 	/**
-	 * The project's rev when the index was read — at or after the focus it
-	 * read, so a client holding a later focus of the repo drops a read of an
-	 * earlier one.
+	 * The project's rev when the index was read. Drop a reply older than the rev
+	 * your current focus of the repo came with: it read an earlier focus.
 	 */
 	rev: ProjectRev
 });
 export type RepoFilesOutput = Infer<typeof RepoFilesOutput>;
 
-/** Output for `project_list`. */
 export const ProjectListOutput = object({
 	projects: array(ProjectInfoJson)
 });
@@ -1172,8 +1142,8 @@ export type ProjectListOutput = Infer<typeof ProjectListOutput>;
 
 /**
  * Input for `project_changed`: a project newly `open`, `close`d, or an
- * `update` to an open one — a focus added or dropped, or its registry's
- * entries resolved again.
+ * `update` to an open one, such as a focus added or dropped, its registry's
+ * entries resolved again, or a change to what git ignores in it.
  */
 export const ProjectChangedInput = object({
 	type: literals(['open', 'update', 'close']),
@@ -2202,11 +2172,6 @@ export const all_intent_specs: Array<IntentActionSpec> = [
  * `cancel`, `peer/ping`) plus zzz-owned specs. Single source of truth for codegen and
  * the frontend's registry (`Frontend.action_registry`); the Rust backend
  * registers its own specs, held to these by the cross-backend suites.
- *
- * Codegen keeps protocol actions out of the handler-driving surfaces, since
- * the dispatcher owns them (`is_protocol_action_method`). A new protocol
- * action needs no edit here — fuz_app's `protocol_action_specs` is the
- * canonical bundle.
  */
 export const all_action_specs: Array<ActionSpecUnion> = [
 	...protocol_action_specs,

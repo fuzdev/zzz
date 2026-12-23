@@ -198,9 +198,9 @@ several families are omitted here; see [reference.md](./reference.md)
   `remote_notification`. Initiator: `backend`
 - `diskfile_read` — Read a file's contents as text, with their hash, its
   size, and timestamps. Kind: `request_response`. Initiator: `frontend`
-- `diskfile_update` — Write file content, only if the file still holds what
-  the edit was based on (`expected_hash`). Kind: `request_response`.
-  Initiator: `frontend`
+- `diskfile_update` — Write file content, only if the file, read again just
+  before, still holds what the edit was based on (`expected_hash`). Kind:
+  `request_response`. Initiator: `frontend`
 - `diskfile_delete` — Delete a file. Kind: `request_response`. Initiator: `frontend`
 - `diskfile_rename` — Rename a file within its directory, carrying its
   transcript sidecars; a taken name, or a job on the file, is `conflict`.

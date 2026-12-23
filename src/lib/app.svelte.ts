@@ -9,18 +9,15 @@ import { WEBSOCKET_URL, API_URL, API_URL_FOR_HTTP_RPC } from './constants.ts';
 // and each project can create its own like this, if desired, or use the Frontend directly some other way
 
 // TODO use this instead of `frontend_context` in non-core usages for type safety
-/**
- * This is an example of a user-typed alias of `frontend_context`.
- * I like this pattern in my apps but there are other patterns too.
- */
+/** `frontend_context`, typed to give the `App`. The two share one value. */
 export const app_context: ReturnType<typeof create_context<App>> = frontend_context;
 
 export interface AppOptions extends FrontendOptions {}
 
 /**
- * The `App` is the user's implementation of the Zzz client app.
- * It extends `Frontend` and should be able to customize as much as possible,
- * including both behaviors and types. (both a work in progress)
+ * zzz's own `Frontend`. The cell classes and the three URLs default to the app's
+ * (`cell_classes.ts`, `constants.ts`), so a `null` URL gets the default here,
+ * where a bare `Frontend` goes without.
  */
 export class App extends Frontend {
 	constructor(options?: AppOptions) {

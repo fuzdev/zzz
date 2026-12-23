@@ -105,9 +105,10 @@ Directory scoping on top of the app directory and the scoped dirs
   directory is checked against the fresh resolve as a kept focus is (a
   present entry; a checkout's or plain directory's root lands, anything else
   on one is `project_not_registry`) and lands or is refused alone, reported
-  in the reply's `refused` with the code `repo_focus` would refuse it with
-  (`repo_not_in_project`, `repo_not_present`, `permission_denied`, or
-  `repo_index_failed` for a listing that failed otherwise). A focused
+  in the reply's `refused` with a code: `repo_focus`'s own
+  (`repo_not_in_project`, `repo_not_present`, `project_not_registry`,
+  `permission_denied`), or `repo_index_failed` for a listing that failed
+  otherwise. A focused
   directory gets a whole-tree filer; a registry's root gets one at its top
   level alone (its loose files) — an unfocused repo and an unregistered
   directory under it aren't indexed by the registry's project (an

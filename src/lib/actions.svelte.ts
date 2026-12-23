@@ -18,10 +18,11 @@ export type ActionsJson = Infer<typeof ActionsJson>;
 export type ActionsJsonInput = InferInput<typeof ActionsJson>;
 
 export interface ActionsOptions extends CellOptions<typeof ActionsJson> {
+	/** @default HISTORY_LIMIT_DEFAULT */
 	history_limit?: number;
 }
 
-/** Stores the action history. */
+/** The actions log: the last `history_limit` actions, oldest first. */
 export class Actions extends Cell<typeof ActionsJson> {
 	// TODO maybe rename to `history`, or extract an `ActionHistory` or more generic class
 	readonly items: IndexedCollection<Action> = new IndexedCollection({
@@ -30,6 +31,7 @@ export class Actions extends Cell<typeof ActionsJson> {
 	});
 
 	// TODO @many refactor this into the IndexedCollection -- if this state remains we can have a setter that forwards the value
+	/** The most actions kept. Lowering it removes nothing until the next `add` or `set_json`. */
 	history_limit: number = $state.raw(HISTORY_LIMIT_DEFAULT);
 
 	// TODO filter/sort by method/kind? a `create_multi_index` on `method` would serve both
@@ -37,7 +39,6 @@ export class Actions extends Cell<typeof ActionsJson> {
 	constructor(options: ActionsOptions) {
 		super(ActionsJson, options);
 
-		// Set history limit if provided
 		if (options.history_limit !== undefined) {
 			this.history_limit = options.history_limit;
 		}
@@ -52,13 +53,9 @@ export class Actions extends Cell<typeof ActionsJson> {
 		this.init();
 	}
 
-	/**
-	 * Override to populate the indexed collection after parsing JSON.
-	 */
 	override set_json(value?: ActionsJsonInput): void {
 		super.set_json(value);
 
-		// Trim to history limit after loading
 		this.#trim_to_history_limit(); // TODO should be unnecessary to override `set_json` for this
 	}
 
@@ -76,11 +73,8 @@ export class Actions extends Cell<typeof ActionsJson> {
 	}
 
 	// TODO @many refactor this into the IndexedCollection -- need to test the new behavior
-	/**
-	 * Trims the collection to the maximum allowed size by removing oldest actions. (FIFO)
-	 */
+	/** Removes the oldest actions past `history_limit`. */
 	#trim_to_history_limit(): void {
-		// Calculate how many items to remove and use the optimized method
 		const excess = this.items.size - this.history_limit;
 		if (excess <= 0) return;
 		const ids = [];

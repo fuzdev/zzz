@@ -1,3 +1,9 @@
+<!--
+@component
+
+A view tab's body (`EDITOR_TAB_VIEWS`): the view's page, or with an `id`, the page of the prompt,
+model, or provider it names.
+-->
 <script lang="ts">
 	import Alert from '@fuzdev/fuz_ui/Alert.svelte';
 	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
@@ -17,10 +23,6 @@
 	import PageFooter from './PageFooter.svelte';
 	import { to_view_tab_id_error } from './views.ts';
 
-	/**
-	 * A view tab's body (`EDITOR_TAB_VIEWS.view`): the view's page, and for
-	 * one by `id`, its thing's.
-	 */
 	const { address }: { address: ViewTabAddress } = $props();
 
 	const { view, id } = $derived(address);

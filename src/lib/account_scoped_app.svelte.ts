@@ -15,7 +15,6 @@
  */
 
 export interface AccountScopedAppOptions<T> {
-	/** Builds the App for `account_id`. */
 	create: (account_id: string) => T;
 	/** Tears an App down — called after it stops being `current`. */
 	dispose: (app: T) => void;
@@ -46,12 +45,10 @@ export class AccountScopedApp<T> {
 	 * account), then builds one for the account signed in when there's none.
 	 * A verified session whose account isn't known yet (a login, bootstrap,
 	 * or signup sets `verified` and clears the account until its
-	 * `check_session` lands) has no App: it would be built for no one, and
-	 * one built for the previous account is disposed.
+	 * `check_session` lands) has no App.
 	 *
 	 * @param verified - `AuthState.verified`
 	 * @param account_id - `AuthState.account?.id`
-	 * @mutates `this` - `current` disposed and replaced as the session requires
 	 */
 	sync(verified: boolean, account_id: string | null | undefined): void {
 		const wanted = verified && account_id ? account_id : null;

@@ -90,8 +90,8 @@ files and bytes go over the byte routes (§ File bytes).
 
 `diskfile_update` writes a file's text. A save based on a read is a
 compare-and-swap: it sends the hash of the disk content it's based on as
-`expected_hash`, and the daemon writes only if the file still holds those
-bytes (§ Conflicts).
+`expected_hash`, and the daemon writes only if the file, read again just
+before, still holds those bytes (§ Conflicts).
 
 Saves are atomic: the content is staged in a hidden `.zzz-tmp-<uuid>` file
 beside the target (never indexed or broadcast by the filer), fsynced, and
