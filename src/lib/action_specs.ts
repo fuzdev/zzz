@@ -747,8 +747,9 @@ export const TabCloseResolveInput = object({
 export type TabCloseResolveInput = Infer<typeof TabCloseResolveInput>;
 
 /**
- * Output for `tab_close_resolve`: `closed`, `kept_open` (cancelled, or the
- * question was cancelled while a save was in flight), or `not_asked` — there's
+ * Output for `tab_close_resolve`: `closed`, `kept_open` (cancelled, even while
+ * a save was in flight, or the tab changed during the save and its address is
+ * still open — `EditorArea.resolve_close`), or `not_asked` — there's
  * no question about that tab to answer. A failed save is the call's error:
  * `conflict` (data `{reason: 'disk_changed'}`) when the file changed on
  * disk, else `internal_error`.

@@ -193,9 +193,9 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * A close of one of the group's tabs waiting on the user's choice — save,
 	 * don't save, or cancel — because its kind asks first, a file's draft
 	 * (`EditorArea.request_close_tab`). Lapses on its own once that tab
-	 * closes or the question is gone (the draft saved, discarded, …), so a
-	 * later draft never revives it; a lapsed request is dropped by the next
-	 * close or request.
+	 * closes or is reused for something else, or the question is gone (the
+	 * draft saved, discarded, …), so a later draft never revives it; a lapsed
+	 * request is dropped by the next close or request.
 	 */
 	readonly pending_close_request: EditorTabCloseRequest | null = $derived.by(() => {
 		const request = this.#pending_close;
@@ -247,7 +247,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 
 	/**
 	 * Drops the pending close if it's `tab`'s, or lapsed — called as a tab
-	 * closes, so a later close of another tab doesn't keep a stale question.
+	 * closes or is reused, so a later close of another tab doesn't keep a stale question.
 	 */
 	settle_close(tab: EditorTab): void {
 		if (this.#pending_close?.tab === tab || !this.pending_close_request) {
@@ -394,6 +394,9 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 			if (create_mode === 'permanent') {
 				this.preview_tab_id = null;
 			}
+
+			// a close asked about the last address would be live again if the tab came back to it
+			this.settle_close(current_preview);
 
 			// the new address held before the old let go; what the tab showed the last address
 			// with (its view state) doesn't carry over

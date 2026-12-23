@@ -7,7 +7,12 @@ import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { DiskfileDirectoryPath, DiskfilePath } from '#lib/diskfile_types.ts';
 
-import { install_fake_disk, seed_diskfile, type FakeDisk } from './diskfile_test_helpers.ts';
+import {
+	install_fake_disk,
+	seed_diskfile,
+	update_ok,
+	type FakeDisk
+} from './diskfile_test_helpers.ts';
 import { create_project_info } from './project_test_helpers.ts';
 import { flush } from './test_helpers.ts';
 import { type ApiResult } from './api_test_helpers.ts';
@@ -294,6 +299,74 @@ describe('tab_close_resolve', () => {
 		assert.ok(result.ok);
 		assert.deepEqual(result.value, { result: 'closed' });
 		assert.strictEqual(disk.files.get(FILE), 'draft');
+	});
+
+	/** Answers the asked close with `save`, the write held until `land` is called. */
+	const save_held = async () => {
+		let land!: () => void;
+		app.diskfiles.update = (_path, content) =>
+			new Promise((resolve) => (land = () => resolve(update_ok(content))));
+		const { active_group: group } = app.editor;
+		const pending = app.intents.tab_close_resolve({
+			tab: { kind: 'file', path: FILE },
+			group: group.id,
+			choice: 'save'
+		});
+		await flush();
+		return { group, pending, land };
+	};
+
+	test('a preview tab reused while the save is in flight keeps what it shows now', async () => {
+		const diskfile = seed_diskfile(app, FILE);
+		assert.ok(diskfile);
+		app.diskfiles.get_editor_state(diskfile).current_content = 'draft';
+		app.intents.tab_open({ tab: { kind: 'file', path: FILE } });
+		app.intents.tab_close({ tab: { kind: 'file', path: FILE } });
+		const { group, pending, land } = await save_held();
+		app.intents.tab_open({ tab: { kind: 'view', view: 'settings' } });
+		assert.isFalse(group.by_path.has(FILE), 'the preview tab was reused');
+		land();
+		const result = await pending;
+		assert.ok(result.ok);
+		assert.deepEqual(result.value, { result: 'closed' });
+		assert.deepEqual(
+			group.ordered_tabs.map((tab) => tab.address),
+			[{ kind: 'view', view: 'settings' }]
+		);
+	});
+
+	test('a tab moved to another group while the save is in flight is `kept_open`', async () => {
+		ask();
+		const from = app.editor.active_group;
+		app.intents.tab_open({ tab: { kind: 'view', view: 'settings' }, permanent: true });
+		const { group: to } = app.intents.group_split();
+		assert.ok(to);
+		app.intents.group_focus({ group: from.id });
+		const { pending, land } = await save_held();
+		app.intents.tab_move({
+			tab: { kind: 'file', path: FILE },
+			group: from.id,
+			to_group: to,
+			before: null
+		});
+		land();
+		const result = await pending;
+		assert.ok(result.ok);
+		assert.deepEqual(result.value, { result: 'kept_open' });
+		assert.isTrue(app.editor.to_group(to)?.by_path.has(FILE));
+	});
+
+	test('a preview tab reused drops its question, even once it shows the file again', () => {
+		const diskfile = seed_diskfile(app, FILE);
+		assert.ok(diskfile);
+		app.diskfiles.get_editor_state(diskfile).current_content = 'draft';
+		app.intents.tab_open({ tab: { kind: 'file', path: FILE } });
+		app.intents.tab_close({ tab: { kind: 'file', path: FILE } });
+		assert.ok(app.editor.pending_close_request);
+		app.intents.tab_open({ tab: { kind: 'view', view: 'settings' } });
+		app.intents.tab_open({ tab: { kind: 'file', path: FILE } });
+		assert.isTrue(app.editor.active_group.by_path.has(FILE));
+		assert.isTrue(app.editor.pending_close_request === null, 'nothing is asked');
 	});
 
 	test('a tab with no close asked about is `not_asked`', async () => {

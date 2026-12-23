@@ -283,13 +283,17 @@ export class EditorArea {
 
 	/**
 	 * Answers the pending close of the tab at `address` (`request_close_tab`):
-	 * `save` and close — unless the question was cancelled while the save was
+	 * `save` and close — unless the question was cancelled, or the tab moved
+	 * to another group or was reused for something else, while the save was
 	 * in flight — `discard` and close, `keep` and close (a file whose project
 	 * isn't open), or `cancel`. What saving and discarding mean is the tab's
 	 * kind's (`EditorTabKind.resolve_close`). The `tab_close_resolve` intent's
 	 * implementation.
 	 *
-	 * @returns the outcome, or the failed save's message
+	 * @returns the outcome, or the failed save's message. Cancelled is
+	 *   `kept_open`. When the tab instead moved to another group, closed, or
+	 *   was reused while the save was in flight, it's `kept_open` if `address`
+	 *   is open in some group, else `closed`
 	 */
 	async resolve_close(
 		group: EditorGroup,
@@ -309,6 +313,7 @@ export class EditorArea {
 			this.close_tab(tab);
 			return { ok: true, result: 'closed' };
 		}
+		const { view_generation } = tab;
 		const answer = to_editor_tab_kind(tab.address).resolve_close(this.app, tab.address, choice);
 		if (!answer) return { ok: true, result: 'not_asked' };
 		let outcome: EditorTabCloseAnswer;
@@ -320,6 +325,12 @@ export class EditorArea {
 			outcome = answer;
 		}
 		if (!outcome.ok) return outcome;
+		// moved to another group, closed, or (a preview tab) reused for something else while a save was
+		// in flight: nothing left here to close
+		if (group.items.by_id.get(tab.id) !== tab || tab.view_generation !== view_generation) {
+			const open = this.groups.some((g) => g.has(address));
+			return { ok: true, result: open ? 'kept_open' : 'closed' };
+		}
 		this.close_tab(tab);
 		return { ok: true, result: 'closed' };
 	}
