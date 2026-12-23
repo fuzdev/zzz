@@ -102,10 +102,8 @@ export class EditorTab extends Cell<typeof EditorTabJson> {
 	/** The file the tab shows, `null` for a tab that isn't a file's. */
 	readonly path: DiskfilePath | null = $derived(to_tab_address_path(this.address));
 
-	/** Derived from the group's state. */
 	readonly is_preview: boolean = $derived.by(() => this.group.preview_tab_id === this.id);
 
-	/** Derived from the group's state. */
 	readonly is_selected: boolean = $derived.by(() => this.group.selected_tab_id === this.id);
 
 	/** The cell of the file the tab shows, if it's a file's tab and there is one. */
@@ -151,11 +149,6 @@ export class EditorTab extends Cell<typeof EditorTabJson> {
 		this.compare_base_entry?.content ?? this.diskfile?.content ?? null
 	);
 
-	/**
-	 * Bumped by `reset_view` — a view mounted before it writes nothing back
-	 * as it hides, so a preview tab reused for another file never takes the
-	 * last file's caret.
-	 */
 	#view_generation = 0;
 
 	/** The shown views' writers of their positions — see `capture_view`. */
@@ -167,7 +160,10 @@ export class EditorTab extends Cell<typeof EditorTabJson> {
 		this.init();
 	}
 
-	/** The count `reset_view` bumps — see `#view_generation`. */
+	/**
+	 * Changes each time the tab is reused to show something else (`reset_view`).
+	 * Not reactive: compare two reads to learn whether it was reused between them.
+	 */
 	get view_generation(): number {
 		return this.#view_generation;
 	}

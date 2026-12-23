@@ -2,15 +2,15 @@
  * The backend's byte routes for files: read a file's bytes (with `Range`),
  * create a file from bytes, and append bytes at an expected offset. Plain
  * HTTP beside the JSON-RPC endpoint, for content that isn't text or doesn't
- * fit one message.
+ * fit one message. The backend's half is `crates/zzz_server/src/file_bytes.rs`.
+ *
+ * In every function here, `api_url` is the API's URL or path with no trailing
+ * slash, and `path` is the file's absolute path.
  *
  * @module
  */
 
-/**
- * The byte routes' path below the API path — twin of the backend's
- * `FILE_BYTES_PATH`, which the cross-backend byte-route suite pins it to.
- */
+/** The byte routes' path below the API path — twin of the end of the backend's `FILE_BYTES_PATH`. */
 export const FILE_BYTES_SUBPATH = '/files/bytes';
 
 /**
@@ -37,9 +37,6 @@ export interface FileBytesError {
 /**
  * Builds the URL of a file's bytes. `GET` it to read (a media element can use
  * it as its `src`), `POST` to create the file from the request body.
- *
- * @param api_url - the API's URL or path, with no trailing slash
- * @param path - the file's absolute path
  */
 export const to_file_bytes_url = (api_url: string, path: string): string =>
 	`${api_url}${FILE_BYTES_SUBPATH}?path=${encodeURIComponent(path)}`;
@@ -47,10 +44,6 @@ export const to_file_bytes_url = (api_url: string, path: string): string =>
 /**
  * Builds the URL to `PATCH` to append to a file. The append lands only if the
  * file is exactly `offset` bytes long.
- *
- * @param api_url - the API's URL or path, with no trailing slash
- * @param path - the file's absolute path
- * @param offset - the size the file must currently have
  */
 export const to_file_bytes_append_url = (api_url: string, path: string, offset: number): string =>
 	`${to_file_bytes_url(api_url, path)}&offset=${offset}`;
@@ -61,7 +54,10 @@ export type FileBytesFetch = (input: string, init?: RequestInit) => Promise<Resp
 /**
  * Outcome of a create or an append. On failure `status` is the HTTP status
  * (`0` when the request never got an answer) and `reason` the backend's
- * `error` (`network_error` or `invalid_response` when there was none).
+ * `error` (`network_error` or `invalid_response` when there was none), with
+ * the file's current `size` for `offset_mismatch`.
+ *
+ * After a `network_error` or an `invalid_response` the write may have landed.
  */
 export type FileBytesWriteResult =
 	{ ok: true; size: number } | { ok: false; status: number; reason: string; size?: number };
@@ -104,11 +100,8 @@ const send_file_bytes = async (
 
 /**
  * Creates a file from bytes, never replacing one: a taken path fails with
- * `already_exists`.
+ * `already_exists`. Missing parent directories are created.
  *
- * @param fetch - the `fetch` to send with
- * @param api_url - the API's URL or path, with no trailing slash
- * @param path - the new file's absolute path
  * @param body - the file's first bytes, or `null` to create it empty
  */
 export const create_file_bytes = (
@@ -123,12 +116,6 @@ export const create_file_bytes = (
  * Appends bytes to a file, only if it is exactly `offset` bytes long.
  * Otherwise it fails with `offset_mismatch` and the file's current `size`,
  * having written nothing.
- *
- * @param fetch - the `fetch` to send with
- * @param api_url - the API's URL or path, with no trailing slash
- * @param path - the file's absolute path
- * @param offset - the size the file must currently have
- * @param body - the bytes to append
  */
 export const append_file_bytes = (
 	fetch: FileBytesFetch,

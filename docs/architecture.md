@@ -805,19 +805,18 @@ backoff. `receive_session` reconciles rather than adds:
   daemon lost are reopened instead of removed, focus and all, so their
   files, tabs, and unsaved edits stay. The rules, and what a refused or
   raced reopen does: ./projects.md § Projects → Resync and reopen.
-- **Files** under a snapshot root, or under a project the reconcile just
-  removed, that the snapshot lacks are removed through the same path as a
-  `delete` (`Diskfiles.reconcile`), so a file with a draft or a tab stays,
-  flagged `deleted_on_disk` — unless the index no longer covers it (its
+- **Files** known under a snapshot root, or under a project the reconcile
+  just removed, are reconciled with the snapshot's (`Diskfiles.reconcile`).
+  Removing one takes the same path as a `delete`, so a file with a draft or
+  a tab stays, flagged `deleted_on_disk` — unless the index no longer covers it (its
   repo dropped from the registry or unfocused, its project closed): the
   snapshot doesn't look there, so it's released as a narrowing would
-  (./projects.md § Projects), kept for a draft or a tab — flagged
-  `uncovered`, or unflagged in an unfocused repo (./files.md § Files that
-  leave the index). Files outside those directories are left alone — the
-  snapshot says nothing about them. The snapshot is metadata, so every
-  file held eagerly is read again (the shown ones first) and any other
-  loaded file drops its content; one that changed while disconnected shows
-  the change, or a conflict under a draft.
+  (./projects.md § Projects; ./files.md § Files that leave the index).
+  Files outside those directories are left alone — the snapshot says
+  nothing about them. The snapshot is metadata, so every file held eagerly
+  is read again (the shown ones first) and any other loaded file drops its
+  content; one that changed while disconnected shows the change, or a
+  conflict under a draft.
 - **Terminals** running when the request went out that the snapshot's
   `terminals` lacks become `lost`, and the ones it lists that none here has
   are adopted (`Terminals.reconcile`).

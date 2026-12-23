@@ -113,13 +113,13 @@ export interface SessionSnapshotChanges {
 
 /**
  * How long `Frontend.boot_session` waits for the socket to open before loading
- * the session over HTTP instead.
+ * the session over HTTP instead, in ms.
  */
 export const SESSION_BOOT_FALLBACK_DELAY = 2_000;
 
-/** Delay before the first `session_load` retry, doubling per failure. */
+/** Delay before the first `session_load` retry, in ms, doubling per failure. */
 export const SESSION_LOAD_RETRY_DELAY = 1_000;
-/** Cap on the `session_load` retry delay. */
+/** Cap on the `session_load` retry delay, in ms. */
 export const SESSION_LOAD_RETRY_DELAY_MAX = 30_000;
 
 export const FrontendJson = cell_json_schema(
@@ -138,7 +138,11 @@ export interface FrontendOptions extends OmitStrict<CellOptions<typeof FrontendJ
 	models?: Array<ModelJsonInput>;
 	bots?: ZzzOptions['bots'];
 	providers?: Array<ProviderJsonInput>;
-	/** Cell classes to register, keyed by their `cell_class_name` (default `cell_classes`). */
+	/**
+	 * Cell classes to register, keyed by their `cell_class_name`.
+	 *
+	 * @default cell_classes
+	 */
 	cell_classes?: Record<string, ClassConstructor<Cell<any>>>;
 	action_specs?: Array<ActionSpecUnion>;
 	action_handlers?: FrontendActionHandlers;
@@ -147,7 +151,8 @@ export interface FrontendOptions extends OmitStrict<CellOptions<typeof FrontendJ
 	http_headers?: Record<string, string>;
 	/**
 	 * The backend API's URL or path, with no trailing slash — what the byte
-	 * routes hang off (see `file_bytes.ts`). Without it nothing can be recorded.
+	 * routes hang off (see `file_bytes.ts`). Without it nothing can be recorded,
+	 * and image and audio files don't show or play.
 	 */
 	api_url?: string | null;
 
@@ -168,7 +173,7 @@ export interface FrontendOptions extends OmitStrict<CellOptions<typeof FrontendJ
 export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEnvironment {
 	readonly executor: ActionExecutor = 'frontend';
 	/**
-	 * App-wide cell registry, maps class names to constructor and tracks registered instances.
+	 * App-wide cell registry, maps class names to constructors and tracks registered instances.
 	 */
 	readonly cell_registry: CellRegistry;
 
@@ -184,21 +189,24 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	readonly intents: FrontendIntentsApi;
 	readonly recent_intents: RecentIntents = new RecentIntents();
 
+	// TODO one flag serves every intent: during `path_open`'s round trip another URL write (a
+	// deletion closing a tab) takes its mark and is pushed, or another navigation intent settling
+	// clears it. The file it then opens can replace the entry
 	/**
-	 * Whether the next write of the URL is a new history entry — set when a
-	 * `navigation` intent starts (`IntentActionSpec.history`), cleared a turn
-	 * after it settles, so its location change is pushed, async ones'
-	 * included, and anything else (a close, a deletion) rewrites the entry in
-	 * place; set too by a project switch another intent asks to keep in
-	 * history (`mark_location_push`), until taken. `LocationSync` takes it
-	 * (`take_location_push`). An async intent's mark lasts its whole round
-	 * trip (`path_open`'s, the daemon's reply), so a change nobody asked for
-	 * in that window — a deletion closing a tab — is pushed too: accepted,
-	 * the window being a reply's length. Not reactive.
+	 * Whether the next write of the URL is a new history entry, rather than a
+	 * rewrite of the current one in place (as for a close or a deletion). Not
+	 * reactive.
+	 *
+	 * Set when a `navigation` intent starts (`IntentActionSpec.history`), and by
+	 * `mark_location_push`. Cleared when `LocationSync` takes it
+	 * (`take_location_push`), and a turn after any `navigation` intent settles.
 	 */
 	#location_push = false;
 
-	/** Whether the next URL write is to push — a `navigation` intent's mark or `mark_location_push` — consumed. */
+	/**
+	 * Takes the mark a `navigation` intent or `mark_location_push` left: whether
+	 * the next URL write is a new history entry. The mark is cleared.
+	 */
 	take_location_push(): boolean {
 		const push = this.#location_push;
 		this.#location_push = false;
@@ -206,10 +214,10 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	}
 
 	/**
-	 * Asks for the next URL write to push, outside a `navigation` intent's
-	 * own mark — a project switch a `layout` intent makes (a terminal shown in
-	 * another project, `Terminals.show` through `Projects.activate`). Kept
-	 * until `LocationSync` takes it.
+	 * Asks for the next URL write to be a new history entry, for a change of
+	 * location outside a `navigation` intent's own mark, such as a `layout`
+	 * intent showing a terminal in another project. Lasts until `LocationSync`
+	 * takes it or a `navigation` intent settles.
 	 */
 	mark_location_push(): void {
 		this.#location_push = true;
@@ -240,8 +248,8 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	readonly jobs: Jobs;
 
 	/**
-	 * The window's workspace — the active project's (`Workspaces.active`):
-	 * its layout, its explorer's state, and its panel's shown terminal.
+	 * The window's workspace: the active project's, or the one for no project
+	 * (`Workspaces.active`).
 	 */
 	readonly workspace: Workspace = $derived.by(() => this.workspaces.active);
 
@@ -254,10 +262,9 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	#zzz_dir: DiskfileDirectoryPath | null | undefined = $state.raw(null); // TODO should this be undefined?
 
 	/**
-	 * The `zzz_dir` is the path to Zzz's primary directory on the server's filesystem.
-	 * The server's `ScopedFs` instance restricts operations to this directory.
-	 * The value is `undefined` when uninitialized,
-	 * `null` when loading, and `''` when disabled or no server.
+	 * The app directory on the daemon's filesystem, an absolute path with a
+	 * trailing `/`. `null` until a session loads. Setting a relative path makes
+	 * it `undefined`, without an error.
 	 */
 	get zzz_dir(): DiskfileDirectoryPath | null | undefined {
 		return this.#zzz_dir;
@@ -267,13 +274,18 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		this.#zzz_dir = parsed == null ? parsed : parsed.ok ? parsed.value : undefined;
 	}
 
-	/** The daemon's home directory, which `~` expands to; null when it has none. */
+	/**
+	 * The daemon's home directory, which `~` expands to. `null` when it has none,
+	 * and until a session loads.
+	 */
 	home_dir: DiskfileDirectoryPath | null = $state.raw(null);
 
 	#scoped_dirs: ReadonlyArray<DiskfileDirectoryPath> = $state.raw([]);
 
 	/**
-	 * Additional filesystem paths the server can access for user files.
+	 * Directories the daemon allows access to besides `zzz_dir` and the open
+	 * projects' roots. Empty until a session loads. Setting it throws on a
+	 * relative path.
 	 */
 	get scoped_dirs(): ReadonlyArray<DiskfileDirectoryPath> {
 		return this.#scoped_dirs;
@@ -282,9 +294,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		this.#scoped_dirs = value.map((p) => parse_or_throw(DiskfileDirectoryPath, p));
 	}
 
-	/**
-	 * Tracks which providers are available (configured with API keys).
-	 */
+	/** Whether each provider is available, and why not, as the daemon last reported it. */
 	provider_status: Array<ProviderStatus> = $state([]);
 
 	// TODO refactor
@@ -340,8 +350,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	/**
 	 * Roots of projects closed while their reopen was in flight — the
 	 * backend's open scans before registering, so a close meanwhile finds
-	 * nothing to close and the open lands anyway; the reopen closes it again
-	 * when it succeeds.
+	 * nothing to close and the open lands anyway (see `#reopen_project`).
 	 */
 	readonly #projects_reopen_cancelled: Set<DiskfileDirectoryPath> = new Set();
 	/**
@@ -366,7 +375,6 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 		this.action_registry = new ActionRegistry(options.action_specs ?? all_action_specs);
 		this.action_handlers = options.action_handlers || create_frontend_action_handlers(this);
 
-		// Register cell classes if provided, otherwise use the default
 		const cells_to_register = options.cell_classes || cell_classes;
 		for (const [class_name, constructor] of Object.entries(cells_to_register)) {
 			this.cell_registry.register(class_name, constructor);
@@ -528,21 +536,23 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * Loads the session snapshot (`session_load`) and reconciles the app with it
 	 * (see `receive_session`), retrying with backoff (`SESSION_LOAD_RETRY_DELAY`
 	 * doubling to `SESSION_LOAD_RETRY_DELAY_MAX`) until one succeeds or the app
-	 * is disposed. Calling it while a retry waits retries now. Runs at boot and
-	 * after every reconnect (see `handle_socket_connect`).
+	 * is disposed. Calling it while a retry waits retries now. To load again
+	 * after a change, call `resync_session`, which also covers a load in flight.
 	 *
 	 * Changes that arrive while the request is in flight win over the snapshot:
 	 * files a `filer_change` reported (see `Diskfiles.track_changes`) are left
 	 * as they are, project state is ordered by its rev (`Projects.reconcile`),
-	 * and only terminals running when the request was sent can be found lost. The snapshot
-	 * carries no contents: every file held eagerly is read again (the shown
-	 * ones first), and any other loaded file drops its content
+	 * and only terminals running when the request was sent can be found lost.
+	 * The snapshot carries no contents: every file held eagerly is read again
+	 * (the shown ones first), and any other loaded file drops its content
 	 * (`Diskfiles.upsert`).
 	 *
-	 * A success also re-pings a backend whose last ping failed (see
-	 * `Capabilities.check_backend`).
+	 * A success also starts loading and saving the account's workspaces
+	 * (`Workspaces.start_persistence`), and re-pings a backend whose last ping
+	 * failed (`Capabilities.check_backend`).
 	 *
-	 * @returns whether this attempt succeeded
+	 * @returns whether this attempt succeeded: `false` without one when a load is
+	 *   already in flight, or the app is disposed
 	 */
 	async load_session(): Promise<boolean> {
 		if (this.#disposed || this.session_status === 'pending') return false;
@@ -617,6 +627,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * with no gap between the two (see `handle_socket_connect`); if the socket
 	 * hasn't opened within `fallback_delay`, it loads over HTTP instead. Loads
 	 * right away when the socket is already open or there's none configured.
+	 * Does nothing once a load was tried, or while already waiting.
 	 *
 	 * @param fallback_delay - ms to wait for the socket before loading over HTTP
 	 */
@@ -639,14 +650,13 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	}
 
 	/**
-	 * Handles the socket's `last_connect_time` changing — call it with each new
-	 * value (the app root wires this to the socket's reactive state).
+	 * Handles the socket's `last_connect_time` changing. Call it with each new
+	 * value.
 	 *
 	 * Notifications only arrive while the socket is open, so a snapshot loaded
 	 * before this connect may miss changes: those sent while a previous socket
-	 * was down (`filer_change`, `project_changed`, `terminal_data`,
-	 * `terminal_exited`), or, on the first connect, those between an HTTP
-	 * boot load and the socket opening. So:
+	 * was down (such as `filer_change` and `terminal_exited`), or, on the first
+	 * connect, those between an HTTP boot load and the socket opening. So:
 	 *
 	 * - on every connect, this tab's terminals hold their acks and announce
 	 *   their position to the new connection with its first chunk
@@ -713,25 +723,23 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * Reconciles the app with a session snapshot — replacing, not just adding:
 	 *
 	 * - projects: applies the listed ones by their rev, and removes the held
-	 *   ones it doesn't list that are no newer than its `projects_rev`
-	 *   (`Projects.reconcile`) — except after a zzzd restart (a new
-	 *   `server_instance_id`), which first forgets every rev held
-	 *   (`Projects.reset_revs`: the new instance's snapshot is the truth),
-	 *   and when the ones it lost are reopened instead
-	 *   (one `Projects.open` of each root, requesting the directories it had
-	 *   focused), keeping their files and tabs; a reopen refused because the
-	 *   root is gone or forbidden, or that resolves to another project, drops
-	 *   the project and its files, while any other failure keeps it for the
-	 *   next snapshot to retry
-	 * - files: upserts the snapshot's, and removes known files it lacks under
-	 *   `file_roots` or a removed project, keeping ones with unsaved edits
-	 *   (`Diskfiles.reconcile`) — files elsewhere, and under a project whose
-	 *   state held is newer than the snapshot or that's being reopened, are
-	 *   left alone; the snapshot's files under a root closed here since it
-	 *   was read, or under a newer state held, are added only where the
-	 *   index held covers them (`Diskfiles.is_indexed`)
-	 * - terminals: running ones the backend no longer has become `lost`
-	 *   (`Terminals.reconcile`)
+	 *   ones it doesn't list that are no newer than its `projects_rev`, unless
+	 *   a reopen is in flight or pending (`Projects.reconcile`)
+	 * - files: reconciles the known ones under `file_roots` or a removed project
+	 *   with the snapshot's (`Diskfiles.reconcile`). Under a project held here at
+	 *   a newer state than the snapshot's it removes none. There, and under a
+	 *   root closed here since the snapshot was read, it adds the snapshot's
+	 *   files only where the index already covers them (`Diskfiles.is_indexed`)
+	 * - terminals: running ones the backend no longer has become `lost`, and
+	 *   ones it lists that aren't here are adopted (`Terminals.reconcile`)
+	 * - jobs: replaces them (`Jobs.reconcile`)
+	 *
+	 * After a zzzd restart (a new `server_instance_id`), every rev held is
+	 * forgotten first (`Projects.reset_revs`), and the projects the snapshot
+	 * doesn't list are reopened instead of removed, with the focus they had,
+	 * keeping their files and tabs. A reopen that's refused, or that resolves to
+	 * another project, drops the project. One that fails otherwise is retried
+	 * by the next snapshot.
 	 *
 	 * @param data - the `session_load` output's snapshot
 	 * @param changes - what changed while the snapshot was in flight, which the
@@ -847,13 +855,12 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 
 	/**
 	 * Closes the project at `root` (`project_close`) and applies the close at
-	 * its rev (`Projects.receive_closed`), which leaves a tombstone unless the
-	 * state held is newer, and releases the project's files. A reply
-	 * that it isn't open (`ERROR_PROJECT_NOT_OPEN` — e.g. a restart forgot it
-	 * and its reopen hasn't succeeded) removes it here too, and the close
-	 * always cancels a pending reopen — one in flight closes the project
-	 * again once it lands, if its open created it — so a closed project
-	 * stays closed.
+	 * its rev (`Projects.receive_closed`), which releases the project's files
+	 * unless it was opened again since. A reply that it isn't open
+	 * (`ERROR_PROJECT_NOT_OPEN` — e.g. a restart forgot it and its reopen
+	 * hasn't succeeded) removes it here too. The close always cancels a pending
+	 * reopen. One in flight that lands anyway is closed again when its own open
+	 * created the project and nothing changed it since (`#reopen_project`).
 	 *
 	 * @returns the RPC result — any failure but "not open" is for the caller to surface
 	 */
@@ -877,8 +884,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * Handles a `project_changed` close at `rev` — another client's or this
 	 * one's: applies it (`Projects.receive_closed`) and, unless the project
 	 * held was opened again after it, cancels a reopen of it, pending or in
-	 * flight (one that lands anyway is closed again if its open created it,
-	 * see `#reopen_project`).
+	 * flight (`#reopen_project` says what happens to one that lands anyway).
 	 */
 	receive_project_closed(root: DiskfileDirectoryPath, rev: number): void {
 		if (!this.projects.receive_closed(root, rev)) return;
@@ -892,7 +898,7 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * its focus, and reconciling the files. It's reopened once the open lands
 	 * on its root; a focus refused then (`refused`) is dropped from its focus,
 	 * except one that couldn't be indexed for a passing cause
-	 * (`ERROR_REPO_INDEX_FAILED`), kept with the rest for the next session
+	 * (`ERROR_REPO_INDEX_FAILED`), which is kept for the next session
 	 * snapshot to retry. When the open is refused — the root is gone or
 	 * forbidden, the registry can't be used — or resolves to another project
 	 * (which is then open), the project and the files only it covered are
@@ -900,8 +906,9 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	 * retry, so nothing loops. A close while it's in flight wins — this
 	 * client's `close_project`, or another's, which removes the project here:
 	 * a reopen that lands anyway is closed again when its own open created
-	 * the project (`ProjectOpened.opened`). One that merged into a project
-	 * open already was opened by someone else after the close, which stands.
+	 * the project (`ProjectOpened.opened`) and nothing changed it since.
+	 * Otherwise it isn't closed again, since someone may have opened or changed
+	 * it after the close.
 	 */
 	async #reopen_project(
 		root: DiskfileDirectoryPath,
@@ -1006,9 +1013,12 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 	}
 
 	/**
-	 * Tear the app down: closes the socket (no reconnect loop is left behind),
+	 * Tears the app down: closes the socket (no reconnect loop is left behind),
 	 * ends a recording, stops `session_load` retries and the cells that own
-	 * timers, then unregisters.
+	 * timers, then unregisters. The processes of running terminals keep
+	 * running on the daemon.
+	 *
+	 * Workspace changes not sent yet are dropped (`Workspaces.dispose`).
 	 */
 	override dispose(): void {
 		this.#disposed = true;

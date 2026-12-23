@@ -1,8 +1,9 @@
 /**
  * Keeps a tab's caret, selection, and scroll across its view unmounting
- * (VS Code's per-editor view state): only a group's selected tab is
- * mounted, so a view restores its tab's positions (`EditorTab.text_position`,
- * `preview_position`) as it shows and writes them back as it hides.
+ * (VS Code's per-editor view state). A file's view unmounts when its group
+ * selects another tab, so it restores its tab's positions
+ * (`EditorTab.text_position`, `EditorTab.preview_position`) as it shows and
+ * writes them back as it hides.
  *
  * Attachments, so the editors hosting the elements need no prop for it —
  * pass one through an `attrs` object under `createAttachmentKey()`.
@@ -16,12 +17,13 @@ import type { Attachment } from 'svelte/attachments';
 import type { EditorTab, TabScrollPosition, TabTextPosition } from './editor_tab.svelte.ts';
 
 /**
- * Restores a position once `ready` (the element is shown and has what it
- * showed: a textarea its text, a preview its blocks — a box hidden under a
- * compare can't scroll), then tracks the element's scroll
- * as it moves, and writes the position to the tab as the element goes —
- * or when the tab asks (`EditorTab.capture_view`). A tab reset since
- * (`EditorTab.reset_view`) is left alone.
+ * Restores a position once `ready`, then tracks the element's scroll, and
+ * writes the position to the tab as the element goes, or when the tab asks
+ * (`EditorTab.capture_view`). It writes nothing before the restore, nor to a
+ * tab reset since (`EditorTab.reset_view`).
+ *
+ * `ready` means the element is shown and has what it showed: a textarea its
+ * text, a preview its blocks. A box hidden under a compare can't scroll.
  */
 const attach_position = <TElement extends HTMLElement, TPosition extends TabScrollPosition>(
 	tab: EditorTab,
@@ -77,7 +79,6 @@ const attach_position = <TElement extends HTMLElement, TPosition extends TabScro
  * Keeps a text editor's textarea's caret, selection, and scroll in
  * `tab.text_position`.
  *
- * @param tab - the tab the textarea shows in
  * @param ready - whether the textarea is shown and holds the text it showed (the file's content
  *   loaded, no compare over it) — until then it writes nothing back, so the tab keeps its position
  */
@@ -113,7 +114,6 @@ export const attach_tab_text_position = (
  * Keeps a scrolled box's scroll — the markdown preview's — in
  * `tab.preview_position`.
  *
- * @param tab - the tab the box shows in
  * @param ready - whether the box is shown and holds what it showed — until then it writes nothing
  *   back, so the tab keeps its position
  */

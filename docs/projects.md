@@ -347,9 +347,9 @@ a reopen is in flight sticks: the backend's open scans before
 registering, so the close finds nothing open and the open lands anyway —
 the reopen then closes it again, but only when its own open created the
 project (`opened`) and nothing changed it since. One that merged into a
-project open already, or that a later change reached first, was acted
-on by someone after the close, which stands. Another restart while a reopen is in
-flight queues the project's whole focus again once that reopen settles
+project open already, or that a later change reached first, may have been
+acted on by someone after the close, so it's left alone. Another restart
+while a reopen is in flight queues the project's whole focus again once that reopen settles
 (what it opened was on the instance that's gone, so the rev its reply
 stamped is forgotten too), and after a restart a
 project another client already reopened gets the rest of its focus when

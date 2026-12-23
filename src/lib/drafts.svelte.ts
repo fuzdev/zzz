@@ -5,8 +5,7 @@ import type { DiskfileDirectoryPath, DiskfilePath } from './diskfile_types.ts';
 import type { Diskfiles } from './diskfiles.svelte.ts';
 
 /**
- * Where a draft stands against the disk, derived — never set by a scope
- * change:
+ * Where a draft stands against the disk:
  *
  * - `dormant`: its file is under no open root (`Diskfiles.is_dormant`) — its
  *   project closed. It can't be saved; reopening the project binds it again,
@@ -17,7 +16,7 @@ import type { Diskfiles } from './diskfiles.svelte.ts';
  *   file's editing state saw it move (`DiskfileEditorState.disk_conflict`).
  *   The editor's conflict: overwrite, or keep the disk version.
  * - `deleted`: the file is gone from disk (`Diskfile.deleted_on_disk`);
- *   saving recreates it, exclusively.
+ *   saving recreates it, and is refused if a file is there again.
  */
 export type DraftStatus = 'dormant' | 'bound' | 'stale' | 'deleted';
 
@@ -27,15 +26,14 @@ export interface DraftOptions {
 	root: DiskfileDirectoryPath | null;
 	text: string;
 	base_hash: string | null;
-	/** Defaults to now. */
+	/** @default Date.now() */
 	updated?: number;
 }
 
+// TODO persist drafts with the workspace, keyed by `root` and `path`
 /**
- * A file's unsaved edit — the tip of its editing, kept apart from the
- * `Diskfile` that mirrors the disk, so dropping the mirror never touches
- * it. One per path (`Drafts`). Page memory for now; the shape a workspace
- * persists later, keyed by `root` and `path`.
+ * A file's unsaved edit, kept apart from the `Diskfile` that mirrors the
+ * disk. One per path (`Drafts`). In page memory only, so a reload loses it.
  */
 export class Draft {
 	/** New for each draft — a draft set aside and started again is another. */
@@ -57,13 +55,10 @@ export class Draft {
 	text: string = $state.raw()!;
 
 	/**
-	 * The BLAKE3 of the disk content the draft is based on, or `null` when
-	 * that content came without a hash (seeded, not read), taken once a read
-	 * of the same text brings one. A save sends the editing state's
-	 * `last_seen_disk_hash` as `expected_hash`, and this only when the state
-	 * has recorded none. Moves when the draft is rebased: our own save
-	 * landing under it (its response, or its read landing first), or the
-	 * user choosing to write over the disk.
+	 * The BLAKE3 of the disk content the draft is based on. It's `null` when
+	 * that content came without a hash (seeded, not read, or written by a save
+	 * that recreated the file), until a read of the same text brings one. It
+	 * moves when our own save lands under the draft.
 	 */
 	base_hash: string | null = $state.raw()!;
 
@@ -72,7 +67,6 @@ export class Draft {
 
 	readonly #diskfiles: Diskfiles;
 
-	/** See `DraftStatus`. */
 	readonly status: DraftStatus = $derived.by(() => {
 		const diskfiles = this.#diskfiles;
 		if (diskfiles.is_dormant(this.path)) return 'dormant';
@@ -93,11 +87,7 @@ export class Draft {
 		this.updated = options.updated ?? Date.now();
 	}
 
-	/**
-	 * Replaces the text, dating it now (never earlier than before).
-	 *
-	 * @mutates this - sets `text` and `updated`
-	 */
+	/** Replaces the text, dating it now (never earlier than before). */
 	set_text(text: string): void {
 		this.text = text;
 		this.updated = Math.max(Date.now(), this.updated);
@@ -105,11 +95,10 @@ export class Draft {
 }
 
 /**
- * The files' drafts, by path — at most one each. Owned by `Diskfiles`; a
- * draft is written by the file's `DiskfileEditorState`, kept apart so it
- * can outlive it and the file's cell (for now the editing state stays while
- * it has a draft). A draft keeps a file the index no longer has
- * (`Diskfiles.release_uncovered`, `remove_by_path`).
+ * The files' drafts, by path, at most one each. Owned by `Diskfiles`, and
+ * written by each file's `DiskfileEditorState`. A draft keeps its file's
+ * editing state, and keeps a file the index no longer has
+ * (`Diskfiles.release_uncovered`, `Diskfiles.remove_by_path`).
  */
 export class Drafts {
 	readonly #diskfiles: Diskfiles;
@@ -141,8 +130,6 @@ export class Drafts {
 	/**
 	 * Starts a draft of `text` for the file at `path`, based on the disk
 	 * content hashed `base_hash`, replacing any draft it had.
-	 *
-	 * @mutates this - sets the path's draft
 	 */
 	create(path: DiskfilePath, text: string, base_hash: string | null): Draft {
 		const draft = new Draft({
@@ -161,7 +148,6 @@ export class Drafts {
 	 * an older draft can't remove a newer one.
 	 *
 	 * @returns whether a draft was removed
-	 * @mutates this - drops the path's draft
 	 */
 	remove(path: DiskfilePath, id?: Uuid): boolean {
 		const draft = this.#by_path.get(path);
@@ -172,11 +158,10 @@ export class Drafts {
 	/**
 	 * Follows a renamed file: its draft, the same one (its `id` is what the
 	 * editor's history and the close dialog track), moves from `from` to
-	 * `to`, its `root` recomputed for the new path. The caller (`Diskfiles`)
-	 * refuses a rename onto a path that has a draft.
+	 * `to`, its `root` recomputed for the new path.
 	 *
-	 * @returns whether a draft moved
-	 * @mutates this - re-keys the draft, and sets its `path` and `root`
+	 * @returns whether a draft moved: `false` when there's none at `from`, or
+	 *   one at `to` already, which stays
 	 */
 	move(from: DiskfilePath, to: DiskfilePath): boolean {
 		const draft = this.#by_path.get(from);
@@ -188,11 +173,6 @@ export class Drafts {
 		return true;
 	}
 
-	/**
-	 * Drops every draft.
-	 *
-	 * @mutates this - empties it
-	 */
 	clear(): void {
 		this.#by_path.clear();
 	}

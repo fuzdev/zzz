@@ -33,9 +33,11 @@ export const EditorGroupJson = cell_json_schema(
 		selected_tab_id: with_default(nullable(Uuid), null),
 		preview_tab_id: with_default(nullable(Uuid), null),
 		tab_order: with_default_fn(array(Uuid), () => []),
-		/** Tracks recently accessed tabs for better tab selection when closing tabs. */
+		/**
+		 * The tabs in the order last selected, newest first, at most
+		 * `max_tab_history`. Closing the selected tab selects the first left.
+		 */
 		recent_tab_ids: with_default_fn(array(Uuid), () => []),
-		/** Maximum number of tabs to track in access history. */
 		max_tab_history: with_default(number, 20),
 		/**
 		 * The group's share of the editor area's width, a fraction — the
@@ -78,9 +80,8 @@ export const EDITOR_GROUP_CLOSED_MAX = 50;
 /**
  * An editor group: a strip of tabs with preview behavior. Tabs are keyed by
  * address (`TabAddress`), and an address has at most one tab in a
- * group (`by_key`): opening, previewing, and reopening an address that's
- * open select its tab. What each kind of tab holds and
- * asks is `EDITOR_TAB_KINDS`'.
+ * group (`by_key`): opening or previewing an address that's open selects its
+ * tab. What each kind of tab holds and asks is `EDITOR_TAB_KINDS`'.
  */
 export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	selected_tab_id: Uuid | null = $state.raw()!;
@@ -91,11 +92,11 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	size: number = $state.raw()!;
 
 	/**
-	 * Counts the selection's moves — every select, open, preview, and close
-	 * of the selected tab, the user's or not, even one that leaves the same
-	 * tab selected. Not reactive and not persisted: a caller compares two
-	 * reads to learn whether the selection moved between them, as
-	 * `Diskfiles` does before selecting a file it created.
+	 * Counts the calls that select a tab or close the selected one, the user's
+	 * or not, even one that leaves the same tab selected. Setting the JSON isn't
+	 * counted. Not reactive and not persisted: a caller compares two reads to
+	 * learn whether the selection moved between them, as `Diskfiles` does before
+	 * selecting a file it created.
 	 */
 	get selection_count(): number {
 		return this.#selection_count;
@@ -109,7 +110,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	items: IndexedCollection<EditorTab> = new IndexedCollection({
-		// closed tabs kept in `recently_closed_tabs` are only read for their address and view state
+		// a disposed tab can stay in `recently_closed_tabs`, used for its address and view state alone
 		dispose_item: (tab) => {
 			to_editor_tab_kind(tab.address).release(this.app, tab.address, tab);
 			tab.dispose();
@@ -132,17 +133,12 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		return map;
 	});
 
-	/**
-	 * Ordered array of tabs derived directly from tab_order.
-	 * Includes tabs in the explicit order plus any tabs not yet in the order.
-	 */
+	/** The tabs in the strip's order: `tab_order`'s, then any it's missing. */
 	readonly ordered_tabs: Array<EditorTab> = $derived.by(() => {
 		const { by_id } = this.items;
 		const result: Array<EditorTab> = [];
-		// Track which tabs have been added to avoid duplicates
 		const added_tab_ids: Set<string> = new Set();
 
-		// First pass: add tabs in the explicit order from tab_order
 		for (const tab_id of this.tab_order) {
 			const tab = by_id.get(tab_id);
 			if (tab) {
@@ -151,7 +147,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 			}
 		}
 
-		// Second pass: add any tabs not yet included
 		for (const tab of by_id.values()) {
 			if (!added_tab_ids.has(tab.id)) {
 				result.push(tab);
@@ -161,7 +156,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		return result;
 	});
 
-	/** The currently selected tab. */
 	readonly selected_tab: EditorTab | undefined = $derived(
 		this.selected_tab_id ? this.items.by_id.get(this.selected_tab_id) : undefined
 	);
@@ -169,7 +163,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	/** The selected tab's file path, `null` when no file's tab is selected. */
 	readonly selected_path: DiskfilePath | null = $derived(this.selected_tab?.path ?? null);
 
-	/** The preview tab, if any. */
 	readonly preview_tab: EditorTab | undefined = $derived(
 		this.preview_tab_id ? this.items.by_id.get(this.preview_tab_id) : undefined
 	);
@@ -237,10 +230,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		super.dispose();
 	}
 
-	/**
-	 * Asks before closing `tab`, about `question_id` — see
-	 * `pending_close_request`.
-	 */
+	/** Asks before closing `tab`, about `question_id` — see `pending_close_request`. */
 	ask_close(tab: EditorTab, question_id: Uuid): void {
 		this.#pending_close = { tab, question_id, cancelled: false };
 	}
@@ -271,21 +261,15 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		return this.by_key.has(to_tab_key(address));
 	}
 
-	/**
-	 * Updates the tab access history when a tab is selected.
-	 * Moves the selected tab to the front of the history.
-	 */
+	/** Moves a tab to the front of `recent_tab_ids`, trimming it to `max_tab_history`. */
 	#update_tab_history(tab_id: Uuid): void {
 		const tab = this.items.by_id.get(tab_id);
 		if (!tab) return;
 
-		// Remove the tab from its current position in history if it exists
 		const updated_history = this.recent_tab_ids.filter((id) => id !== tab_id);
 
-		// Add the tab to the front of the history
 		updated_history.unshift(tab.id);
 
-		// Trim the history to the maximum length
 		if (updated_history.length > this.max_tab_history) {
 			updated_history.length = this.max_tab_history;
 		}
@@ -294,8 +278,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Returns the most recently accessed tab id that still exists,
-	 * excluding the specified tab id.
+	 * The id of the most recently selected tab other than `exclude_id`'s, `null`
+	 * when the history (`recent_tab_ids`) has none.
 	 */
 	find_most_recent_tab(exclude_id: Uuid): Uuid | null {
 		for (const recent_tab of this.recent_tabs) {
@@ -307,7 +291,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Sets the selected tab.
+	 * Selects a tab by id, a preview staying one. An id the group doesn't have
+	 * leaves no tab selected.
 	 */
 	select_tab(tab_id: Uuid): void {
 		this.#set_selected(tab_id);
@@ -315,19 +300,16 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Positions a tab after another tab in the order.
-	 * If no reference tab is provided, or it's not found, appends to the end.
+	 * Puts a tab after `after_tab_id` in `tab_order`, or at the end when that's
+	 * omitted or not found.
 	 */
 	#position_tab(tab_id: Uuid, after_tab_id?: Uuid | null): void {
-		// Find the current position of the tab
 		const current_index = this.tab_order.indexOf(tab_id);
 
-		// Remove tab from its current position if it exists
 		if (current_index !== -1) {
 			this.tab_order.splice(current_index, 1);
 		}
 
-		// If after_tab_id is provided and exists, insert after it
 		if (after_tab_id != null) {
 			const target_index = this.tab_order.indexOf(after_tab_id);
 			if (target_index !== -1) {
@@ -336,13 +318,12 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 			}
 		}
 
-		// If after_tab_id is null or not found, append to end
 		this.tab_order.push(tab_id);
 	}
 
 	/**
-	 * Creates a new tab at `address`.
-	 * If insert_after is provided, the new tab will be positioned after that tab in the order.
+	 * Creates a tab at `address`, which the caller has checked the group has none
+	 * at, after the tab `insert_after` or at the end (`#position_tab`).
 	 */
 	#create_tab(
 		address: TabAddress,
@@ -367,10 +348,12 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Finds the tab at `address` or creates one.
-	 * If create_mode is "preview", the tab will be a preview tab.
-	 * If create_mode is "permanent", any preview tab will be repurposed.
-	 * Returns the tab and whether it was newly created.
+	 * The tab at `address`, else the preview tab reused to show it, else a new
+	 * one after the selected tab. In `permanent` mode the tab returned is made
+	 * permanent. In `preview` mode a reused or new one is the preview tab, and
+	 * one already at the address stays as it is.
+	 *
+	 * @returns the tab, with `is_new` `false` for a reused preview tab
 	 */
 	#get_or_create_tab(
 		address: TabAddress,
@@ -389,8 +372,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		if (this.preview_tab) {
 			const current_preview = this.preview_tab;
 
-			// For preview mode, reuse the preview tab
-			// For permanent mode, convert the preview tab to permanent
 			if (create_mode === 'permanent') {
 				this.preview_tab_id = null;
 			}
@@ -410,10 +391,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 			return { tab: current_preview, is_new: false };
 		}
 
-		// Create a new tab positioned after the selected tab
 		const new_tab = this.#create_tab(address, this.selected_tab_id);
 
-		// Set preview status based on mode
 		if (create_mode === 'preview') {
 			this.preview_tab_id = new_tab.id;
 		}
@@ -423,14 +402,15 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 
 	/**
 	 * Opens `address` in the preview tab and selects it — an address with a
-	 * tab already selects that tab.
+	 * tab already selects that tab. A preview tab showing something else is
+	 * reused, moving after the tab that was selected. With no preview tab, a new
+	 * one opens after the selected tab.
 	 */
 	preview(address: TabAddress): EditorTab {
 		const previously_selected_id = this.selected_tab_id;
 		const previous_preview = this.preview_tab?.address;
 		const { tab, is_new } = this.#get_or_create_tab(address, 'preview');
 
-		// Select the tab
 		this.#set_selected(tab.id);
 		this.#update_tab_history(tab.id);
 
@@ -449,13 +429,14 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Opens `address` in a permanent tab (not preview) and selects it. A
-	 * preview tab at the address is promoted to permanent.
+	 * Opens `address` in a permanent tab and selects it — an address with a tab
+	 * already selects that tab, made permanent. A preview tab showing something
+	 * else is reused where it is, and becomes permanent. With no preview tab, a
+	 * new one opens after the selected tab.
 	 */
 	open(address: TabAddress): EditorTab {
 		const { tab } = this.#get_or_create_tab(address, 'permanent');
 
-		// Select the tab
 		this.#set_selected(tab.id);
 		this.#update_tab_history(tab.id);
 
@@ -468,7 +449,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * `Workspace.split_group`) — in front of the tab at `before`, or at the
 	 * end for `null` (or a `before` the group doesn't have), and selects it.
 	 * An address with a tab here already selects that tab, as `open` does,
-	 * and keeps its own view.
+	 * and keeps its own place and view. The preview tab isn't reused.
 	 */
 	insert(address: TabAddress, view: EditorTabViewJson, before: TabAddress | null): EditorTab {
 		const existing = this.get(address);
@@ -496,10 +477,7 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		this.#push_recently_closed(from.recently_closed_tabs.splice(0));
 	}
 
-	/**
-	 * Promotes the current preview tab to a permanent tab.
-	 * @returns true if a tab was promoted, false otherwise
-	 */
+	/** Makes the preview tab permanent. `false` when there's none. */
 	promote_preview_to_permanent(): boolean {
 		if (this.preview_tab_id) {
 			this.preview_tab_id = null;
@@ -510,17 +488,19 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 
 	/**
 	 * Closes a tab by id, remembering it for a reopen (`recently_closed_tabs`).
+	 * If it was selected, the most recently selected tab left is selected, else
+	 * the next in the strip, else the previous. An emptied group stays open:
+	 * `EditorArea.close_tab` closes it too.
 	 */
 	close_tab(tab_id: Uuid): void {
 		this.#remove_tab(tab_id, true);
 	}
 
 	/**
-	 * Takes a tab out of the group for its move to another
-	 * (`EditorArea.move_tab_to_group`) — the selection moves as with
-	 * `close_tab`, but the reopen stack doesn't remember it: it's still open,
-	 * there. The caller opens it in the other group first, so what it shows
-	 * is never let go.
+	 * Takes a tab out of the group without remembering it for a reopen, such as
+	 * one moved to another group or a terminal sent back to the panel. The
+	 * selection moves as with `close_tab`. For a move, the caller opens it in
+	 * the other group first, so what it shows is never let go.
 	 */
 	remove_moved_tab(tab_id: Uuid): void {
 		this.#remove_tab(tab_id, false);
@@ -533,7 +513,6 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		const was_selected = tab_id === this.selected_tab_id;
 		const was_preview = tab_id === this.preview_tab_id;
 
-		// Find a new tab to select if needed
 		if (was_selected) {
 			// First try to select the most recently used tab
 			const recent_tab_id = this.find_most_recent_tab(tab_id);
@@ -550,25 +529,19 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 				// If no next tab, try to select the previous tab
 				else if (tab_index > 0) {
 					this.#set_selected(this.tab_order[tab_index - 1]!); // bounds check guarantees
-				}
-				// If no tabs left, set to null
-				else {
+				} else {
 					this.#set_selected(null);
 				}
 			}
 		}
 
-		// Store a copy for reopening later
 		if (remember) this.#push_recently_closed([tab_to_close]);
 
-		// Remove tab from collections and state
 		this.tab_order = this.tab_order.filter((id) => id !== tab_id);
 		this.items.remove(tab_id);
 
-		// Remove from access history
 		this.recent_tab_ids = this.recent_tab_ids.filter((id) => id !== tab_id);
 
-		// Update state flags
 		if (was_preview) {
 			this.preview_tab_id = null;
 		}
@@ -577,8 +550,9 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Adds closed tabs to the reopen stack (`recently_closed_tabs`, the last
-	 * reopened first), forgetting the oldest past `EDITOR_GROUP_CLOSED_MAX`.
+	 * Adds closed tabs to the reopen stack (`recently_closed_tabs`), the last of
+	 * them to be reopened first, forgetting the oldest past
+	 * `EDITOR_GROUP_CLOSED_MAX`.
 	 */
 	#push_recently_closed(closed: Array<EditorTab>): void {
 		this.recently_closed_tabs.push(...closed);
@@ -587,8 +561,9 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Tells the tab's kind when an address has no tab left — so a file's
-	 * cell kept for its tab (deleted on disk, or uncovered) can be released.
+	 * Tells the tab's kind when the group has no tab at `address` left — so a
+	 * file's cell kept for its tab (deleted on disk, or uncovered) can be
+	 * released.
 	 */
 	#notify_if_detached(address: TabAddress): void {
 		if (!this.has(address)) {
@@ -609,8 +584,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	}
 
 	/**
-	 * Moves the tab at `address` in front of the tab at `before`, or to the
-	 * end for `null` — addressed, not indexed, so the move means the same
+	 * Moves the tab at `address` in front of the tab at `before_address`, or to
+	 * the end for `null` — addressed, not indexed, so the move means the same
 	 * whatever else moved meanwhile.
 	 *
 	 * @returns whether both tabs exist and the order changed
@@ -632,8 +607,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 
 	/**
 	 * Reopens the most recently closed tab whose address isn't open, as a
-	 * permanent tab with the view state it closed with (`to_editor_tab_view_json`),
-	 * and selects it. Like VS Code's "reopen closed editor", a
+	 * permanent tab at the end of the strip with the view state it closed with
+	 * (`to_editor_tab_view_json`), and selects it. Like VS Code's "reopen closed editor", a
 	 * closed tab whose address is open again is skipped and dropped, so a
 	 * reopen never duplicates a tab.
 	 *
@@ -674,10 +649,8 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	 * Follows a renamed file from `from` to `to`: its tab keeps its id, place,
 	 * preview state, and selection with the new path, its hold moving with it
 	 * (the new path held before the old let go, so the cell is never
-	 * unheld); the reopen stack names the new path. The caller (`Diskfiles`)
-	 * refuses a rename onto a path that has a tab already.
-	 *
-	 * @mutates this - the tab's address, `recently_closed_tabs`
+	 * unheld); the reopen stack names the new path. With a tab at `to` already, the
+	 * one at `from` closes instead.
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
 		const from_address = to_file_tab_address(from);
@@ -706,16 +679,13 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 	close_all_tabs(): void {
 		const closed = this.ordered_tabs;
 
-		// Store all tabs for potential reopening
 		this.#push_recently_closed([...closed].reverse());
 
-		// Clear all state
 		this.#set_selected(null);
 		this.preview_tab_id = null;
 		this.tab_order = [];
 		this.recent_tab_ids = [];
 
-		// Clear all tabs
 		const addresses = this.items.values.map((tab) => tab.address);
 		this.items.clear();
 		for (const address of addresses) {

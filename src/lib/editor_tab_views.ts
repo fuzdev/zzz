@@ -22,9 +22,9 @@ import TerminalTabContextmenu from './TerminalTabContextmenu.svelte';
 /** One kind of tab's components, for an address of that kind. */
 export interface EditorTabView<TAddress extends TabAddress> {
 	/**
-	 * The tab's body, mounted while the tab is its group's selected one (or
-	 * for as long as the tab is open, with `keep_mounted`) — given the tab for
-	 * its view state (`EditorTab`), and its `address`, narrowed to the kind.
+	 * The tab's body, mounted while the tab is its group's selected one, or
+	 * longer with `keep_mounted`. It's given the tab for its view state
+	 * (`EditorTab`), and its `address`, narrowed to the kind.
 	 */
 	readonly View: Component<{ tab: EditorTab; address: TAddress }>;
 	/** Wraps the tab's strip item in the kind's context menu. */

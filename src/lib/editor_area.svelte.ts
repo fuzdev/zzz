@@ -36,10 +36,7 @@ export type EditorTabCloseOutcome =
 	| { ok: true; result: 'closed' | 'kept_open' | 'not_asked' }
 	| Extract<EditorTabCloseAnswer, { ok: false }>;
 
-/**
- * The window's editor area. Not a cell: it holds no state of its own but a
- * drag's — the groups and their tabs are the workspaces'.
- */
+/** The window's editor area. Not a cell: it holds no state of its own but a drag's. */
 export class EditorArea {
 	readonly app: Frontend;
 
@@ -64,9 +61,9 @@ export class EditorArea {
 	);
 
 	/**
-	 * The tab a drag between groups carries, from its start to its end — set
-	 * and cleared by `EditorGroupView`, which reads it to take a drop from
-	 * another group.
+	 * The tab being dragged, set and cleared by `EditorGroupView`, which reads
+	 * it to take a drop from another group. A tab closed mid-drag can be left
+	 * here, so check that its group still has it.
 	 */
 	dragged_tab: EditorTab | null = $state.raw(null);
 
@@ -74,10 +71,7 @@ export class EditorArea {
 		this.app = app;
 	}
 
-	/**
-	 * The group `id` names, the active one when omitted — `undefined` for an
-	 * id no group has.
-	 */
+	/** The group `id` names, the active one when omitted — `undefined` for an id no group has. */
 	to_group(id: Uuid | undefined): EditorGroup | undefined {
 		if (id === undefined) return this.active_group;
 		return this.groups.find((group) => group.id === id);
@@ -98,13 +92,16 @@ export class EditorArea {
 	}
 
 	/**
-	 * Moves `tab` to `to` (another group of its workspace), in front of the
-	 * tab at `before` there, or at the end for `null`, with its view state —
-	 * or, for an address `to` has a tab at already, selects that one and
-	 * closes `tab`, as VS Code does. `to` becomes the active group; a group
-	 * the move empties closes. The cross-group half of the `tab_move` intent.
+	 * Moves `tab` to `to`, another group of its workspace, and selects it there:
+	 * a permanent tab with its view state, in front of the tab at `before`, or
+	 * at the end for `null` or a `before` that `to` doesn't have. When `to` has
+	 * a tab at the address already, that one is selected instead, keeping its
+	 * own place and view state, and `tab` closes, as VS Code does. `to` becomes
+	 * the active group, and a group the move empties closes. UI calls the
+	 * `tab_move` intent, not this.
 	 *
-	 * @returns whether the tab moved
+	 * @returns `false`, with nothing changed, when `tab` is closed or in `to`
+	 *   already, or `to` isn't in its workspace, else `true`
 	 */
 	move_tab_to_group(tab: EditorTab, to: EditorGroup, before: TabAddress | null): boolean {
 		const from = tab.group;
@@ -162,7 +159,7 @@ export class EditorArea {
 	 * Takes every tab of the terminal at `address` but `keep` out of its
 	 * group, unremembered — what keeps a terminal to one view however its
 	 * tabs came to be (a restore beside a hidden window's stale one, a
-	 * reopen), each emptied group closing.
+	 * reopen).
 	 */
 	#remove_other_terminal_tabs(address: TerminalTabAddress, keep: EditorTab | null): void {
 		for (const group of this.groups) {
@@ -173,11 +170,11 @@ export class EditorArea {
 
 	/**
 	 * Shows the terminal at `address` in a permanent tab of `group` and
-	 * selects it — its one view: moved there from another group (its view
-	 * state with it), else opened after the selected tab, never in the
-	 * preview's place. The terminal leaves the panel as its tab opens
-	 * (`terminal_ids`). The `terminal_move` intent's, and `tab_open`'s for a
-	 * terminal.
+	 * selects it. It's the terminal's one view, so the terminal leaves the panel
+	 * (`terminal_ids`) and any other tab it had. One already in `group` keeps
+	 * its place, and one in another group of the same workspace moves to the end
+	 * of `group`. With no tab in the workspace, a new one opens after the
+	 * selected tab, never in the preview's place.
 	 */
 	open_terminal(address: TerminalTabAddress, group: EditorGroup): EditorTab {
 		const existing = group.get(address) ?? this.find_terminal_tab(address.id);
@@ -202,7 +199,8 @@ export class EditorArea {
 	/**
 	 * Takes the terminal `id`'s tabs out of their groups — its one, and any
 	 * stale one — unremembered: it goes back to the panel (`terminal_move`),
-	 * not to the reopen stack; a group it empties closes.
+	 * not to the reopen stack. A group it empties closes, unless it's its
+	 * workspace's only one.
 	 *
 	 * @returns whether it had a tab
 	 */
@@ -220,8 +218,8 @@ export class EditorArea {
 	}
 
 	/**
-	 * Whether the file at `path` has a tab in any group — what keeps a file
-	 * the index no longer has, reads it first, and refuses a rename onto it.
+	 * Whether the file at `path` has a tab in any open workspace's group, which
+	 * keeps a file the index no longer has.
 	 */
 	has_file_tab(path: DiskfilePath): boolean {
 		return this.groups.some((group) => group.by_path.has(path));
@@ -235,11 +233,9 @@ export class EditorArea {
 	}
 
 	/**
-	 * Follows a renamed file in the tabs and the reopen stacks, open
-	 * (`EditorGroup.move_path`) and parked
-	 * (`Workspaces.move_parked_path`). Called by `Diskfiles.rename`.
-	 *
-	 * @mutates this.groups - the tabs at `from`
+	 * Follows a renamed file in the open groups' tabs and reopen stacks
+	 * (`EditorGroup.move_path`), and in the parked workspaces' tabs
+	 * (`Workspaces.move_parked_path`).
 	 */
 	move_path(from: DiskfilePath, to: DiskfilePath): void {
 		for (const group of this.groups) {
@@ -252,6 +248,7 @@ export class EditorArea {
 	/**
 	 * Closes a tab, now — see `request_close_tab` for the user-facing
 	 * close. A draft isn't lost: it's app-level, and the file reopens on it.
+	 * A group it empties closes, unless it's its workspace's only one.
 	 */
 	close_tab(tab: EditorTab): void {
 		const { group } = tab;
@@ -262,13 +259,14 @@ export class EditorArea {
 	}
 
 	/**
-	 * Closes a tab as the user asked, like VS Code: a tab whose kind has a
-	 * question first (`EditorTabKind.close_question` — a file with a draft)
-	 * isn't closed yet — it becomes its group's pending close, for the user
-	 * to answer (`resolve_close`). (An address has at most one tab in a
-	 * group — see `EditorGroup`.)
+	 * Closes a tab as the user asked, like VS Code. A tab whose kind has a
+	 * question first (`EditorTabKind.close_question`, such as a draft when it's
+	 * the file's last tab) isn't closed yet: it becomes its group's pending
+	 * close (`EditorGroup.pending_close_request`), for the user to answer
+	 * (`resolve_close`).
 	 *
-	 * @returns whether the tab closed now
+	 * @returns whether the tab closed now: `false` when it asks, or when the tab
+	 *   was closed already
 	 */
 	request_close_tab(tab: EditorTab): boolean {
 		if (tab.group.items.by_id.get(tab.id) !== tab) return false;
@@ -282,18 +280,24 @@ export class EditorArea {
 	}
 
 	/**
-	 * Answers the pending close of the tab at `address` (`request_close_tab`):
-	 * `save` and close — unless the question was cancelled, or the tab moved
-	 * to another group or was reused for something else, while the save was
-	 * in flight — `discard` and close, `keep` and close (a file whose project
-	 * isn't open), or `cancel`. What saving and discarding mean is the tab's
-	 * kind's (`EditorTabKind.resolve_close`). The `tab_close_resolve` intent's
-	 * implementation.
+	 * Answers the pending close of `group`'s tab at `address`
+	 * (`request_close_tab`). UI calls the `tab_close_resolve` intent, not this.
 	 *
-	 * @returns the outcome, or the failed save's message. Cancelled is
-	 *   `kept_open`. When the tab instead moved to another group, closed, or
-	 *   was reused while the save was in flight, it's `kept_open` if `address`
-	 *   is open in some group, else `closed`
+	 * - `save` and `discard` do what they mean for the tab's kind
+	 *   (`EditorTabKind.resolve_close`), then close the tab
+	 * - `keep` closes it and keeps the draft, for a file whose project isn't open
+	 * - `cancel` leaves it open
+	 *
+	 * A failed save closes nothing and returns why, unless the question was
+	 * cancelled meanwhile. Otherwise the result is:
+	 *
+	 * - `not_asked` when there's nothing to answer
+	 * - `kept_open` when cancelled, now or while a save was in flight
+	 * - `closed` when the tab closed
+	 *
+	 * While a save is in flight the tab can close, move to another group, or be
+	 * reused for something else. A save that lands then closes nothing more, and
+	 * gives `kept_open` if any open group has a tab at `address`.
 	 */
 	async resolve_close(
 		group: EditorGroup,
@@ -336,22 +340,23 @@ export class EditorArea {
 	}
 
 	/**
-	 * Reopens the last closed tab whose address isn't open (see
-	 * `EditorGroup.reopen_last_closed_tab`), and selects it — a terminal's
-	 * moved from another group's tab, if it went to one since: its one view.
+	 * Reopens `group`'s last closed tab whose address isn't open in it, and
+	 * selects it (`EditorGroup.reopen_last_closed_tab`). A terminal that went to
+	 * another group's tab since leaves that one, since it has one view.
+	 *
+	 * @returns the tab's address, `null` when there's none to reopen
 	 */
 	reopen_last_closed_tab(group: EditorGroup): TabAddress | null {
 		const tab = group.reopen_last_closed_tab();
 		if (!tab) return null;
-		// a terminal's one view moves here from another group's tab, if it went to one since
 		const { address } = tab;
 		if (address.kind === 'terminal') this.#remove_other_terminal_tabs(address, tab);
 		return address;
 	}
 
 	/**
-	 * Pins a tab — see `EditorGroup.pin_tab` — and selects it. The `tab_pin`
-	 * intent's implementation.
+	 * Makes a tab permanent and selects it (`EditorGroup.pin_tab`). UI calls the
+	 * `tab_pin` intent, not this.
 	 */
 	pin_tab(tab: EditorTab): void {
 		if (tab.group.items.by_id.get(tab.id) !== tab) return;

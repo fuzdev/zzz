@@ -21,7 +21,10 @@ import {
 import { VIEWS } from './views.ts';
 import { format_terminal_status } from './terminal_panel.ts';
 
-/** What a kind's `resolve_close` reports: done, or why a save failed. */
+/**
+ * What a kind's `resolve_close` reports: done, or why a save failed, with
+ * `conflict` when it's because the file changed on disk.
+ */
 export type EditorTabCloseAnswer = { ok: true } | { ok: false; message: string; conflict: boolean };
 
 /** A marker shown after a tab's label — `(deleted)`, `●`. */
@@ -37,11 +40,12 @@ export interface EditorTabPresentation {
 	readonly label: string;
 	/** The tooltip, when there's more to say than the label. */
 	readonly title: string | undefined;
-	/** What the markers show, for the accessible name — `''` for nothing. */
+	/** The tab's state in words, for the accessible name: `''` when there's nothing to say. */
 	readonly status: string;
 	/**
-	 * Whether the label is struck through — what the tab shows is gone (a
-	 * file deleted on disk, a deleted chat, a view's missing thing).
+	 * Whether the label is struck through: what the tab shows is gone (a
+	 * file deleted on disk, a deleted chat, a view's missing thing), or a file
+	 * out of reach (`to_diskfile_absence_text`).
 	 */
 	readonly struck: boolean;
 	readonly markers: ReadonlyArray<EditorTabMarker>;
@@ -56,8 +60,8 @@ export interface EditorTabKind<TAddress extends TabAddress> {
 	/** Called when a group has no tab at `address` left — the kind checks the other groups. */
 	readonly detached: (app: Frontend, address: TAddress) => void;
 	/**
-	 * What a close has to ask about first — a file's draft, by its id — so
-	 * the close waits on the user; `null` closes at once.
+	 * The id of what a close has to ask the user about first, such as a file's
+	 * draft, `null` to close at once.
 	 */
 	readonly close_question: (app: Frontend, address: TAddress) => Uuid | null;
 	/**
@@ -76,7 +80,7 @@ export interface EditorTabKind<TAddress extends TabAddress> {
 	readonly present: (app: Frontend, address: TAddress) => EditorTabPresentation;
 }
 
-/** Every tab kind's behavior, by `kind` — a kind that renders must be here. */
+/** Every tab kind's behavior, by `kind`. */
 export type EditorTabKinds = {
 	readonly [K in TabAddress['kind']]: EditorTabKind<Extract<TabAddress, { kind: K }>>;
 };
@@ -109,7 +113,6 @@ export const EDITOR_TAB_KINDS: EditorTabKinds = {
 		// the draft in sight, so closing this one loses nothing
 		close_question: (app, { path }) =>
 			app.editor.count_file_tabs(path) > 1 ? null : (app.diskfiles.drafts.get(path)?.id ?? null),
-		// a draft outlives its editing state, so make one to discard or save it
 		resolve_close: (app, { path }, choice) => {
 			const editor_state = app.diskfiles.get_editor_state_at(path);
 			if (!editor_state) return null;

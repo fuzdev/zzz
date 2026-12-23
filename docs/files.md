@@ -451,7 +451,7 @@ edit; editing from another entry picked in the history starts a new draft
 and sets the previous one aside as a _discarded_ entry (under the draft's
 id, so its history row stays). A draft is based on the disk content it
 started from (`base_hash`), and rebased when our own save lands under it
-(typing continued past the save) or the user writes over the disk.
+(typing continued past the save).
 
 A draft goes away only when its text stops being unsaved work, or the user
 lets it go:
@@ -707,9 +707,9 @@ playback position — carries over to the next.
 Each tab keeps its view state (`EditorTab`, VS Code's per-editor view
 state): the markdown mode and the compare (below), and the text editor's
 caret, selection, and scroll — the markdown view's source pane's, and its
-preview's scroll. Only a group's selected tab is mounted, so a view writes
-the positions to its tab as it hides and restores them as it shows, once
-the content is in it (`editor_tab_view_position.svelte.ts`, attachments
+preview's scroll. A file's view unmounts when its group selects another tab,
+so it writes the positions to its tab as it hides and restores them as it
+shows, once the content is in it (`editor_tab_view_position.svelte.ts`, attachments
 the views pass to `ContentEditor`, `SourceEditor`, and `MarkdownPreview`
 through their `attrs`) — a markdown mode switch, which unmounts a pane,
 keeps them too. A pane hidden under a compare restores once the compare
