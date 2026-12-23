@@ -1,3 +1,23 @@
+<!--
+@component
+
+Keeps the URL and the window one, and renders nothing. The URL names the window's project
+(`?project=`) and its location: the active editor group's focused tab, or `/` for an empty area
+(`location.ts`).
+
+State comes first, and the URL follows. A change of the window's project or focused tab is written as
+a navigation, as a new history entry or in place (`Frontend.take_location_push`). The workbench's
+routes render nothing of their own, so a write swaps nothing, and `goto`'s `reset: false` keeps the
+focus and scroll. Off the workbench (about, tabs, a page not found) only the project is written.
+
+When the URL moves on its own (a load, back or forward, a link), it is applied to the window: its
+project first, then its location. A project that isn't open is opened if the page loaded with it.
+Otherwise it is only offered (`Projects.url_notice`), since every window would see it reopen. A load
+with `?open=` opens the path it names instead (`apply_open_param`).
+
+Nothing is applied or written while a workspace's saved snapshot loads (`Workspaces.resuming`), so the
+URL's location wins over the snapshot's selected tab.
+-->
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -18,62 +38,27 @@
 	import { is_workbench_route } from './views.ts';
 	import { tab_address_equals } from './tab_address.ts';
 
-	/*
-
-	Keeps the URL and the window one: renders nothing. The URL names the window's project
-	(`?project=`) and its location — the active editor group's focused tab, `/` for an empty area
-	(`location.ts`).
-
-	**State first, the URL follows.** A change of the window's project or focused tab is written as
-	a real navigation (`goto` without `reset`: the routes are empty declarations, so it swaps
-	nothing and keeps the focus and scroll) — a new history entry when a `navigation` intent made
-	it or a project switch asked for one (`Frontend.take_location_push`), in place otherwise. One
-	write at a time: none while a navigation is under way (a `goto` started then would abort it,
-	and a replace landing before an earlier push would eat the entry before it), the latest state
-	written once it ends. Off the workbench (about, tabs, a page not found) only the param is
-	written.
-
-	**Saved workspaces first.** While any workspace's saved snapshot is loading
-	(`Workspaces.resuming`) nothing is applied or written: a load's URL lands on the resumed
-	workspace, its location winning over the snapshot's selected tab.
-
-	**The URL moving** — a load, back or forward, a pasted link, a link clicked — is applied to the
-	window: its project first, then its location — the tab selected where it's open in the active
-	group, else opened as a preview; `/` the empty area, home's tab where other tabs are open; a
-	bare `/files`, `/chats`, or `/projects` shows that view in the sidebar and is rewritten to the
-	location.
-	A project param not open is opened first when the page loaded with it; reached by back or
-	forward, it's offered instead — reopening a project closed since, which every window would see,
-	waits for a click — in `Projects.url_notice`, the entry left naming it, so a reopen lands on
-	its location in place. A refused one is said there too, the param rewritten in place to the
-	window's project, which it keeps either way. A notice lasts until the window's project moves. A
-	load with `?open=` (what `zzz <path>` opens) opens what it names instead, its writes replacing
-	the entry, so a reload never opens it again.
-
-	*/
-
 	const app = frontend_context.get();
 
 	// unsettled until the load's param is applied
 	app.projects.url_project_settled = false;
 
-	/** The href last applied or written — a change from it is the URL's, else the window's. */
+	// the href last applied or written — a change from it is the URL's, else the window's
 	let seen_href: string | null = null;
 
-	/** The window's project at the last sync — a notice lasts until it moves. */
+	// the window's project at the last sync — a notice lasts until it moves
 	let shown_root: DiskfileDirectoryPath | null | undefined = undefined;
 
-	/** The location an offered project's entry names, applied once a reopen switches to it. */
+	// the location an offered project's entry names, applied once a reopen switches to it
 	let offered: { root: DiskfileDirectoryPath; request: LocationRequest | null } | null = null;
 
-	/**
-	 * Whether a write held while a navigation was under way was asked to push
-	 * — taken from the mark as it's set, which a `navigation` intent's clears a
-	 * turn after it — so any navigation in the batch makes the one write a push.
-	 */
+	// whether a write held while a navigation was under way was asked to push — taken from the mark as
+	// it's set, which a `navigation` intent's clears a turn after it — so any navigation in the batch
+	// makes the one write a push
 	let held_push = false;
 
-	/** Whether a load's `?open=` is being opened — its writes replace the entry it named. */
+	// whether a load's `?open=` is being opened — its writes replace the entry it named, so a reload
+	// never opens it again
 	let opening = false;
 
 	$effect(() => {
@@ -106,8 +91,9 @@
 		if (shown_root !== undefined && root !== shown_root) app.projects.url_notice = null;
 		shown_root = root;
 		// mid-navigation `page.url` is still the one it leaves (the kit sets `navigating` first):
-		// nothing applied or written until it ends — any push asked meanwhile kept, but none
-		// while a load's `?open=` is opening, whose writes replace its entry
+		// nothing applied or written until it ends, since a `goto` now would abort it, and a replace
+		// landing before an earlier push would eat the entry before it — any push asked meanwhile
+		// kept, but none while a load's `?open=` is opening, whose writes replace its entry
 		if (busy) {
 			const push = app.take_location_push();
 			held_push = (push && !opening) || held_push;
@@ -238,8 +224,8 @@
 
 	/**
 	 * Applies a location to the shown workspace: a tab selected where it's
-	 * open in the active group, else opened as a preview — not a gesture, so
-	 * its intent's push is dropped: the URL is there already.
+	 * open in the active group (a terminal's in any group), else opened — not
+	 * a gesture, so its intent's push is dropped: the URL is there already.
 	 */
 	const apply_request = (request: LocationRequest): void => {
 		const group = app.editor.active_group;
@@ -248,7 +234,8 @@
 				const address = from_url_tab_address(app, request.address);
 				const selected = group.selected_tab;
 				if (selected && tab_address_equals(selected.address, address)) return;
-				// a terminal has one tab: focused in the group showing it, never moved by the URL
+				// a terminal has one tab: focused in the shown workspace's group that has it, rather than
+				// moved to the active group
 				const shown =
 					address.kind === 'terminal'
 						? app.workspace.groups.find((g) => g.has(address))
@@ -295,6 +282,10 @@
 		app.intents.sidebar_toggle({ show: true, view: 'projects' });
 	};
 
+	/**
+	 * Says why the URL's project can't be opened. The window keeps its own,
+	 * and the param is then rewritten to it, in place.
+	 */
 	const refuse = (current: string, message: string): void => {
 		app.projects.url_notice = {
 			message: `can't open the project in the URL, ${current}: ${message}`,

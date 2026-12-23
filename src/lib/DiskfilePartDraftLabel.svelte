@@ -1,7 +1,12 @@
+<!--
+@component
+
+Says that a file part sends an unsaved draft and not the file on disk, and whether the file has since
+changed or been deleted there. Renders nothing for a part with no draft (`DiskfilePart.draft_status`).
+-->
 <script lang="ts">
 	import type { DiskfilePart } from './part.svelte.ts';
 
-	// says when a file part sends an unsaved draft instead of the file on disk
 	const { part }: { part: DiskfilePart } = $props();
 
 	const label = $derived(

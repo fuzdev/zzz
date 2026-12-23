@@ -1,3 +1,10 @@
+<!--
+@component
+
+A file tab's body (`EDITOR_TAB_VIEWS.file`): the file's view, or a note when the backend has no
+filesystem or there's no file here. The note says why there's none (`Diskfiles.check_absent`), and
+offers to open the file's project when it's outside the open ones.
+-->
 <script lang="ts">
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 	import { onMount, untrack } from 'svelte';
@@ -13,16 +20,6 @@
 		to_diskfile_absence_text,
 		to_home_path
 	} from './diskfile_helpers.ts';
-
-	/*
-
-	A file tab's body (`EDITOR_TAB_VIEWS.file`): the file's view, or a note when the backend has no
-	filesystem, or when there's no file here — why, as the daemon's read says (`check_absent`), with
-	an offer to open the file's project when it's outside the open ones.
-	The view is given the tab, whose view state (the markdown mode, the compare, the caret and scroll)
-	it reads and keeps.
-
-	*/
 
 	const { tab, address }: { tab: EditorTab; address: FileTabAddress } = $props();
 
@@ -52,7 +49,7 @@
 	let opening = $state(false);
 	let open_error: string | null = $state(null);
 
-	/** Opens the project holding the file — `zzz <path>`, which opens the file too. */
+	/** Opens the project holding the file, and the file if it can, as `zzz <path>` does. */
 	const open_project = async (): Promise<void> => {
 		opening = true;
 		open_error = null;

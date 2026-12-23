@@ -1,8 +1,16 @@
+<!--
+@component
+
+What a view shows while a file's content loads: nothing at first, so a quick read doesn't flash a
+notice, then an animation, then a message beside it.
+
+Mount it only while the content is loading, since its timers start at mount.
+-->
 <script lang="ts" module>
-	/** How long a content read runs before the notice shows its animation, in ms. */
+	/** How long after it mounts the notice shows its animation, in milliseconds. */
 	export const DISKFILE_LOADING_NOTICE_DELAY = 1_000;
 
-	/** How long a content read runs before the notice says it's still loading, in ms. */
+	/** How long after it mounts the notice adds its message, in milliseconds. */
 	export const DISKFILE_LOADING_NOTICE_SLOW_DELAY = 60_000;
 </script>
 
@@ -12,19 +20,12 @@
 
 	import { DISKFILE_CONTENT_LOADING_MESSAGE } from './diskfile_helpers.ts';
 
-	/**
-	 * What a view shows while a file's content loads: nothing at first, so a
-	 * read that lands quickly (most do) doesn't flash a notice, then the
-	 * pending animation, then — for a read that's still going a minute later —
-	 * the message. Mount it only while the content is loading; the timers start
-	 * at mount.
-	 */
 	const {
 		suffix,
 		small = false,
 		attrs
 	}: {
-		/** Follows the message, like what loading means for the view. */
+		/** Follows the message, which shows only after `DISKFILE_LOADING_NOTICE_SLOW_DELAY`. */
 		suffix?: string | undefined;
 		small?: boolean | undefined;
 		attrs?: SvelteHTMLElements['p'] | undefined;

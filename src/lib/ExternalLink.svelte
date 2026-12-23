@@ -29,6 +29,10 @@
 		href: string;
 		/** Set to false to open in the same tab. */
 		new_tab?: boolean | undefined;
+		/**
+		 * Replaces the icon after the text: the site's logo when `href` is a known site's
+		 * (`known_logo`), else the external link icon.
+		 */
 		icon?: Snippet<[known_logo: SvgData | null]> | undefined;
 	} = $props();
 

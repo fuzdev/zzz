@@ -1,3 +1,17 @@
+<!--
+@component
+
+A markdown file: its source beside a live preview, or either alone (`EditorTab.markdown_view_mode`).
+It shares its editing state with `DiskfileEditorView`, so drafts, conflicts, history, and saves
+behave the same. Its details drawer adds the document's outline and broken links, and picking one
+reveals it in the panes shown.
+
+Split, the preview marks the block holding the editor's caret, a click on a preview block puts the
+caret at its source, and the panes scroll in lockstep (`MarkdownScrollSync`).
+
+While the tab's group is the active one, `MARKDOWN_VIEW_MODE_SHORTCUTS` switch the mode, with the
+focus outside the view too, except in places such as an input there (`handle_keydown`).
+-->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
@@ -66,25 +80,6 @@
 		type MarkdownViewMode
 	} from './markdown_view_mode.ts';
 
-	/*
-
-	A markdown file: its source beside a live preview, either alone (`MarkdownViewMode`), over the
-	same app-level editing state as `DiskfileEditorView` — drafts, conflicts, history, and save behave
-	the same. Its details drawer (`DiskfileDetailsDrawer`) adds the document's outline and broken
-	links, which reveal their place in the preview and the source.
-	Ctrl+Shift+1/2/3 switch the mode from anywhere on the page (`MARKDOWN_VIEW_MODE_SHORTCUTS`).
-
-	Split, the panes track each other through mdz's source offsets: the preview marks the block
-	holding the editor's caret, a click on a preview block puts the caret at its source, and the
-	panes scroll in lockstep (`MarkdownScrollSync`). The editor holds, and mdz parses, the source as
-	the textarea reads it (`to_textarea_value`), so a caret and an offset index the same string.
-
-	With the drawer open, the outline lights the sections the pane being read shows - the preview,
-	or the editor alone - and brighter the one holding the caret, or with no caret the one the
-	pane's scroll is at (`markdown_outline.ts`), re-read on scroll sync's frames.
-
-	*/
-
 	const {
 		diskfile,
 		tab,
@@ -98,11 +93,9 @@
 
 	const app = frontend_context.get();
 
-	/**
-	 * Whether the tab is in the active group — whose view alone takes the
-	 * page's mode chords, so with groups side by side they act on the one
-	 * being worked in (Ctrl+S is the keymap's, `file_save`, for the same tab).
-	 */
+	// whether the tab is in the active group — whose view alone takes the page's mode chords, so with
+	// groups side by side they act on the one being worked in (Ctrl+S is the keymap's, `file_save`,
+	// for the same tab)
 	const in_active_group = $derived(tab.group === app.editor.active_group);
 
 	// app-level, so switching tabs or remounting keeps the draft, selection, and save state
@@ -155,9 +148,8 @@
 	);
 
 	// the text the editor holds - a CRLF file's line breaks read as the textarea reads them, so its
-	// caret and mdz's offsets agree; typing writes the textarea's text to the draft, as it always has.
-	// During a conflict it can be the disk's (`showing_disk`), read-only, so nothing is written then -
-	// a click on the preview still moves the caret in the read-only editor, which writes nothing
+	// caret and mdz's offsets agree. During a conflict it can be the disk's (`showing_disk`),
+	// read-only: a click on the preview still moves the caret, and nothing is written
 	const source = $derived(to_textarea_value(editor_state.shown_content));
 
 	// one parse for the preview, the outline, and the link list - lazy, so the source alone with the
@@ -168,7 +160,10 @@
 		to_markdown_links(nodes, { file_path: diskfile.path, index: app.diskfiles.link_index })
 	);
 
-	/** Shows the source at `offset` in the editor, and calls `reveal_in_preview` when it's shown. */
+	/**
+	 * Puts the caret at `offset` in the editor, and calls `reveal_in_preview`, each only when the mode
+	 * shows its pane.
+	 */
 	const reveal = (offset: number, reveal_in_preview: () => void): void => {
 		if (mode !== 'source') reveal_in_preview();
 		if (mode !== 'preview') source_editor?.place_caret(offset);
@@ -333,8 +328,8 @@
 				: -1;
 	};
 
-	// a caret ends the followed heading at once, not on the next frame, which a caret placed with no
-	// scroll never asks for - else the editor's last word as the preview replaces it would leave it held
+	// a caret ends the followed heading here, since one placed with no scroll asks for no frame to do
+	// it. Left set, the old heading would light again once the preview replaces the editor
 	const handle_caret = (offset: number | null): void => {
 		caret_offset = offset;
 		followed_heading = -1;
@@ -421,9 +416,7 @@
 <svelte:document onkeydown={in_active_group ? handle_keydown : undefined} />
 
 <DiskfileContextmenu path={diskfile.path} {tab}>
-	<!-- a stacking context, so the drawer's z-index (over the panes it slides across, the editor's
-	textarea included) and the textarea's stay inside the view,
-	under the status bar's popovers (`StatusBar`) -->
+	<!-- isolated for the drawer's `z-index` (`DiskfileDetailsDrawer`), and the textarea's -->
 	<div class="flex height:100% isolation:isolate" bind:this={root_el}>
 		<div class="flex:1 width_atleast_sm height:100% column">
 			<div class="row gap_xs px_md py_xs">

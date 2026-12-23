@@ -1,3 +1,22 @@
+<!--
+@component
+
+Rendered markdown, read-only: a file's content, or any markdown string. It scrolls on its own, so it
+can sit beside an editor, and it takes the focus like an editor does (`focus_key`), so arrow keys
+scroll it.
+
+Its links never navigate the app (`markdown_links.ts`):
+
+- An external link opens in a new tab, unless it leads to the app's own origin.
+- A `#fragment` scrolls the preview.
+- Given the file's `path`, a link to a file in the index opens it: in a preview tab on a plain click,
+  in a kept tab on a middle- or Ctrl/Cmd-click. A link to a folder opens its README.
+- Any other link does nothing. One whose target the index says is missing is marked broken, and one
+  the index can't see is marked unknown, each with a title saying why.
+
+Every source offset it takes or gives (`caret_offset`, `onsourceclick`, the blocks) indexes the string
+parsed, `content` or the one `nodes` came from.
+-->
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import { DEV } from 'esm-env';
@@ -25,32 +44,6 @@
 		type MarkdownBlock,
 		type MarkdownScrollAnchor
 	} from './markdown_source_map.ts';
-
-	/**
-	 * Rendered markdown, read-only — a file's content, or any markdown
-	 * string. Scrolls on its own, so it can sit beside an editor; it takes
-	 * focus like an editor does (`focus_key`), so arrow keys scroll it.
-	 *
-	 * Its links never navigate the app. An external link opens in a new tab,
-	 * an in-document `#fragment` scrolls the preview, and — given the file's
-	 * `path` — a relative link opens the indexed file it names in a tab (see
-	 * `markdown_links.ts`), a preview tab on a plain click and a kept tab on a
-	 * middle- or Ctrl/Cmd-click; a link to a folder opens its README. Links
-	 * the file index says are missing are marked broken, and ones it can't
-	 * see marked unknown, each with a title saying why. Anything else —
-	 * without a `path`, any relative link — does nothing.
-	 *
-	 * mdz renders with its source offsets (`source_offsets`), which pair each
-	 * link with its anchor and, beside an editor, map the preview back to the
-	 * source: the block holding the editor's caret is marked
-	 * (`caret_offset`), a click on a block reports where its source starts
-	 * (`onsourceclick`), and scroll sync reads the blocks
-	 * (`get_scroll_anchors`, see `markdown_scroll_sync.ts`), as does an
-	 * outline's highlight (`get_leaf_blocks`, `get_heading_elements`). The
-	 * offsets index the string parsed, `content` or the one `nodes` came from.
-	 *
-	 * @module
-	 */
 
 	// TODO highlighted codeblocks plug in here, as an mdz codeblock context set around `Mdz` - its
 	// component must spread the offset props (`MdzSourceOffsetProps`) onto its root, or the caret
@@ -82,8 +75,7 @@
 		/**
 		 * Called on a plain click on rendered content — not a link, a control, a
 		 * multi-click, the end of a selection drag, or a touch tap — with the
-		 * source offset where the innermost element under it starts. Without it,
-		 * a click only focuses the preview.
+		 * source offset where the innermost element under it starts.
 		 */
 		onsourceclick?: ((offset: number) => void) | undefined;
 		/** Attributes for the scroll container. */
@@ -209,27 +201,22 @@
 		caret_block_el = next;
 	});
 
-	/** The scroll-sync anchors of the current render - exposed for parent components. */
+	/** The scroll-sync anchors of the current render. */
 	export const get_scroll_anchors = (): ReadonlyArray<MarkdownScrollAnchor> => scroll_anchors;
 
 	/**
 	 * The leaf blocks of the current render (`to_markdown_leaf_blocks`), in
-	 * source order down the preview - exposed for parent components.
+	 * source order down the preview.
 	 */
 	export const get_leaf_blocks = (): ReadonlyArray<MarkdownBlock> => leaf_blocks;
 
-	/**
-	 * The heading elements of the current render, in `to_markdown_headings`
-	 * order - exposed for parent components.
-	 */
+	/** The heading elements of the current render, in `to_markdown_headings` order. */
 	export const get_heading_elements = (): ReadonlyArray<Element> => heading_elements;
 
-	/** The scroll container - exposed for parent components. */
 	export const get_scroll_element = (): HTMLDivElement | undefined => container_el;
 
 	/**
-	 * Scroll the preview to its `index`th heading (`to_markdown_headings`
-	 * order) - exposed for parent components.
+	 * Scroll the preview to its `index`th heading (`to_markdown_headings` order).
 	 *
 	 * @returns whether there was one
 	 */
@@ -242,8 +229,7 @@
 
 	/**
 	 * Scroll the preview to its `index`th link (`to_markdown_links` order),
-	 * focusing it unless `options.focus` is `false` - exposed for parent
-	 * components.
+	 * focusing it unless `options.focus` is `false`.
 	 *
 	 * @returns whether it's rendered
 	 */
@@ -266,9 +252,8 @@
 	};
 
 	/**
-	 * Keeps the preview's links from navigating the app (see the module
-	 * comment), for a primary click (`click`) and a middle click (`auxclick`)
-	 * alike, modifiers included.
+	 * Keeps the preview's links from navigating the app, for a primary click
+	 * (`click`) and a middle click (`auxclick`) alike, modifiers included.
 	 */
 	const handle_link_event = (event: MouseEvent): void => {
 		if (event.defaultPrevented) return;
@@ -344,7 +329,6 @@
 	// touch that scrolled) stays until the next click, which at worst skips one jump
 	let pressed_pointer_type: string | null = null;
 
-	/** Reports a click's source, unless it's a link's, a control's, a selection's, or a tap's. */
 	const handle_source_click = (event: MouseEvent): void => {
 		// the click's own type is the browser's word when it has one, `''` for no pointer -
 		// the press's can be stale, left by a touch that scrolled rather than clicked

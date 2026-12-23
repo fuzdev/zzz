@@ -1,3 +1,12 @@
+<!--
+@component
+
+One row of `DiskfileTree`: a file, a folder, a root, or a registry's unfocused repo, with its context
+menu. The tree handles its pointer and keyboard input, and the row is never focused itself
+(`aria-activedescendant`).
+
+Each row is its own `li`, never inside another's, so a row's menu gathers no other row's entries.
+-->
 <script lang="ts">
 	import {
 		icon_chevron_down,
@@ -22,21 +31,6 @@
 		to_diskfile_status_label,
 		type DiskfileStatus
 	} from './diskfile_helpers.ts';
-
-	/**
-	 * One row of `DiskfileTree`: a `treeitem` with its ARIA state, indented by
-	 * its depth. Presentational — the tree handles its pointer and keyboard
-	 * input, so the row is never focused itself (`aria-activedescendant`).
-	 * A file row has the file contextmenu (renaming inline), a folder, root,
-	 * or unfocused repo row the folder one (`DiskfileDirectoryContextmenu`).
-	 * An unfocused repo's row is dimmed, says it's not focused to assistive
-	 * tech, and shows "focusing…" while a focus is in flight; a focused
-	 * repo's row shows "unfocusing…" while an unfocus is. Each row is its
-	 * own `li`, never inside another's, so a row's menu gathers no other
-	 * row's entries.
-	 *
-	 * @module
-	 */
 
 	const {
 		row,

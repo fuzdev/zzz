@@ -1,3 +1,8 @@
+<!--
+@component
+
+The app's root: sets `app` in context (`frontend_context`) and renders `children` in the `Dashboard`.
+-->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import ThemeRoot from '@fuzdev/fuz_ui/ThemeRoot.svelte';
@@ -9,12 +14,6 @@
 	import DiskfileCloseDialog from './DiskfileCloseDialog.svelte';
 
 	// TODO maybe just make this `Zzz`?
-
-	/*
-
-	Sets `app` in context.
-
-	*/
 
 	const {
 		app,

@@ -1,3 +1,9 @@
+<!--
+@component
+
+A file's save error, for a file view to show beside its editor. It shows only while the details
+drawer is closed, since the drawer's `DiskfileActions` shows the error too.
+-->
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
@@ -16,10 +22,8 @@
 	const app = frontend_context.get();
 </script>
 
-<!-- a file view's save error, beside its editor - the details drawer's `DiskfileActions` shows it
-too, so this one shows only with the drawer closed, where a save from Ctrl+S would otherwise fail
-unseen; no transition, so it never doubles up with the drawer's copy while that slides, and the
-editor resizes once, as it does for the drawer -->
+<!-- no transition, so it never doubles up with the drawer's copy while that slides, and the editor
+resizes once, as it does for the drawer -->
 {#if !app.workspace.show_diskfile_details && editor_state.save_error !== null}
 	<div {...attrs}>
 		<ErrorMessage>

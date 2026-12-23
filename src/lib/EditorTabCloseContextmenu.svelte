@@ -1,3 +1,9 @@
+<!--
+@component
+
+Wraps a tab in a context menu that closes it, for every kind but a file's, whose menu has its own
+entry (`DiskfileContextmenu`).
+-->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Contextmenu from '@fuzdev/fuz_ui/Contextmenu.svelte';
@@ -7,10 +13,6 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import { frontend_context } from './frontend.svelte.ts';
 
-	/**
-	 * A tab's own context menu entries — closing it — for every kind but a
-	 * file's, whose menu has its own.
-	 */
 	const { tab, children }: { tab: EditorTab; children: Snippet } = $props();
 
 	const app = frontend_context.get();

@@ -1,3 +1,8 @@
+<!--
+@component
+
+A file tab's context menu (`EDITOR_TAB_VIEWS.file`): the file's, with "reveal in tree".
+-->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
@@ -5,7 +10,6 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import DiskfileContextmenu from './DiskfileContextmenu.svelte';
 
-	/** A file tab's context menu (`EDITOR_TAB_VIEWS.file`) — the file's, with "reveal in tree". */
 	const { tab, address, children }: { tab: EditorTab; address: FileTabAddress; children: Snippet } =
 		$props();
 </script>

@@ -1,3 +1,26 @@
+<!--
+@component
+
+The file explorer's tree mode, over `DiskfileTreeState`: the explorer's roots, each folder's folders
+before its files. Like `SortableList`'s `windowed`, it needs the nearest scrolling ancestor to scroll
+it, with a constrained height.
+
+It renders one flat, windowed list of the visible rows, not recursive snippets, so a folder opened on
+thousands of files costs only the rows on screen. Keyboard focus stays on the tree, naming the active
+row by `aria-activedescendant`, so it survives that row scrolling out of the window.
+
+A registry project's repo that isn't focused shows as a dimmed row with no files under it, and
+expanding it focuses it (`DiskfileTreeState.focus_repo`).
+
+- Up, Down, Home, and End move.
+- Right expands a folder or moves into it, and Left collapses it or moves to the parent.
+- Enter opens a file in a permanent tab, Space previews it, and either toggles a folder.
+- F2 renames a file inline.
+- The ContextMenu key or Shift+F10 opens the active row's menu.
+- A click previews a file or toggles a folder, and a double click opens a file.
+
+`DiskfileTreeState.notice` shows above the rows.
+-->
 <script lang="ts">
 	import { flushSync, onDestroy, untrack } from 'svelte';
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
@@ -14,44 +37,6 @@
 	import { compute_list_window } from './list_helpers.ts';
 	import { ListViewport } from './list_viewport.svelte.ts';
 	import { to_file_tab_address } from './tab_address.ts';
-
-	/**
-	 * The file explorer's tree mode: one root per indexed root, its folders
-	 * (derived from the files) before its files, over `DiskfileTreeState`.
-	 *
-	 * The tree renders as one flat, windowed list of its visible rows
-	 * (`DiskfileTreeState.rows`), not as recursive snippets: a folder opened
-	 * on thousands of files then costs only the rows on screen. The rows carry
-	 * their level and position in ARIA, and keyboard focus stays on the tree,
-	 * naming the active row by `aria-activedescendant`, so it survives that row
-	 * scrolling out of the window.
-	 *
-	 * A registry project's repos show under its root from its entries
-	 * (`Projects.repos`), not from the index: one that isn't focused is a lazy
-	 * row, dimmed, with no files under it, and expanding it — Right, Enter,
-	 * Space, or a click — focuses it (`DiskfileTreeState.focus_repo`), when it
-	 * becomes a folder row, expanded.
-	 *
-	 * Keys: Up and Down move, Right expands or moves into a folder, Left
-	 * collapses or moves to the parent, Home and End jump, Enter opens a file
-	 * (a permanent tab), Space previews it, and either toggles a folder; F2
-	 * renames the active file inline, as its menu's "rename file" does here;
-	 * the ContextMenu key or Shift+F10 opens the active row's menu, a file's, a
-	 * folder's, or an unfocused repo's. A click previews a file and a double
-	 * click opens it; a click toggles a folder. Keys and clicks inside a row's
-	 * own controls — the inline create's or rename's input
-	 * (`DiskfileTreeNameInput`) — are the control's, and the keyboard passes
-	 * over that input's row. A note on a create or rename the tree can't
-	 * show, or that failed with its input gone (`DiskfileTreeState.notice`),
-	 * stays in view above the rows until it's dismissed, the next key in the
-	 * tree, or the next create or rename — not a click, which would shift the
-	 * rows between a double click's two clicks.
-	 *
-	 * Like `SortableList`'s `windowed`, it needs the nearest scrolling ancestor
-	 * to scroll it, with a constrained height.
-	 *
-	 * @module
-	 */
 
 	const OVERSCAN = 10;
 
@@ -113,6 +98,7 @@
 	const onkeydown = (e: KeyboardEvent): void => {
 		// a key typed in a row's control, the inline input, is the control's
 		if (e.target !== e.currentTarget) return;
+		// not in `onclick` too: the rows would shift between a double click's two clicks
 		tree.notice = null;
 		if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
 		switch (e.key) {

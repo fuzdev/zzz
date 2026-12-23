@@ -4,12 +4,10 @@
 	import { sort_index_records_by_numeric, type DiskfileIndex } from './diskfile_index.svelte.ts';
 
 	/**
-	 * Creates the picker's sort orders, over records from `index`. The size
-	 * orders go by the size on disk, and the time orders by the times on disk;
-	 * a file whose size or time is unknown goes last either way.
+	 * Creates the picker's sort orders. A file whose size or time is unknown
+	 * goes last in both directions.
 	 *
 	 * @param index - the index the picked records come from, read live by the size and time orders
-	 * @returns the sorters
 	 */
 	export const create_diskfile_picker_sorters = (
 		index: DiskfileIndex
@@ -47,7 +45,10 @@
 		selected_paths,
 		dialog_props
 	}: {
-		/** Called with the picked file's path, or `undefined` when the picker closes without one. */
+		/**
+		 * Called with the picked file's path, and then the picker closes unless it returns `false`.
+		 * Called with `undefined` when the picker is dismissed.
+		 */
 		onpick: (path: DiskfilePath | undefined) => boolean | void;
 		show?: boolean | undefined;
 		filter?: ((record: SerializableDisknode) => boolean) | undefined;

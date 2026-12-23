@@ -1,3 +1,9 @@
+<!--
+@component
+
+A file tab's actions at the end of its group's strip (`EDITOR_TAB_VIEWS.file`): the details drawer's
+toggle, or nothing while the tab has no file to detail.
+-->
 <script lang="ts">
 	import { icon_double_chevron_left, icon_double_chevron_right } from '@fuzdev/fuz_ui/icons.ts';
 
@@ -5,13 +11,6 @@
 	import { DISKFILE_DETAILS_DRAWER_ID } from './DiskfileDetailsDrawer.svelte';
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import type { EditorTab } from './editor_tab.svelte.ts';
-
-	/*
-
-	A file tab's actions at the end of its group's strip: the details drawer's toggle, while the
-	tab has a file to detail.
-
-	*/
 
 	const {
 		tab

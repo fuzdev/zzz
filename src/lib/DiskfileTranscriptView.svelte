@@ -1,3 +1,10 @@
+<!--
+@component
+
+A transcript sidecar, read-only since it's tool output: "edit a copy" makes the text to work on. With
+the audio beside it, a timed segment plays from where it was said. A file named like a transcript
+that doesn't parse as one shows in `DiskfileEditorView`.
+-->
 <script lang="ts">
 	import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
@@ -24,14 +31,6 @@
 		transcript_to_text
 	} from './transcript_helpers.ts';
 	import { to_file_tab_address } from './tab_address.ts';
-
-	/*
-
-	A transcript sidecar, read-only: tool output is never edited — "edit a copy" makes
-	the text to work on. With the audio beside it, a segment plays from where it was said.
-	A file named like a transcript that isn't one falls back to the text editor.
-
-	*/
 
 	const {
 		diskfile,
@@ -62,8 +61,8 @@
 		const path = to_transcript_source_path(diskfile.path);
 		return path === null ? null : parse_or_throw(DiskfilePath, path);
 	});
-	// the audio's metadata alone — its cell when one is kept (deleted on disk or uncovered, for a
-	// draft or a tab), else the index's record — never held, so it isn't read as text on a change
+	// the audio's metadata alone — its cell when it has one, else the index's record — never held
+	// here, so this view doesn't have it read as text on a change
 	const source: { path: DiskfilePath; mtime: number | null; deleted_on_disk: boolean } | undefined =
 		$derived.by(() => {
 			if (!source_path) return undefined;
@@ -110,8 +109,7 @@
 	</DiskfileContextmenu>
 {:else if transcript}
 	<DiskfileContextmenu path={diskfile.path} {tab}>
-		<!-- a stacking context, so the details drawer's z-index (over the segments it slides across)
-		stays inside the view, under the status bar's popovers (`StatusBar`) -->
+		<!-- isolated for the drawer's `z-index` (`DiskfileDetailsDrawer`) -->
 		<div class="flex height:100% isolation:isolate">
 			<div class="flex:1 width_atleast_sm height:100% column p_md gap_md overflow:auto">
 				{#if diskfile.deleted_on_disk}

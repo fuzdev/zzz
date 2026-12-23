@@ -1,3 +1,10 @@
+<!--
+@component
+
+An editor group: its strip of tabs, then the selected tab's actions and view, or home with no tab. A
+pointer press or the focus coming into the group makes it the active one. A tab dragged from another
+group can drop on the strip, at that place, or on the view, at the end.
+-->
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
 	import EditorTabListitem from './EditorTabListitem.svelte';
@@ -7,15 +14,6 @@
 	import { to_keyed_move } from './list_helpers.ts';
 	import { to_editor_tab_view } from './editor_tab_views.ts';
 	import DashboardHome from './DashboardHome.svelte';
-
-	/*
-
-	An editor group: its strip of tabs, the selected tab's actions and view, or with no tab, home.
-	A pointer or the focus coming into the group makes it the active one; a tab dragged from
-	another group drops onto the strip, in front of the tab it's dropped on (or after, past
-	that tab's middle), or onto the view, at the end.
-
-	*/
 
 	const {
 		group,
@@ -32,30 +30,23 @@
 
 	const selected_tab = $derived(group.selected_tab);
 
-	/**
-	 * The tabs whose bodies stay mounted while hidden — terminals'
-	 * (`keep_mounted`) — in the order they opened, not the strip's: stacked,
-	 * their order doesn't show, and a reorder mustn't move their DOM (and focus).
-	 */
+	// the tabs whose bodies stay mounted while hidden — terminals' (`keep_mounted`) — in the order
+	// they opened, not the strip's: stacked, their order doesn't show, and a reorder mustn't move
+	// their DOM (and focus)
 	const kept_tabs = $derived(
 		group.items.values.filter((tab) => to_editor_tab_view(tab.address).keep_mounted)
 	);
 
-	/**
-	 * Asks `tab`'s editor to take the focus once it mounts — dropped after
-	 * this update if nothing took it (`Ui.request_element_focus`): a view with
-	 * no editor (audio, a transcript, a cell-less tab) would leave it pending,
-	 * to pull the focus in later when the tab, keeping its id, previews
-	 * another file.
-	 */
+	/** Asks `tab`'s editor to take the focus once it mounts (`Ui.request_element_focus`). */
 	const focus_tab_editor = (tab: EditorTab): void => {
 		app.ui.request_element_focus(tab.id);
 	};
 
 	/**
-	 * Closes a tab — or asks first, for a file with a draft, and the close
-	 * dialog handles focus — then focuses the newly selected tab's editor, since
-	 * the removed tab (and its close button) would otherwise drop focus to `body`.
+	 * Closes a tab, then focuses the newly selected tab's editor, since the
+	 * removed tab (and its close button) would otherwise drop focus to `body`.
+	 * When the close has to ask first (`EditorTabKind.close_question`), the
+	 * close dialog handles both.
 	 */
 	const close_tab = (tab: EditorTab): void => {
 		const result = app.intents.tab_close({ tab: tab.address, group: group.id }).result;
@@ -87,7 +78,7 @@
 		if (!active) app.intents.group_focus({ group: group.id });
 	};
 
-	/** The tab dragged from another group while it's over this one, for its drop. */
+	// the tab being dragged from another group, if any, for its drop here
 	const incoming = $derived.by(() => {
 		const tab = app.editor.dragged_tab;
 		// a tab closed mid-drag gets no `dragend` its group hears, so a stale one is ignored

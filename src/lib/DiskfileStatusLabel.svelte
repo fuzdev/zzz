@@ -1,17 +1,16 @@
+<!--
+@component
+
+A file's name in a row, then its markers. The first that applies of `(deleted)`, `(project closed)`,
+and `(not indexed)` shows (`DiskfileStatus`), then `●` for unsaved changes, colored when the file also
+changed on disk. Only the name truncates.
+
+The markers are hidden from assistive tech, so the row's accessible name has to say them
+(`to_diskfile_status_label`).
+-->
 <script lang="ts">
 	import type { DiskfileStatus } from './diskfile_helpers.ts';
 
-	/**
-	 * A file's name in a row, then its markers: `(deleted)` for a file kept
-	 * after it left disk, `(not indexed)` for one kept after it left the index
-	 * (`Diskfile.uncovered`) — `(project closed)` when that's because its
-	 * project isn't open (`Diskfiles.is_dormant`) — `●` for unsaved changes (in the negative color when
-	 * the file also changed on disk). Only the name truncates, so the markers
-	 * always show. The markers are hidden from assistive tech — the row's
-	 * accessible name says them (`to_diskfile_status_label`).
-	 *
-	 * @module
-	 */
 	const {
 		label,
 		status

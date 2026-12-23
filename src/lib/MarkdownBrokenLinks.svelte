@@ -1,15 +1,14 @@
+<!--
+@component
+
+A markdown document's broken links, the relative ones whose target the file index says is missing,
+each a button. Renders nothing when there are none.
+-->
 <script lang="ts">
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_markdown_link_title, type MarkdownLink } from './markdown_links.ts';
-
-	/**
-	 * A markdown document's broken links — relative paths the file index says
-	 * are missing — each a button. Renders nothing when there are none.
-	 *
-	 * @module
-	 */
 
 	const {
 		links,

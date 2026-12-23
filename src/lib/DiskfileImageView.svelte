@@ -1,3 +1,9 @@
+<!--
+@component
+
+An image file: the image from the byte route, fit to the view or at its own size. An SVG shows in the
+text editor instead (`IMAGE_EXTENSIONS` says why).
+-->
 <script lang="ts">
 	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
 	import { icon_delete, icon_file } from '@fuzdev/fuz_ui/icons.ts';
@@ -10,14 +16,6 @@
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { DISKFILE_UNCOVERED_LABEL, delete_diskfile } from './diskfile_helpers.ts';
 	import { to_file_bytes_url } from './file_bytes.ts';
-
-	/*
-
-	An image file: the image from the byte route, fit to the view or at its own size — never its
-	text, which isn't read. The route serves only raster types, by extension (`IMAGE_EXTENSIONS`),
-	so an SVG, which could run script on zzz's origin, is never shown here.
-
-	*/
 
 	const {
 		diskfile,
@@ -41,13 +39,12 @@
 	let natural = $state.raw<{ key: string; width: number; height: number } | null>(null);
 	const size = $derived(natural?.key === image_key ? natural : null);
 
-	/** Whether the image shows at its own size, scrolling, rather than fit to the view. */
+	// whether the image shows at its own size, scrolling, rather than fit to the view
 	let actual_size = $state.raw(false);
 </script>
 
 <DiskfileContextmenu path={diskfile.path} {tab}>
-	<!-- a stacking context, so the details drawer's z-index (over the image it slides across) stays
-	inside the view, under the status bar's popovers (`StatusBar`) -->
+	<!-- isolated for the drawer's `z-index` (`DiskfileDetailsDrawer`) -->
 	<div class="flex height:100% isolation:isolate">
 		<div class="flex:1 width_atleast_sm height:100% column">
 			{#if diskfile.deleted_on_disk}

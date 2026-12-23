@@ -1,15 +1,14 @@
+<!--
+@component
+
+One job's state: where it is, how far along, and, when it failed, why. Everything a tool said (the
+error, its stderr, the command lines) derives from the file it was run on, so it's all rendered as
+text.
+-->
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { Job } from './job.svelte.ts';
 	import { format_recording_duration } from './recording_helpers.ts';
-
-	/*
-
-	One job's state: where it is, how far along, and — when it failed — why.
-	Everything a tool said (the error, its stderr, the command lines) derives from
-	the file it was run on, so it's all rendered as text.
-
-	*/
 
 	const {
 		job,

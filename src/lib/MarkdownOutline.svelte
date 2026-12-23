@@ -1,14 +1,11 @@
+<!--
+@component
+
+A markdown document's outline: its headings, indented by level, each a button. It lights the sections
+on screen dimly (`onscreen`), and the one the reader is at brighter (`current`).
+-->
 <script lang="ts">
 	import type { MarkdownHeading } from './markdown_links.ts';
-
-	/**
-	 * A markdown document's outline: its headings, indented by level, each a
-	 * button. Like a docs page's links, it can light what the reader sees: the
-	 * sections on screen dimly (`onscreen`), the one the reader is at brighter
-	 * (`current`, also `aria-current`).
-	 *
-	 * @module
-	 */
 
 	const {
 		headings,

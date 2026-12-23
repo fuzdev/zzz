@@ -1,3 +1,13 @@
+<!--
+@component
+
+A file's view, picked by the file's content kind (`DISKFILE_VIEWERS`).
+
+Each tab and file mounts a fresh view, so what a view holds, such as the outline's lights or a
+playback position, never carries over to the next. What should outlive a switch lives in app state:
+the file's editing in `DiskfileEditorState`, the tab's view state in `EditorTab`, and the layout in
+`Workspace`.
+-->
 <script lang="ts" module>
 	import type { Component } from 'svelte';
 
@@ -12,13 +22,17 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 
 	/**
-	 * The props a file viewer is given — one that never modifies its file (audio, an image) ignores
-	 * `onmodified`, and one with no view state to keep ignores `tab`.
+	 * The props a file viewer is given. One that never modifies its file, such as an image's, ignores
+	 * `onmodified`.
 	 */
 	export interface DiskfileViewerProps {
 		diskfile: Diskfile;
-		/** The tab showing the file, whose view state the viewer reads and keeps (`EditorTab`). */
+		/** The tab showing the file. View state that should outlive the viewer goes on it (`EditorTab`). */
 		tab: EditorTab;
+		/**
+		 * Called when `DiskfileEditorState.content_was_modified_by_user` turns true, and at mount when it
+		 * already is. It may be called again while it stays true.
+		 */
 		onmodified?: (path: DiskfilePath) => void;
 	}
 
@@ -35,18 +49,6 @@
 </script>
 
 <script lang="ts">
-	/*
-
-	The one place that picks how a file is shown: by its content kind (`DISKFILE_VIEWERS`).
-
-	Keyed on the tab and the file, so a switch mounts a fresh view: what a view holds for the file it
-	shows - the outline's lights, a playback position, an error - never carries over to the next.
-	What should outlive a switch lives in app state: the file's editing (`DiskfileEditorState`), the
-	tab's view state - the markdown mode, the compare, the caret and scroll, saved as the view hides
-	and restored as it shows (`editor_tab_view_position.svelte.ts`) - and the layout (`Workspace`).
-
-	*/
-
 	const { diskfile, tab, onmodified }: DiskfileViewerProps = $props();
 
 	const Viewer = $derived(DISKFILE_VIEWERS[to_diskfile_content_kind(diskfile.path)]);

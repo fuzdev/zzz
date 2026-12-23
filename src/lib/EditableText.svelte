@@ -1,3 +1,9 @@
+<!--
+@component
+
+Text that turns into an input on a click, Enter, Space, or F2. Enter, F2, or leaving the input keeps
+the new text, trimmed. Escape drops it, as does leaving it blank.
+-->
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';

@@ -1,3 +1,9 @@
+<!--
+@component
+
+A tab in a group's strip. Its kind says how it reads and what its context menu holds
+(`EDITOR_TAB_KINDS`, `EDITOR_TAB_VIEWS`), after the "split right" every kind has.
+-->
 <script lang="ts">
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
 
@@ -9,14 +15,6 @@
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_editor_tab_kind } from './editor_tab_kinds.ts';
 	import { to_editor_tab_view } from './editor_tab_views.ts';
-
-	/*
-
-	A tab in a group's strip — how it reads and its context menu are its kind's
-	(`EDITOR_TAB_KINDS`, `EDITOR_TAB_VIEWS`), with every kind's group entries, splitting right,
-	inside it (listed first).
-
-	*/
 
 	const {
 		tab,

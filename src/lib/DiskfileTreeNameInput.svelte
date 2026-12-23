@@ -1,3 +1,19 @@
+<!--
+@component
+
+The file tree's inline input (`DiskfileTreeState.naming`), a row of the tree like the others: it names
+a new file or folder as its folder's first child, or renames a file in place of its row.
+
+Enter commits (`DiskfileTreeState.commit_naming`) and Escape cancels. Once either closes the input,
+the focus returns to the tree, unless it has moved elsewhere. A refused name shows its reason under
+the row, as it's typed or on the commit.
+
+Leaving the input, like VS Code, commits a valid name and drops a blank or refused one. It does
+neither when the whole window lost focus, or when the row scrolled out of the tree's window, since the
+name is kept on the state. The input takes the focus again when it remounts with focus lost. If the
+focus went elsewhere meanwhile, the name is dropped, valid or not: committing on a scroll would
+surprise.
+-->
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
@@ -8,30 +24,6 @@
 	import { to_home_path } from './diskfile_helpers.ts';
 	import type { DiskfileTreeNamingRow } from './diskfile_tree_state.svelte.ts';
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
-
-	/**
-	 * The file tree's inline input (`DiskfileTreeState.naming`), a row of the
-	 * tree like the others: naming a new file or folder as its folder's first
-	 * child, or renaming a file in place of its row, its current name filled
-	 * in with the part before the extension selected. Enter commits
-	 * (`DiskfileTreeState.commit_naming`), Escape cancels, and either returns
-	 * focus to the tree; the tree leaves every key typed here to the input. A
-	 * refused name shows its reason under the row, which keeps the tree's one
-	 * row height: politely as it's typed (a trailing `/` on a new file's name
-	 * waits for Enter, since typing `sub/x.md` passes through it), at once for
-	 * a refused commit.
-	 *
-	 * Leaving the input, like VS Code, commits a valid name and drops a blank
-	 * or refused one (refused by the name's rules or, already, by the
-	 * backend) — but not when the whole window lost focus, nor when the row
-	 * scrolled out of the tree's window: the name is kept on the state, and the
-	 * input takes focus again when it remounts with focus lost. Remounting with
-	 * focus gone elsewhere — the user left it while it was away, a blur that
-	 * never fired — it's dropped, valid name or not: committing on a scroll
-	 * would surprise.
-	 *
-	 * @module
-	 */
 
 	const {
 		row,
@@ -69,7 +61,6 @@
 	const to_tree_el = (input: HTMLElement): HTMLElement | null =>
 		input.closest<HTMLElement>('[role="tree"]');
 
-	// back to the tree once the input closes — unless the user has moved focus on meanwhile
 	const return_focus = (tree_el: HTMLElement | null, input: HTMLInputElement): void => {
 		const active = document.activeElement;
 		if (!active || active === document.body || active === input) tree_el?.focus();
@@ -115,10 +106,8 @@
 		});
 	};
 
-	// focus at the start, and again when it remounts with focus lost (scrolled out and back); a
-	// remount with focus gone elsewhere means the user left it while it was away — a blur that
-	// never fired — so it's dropped, not committed, since a commit shouldn't come from a scroll;
-	// `mounted` tells `commit_naming` whether this input is there to show a failure
+	// a remount with focus gone elsewhere means the user left the input while it was away — a blur
+	// that never fired; `mounted` tells `commit_naming` whether this input is there to show a failure
 	const focus_on_start: Attachment<HTMLInputElement> = (input) => {
 		const started = untrack(() => tree.naming);
 		if (!started) return;

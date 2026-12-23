@@ -7,11 +7,12 @@
 	const {
 		children
 	}: {
+		/** Replaces the default icon, which it's given, and its "external link" label. */
 		children?: Snippet<[icon: SvgData]>;
 	} = $props();
 </script>
 
-<!-- the brackets are visual; the icon says "external link" -->
+<!-- the brackets are visual -->
 <sup class="font_size_xs font_family_mono white-space:nowrap">
 	<span aria-hidden="true">[</span
 	>{#if children}

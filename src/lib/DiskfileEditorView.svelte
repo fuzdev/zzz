@@ -44,7 +44,6 @@
 		void app.diskfiles.ensure_content(editor_state.diskfile);
 	});
 
-	// Reference to the content editor component
 	let content_editor: { focus: () => void } | undefined = $state.raw();
 	let compare_view: { focus: () => void } | undefined = $state.raw();
 	let root_el: HTMLElement | undefined = $state.raw();
@@ -74,8 +73,7 @@
 </script>
 
 <DiskfileContextmenu path={diskfile.path} {tab}>
-	<!-- a stacking context, so the details drawer's z-index (over the editor it slides across) stays
-	inside the view, under the status bar's popovers (`StatusBar`) -->
+	<!-- isolated for the drawer's `z-index` (`DiskfileDetailsDrawer`) -->
 	<div bind:this={root_el} class="flex height:100% isolation:isolate">
 		<div class="flex:1 width_atleast_sm height:100% column">
 			{#if editor_state.content_loading}
