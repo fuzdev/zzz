@@ -5,61 +5,28 @@
 //! configuration failure (here, no `DATABASE_URL`) exits `2` with the error
 //! chain on stderr. None of these touches a database, the app dir, or a port.
 
-#![expect(
-    clippy::expect_used,
-    reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
-)]
+use fuz_testing::{ServerArgv, assert_server_argv, refused_server_start};
 
-use std::process::{Command, Output};
-
-fn zzzd(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_zzzd"))
-        .args(args)
-        .env_clear()
-        .output()
-        .expect("spawn zzzd")
-}
+const ZZZD: &str = env!("CARGO_BIN_EXE_zzzd");
 
 #[test]
-fn help_prints_usage_and_exits_zero() {
-    for flag in ["--help", "-h"] {
-        let out = zzzd(&[flag]);
-        assert_eq!(out.status.code(), Some(0), "{flag}");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(
-            stdout.starts_with(
-                "Usage: zzzd [--port <port>] [--static-dir <dir>]\n       zzzd db-status\n"
-            ),
-            "{flag}: {stdout}"
-        );
-    }
-}
-
-#[test]
-fn a_bad_argument_exits_two_with_usage() {
-    for args in [&["serve"][..], &["--port", "0"], &["--static-dir"]] {
-        let out = zzzd(args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.starts_with("error: "), "{args:?}: {stderr}");
-        assert!(stderr.contains("Usage: zzzd "), "{args:?}: {stderr}");
-        assert!(out.stdout.is_empty(), "{args:?}: nothing on stdout");
-    }
+fn keeps_its_command_line() {
+    assert_server_argv(&ServerArgv {
+        bin: ZZZD,
+        usage: "Usage: zzzd [--port <port>] [--static-dir <dir>]\n       zzzd db-status\n",
+        refused: &[&["serve"], &["--port", "0"], &["--static-dir"]],
+    });
 }
 
 #[test]
 fn db_status_without_a_database_url_exits_two() {
-    let out = zzzd(&["db-status"]);
-    assert_eq!(out.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stderr = refused_server_start(ZZZD, &["db-status"], &[]);
     assert!(stderr.contains("DATABASE_URL"), "{stderr}");
 }
 
 #[test]
 fn a_config_error_exits_two() {
-    let out = zzzd(&[]);
-    assert_eq!(out.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stderr = refused_server_start(ZZZD, &[], &[]);
     assert!(
         stderr.contains("error: invalid configuration: DATABASE_URL is unset or blank"),
         "{stderr}"

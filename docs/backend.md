@@ -47,25 +47,18 @@ variables are ./development.md § Environment Variables.
   ms argon2 vs production's ~30-50 ms) AND
   `fuz_testing::create_testing_reset_action_spec` (auth-table wipe +
   fresh-keeper re-seed + consumer-supplied `reset_state(ActionDb)` callback;
-  `credential_types: [DaemonToken]` auth gate) and
-  `fuz_testing::create_testing_drain_effects_action_spec`
-  (`_testing_drain_effects`, the barrier awaiting in-flight fire-and-forget
-  audit writes — a real one because every spine audit emitter tracks its
-  in-flight writes), `fuz_testing::create_testing_db_invariants_action_spec`
-  (`_testing_db_invariants`, the rows breaking an auth-schema invariant, which
+  `credential_types: [DaemonToken]` auth gate). `testing_standard_specs` mounts
+  the rest of what the shared suites drive: `_testing_drain_effects` (the
+  barrier awaiting in-flight fire-and-forget audit writes, a real one because
+  every spine audit emitter tracks its in-flight writes),
+  `_testing_db_invariants` (the rows breaking an auth-schema invariant, which
   every cross-process setup checks after each test),
-  `fuz_testing::create_testing_flood_notifications_action_spec`
-  (`_testing_flood_notifications`, a burst of notifications onto the caller's
-  own socket), and
-  `fuz_testing::create_testing_action_manifest_action_spec`
-  (`_testing_action_manifest`, over the assembled spec list through
-  `final_action_specs_factory`: the spine's auth set and zzz's own), and the
-  readers and
-  seam the spine's conformance suites drive —
-  `create_testing_credential_read_action_spec`,
-  `create_testing_origin_check_action_spec`, and
-  `create_testing_shorten_credential_expiry_action_spec` (the
-  credential-deadline close). zzz's reset closure ignores the in-tx
+  `_testing_flood_notifications` (a burst of notifications onto the caller's
+  own socket), `_testing_credential_read`, `_testing_origin_check`, and
+  `_testing_shorten_credential_expiry` (the credential-deadline close).
+  `testing_action_manifest_factory` adds `_testing_action_manifest`, over the
+  assembled spec list through `final_action_specs_factory`: the spine's auth
+  set and zzz's own. zzz's reset closure ignores the in-tx
   `ActionDb` handle (its in-memory domain state needs none, and its saved
   workspaces go with the auth wipe's account deletes through their `ON
   DELETE CASCADE`) — it closes

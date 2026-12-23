@@ -1038,8 +1038,14 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         assert!(!port_is_free(port));
-        drop(listener);
-        assert!(port_is_free(port));
+        // a child that another test is forking holds a copy of every open
+        // descriptor until it execs, so a port just released can still be in use
+        assert!((0..5).any(|_| {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            drop(listener);
+            port_is_free(port)
+        }));
     }
 
     #[test]

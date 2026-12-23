@@ -1,6 +1,7 @@
 //! `testing_zzz_server` — test-mode `zzz_server` binary.
 //!
-//! **NEVER ship this in a release.** The binary wires
+//! **NEVER ship this in a release**: the [`fuz_testing`] crate doc has what
+//! keeps it out of production. The binary wires
 //! [`fuz_testing::TestingArgon2idHasher`] in place of
 //! `fuz_auth::Argon2idHasher` so cross-process integration tests get
 //! ~1-5 ms argon2 feedback instead of production's ~30-50 ms, and mounts the
@@ -9,18 +10,6 @@
 //! `extra_action_specs_factory`, and `_testing_action_manifest`, over every
 //! spec mounted before it, through `final_action_specs_factory`. `zzzd` mounts
 //! none.
-//!
-//! Three layered guardrails keep this from leaking into production:
-//!
-//! 1. The `testing_` prefix is enforced by `fuz_release`'s manifest
-//!    filter (`is_test_binary_name` rejects any binary name starting
-//!    with `testing_`).
-//! 2. `cargo xtask check-release` walks `cargo metadata` and asserts
-//!    no production binary's package has a runtime dependency on
-//!    `fuz_testing`. This crate is a separate package, so the sibling
-//!    `zzz_server` has it as a dev-dependency only.
-//! 3. `TestingArgon2idHasher::new` logs `WARN: test-mode argon2 hasher
-//!    active` at construction — a sentinel for log-scraping audits.
 //!
 //! Otherwise structurally identical to `zzz_server`'s production
 //! `main.rs`: same tracing init, same lifecycle, same shutdown.
@@ -75,7 +64,7 @@ async fn main() -> ExitCode {
     // the process lifetime (the harness reads it once at spawn).
     //
     // Deliberately `require_daemon_token` against `ensure_zzz_dir_from_env` rather than
-    // the sibling `require_daemon_token_from_env` the other testing binaries use.
+    // `testing_server_start`, which the other testing binaries use.
     // That is `run_app`'s own resolution of `PUBLIC_ZZZ_DIR`, so the
     // file lands exactly where the cross-process harness looks —
     // `<zzz_dir>/run/daemon_token` — and there is a single source of truth for
