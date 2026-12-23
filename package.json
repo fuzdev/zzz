@@ -40,7 +40,7 @@
     "node": ">=24.14"
   },
   "peerDependencies": {
-    "@fuzdev/fuz_app": ">=0.210.0",
+    "@fuzdev/fuz_app": ">=0.211.0",
     "@fuzdev/fuz_schema": ">=0.8.0",
     "@fuzdev/fuz_ui": ">=0.246.0",
     "@fuzdev/fuz_util": ">=0.89.0",
@@ -54,7 +54,7 @@
     }
   },
   "devDependencies": {
-    "@fuzdev/fuz_app": "^0.210.0",
+    "@fuzdev/fuz_app": "^0.211.0",
     "@fuzdev/fuz_code": "^0.63.0",
     "@fuzdev/fuz_css": "^0.89.0",
     "@fuzdev/fuz_schema": "^0.8.0",
