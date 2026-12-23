@@ -190,9 +190,8 @@
 	<section>
 		<h2 class="mb_lg">Security</h2>
 		<p>
-			Zzz is a powerful and extensible system, and that means it carries significant security risks.
-			Although it can be used to build simple and secure websites, the Zzz backend is capable like
-			an IDE and can do bad things when bidden.
+			Zzz is powerful and extensible, and that carries real security risk. It can build simple,
+			secure websites, but its backend is as capable as an IDE and will do bad things when bidden.
 		</p>
 		<p>
 			Zzz puts the user in control, so if you insist on installing obvious_malware, Zzz will abide.
@@ -204,14 +203,11 @@
 			we want to make it easy to make good choices, where lazy is secure.
 		</p>
 		<aside>
-			⚠️ I am not a security professional and Zzz has not been audited; it may be
-			<strong class="color_c_60">dangerous</strong> to run
+			⚠️ Zzz is <strong class="color_c_60">pre-alpha</strong>: don't run it in production
 		</aside>
 		<p>
-			Much of the reusable security framework now exists — Zzz runs on
-			<ExternalLink href="https://github.com/fuzdev/fuz_app">fuz_app</ExternalLink>'s auth stack
-			(cookie sessions, bearer tokens, a one-shot bootstrap flow) with a Rust backend. It's still
-			early and unaudited: don't run Zzz in production, and use it with caution in development.
+			Zzz runs on <ExternalLink href="https://github.com/fuzdev/fuz_app">fuz_app</ExternalLink>'s
+			auth stack with a Rust backend.
 		</p>
 		<p>More thoughts about security:</p>
 		<ul>
@@ -222,7 +218,7 @@
 						read and write to the Zzz app directory (<code>PUBLIC_ZZZ_DIR</code>, defaults to
 						<code>.zzz</code> in the daemon's working directory) for Zzz's own files, plus any
 						additional paths configured in <code>PUBLIC_ZZZ_SCOPED_DIRS</code> and any directories
-						you open as projects for user files -- all filesystem operations are securely scoped via
+						you open as projects for user files -- all filesystem operations are scoped by
 						<code>ScopedFs</code> (symlinks rejected, paths validated) -- this opens a significant
 						surface area for both you and attackers to use, and writing untrusted data could lead to
 						arbitrary code execution if, for example, you're running a hot reloading dev server in a
@@ -234,9 +230,9 @@
 						and never set or stored through the UI
 					</li>
 					<li>
-						authentication is cookie sessions and bearer tokens with a one-shot bootstrap flow, plus
-						an origin allowlist -- it's young and <strong class="color_c_60">unaudited</strong>, so
-						do not use this in production
+						listen on loopback only, authenticate with cookie sessions and bearer tokens (a one-shot
+						bootstrap creates the first account), and check browser requests against an origin
+						allowlist
 					</li>
 					<li>
 						run interactive terminals -- full shell access as your user, the most powerful
