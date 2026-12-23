@@ -307,6 +307,32 @@ describe('DiskfileCloseDialog', () => {
 		assert.isTrue(asked.pending_close_request === null, 'the question is answered');
 	});
 
+	test('a question in the group the returned focus activates opens in turn', async () => {
+		const { a, tab, view } = await setup_pending();
+		const asked = tab.group;
+		app.intents.group_split();
+		const other = app.editor.active_group;
+		const b = await disk.load(PATH_B, 'b');
+		app.diskfiles.select(b.path, true);
+		app.intents.tab_close({ tab: { kind: 'file', path: a.path }, group: other.id });
+		app.diskfiles.get_editor_state(b).current_content = 'b draft';
+		app.intents.tab_close({ tab: { kind: 'file', path: b.path }, group: other.id });
+		app.intents.group_focus({ group: asked.id });
+		app.intents.tab_close({ tab: { kind: 'file', path: a.path }, group: asked.id });
+		flushSync();
+		dialog_proto.close = function (this: HTMLDialogElement) {
+			this.open = false;
+			app.intents.group_focus({ group: other.id });
+		};
+		click_button(view.target, 'cancel');
+		flushSync();
+
+		assert.isNull(asked.pending_close_request);
+		const next = view.target.querySelector('dialog');
+		assert.isTrue(next?.open);
+		assert.include(next?.textContent, 'b.txt');
+	});
+
 	test('closes itself when the draft is discarded elsewhere', async () => {
 		const { editor_state, view } = await setup_pending();
 		editor_state.discard_draft();

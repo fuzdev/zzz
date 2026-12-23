@@ -118,45 +118,49 @@ of saving. It goes away on its own when the draft does, saved or discarded elsew
 </script>
 
 {#if tab && diskfile && editor_state}
-	<Dialog onclose={cancel}>
-		{#snippet children(dialog)}
-			<DialogContent>
-				<h2 class="mt_0">save changes to {diskfile.path_label}?</h2>
-				<p>
-					{#if editor_state.dormant}
-						It has unsaved edits, and its project isn't open, so it can't be saved now. Keeping the
-						draft closes the tab and keeps the edits for when the project is open again; not saving
-						discards them.
-					{:else if diskfile.deleted_on_disk}
-						It has unsaved edits and was deleted on disk. Saving recreates it; not saving discards
-						the edits and forgets the file.
-					{:else if diskfile.uncovered}
-						It has unsaved edits and isn't indexed by an open project. Not saving discards the edits
-						and forgets the file.
-					{:else}
-						It has unsaved edits. Not saving keeps them in the file's history as a discarded edit.
+	<!-- keyed so each question opens its own dialog: the focus that one's close returns can activate a
+	 group with another question -->
+	{#key tab}
+		<Dialog onclose={cancel}>
+			{#snippet children(dialog)}
+				<DialogContent>
+					<h2 class="mt_0">save changes to {diskfile.path_label}?</h2>
+					<p>
+						{#if editor_state.dormant}
+							It has unsaved edits, and its project isn't open, so it can't be saved now. Keeping
+							the draft closes the tab and keeps the edits for when the project is open again; not
+							saving discards them.
+						{:else if diskfile.deleted_on_disk}
+							It has unsaved edits and was deleted on disk. Saving recreates it; not saving discards
+							the edits and forgets the file.
+						{:else if diskfile.uncovered}
+							It has unsaved edits and isn't indexed by an open project. Not saving discards the
+							edits and forgets the file.
+						{:else}
+							It has unsaved edits. Not saving keeps them in the file's history as a discarded edit.
+						{/if}
+					</p>
+					{#if failure_message !== null}
+						<p class="color_c_60" role="alert">{failure_message}</p>
 					{/if}
-				</p>
-				{#if failure_message !== null}
-					<p class="color_c_60" role="alert">{failure_message}</p>
-				{/if}
-				<div class="flex gap_sm flex-wrap:wrap">
-					{#if editor_state.dormant}
-						<button type="button" class="palette_f" onclick={keep_draft}>keep draft</button>
-					{:else}
-						<button
-							type="button"
-							class="palette_f"
-							disabled={editor_state.saving || editor_state.save_pending}
-							onclick={() => void save()}
-						>
-							save
-						</button>
-					{/if}
-					<button type="button" onclick={dont_save}>don't save</button>
-					<button type="button" onclick={() => dialog.close()}>cancel</button>
-				</div>
-			</DialogContent>
-		{/snippet}
-	</Dialog>
+					<div class="flex gap_sm flex-wrap:wrap">
+						{#if editor_state.dormant}
+							<button type="button" class="palette_f" onclick={keep_draft}>keep draft</button>
+						{:else}
+							<button
+								type="button"
+								class="palette_f"
+								disabled={editor_state.saving || editor_state.save_pending}
+								onclick={() => void save()}
+							>
+								save
+							</button>
+						{/if}
+						<button type="button" onclick={dont_save}>don't save</button>
+						<button type="button" onclick={() => dialog.close()}>cancel</button>
+					</div>
+				</DialogContent>
+			{/snippet}
+		</Dialog>
+	{/key}
 {/if}
