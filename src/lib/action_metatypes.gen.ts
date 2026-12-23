@@ -9,25 +9,7 @@ import {
 
 import { all_action_specs } from './action_specs.ts';
 
-/**
- * Outputs a file with generated types and schemas using the action specs as the source of truth.
- *
- * Method-enum kinds split by intent:
- * - **Open unions** (`ActionMethod`, `RequestResponseActionMethod`,
- *   `RemoteNotificationActionMethod`, `LocalCallActionMethod`,
- *   `FrontendActionMethod`, `BackendActionMethod`) include protocol actions
- *   (`heartbeat`, `cancel`, `peer/ping`) — they enumerate every dispatchable method.
- * - **Narrow handler-driving enums** (`FrontendRequestResponseMethod`,
- *   `BackendRequestResponseMethod`, `BroadcastActionMethod`) exclude protocol
- *   actions — they drive typed handler maps (`FrontendActionHandlers` etc.)
- *   where protocol handlers don't belong (they ship dispatcher-owned via
- *   `protocol_actions`).
- *
- * `FrontendActionsApi` keeps protocol actions as callable methods so consumers
- * can invoke `app.api.heartbeat()` etc. for explicit dispatches.
- *
- * @nodocs
- */
+/** The method enums that include fuz_app's protocol actions of their kind, such as `ActionMethod`. */
 const OPEN_UNION_KINDS: ReadonlySet<ActionMethodEnumKind> = new Set([
 	'all',
 	'request_response',
@@ -36,12 +18,23 @@ const OPEN_UNION_KINDS: ReadonlySet<ActionMethodEnumKind> = new Set([
 	'frontend',
 	'backend'
 ]);
+/**
+ * The method enums that leave out the protocol actions, which the dispatcher
+ * handles itself, such as `BackendRequestResponseMethod`.
+ */
 const HANDLER_NARROW_KINDS: ReadonlySet<ActionMethodEnumKind> = new Set([
 	'frontend_handled',
 	'backend_handled',
 	'broadcast'
 ]);
 
+/**
+ * Generates `action_metatypes.ts` from the action specs: the method enums and
+ * `FrontendActionsApi`, whose methods include the protocol actions
+ * (`app.api.heartbeat()`).
+ *
+ * @nodocs
+ */
 export const gen: Gen = ({ origin_path }) => {
 	const imports = new ImportBuilder();
 	return compose_gen_file({
