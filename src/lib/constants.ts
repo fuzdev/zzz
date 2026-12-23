@@ -36,14 +36,15 @@ export const SERVER_HOST: string = PUBLIC_ZZZ_SERVER_HOST || 'localhost';
 
 /**
  * The server the UI talks to: `PUBLIC_ZZZ_SERVER_*` when
- * `PUBLIC_ZZZ_SERVER_PORT` is set (dev: the Vite server, which proxies
- * `/api`), else the page's origin (the UI served by `zzzd`). Empty during
- * SSR/prerender when unset, making the API URLs root-relative there.
+ * `PUBLIC_ZZZ_SERVER_PORT` is set and not blank (dev: the Vite server, which
+ * proxies `/api`), else the page's origin (the UI served by `zzzd`). Without
+ * such a port it is empty during SSR/prerender, making the API URLs
+ * root-relative there.
  *
  * @with_protocol
  * @no_trailing_slash
  */
-export const SERVER_URL: string = PUBLIC_ZZZ_SERVER_PORT
+export const SERVER_URL: string = PUBLIC_ZZZ_SERVER_PORT.trim()
 	? `${SERVER_PROTOCOL}://${SERVER_HOST}:${PUBLIC_ZZZ_SERVER_PORT}`
 	: (PAGE_ORIGIN ?? '');
 

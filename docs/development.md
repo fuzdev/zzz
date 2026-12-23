@@ -290,8 +290,8 @@ from. `gro build` reads `.env.production` — the `PUBLIC_ZZZ_*` vars
 (declared in `src/env.ts`) are baked in at build time, and each is optional:
 unset reads as empty. Leave `PUBLIC_ZZZ_SERVER_PROTOCOL`,
 `PUBLIC_ZZZ_SERVER_HOST`, `PUBLIC_ZZZ_SERVER_PORT`, and
-`PUBLIC_ZZZ_WEBSOCKET_URL` empty or unset: a non-empty
-`PUBLIC_ZZZ_SERVER_PORT` or `PUBLIC_ZZZ_WEBSOCKET_URL` pins the build to
+`PUBLIC_ZZZ_WEBSOCKET_URL` empty or unset: a `PUBLIC_ZZZ_SERVER_PORT` that
+isn't blank, or a non-empty `PUBLIC_ZZZ_WEBSOCKET_URL`, pins the build to
 that fixed server instead of the page's origin.
 
 ### Through the `zzz` CLI
