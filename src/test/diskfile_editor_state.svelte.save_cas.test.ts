@@ -22,8 +22,9 @@ import {
 
 /**
  * A save carries the hash of the disk content it's based on, and the backend
- * writes only if the file still holds it — so a write the frontend hasn't
- * heard of yet is never replaced unseen, and shows as a conflict instead.
+ * writes only if the file, read again just before, still holds it — so a write
+ * the frontend hasn't heard of yet shows as a conflict, unless it lands in the
+ * gap before the rename.
  */
 
 const PATH = parse_or_throw(DiskfilePath, '/w/a.txt');
@@ -652,6 +653,120 @@ describe('the base a save sends', () => {
 		assert.strictEqual(editor_state.save_error, SAVE_ERROR_CHANGED_AGAIN);
 	});
 
+	/**
+	 * Saves `mine` over the deleted file, recreating it, then edits to `mine 2`
+	 * while the read back of its hash is held.
+	 *
+	 * @returns the release of the reads
+	 */
+	const recreate_unread = async (): Promise<() => void> => {
+		editor_state.current_content = 'mine';
+		disk.files.delete(PATH);
+		app.diskfiles.remove_by_path(PATH);
+		const release = disk.hold_reads();
+		assert.isTrue(await editor_state.save_changes());
+		assert.isNull(editor_state.last_seen_disk_hash, 'no hash until it is read back');
+		editor_state.current_content = 'mine 2';
+		return release;
+	};
+
+	test.each([
+		['deleted again', true],
+		['still there', false]
+	])(
+		'an overwrite of a recreated file not read back, %s when asked, is refused for a newer version',
+		async (_label, deleted) => {
+			const release = await recreate_unread();
+			if (deleted) {
+				disk.files.delete(PATH);
+				app.diskfiles.remove_by_path(PATH);
+			}
+			assert.strictEqual(diskfile.deleted_on_disk, deleted);
+			const saving = editor_state.save_changes({ overwrite: true });
+			assert.isTrue(editor_state.save_pending);
+			disk.write(PATH, 'V3', deleted ? 'add' : 'change');
+			release();
+
+			assert.isFalse(await saving);
+			assert.strictEqual(disk.files.get(PATH), 'V3', 'not written over unseen');
+			assert.deepEqual(sent(), []);
+			assert.strictEqual(editor_state.draft?.text, 'mine 2', 'the draft kept');
+			assert.isTrue(editor_state.has_conflict);
+			assert.strictEqual(editor_state.save_error, SAVE_ERROR_CHANGED_AGAIN);
+		}
+	);
+
+	test('an overwrite of a recreated file is checked against the hash read back meanwhile', async () => {
+		const release = await recreate_unread();
+		const saving = editor_state.save_changes({ overwrite: true });
+		release();
+
+		assert.isTrue(await saving);
+		assert.deepEqual(sent(), [['mine 2', content_hash('mine')]]);
+	});
+
+	test('an overwrite of a recreated file is refused when it cannot be read back', async () => {
+		expect_logged_error('[diskfiles] reading /w/a.txt failed');
+		const release = await recreate_unread();
+		const saving = editor_state.save_changes({ overwrite: true });
+		disk.files.set(PATH, 'V3');
+		// the read back, and the save's retry
+		disk.fail_reads(2, 'socket closed');
+		release();
+
+		assert.isFalse(await saving);
+		assert.strictEqual(disk.files.get(PATH), 'V3', 'not written over unseen');
+		assert.strictEqual(
+			editor_state.save_error,
+			"not saved — couldn't check the file on disk: socket closed"
+		);
+
+		// asked for after the failure, it's forced
+		assert.isTrue(await editor_state.save_changes({ overwrite: true }));
+		assert.deepEqual(sent(), [['mine 2', undefined]]);
+	});
+
+	test('an overwrite of a recreated file recreates it again when a newer version is deleted before it runs', async () => {
+		const release = await recreate_unread();
+		const reply = Promise.withResolvers<Awaited<ReturnType<typeof app.api.diskfile_rename>>>();
+		app.api.diskfile_rename = () => reply.promise;
+		const renaming = app.diskfiles.rename(PATH, 'b.txt');
+		const saving = editor_state.save_changes({ overwrite: true });
+		disk.write(PATH, 'V3');
+		release();
+		await flush_reads();
+		assert.strictEqual(editor_state.last_seen_disk_content, 'V3');
+		disk.files.delete(PATH);
+		app.diskfiles.remove_by_path(PATH);
+		// the delete is held until the rename settles
+		reply.resolve({ ok: false, error: { code: -32603, message: 'nope' } });
+		await renaming;
+
+		assert.isTrue(await saving);
+		assert.strictEqual(disk.files.get(PATH), 'mine 2');
+		assert.deepEqual(sent(), [], 'an exclusive create, not an update');
+		assert.isNull(editor_state.save_error);
+	});
+
+	test('a save dropped while it retries a failed read leaves no error', async () => {
+		expect_logged_error('[diskfiles] reading /w/a.txt failed');
+		editor_state.current_content = 'mine';
+		disk.fail_reads(1, 'socket closed');
+		disk.write(PATH, 'V2');
+		await flush_reads();
+		const release = disk.hold_reads();
+		const saving = editor_state.save_changes();
+		assert.isTrue(editor_state.save_pending);
+		await flush_reads();
+		editor_state.discard_draft();
+		disk.fail_reads(1, 'socket closed');
+		release();
+
+		assert.isFalse(await saving);
+		assert.isFalse(editor_state.dirty);
+		assert.isNull(editor_state.save_error);
+	});
+
 	test('a save after a failed read says when the file is gone', async () => {
 		expect_logged_error('[diskfiles] reading /w/a.txt failed');
 		editor_state.current_content = 'mine';
@@ -781,6 +896,76 @@ describe('a write the frontend has not heard of', () => {
 		assert.isFalse(editor_state.save_pending);
 		assert.isTrue(editor_state.has_conflict);
 	});
+
+	test.each([
+		['lands', false],
+		['fails', true]
+	])('a refused save discarded before its re-read %s leaves no error', async (_label, fails) => {
+		if (fails) expect_logged_error('[diskfiles] reading /w/a.txt failed');
+		const release_read = disk.hold_reads();
+		const saving = save_over_unreported_write('mine', 'theirs');
+		await flush_reads();
+		assert.isTrue(editor_state.save_pending);
+		editor_state.discard_draft();
+		if (fails) disk.fail_reads(1, 'socket closed');
+		release_read();
+
+		assert.isFalse(await saving);
+		assert.isFalse(editor_state.dirty);
+		assert.isNull(editor_state.save_error);
+	});
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a save given up by %s before it is refused leaves no error',
+		async (give_up) => {
+			editor_state.current_content = 'mine';
+			const release = disk.hold_updates();
+			const saving = editor_state.save_changes();
+			disk.files.set(PATH, 'theirs');
+			editor_state[give_up]();
+			release();
+
+			assert.isFalse(await saving);
+			assert.strictEqual(editor_state.current_content, 'theirs');
+			assert.isFalse(editor_state.dirty);
+			assert.isNull(editor_state.save_error);
+		}
+	);
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a save given up by %s before it fails leaves no error',
+		async (give_up) => {
+			editor_state.current_content = 'mine';
+			const reply = Promise.withResolvers<Awaited<ReturnType<typeof app.api.diskfile_update>>>();
+			app.api.diskfile_update = () => reply.promise;
+			const saving = editor_state.save_changes();
+			editor_state[give_up]();
+			reply.resolve({ ok: false, error: { code: -32603, message: 'nope' } });
+
+			assert.isFalse(await saving);
+			assert.isFalse(editor_state.dirty);
+			assert.isNull(editor_state.save_error);
+		}
+	);
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a new edit saved behind one given up by %s says why it was not written when that one fails',
+		async (give_up) => {
+			editor_state.current_content = 'mine';
+			const reply = Promise.withResolvers<Awaited<ReturnType<typeof app.api.diskfile_update>>>();
+			app.api.diskfile_update = () => reply.promise;
+			const first = editor_state.save_changes();
+			editor_state[give_up]();
+			editor_state.current_content = 'second';
+			const second = editor_state.save_changes();
+			reply.resolve({ ok: false, error: { code: -32603, message: 'nope' } });
+
+			assert.isFalse(await first);
+			assert.isFalse(await second);
+			assert.strictEqual(editor_state.draft?.text, 'second');
+			assert.strictEqual(editor_state.save_error, 'nope');
+		}
+	);
 
 	test('says so when the re-read fails, keeping the draft', async () => {
 		expect_logged_error('[diskfiles] reading /w/a.txt failed');

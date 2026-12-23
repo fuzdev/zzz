@@ -8,7 +8,12 @@ import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import { Diskfile } from '#lib/diskfile.svelte.ts';
 
-import { stub_diskfile_saves } from './diskfile_test_helpers.ts';
+import {
+	flush_reads,
+	install_fake_disk,
+	open_file_tab,
+	stub_diskfile_saves
+} from './diskfile_test_helpers.ts';
 
 // Constants for testing
 const TEST_PATH = parse_or_throw(DiskfilePath, '/path/to/test.txt');
@@ -372,5 +377,51 @@ describe('edge cases', () => {
 
 		// User modified state should be false since it matches disk content
 		assert.ok(!editor_state.content_was_modified_by_user);
+	});
+});
+
+describe('a clean editor whose content is not loaded', () => {
+	test('follows the disk after its tab closed before the first read landed', async () => {
+		app = new Frontend();
+		const disk = install_fake_disk(app, TEST_DIR);
+		const release_reads = disk.hold_reads();
+		const loading = disk.load(TEST_PATH, 'v1');
+		const diskfile = app.diskfiles.peek(TEST_PATH)!;
+		const tab = open_file_tab(app, TEST_PATH);
+		editor_state = app.diskfiles.get_editor_state(diskfile);
+		// as a prompt's part does, so the editing state survives the close
+		app.diskfiles.hold(TEST_PATH);
+		app.editor.close_tab(tab);
+		release_reads();
+		await loading;
+		assert.strictEqual(app.diskfiles.find_editor_state(TEST_PATH), editor_state);
+		assert.strictEqual(editor_state.current_content, 'v1');
+		assert.isFalse(editor_state.content_was_modified_by_user);
+
+		disk.write(TEST_PATH, 'v2');
+		await flush_reads();
+		assert.strictEqual(editor_state.current_content, 'v2');
+		assert.isFalse(editor_state.has_conflict);
+	});
+
+	test('follows the disk after its history was cleared', async () => {
+		app = new Frontend();
+		const disk = install_fake_disk(app, TEST_DIR);
+		const diskfile = await disk.load(TEST_PATH, 'v1');
+		editor_state = app.diskfiles.get_editor_state(diskfile);
+		const v1_id = editor_state.selected_history_entry_id!;
+		disk.write(TEST_PATH, 'v2');
+		await flush_reads();
+		editor_state.set_content_from_history(v1_id);
+		disk.write(TEST_PATH, null);
+		await flush_reads();
+		assert.isFalse(editor_state.content_loaded);
+		editor_state.clear_history();
+		assert.isFalse(editor_state.content_was_modified_by_user);
+
+		disk.write(TEST_PATH, 'v3');
+		await flush_reads();
+		assert.strictEqual(editor_state.current_content, 'v3');
+		assert.isFalse(editor_state.has_conflict);
 	});
 });

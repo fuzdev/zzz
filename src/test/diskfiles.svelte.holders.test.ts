@@ -149,26 +149,52 @@ test('copying content holds the file while it reads', async () => {
 	assert.isFalse(diskfiles.is_acquired(x.path));
 });
 
-test('a rename while content is copied leaves no hold on the old path', async () => {
-	const { diskfiles } = app;
-	const x = disk.write('/dev/r/x.ts', 'v1');
-	const old_path = x.path;
+describe('a rename while content is copied', () => {
+	const old_path = at('/dev/r/x.ts');
 	const new_path = at('/dev/r/y.ts');
-	app.api.diskfile_rename = () => {
-		disk.move(old_path, new_path);
-		return Promise.resolve({
-			ok: true,
-			value: { renamed: [{ path: old_path, new_path }] }
-		});
+
+	/** Starts a copy of the file at `old_path`, its read held, then renames it to `new_path`. */
+	const copy_and_rename = async (): Promise<{
+		loading: Promise<string>;
+		release_reads: () => void;
+	}> => {
+		const x = disk.write(old_path, 'v1');
+		app.api.diskfile_rename = () => {
+			disk.move(old_path, new_path);
+			return Promise.resolve({
+				ok: true,
+				value: { renamed: [{ path: old_path, new_path }] }
+			});
+		};
+		const release_reads = disk.hold_reads();
+		const loading = app.diskfiles.load_content(x);
+		await flush_reads();
+		assert.isTrue((await app.diskfiles.rename(old_path, 'y.ts')).ok);
+		return { loading, release_reads };
 	};
-	const release_reads = disk.hold_reads();
-	const loading = diskfiles.load_content(x);
-	await flush_reads();
-	assert.isTrue((await diskfiles.rename(old_path, 'y.ts')).ok);
-	release_reads();
-	assert.strictEqual(await loading, 'v1');
-	assert.isFalse(diskfiles.is_acquired(old_path));
-	assert.isFalse(diskfiles.is_acquired(new_path));
+
+	test('moves its hold to the new path, and lets go once read', async () => {
+		const { diskfiles } = app;
+		const { loading, release_reads } = await copy_and_rename();
+		assert.isFalse(diskfiles.is_acquired(old_path));
+		assert.isTrue(diskfiles.is_acquired(new_path));
+		release_reads();
+		assert.strictEqual(await loading, 'v1');
+		assert.isFalse(diskfiles.is_acquired(old_path));
+		assert.isFalse(diskfiles.is_acquired(new_path));
+		await microtask();
+		assert.isUndefined(diskfiles.peek(new_path), 'nothing keeps the cell');
+		assert.isTrue(diskfiles.index.has(new_path));
+	});
+
+	test('still copies when another holder of the new path lets go', async () => {
+		const { diskfiles } = app;
+		const { loading, release_reads } = await copy_and_rename();
+		diskfiles.hold(new_path)();
+		await flush_reads();
+		release_reads();
+		assert.strictEqual(await loading, 'v1');
+	});
 });
 
 test('get_by_path returns the index record, not a kept cell', () => {

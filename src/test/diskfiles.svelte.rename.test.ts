@@ -2,6 +2,7 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
+import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 
 import { SAVE_ERROR_CHANGED_AGAIN } from '#lib/diskfile_editor_state.svelte.ts';
@@ -340,6 +341,32 @@ describe('Diskfiles.rename', () => {
 		await renaming;
 		assert.isFalse(sidecar_file.deleted_on_disk);
 		assert.strictEqual(sidecar_file.path, '/w/talk.webm.m.transcript.json');
+	});
+
+	test("an audio file's rename is refused while its sidecar's own is in flight", async () => {
+		const audio = at('/w/rec.webm');
+		const sidecar = at('/w/rec.webm.m.transcript.json');
+		app.diskfiles.upsert(disk.disknode(audio));
+		app.diskfiles.upsert(disk.disknode(sidecar));
+
+		const renaming = app.diskfiles.rename(sidecar, 'x.json');
+		const refused = await Promise.race([
+			app.diskfiles.rename(audio, 'talk.webm'),
+			flush_reads().then(() => null)
+		]);
+		assert.ok(refused && !refused.ok, 'refused without asking the daemon');
+		assert.strictEqual(refused.error.code, JSONRPC_ERROR_CODES.conflict);
+		assert.deepEqual(calls, [{ path: sidecar, name: 'x.json' }]);
+
+		// the sidecar's entry is still its own rename's
+		assert.isNotNull(app.diskfiles.pending_rename(sidecar));
+		assert.isNull(app.diskfiles.pending_rename(audio));
+		app.diskfiles.remove_by_path(sidecar);
+		app.diskfiles.upsert(disk.disknode(sidecar));
+		reply.resolve({ ok: false, error: { code: -32603, message: 'failed' } });
+		assert.isFalse((await renaming).ok);
+		assert.isTrue(app.diskfiles.index.has(sidecar), 'reported back, so kept');
+		assert.isNull(app.diskfiles.pending_rename(sidecar));
 	});
 
 	test("a sidecar's new name open here refuses the rename", async () => {

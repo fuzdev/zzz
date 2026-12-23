@@ -519,6 +519,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	readonly #read_queue: TaskQueue = new TaskQueue(DISKFILE_READ_CONCURRENCY);
 
+	/** The copies in flight (`load_content`), each the holder of its file's path. Not reactive. */
+	readonly #copies: Set<{ readonly diskfile: Diskfile; path: DiskfilePath }> = new Set();
+
 	/** What holds each path's cell — see `acquire`. Not reactive. */
 	readonly #holders: Map<DiskfilePath, Set<object>> = new Map();
 
@@ -590,14 +593,15 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * @throws Error saying why the content can't be loaded
 	 */
 	async load_content(diskfile: Diskfile): Promise<string> {
-		// held while it reads, as a copy in flight
-		const holder = {};
-		const { path } = diskfile; // a rename meanwhile moves the cell, not this hold
-		this.acquire(path, holder);
+		// held while it reads, at the path `#move_path` moves it to on a rename
+		const copy = { diskfile, path: diskfile.path };
+		this.#copies.add(copy);
+		this.acquire(copy.path, copy);
 		try {
 			return await this.#load_content(diskfile);
 		} finally {
-			this.release(path, holder);
+			this.#copies.delete(copy);
+			this.release(copy.path, copy);
 		}
 	}
 
@@ -1186,7 +1190,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * one plain path component or is the file's own, and as `conflict` for:
 	 *
 	 * - a file that's dormant, deleted on disk, saving, being recorded, or already
-	 *   being renamed
+	 *   being renamed, on its own or with its audio file
+	 * - an audio file with a transcript sidecar already being renamed
 	 * - a new path, the file's or a sidecar's, that has a draft or a tab here, or a
 	 *   file kept here as deleted on disk (`data.reason` `already_exists`)
 	 *
@@ -1246,7 +1251,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 				);
 			}
 		}
-		if (this.#pending_renames.has(path)) {
+		if (moving.some(([from]) => this.#pending_renames.has(from))) {
 			return refuse(JSONRPC_ERROR_CODES.conflict, 'the file is already being renamed');
 		}
 
@@ -1297,9 +1302,10 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * record at the new path. It's `uncovered`, with no record, when the index skips
 	 * the new name, or when it was uncovered before and the filer hasn't reported
 	 * the new path. A read in flight reads again there. The editing state, the draft
-	 * (its id kept), the tab and its reopen entry, the tree's active row, and every
-	 * file part at `from` follow. A path with no cell moves its record (unless the
-	 * index skips the new name) and the rest.
+	 * (its id kept), the tab and its reopen entry, the tree's active row, every
+	 * file part at `from`, and the holds of the cell's copies in flight follow. A
+	 * path with no cell moves its record (unless the index skips the new name) and
+	 * the rest.
 	 *
 	 * A cell made at `to` meanwhile for a hold (the filer's add came first) is
 	 * dropped for this one, unless its editing state has something to keep.
@@ -1358,6 +1364,12 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 		this.explorer.move_path(from, to);
 		this.app.parts.move_path(from, to);
 		this.app.prompts.move_path(from, to);
+		for (const copy of this.#copies) {
+			if (copy.diskfile !== diskfile) continue;
+			this.acquire(to, copy);
+			this.release(from, copy);
+			copy.path = to;
+		}
 		// a read of the old path in flight, or one that failed there, reads again here — last,
 		// once the editing state and the tab hold the new path, so a held file keeps its content
 		// meanwhile rather than dropping it
@@ -1367,8 +1379,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 
 	/**
 	 * The directory new files and folders are created in: the active
-	 * project's (`Project.new_files_dir` — the last open's focus, else its
-	 * root), `null` when no project is open.
+	 * project's (`Project.new_files_dir`), `null` when no project is open.
 	 */
 	readonly new_files_dir: DiskfileDirectoryPath | null = $derived(
 		this.app.projects.active?.new_files_dir ?? null

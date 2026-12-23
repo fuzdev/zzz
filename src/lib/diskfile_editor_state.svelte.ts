@@ -58,8 +58,15 @@ const is_saved_state = (entry: HistoryEntry): boolean => !entry.is_discarded_edi
 
 /** What an overwrite is checked against, taken when the user asks for it — see `save_changes`. */
 interface OverwriteBase {
-	/** The hash of the disk version shown, `null` when there's none to check — see `#save_base`. */
+	/** The hash of the disk version shown, `null` when it's `forced` or not known yet. */
 	readonly hash: string | null;
+	/** The text of the disk version shown, compared when it runs if `hash` wasn't known. */
+	readonly content: string | null;
+	/**
+	 * Asked for after a failed read of a file still on disk, when no version can be
+	 * trusted as shown, so it writes over whatever is there.
+	 */
+	readonly forced: boolean;
 }
 
 /** A `save_changes` write in flight: the content it writes, and its result. */
@@ -144,7 +151,11 @@ export class DiskfileEditorState {
 	 */
 	selected_history_entry_id: Uuid | null = $state.raw(null);
 
-	/** Whether the editor shows content the user typed or picked from the history, other than the disk's. */
+	/**
+	 * Whether the selected entry holds text the user typed or picked from the
+	 * history, other than the disk's, even while the views show the disk's
+	 * (`showing_disk`).
+	 */
 	content_was_modified_by_user: boolean = $state.raw(false);
 
 	/** The disk content last recorded in the history. */
@@ -211,7 +222,7 @@ export class DiskfileEditorState {
 	/** The follow-up save queued behind the in-flight write. */
 	#queued_save: Promise<boolean> | null = null;
 
-	/** Counts `#drop_save` calls, so a save waiting on a read or a rename can tell it was dropped. */
+	/** Counts `#drop_save` calls, so a save waiting or in flight can tell its edit was given up. */
 	#drops = 0;
 
 	// Basic derived states
@@ -579,7 +590,8 @@ export class DiskfileEditorState {
 	/**
 	 * Drops a save that is queued, or waiting on a read or a rename, for when the
 	 * editor gives up the text it was asked to write. One already sent isn't
-	 * stopped.
+	 * stopped, and if it fails, sets an error only for a follow-up queued since
+	 * (`#set_save_error`).
 	 */
 	#drop_save(): void {
 		this.#queued_save = null;
@@ -713,12 +725,14 @@ export class DiskfileEditorState {
 	 * - A change on disk arrives as metadata and its content by a read, so a
 	 *   save waits for a read in flight or queued (`Diskfiles.pending_read`).
 	 *   If a re-read failed, keeping the old content (`content_error`), the save
-	 *   retries it once, and a second failure refuses the save. An `overwrite`,
-	 *   or a save of a file deleted on disk, skips the retry.
+	 *   retries it once, and a second failure refuses the save. A save of a file
+	 *   deleted on disk skips the retry. So does an `overwrite`, unless it was
+	 *   asked for before the read failed, of a version with no hash yet.
 	 * - The write carries the hash of the disk content it's based on
 	 *   (`last_seen_disk_hash`), and the backend refuses it if the file no
 	 *   longer holds that. The file is then read again, so the change shows as a
-	 *   conflict. It writes unchecked when no hash is known.
+	 *   conflict. Content that came without a read has no hash, and is written
+	 *   unchecked.
 	 * - A file deleted on disk is created exclusively, refused if anything is at
 	 *   the path.
 	 *
@@ -738,10 +752,7 @@ export class DiskfileEditorState {
 	 */
 	save_changes(options?: DiskfileSaveOptions): Promise<boolean> {
 		// an overwrite is of the version shown now, whatever lands while it waits
-		const overwrite_base: OverwriteBase | null = options?.overwrite
-			? { hash: this.#save_base(options) }
-			: null;
-		return this.#save_changes(options, overwrite_base);
+		return this.#save_changes(options, this.#to_overwrite_base(options));
 	}
 
 	/**
@@ -798,7 +809,7 @@ export class DiskfileEditorState {
 					return this.#save_after_read(
 						this.app.diskfiles.read_again(this.diskfile),
 						options,
-						options?.overwrite ? { hash: this.#save_base(options) } : null
+						this.#to_overwrite_base(options)
 					);
 				}
 				return this.save_changes(options);
@@ -810,11 +821,23 @@ export class DiskfileEditorState {
 		// the last read failed — decide once it's checked, so a save can't write
 		// over a change it hasn't seen
 		const pending_read = this.app.diskfiles.pending_read(this.diskfile);
-		if (pending_read || this.#must_check_failed_read(options)) {
+		if (pending_read || this.#must_check_failed_read(overwrite_base)) {
 			return this.#save_after_read(pending_read, options, overwrite_base);
 		}
 		if (!this.can_save) return Promise.resolve(false);
 		if (this.has_conflict && !options?.overwrite) return Promise.resolve(false);
+		// no hash for the backend to check, so a version read since the overwrite was
+		// asked for is caught here — a deleted file's save is an exclusive create, which
+		// replaces nothing
+		const unhashed = overwrite_base?.hash === null && !overwrite_base.forced;
+		if (
+			unhashed &&
+			!this.diskfile.deleted_on_disk &&
+			overwrite_base.content !== this.last_seen_disk_content
+		) {
+			this.save_error = SAVE_ERROR_CHANGED_AGAIN;
+			return Promise.resolve(false);
+		}
 
 		// registered before the write starts — a write that throws synchronously
 		// settles `#save` before it returns, and its cleanup must find the entry
@@ -822,7 +845,9 @@ export class DiskfileEditorState {
 			content: this.current_content,
 			overwrite: !!options?.overwrite,
 			create: this.diskfile.deleted_on_disk,
-			expected_hash: overwrite_base ? overwrite_base.hash : this.#save_base(options),
+			// the same version may have been read back since, bringing its hash
+			expected_hash:
+				overwrite_base && !unhashed ? overwrite_base.hash : this.#to_expected_hash(options),
 			saving: Promise.resolve(false)
 		};
 		this.#in_flight_save = in_flight_save;
@@ -831,25 +856,28 @@ export class DiskfileEditorState {
 	}
 
 	/**
+	 * What an `overwrite` asked for now is checked against, `null` for any other
+	 * save. A deleted file's save is an exclusive create, which doesn't use it
+	 * (`InFlightSave.create`), but the file can be back before the save runs.
+	 */
+	#to_overwrite_base(options: DiskfileSaveOptions | undefined): OverwriteBase | null {
+		if (!options?.overwrite) return null;
+		const forced = this.diskfile.content_error !== null && !this.diskfile.deleted_on_disk;
+		return {
+			hash: forced ? null : this.last_seen_disk_hash,
+			content: this.last_seen_disk_content,
+			forced
+		};
+	}
+
+	/**
 	 * The hash a save sends as its base (`InFlightSave.expected_hash`): the
 	 * last disk content seen, which is what `has_conflict` weighs the edit
 	 * against and what a conflict shows — an uncovered file's
-	 * (`Diskfile.uncovered`) included, since it may still be on disk.
-	 *
-	 * `null` for an `overwrite` after a failed read (`content_error`), which is
-	 * the user's way to force the write, unless the file is deleted on disk, and
-	 * when no hash is known. A deleted file's save is an exclusive create, which
-	 * doesn't use the hash (`InFlightSave.create`), but the file can be back
-	 * before a waiting `overwrite` runs.
+	 * (`Diskfile.uncovered`) included, since it may still be on disk. `null` when
+	 * no hash is known.
 	 */
-	#save_base(options: DiskfileSaveOptions | undefined): string | null {
-		if (
-			options?.overwrite &&
-			this.diskfile.content_error !== null &&
-			!this.diskfile.deleted_on_disk
-		) {
-			return null;
-		}
+	#to_expected_hash(options: DiskfileSaveOptions | undefined): string | null {
 		// an overwrite is of the version shown, whose hash this state has or not
 		if (options?.overwrite) return this.last_seen_disk_hash;
 		// a draft made before this state, on content this state saw without a
@@ -860,13 +888,25 @@ export class DiskfileEditorState {
 	/**
 	 * Whether the file's last read failed (`content_error`) with the old
 	 * content kept, so the disk may hold a change that never arrived — a save
-	 * checks first, unless it's an `overwrite` or the file is deleted on disk
-	 * (writing recreates it, over nothing).
+	 * checks first, unless the file is deleted on disk (writing recreates it,
+	 * over nothing) or it's an `overwrite` that's forced or has a hash for the
+	 * backend to check.
 	 */
-	#must_check_failed_read(options: DiskfileSaveOptions | undefined): boolean {
+	#must_check_failed_read(overwrite_base: OverwriteBase | null): boolean {
 		return (
-			this.diskfile.content_error !== null && !options?.overwrite && !this.diskfile.deleted_on_disk
+			this.diskfile.content_error !== null &&
+			!this.diskfile.deleted_on_disk &&
+			(!overwrite_base || (overwrite_base.hash === null && !overwrite_base.forced))
 		);
+	}
+
+	/**
+	 * Sets `save_error`, unless the save's edit was given up (`#drop_save`) since
+	 * `#drops` was `drops`. A follow-up queued since is skipped by the failure, so
+	 * the error is then set for it.
+	 */
+	#set_save_error(drops: number, error: string | null): void {
+		if (this.#drops === drops || this.#queued_save) this.save_error = error;
 	}
 
 	/**
@@ -886,14 +926,17 @@ export class DiskfileEditorState {
 			if (pending_read) await pending_read;
 			// a file gone dormant during either wait is refused below, saying so —
 			// not as a failed read
-			if (!this.dormant && this.#must_check_failed_read(options)) {
+			if (!this.dormant && this.#must_check_failed_read(overwrite_base)) {
 				// a save is an explicit ask, so the failed read gets one more try
 				await this.app.diskfiles.read_again(this.diskfile);
 				const error = this.diskfile.content_error;
 				if (error !== null && !this.dormant) {
-					this.save_error = this.#is_read_missing()
-						? this.#settle_missing()
-						: `not saved — couldn't check the file on disk: ${error}`;
+					this.#set_save_error(
+						drops,
+						this.#is_read_missing()
+							? this.#settle_missing()
+							: `not saved — couldn't check the file on disk: ${error}`
+					);
 					return false;
 				}
 			}
@@ -932,6 +975,7 @@ export class DiskfileEditorState {
 		const draft_at_start = this.draft;
 		const last_seen_at_start = this.last_seen_disk_content;
 		const started = Date.now();
+		const drops = this.#drops;
 
 		this.save_error = null;
 		this.saving = true;
@@ -972,9 +1016,9 @@ export class DiskfileEditorState {
 			if (this.#in_flight_save === in_flight_save) this.#in_flight_save = null;
 		}
 
-		if (refused) return this.#follow_refused_save(in_flight_save);
+		if (refused) return this.#follow_refused_save(in_flight_save, drops);
 		if (error_message !== null) {
-			this.save_error = error_message;
+			this.#set_save_error(drops, error_message);
 			// no write is about to replace the disk's text now, so an edit back to it settles —
 			// skipped while `content` is from before an earlier save, not read back yet
 			if (diskfile.content === this.last_seen_disk_content) this.check_disk_changes();
@@ -1057,10 +1101,12 @@ export class DiskfileEditorState {
 	 *
 	 * A refused `overwrite` sets `save_error` even then: the user asked to
 	 * write, and the conflict's notice alone would read as if nothing happened.
+	 * An edit given up since the save was sent leaves no error, unless a
+	 * follow-up was queued since.
 	 *
 	 * @returns whether the disk now holds what the save would have written
 	 */
-	async #follow_refused_save(refused: InFlightSave): Promise<boolean> {
+	async #follow_refused_save(refused: InFlightSave, drops: number): Promise<boolean> {
 		const { diskfile } = this;
 		const content_to_save = refused.content;
 		if (refused.create && diskfile.deleted_on_disk) {
@@ -1076,26 +1122,29 @@ export class DiskfileEditorState {
 			this.#save_waits--;
 		}
 		if (diskfile.deleted_on_disk) {
-			this.save_error = SAVE_ERROR_RECREATES;
+			this.#set_save_error(drops, SAVE_ERROR_RECREATES);
 			return false;
 		}
 		if (diskfile.content_error !== null) {
-			this.save_error = this.#is_read_missing()
-				? this.#settle_missing()
-				: `not saved — the file changed on disk, and reading it again failed: ${diskfile.content_error}`;
+			this.#set_save_error(
+				drops,
+				this.#is_read_missing()
+					? this.#settle_missing()
+					: `not saved — the file changed on disk, and reading it again failed: ${diskfile.content_error}`
+			);
 			return false;
 		}
 		if (diskfile.content === null) {
-			this.save_error = `not saved — ${to_diskfile_unloaded_message(diskfile)}`;
+			this.#set_save_error(drops, `not saved — ${to_diskfile_unloaded_message(diskfile)}`);
 			return false;
 		}
 		if (diskfile.content === content_to_save) return true;
 		if (this.has_conflict) {
-			this.save_error = refused.overwrite ? SAVE_ERROR_CHANGED_AGAIN : null;
+			this.#set_save_error(drops, refused.overwrite ? SAVE_ERROR_CHANGED_AGAIN : null);
 		} else if (refused.create) {
-			this.save_error = 'not saved — the file is on disk again, shown now';
+			this.#set_save_error(drops, 'not saved — the file is on disk again, shown now');
 		} else {
-			this.save_error = 'not saved — the file changed on disk while saving; save again';
+			this.#set_save_error(drops, 'not saved — the file changed on disk while saving; save again');
 		}
 		return false;
 	}
@@ -1153,7 +1202,8 @@ export class DiskfileEditorState {
 		}
 		// now showing other text than the save was asked to write
 		if (this.#held_content !== held) this.#drop_save();
-		this.content_was_modified_by_user = this.current_content !== this.original_content;
+		// not `current_content`, whose `''` while unloaded would mark a clean file modified
+		this.content_was_modified_by_user = this.#held_content !== this.original_content;
 		this.#clear_conflict_if_settled();
 		this.save_error = null;
 	}
@@ -1201,7 +1251,7 @@ export class DiskfileEditorState {
 			this.selected_history_entry_id = disk_entry?.id ?? null;
 			// now showing other text than the save was asked to write
 			if (this.#held_content !== held) this.#drop_save();
-			this.content_was_modified_by_user = this.current_content !== this.original_content;
+			this.content_was_modified_by_user = this.has_changes;
 		}
 	}
 

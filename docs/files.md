@@ -201,8 +201,9 @@ was reported on disk again since. A save started meanwhile waits for the
 rename to settle, then writes at wherever the file is. Refused here,
 before the daemon, for a name that isn't one plain path component, a
 file that's saving, being recorded, already being renamed, dormant, or
-deleted on disk, and a new name — the file's or a sidecar's — with a
-draft or a tab here, or of a file kept here as deleted on disk. A new name the index skips
+deleted on disk, an audio file with a sidecar already being renamed, and
+a new name — the file's or a sidecar's — with a draft or a tab here, or
+of a file kept here as deleted on disk. A new name the index skips
 (git-ignored, or an ignored name such as `dist`) keeps the file as
 uncovered. The tree renames inline (§ Renaming in the tree); the
 file's menu elsewhere ("rename file" on the list, tabs, and file views)
@@ -377,7 +378,7 @@ the selected tab's file first, then the other tabs'. A read never touches
   placeholder for it.
 - **The audio view and the recordings page** load the files named like the
   audio's transcript sidecars (`to_transcript_candidate_paths`), holding
-  them while shown, whose contents say which audio they were made from.
+  them while shown, whose contents say which are transcripts.
 - **Sending and copying** await what's missing: `Thread.send_message`
   creates the turns and sets `pending` at once, then awaits the history's
   file parts still loading before building the request (a cancel meanwhile
@@ -550,7 +551,9 @@ starts.
 against the disk version the conflict showed — the one the user chose to
 write over, its `last_seen_disk_hash` taken at the click, so a newer
 version whose read lands while the save waits, for that read or for a
-rename, doesn't move it. A newer write is refused and read, and shows as a
+rename, doesn't move it. When that version has no hash yet (a file a save
+just recreated, not read back), the overwrite is refused if the text read
+since differs, unless the file is deleted again by then. A newer write is refused and read, and shows as a
 new conflict rather than being replaced: the notice stays and takes the
 focus back (unless the user moved it elsewhere while the save waited), and
 `save_error` says the file changed on disk again, until the disk settles on
@@ -862,8 +865,8 @@ split, three things track the editor:
   UTF-8.
 - **Unknown**, never broken, since the index can't see there — a link
   outside every root (a relative `..` climbing out of the root included),
-  in a registry project's unfocused repo the index doesn't cover (it covers a registry's
-  root at its top level and its focused repos only; a link to an entry's
+  in a registry project's unfocused repo the index doesn't cover (a registry itself
+  adds only its root's top level and its focused repos; a link to an entry's
   dir counts with or without its trailing slash, while an unregistered
   directory linked without one can read as a missing loose file), in what the
   index skips (titled "not indexed" with why: an ignored name, or under a
@@ -886,7 +889,8 @@ The explorer (`DiskfileExplorer`, the sidebar's files view) shows the same
 files as a folder tree (`DiskfileTree`, the default) or as a flat, sortable
 list (`DiskfileList`), switched by the folder toggle in its header (the
 `explorer_mode_set` intent, `Workspace.explorer_mode`). Both show the
-window's project alone (`Diskfiles.explorer_roots`); the list adds the
+explorer's roots (`Diskfiles.explorer_roots`: the app directory, the scoped
+directories, and the window's project); the list adds the
 files kept under no open root (below). The sort controls
 belong to the list, and "collapse all" to the tree — "expand all" while
 nothing is expanded, which reopens what the last collapse closed
