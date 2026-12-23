@@ -85,9 +85,6 @@ export type CellRegistryMap = {
 	[K in CellClassNames]: InstanceType<CellClasses[K]>;
 };
 
-/**
- * Type guard to check if a cell is an instance of a specific cell class.
- */
 export const is_cell_type = <K extends CellClassNames>(
 	cell: Cell<any> | null | undefined,
 	class_name: K

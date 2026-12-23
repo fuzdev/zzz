@@ -6,17 +6,12 @@ import type { ModelJsonInput, ModelName } from './model.svelte.ts';
 // TODO is currently synchronous because it's imported on the client, could be made async if the client uses a different sourcing strategy
 export type ZzzOptionsCreator = () => ZzzOptions;
 
-/**
- * @json
- */
 export interface ZzzOptions {
 	providers: Array<ProviderJsonInput>;
 	models: Array<ModelJsonInput>;
 	// TODO name?
 	bots: {
-		/**
-		 * Names things.
-		 */
+		/** The model that names chats. */
 		namerbot: ModelName;
 	};
 }

@@ -23,9 +23,9 @@ export const ChatsJson = cell_json_schema(
 		items: with_default_fn(array(ChatJson), () => []),
 		show_sort_controls: with_default(boolean, false),
 		/**
-		 * Whether auto-naming may send a chat's first exchange to the naming
-		 * model when it's on a different provider than the one the exchange went
-		 * to. Off, a chat is auto-named only through its own provider.
+		 * Whether auto-naming may send an exchange to the naming model when it's
+		 * on a different provider than the one the exchange went to. Off, only an
+		 * exchange with the naming model's own provider is sent.
 		 */
 		autoname_across_providers: with_default(boolean, false)
 	},
@@ -53,9 +53,8 @@ export class Chats extends Cell<typeof ChatsJson> {
 	});
 
 	/**
-	 * The focused tab's chat — the active editor group's selected tab, when
-	 * it's a chat's — so the lists highlight it, and nothing while a file or
-	 * a page is focused.
+	 * The chat in the active editor group's selected tab, `null` when that tab
+	 * isn't a chat's or there is none.
 	 */
 	readonly selected_id: Uuid | null = $derived.by(() => {
 		const address = this.app.editor.active_group.selected_tab?.address;
@@ -66,7 +65,6 @@ export class Chats extends Cell<typeof ChatsJson> {
 		this.selected_id ? this.items.by_id.get(this.selected_id) : undefined
 	);
 
-	/** Controls visibility of sort controls in the chats list. */
 	show_sort_controls: boolean = $state.raw()!;
 
 	/** Whether auto-naming may cross providers — see `ChatsJson`. */
@@ -92,9 +90,9 @@ export class Chats extends Cell<typeof ChatsJson> {
 	}
 
 	/**
-	 * Adds a chat. Without a `name` it gets a unique default one that
-	 * auto-naming may replace; a given `name` is kept unless `json.autoname`
-	 * says otherwise. `show` opens its tab, pinned — a chat made on purpose.
+	 * Adds a chat, with a unique default name when `json` has none. Auto-naming may
+	 * replace a default name but not a given one, unless `json.autoname` says
+	 * otherwise. `show` opens its tab, pinned.
 	 */
 	add(json?: ChatJsonInput, show?: boolean): Chat {
 		const j = !json?.name
@@ -116,13 +114,12 @@ export class Chats extends Cell<typeof ChatsJson> {
 
 	/**
 	 * Duplicates `chat` with a unique name and fresh, empty threads for the same
-	 * models — no threads or turns are shared with the original. The duplicate's
-	 * selected thread mirrors the original's by position, and it inherits
-	 * `autoname`, so auto-naming leaves its name alone unless the original's
-	 * was still a default one.
-	 * Threads whose model can't be found are skipped.
+	 * models — no threads or turns are shared with the original. Every new thread
+	 * is enabled, and one whose model can't be found is skipped. The copy of the
+	 * original's selected thread is selected, or without one the first thread.
 	 *
-	 * @param chat - the chat to duplicate
+	 * The duplicate inherits `autoname`.
+	 *
 	 * @returns the new chat, unselected
 	 */
 	duplicate(chat: Chat): Chat {
@@ -143,7 +140,11 @@ export class Chats extends Cell<typeof ChatsJson> {
 		return new_chat;
 	}
 
-	/** Adds chats, opening no tab — a chat shows when something opens it. */
+	/**
+	 * Adds chats, opening no tab — a chat shows when something opens it. Unlike
+	 * `add`, it generates no name, and auto-naming may replace a given one unless
+	 * its `autoname` is `false`.
+	 */
 	add_many(chats_json: Array<ChatJsonInput>): Array<Chat> {
 		const chats = chats_json.map((json) => new Chat({ app: this.app, json }));
 		this.items.add_many(chats);
@@ -151,8 +152,8 @@ export class Chats extends Cell<typeof ChatsJson> {
 	}
 
 	/**
-	 * Removes a chat, along with its threads unless another chat still has them —
-	 * which cancels their in-flight completions and removes their turns' parts.
+	 * Removes a chat and its tabs, along with its threads unless another chat still
+	 * has them (what that takes with it: `Threads.remove`).
 	 */
 	remove(id: Uuid): void {
 		this.remove_many([id]);
@@ -186,9 +187,6 @@ export class Chats extends Cell<typeof ChatsJson> {
 		this.app.ui.pending_element_to_focus_key = chat_id;
 	}
 
-	/**
-	 * Toggles the visibility of sort controls in the chats list.
-	 */
 	toggle_sort_controls(value = !this.show_sort_controls): void {
 		this.show_sort_controls = value;
 	}
@@ -201,10 +199,8 @@ export class Chats extends Cell<typeof ChatsJson> {
  * Gets the base name to number a duplicate from, so duplicating `my chat 2`
  * yields `my chat 3` rather than `my chat 2 2`. The numeric suffix is only
  * stripped when the base name is itself an existing chat, so names that merely
- * end in a number (like `gpt 4`) are kept whole.
+ * end in a number (like `gpt 4`) are kept whole. An empty name gives `new chat`.
  *
- * @param name - the name of the chat being duplicated
- * @param existing_names - the names of existing chats
  * @returns the base name for `get_unique_name`
  */
 export const to_duplicate_base_name = (

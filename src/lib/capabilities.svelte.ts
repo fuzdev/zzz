@@ -14,37 +14,37 @@ import type { ProviderName } from './provider_types.ts';
 
 // TODO extract reusable stuff to make this generic
 
-/** Maximum number of ping records to keep. */
 export const PING_HISTORY_MAX = 6;
 
 export const CapabilitiesJson = cell_json_schema({}, 'Capabilities');
 export type CapabilitiesJson = Infer<typeof CapabilitiesJson>;
 export type CapabilitiesJsonInput = InferInput<typeof CapabilitiesJson>;
 
-/**
- * Generic interface for a capability with standardized status tracking.
- */
+/** One capability's state. Read `status` for whether it's available, not `data`. */
 export interface Capability<T> {
-	/** The capability name. */
 	name: string;
-	/** The capability's status: undefined=not initialized, null=checking, otherwise available or not. */
+	/** Details of the capability, `null` or `undefined` when there are none. */
 	data: T;
-	/** Async status tracking the connection/check state. */
+	/** `success` when available, `failure` when not, `pending` while checking or connecting. */
 	status: AsyncStatus;
 	// TODO maybe rename to `request_id` as it's used elsewhere?
-	/** Message id of the last request for this capability's info, if any. */
+	/** The id of the last ping, on `backend`. Always `null` on the others. */
 	message_id: JsonrpcRequestId | null;
-	/** Error message if any. */
 	error_message: string | null;
-	/** Timestamp when the capability was last checked. */
+	/**
+	 * Epoch milliseconds: the last check of the backend or a provider, the
+	 * websocket's last connect, or when the filesystem's state was last derived.
+	 */
 	updated: number | null;
 }
 
 export interface PingData {
 	ping_id: JsonrpcRequestId;
+	/** Whether the ping settled, by a reply or a failure. */
 	completed: boolean;
 	sent_time: number;
 	received_time: number | null;
+	/** In milliseconds, `null` while the ping is pending or when it failed. */
 	round_trip_time: number | null;
 }
 
@@ -72,9 +72,8 @@ export interface FilesystemCapabilityData {
 }
 
 /**
- * A class that encapsulates system capabilities detection and management.
- * This is NOT generic or extensible - it contains hardcoded logic for
- * all capabilities the system supports.
+ * What the app can reach: the backend, its websocket and filesystem, and each
+ * AI provider.
  */
 export class Capabilities extends Cell<typeof CapabilitiesJson> {
 	backend: Capability<ServerCapabilityData | null | undefined> = $state.raw({
@@ -87,15 +86,13 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 	});
 
 	/**
-	 * WebSocket capability that derives its state from the socket.
+	 * The websocket capability, derived from `app.socket`. Its `data` is
+	 * `undefined` while the status is `initial`.
 	 */
 	readonly websocket: Capability<WebsocketCapabilityData | null | undefined> = $derived.by(() => {
-		// Map socket status to capability status, but consider connection state
 		const { socket } = this.app;
 		const { status } = socket;
 
-		// Socket is available if we're connected,
-		// otherwise it's not available but we have data about its state
 		const data =
 			status === 'initial'
 				? undefined
@@ -107,7 +104,7 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 						last_send_time: socket.last_send_time,
 						last_receive_time: socket.last_receive_time,
 						connection_duration: socket.connection_duration,
-						pending_pings: this.pending_ping_count // Update to use new count
+						pending_pings: this.pending_ping_count
 					};
 
 		return {
@@ -121,8 +118,9 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 	});
 
 	/**
-	 * The filesystem capability derives its state from the backend, `zzz_dir`,
-	 * and the session load that sets `zzz_dir`.
+	 * The filesystem capability. It's a `failure` while `app.session_status` is
+	 * `failure`, otherwise mirrors the backend's status until that is `success`, and
+	 * then depends on `app.zzz_dir`. Its `data` is `undefined` unless the status is `success`.
 	 */
 	readonly filesystem: Capability<FilesystemCapabilityData | null | undefined> = $derived.by(() => {
 		const { zzz_dir, scoped_dirs, session_status, session_error } = this.app;
@@ -159,33 +157,24 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 		};
 	});
 
-	/**
-	 * Per-provider availability capabilities, keyed by `ProviderName`.
-	 * Each derives its state from `provider_status`; see `ProviderCapability`.
-	 */
 	readonly providers: Record<ProviderName, ProviderCapability>;
 
-	/**
-	 * Store pings - both pending and completed.
-	 */
+	/** Pending and settled pings, newest first, at most `PING_HISTORY_MAX`. */
 	pings: Array<PingData> = $state([]);
 
 	/**
-	 * Most recent completed ping round trip time in milliseconds.
+	 * The round trip in milliseconds of the newest ping that has settled, `null`
+	 * when that ping failed or none has settled.
 	 */
 	readonly latest_ping_time: number | null = $derived(
 		this.pings.find((p) => p.completed)?.round_trip_time ?? null
 	);
 
-	/**
-	 * Number of pending pings.
-	 */
 	readonly pending_ping_count: number = $derived(this.pings.filter((p) => !p.completed).length);
 
 	/**
-	 * Convenience accessor for backend availability.
-	 * `undefined` means uninitialized, `null` means loading/checking.
-	 * boolean indicates if available.
+	 * Whether the backend is available, `undefined` before the first check and
+	 * `null` while checking. Pinging an available backend again keeps it `true`.
 	 */
 	readonly backend_available: boolean | null | undefined = $derived(
 		this.backend.data === undefined
@@ -196,9 +185,8 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 	);
 
 	/**
-	 * Convenience accessor for filesystem availability.
-	 * `undefined` means uninitialized, `null` means loading/checking.
-	 * boolean indicates if filesystem is available.
+	 * Whether the filesystem is available, `undefined` while the status of
+	 * `filesystem` is `initial` and `null` while it's `pending`.
 	 */
 	readonly filesystem_available: boolean | null | undefined = $derived(
 		this.filesystem.status === 'initial'
@@ -218,10 +206,7 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 		this.init();
 	}
 
-	/**
-	 * Check backend availability only if it hasn't been checked before.
-	 * (when status is 'initial')
-	 */
+	/** Checks the backend, only if its status is still `initial`. */
 	async init_backend_check(): Promise<void> {
 		if (this.backend.status !== 'initial') {
 			return;
@@ -229,16 +214,13 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 		await this.check_backend();
 	}
 
-	/**
-	 * Check backend availability with a ping.
-	 */
+	/** Pings the backend, updating `backend`. */
 	async check_backend(): Promise<void> {
 		await this.app.api.ping();
 	}
 
 	// TODO refactor maybe to a `Pings` class
 	handle_ping_sent(request_id: JsonrpcRequestId): void {
-		// Create a new pending ping
 		const new_ping: PingData = {
 			ping_id: request_id,
 			completed: false,
@@ -247,7 +229,6 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 			round_trip_time: null
 		};
 
-		// Add the new ping to the start of the array
 		this.pings = [new_ping, ...this.pings.slice(0, PING_HISTORY_MAX - 1)];
 
 		// TODO @many maybe refactor to middleware or more sophisticated hooks? is spread across 3 methods called from 2 mutations
@@ -270,7 +251,6 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 	// TODO @many refactor mutations
 	handle_ping_received(ping_id: JsonrpcRequestId): void {
 		const ping = this.pings.find((p) => p.ping_id === ping_id);
-		// If we can't find the ping, we can safely ignore it
 		if (!ping) {
 			return;
 		}
@@ -304,7 +284,7 @@ export class Capabilities extends Cell<typeof CapabilitiesJson> {
 		if (ping) {
 			ping.completed = true;
 			ping.received_time = Date.now();
-			ping.round_trip_time = null; // null indicates failure
+			ping.round_trip_time = null;
 		}
 
 		// TODO @many maybe refactor to middleware or more sophisticated hooks? is spread across 3 methods called from 2 mutations

@@ -9,7 +9,7 @@ import { wait } from '@fuzdev/fuz_util/async.ts';
 
 import { append_file_bytes, create_file_bytes, type FileBytesFetch } from './file_bytes.ts';
 
-/** Waits between attempts of one chunk; a chunk fails once these run out. */
+/** Waits between attempts of one chunk, in milliseconds. A chunk fails once these run out. */
 export const CHUNK_UPLOAD_RETRY_DELAYS: ReadonlyArray<number> = [500, 1000, 2000, 4000];
 
 export interface ChunkUploadOptions {
@@ -22,21 +22,29 @@ export interface ChunkUploadOptions {
 	on_progress?: (uploaded_bytes: number) => void;
 	/** Called once, when a chunk fails for good. Nothing is uploaded after. */
 	on_error?: (message: string) => void;
-	/** Waits between attempts of one chunk (default `CHUNK_UPLOAD_RETRY_DELAYS`). */
+	/**
+	 * Waits between attempts of one chunk, in milliseconds.
+	 *
+	 * @default CHUNK_UPLOAD_RETRY_DELAYS
+	 */
 	retry_delays?: ReadonlyArray<number>;
-	/** Waits `ms` (default `wait`). */
+	/**
+	 * Waits `ms`.
+	 *
+	 * @default wait
+	 */
 	sleep?: (ms: number) => Promise<unknown>;
 }
 
 /**
- * One file's upload. `create` makes the file, `enqueue` appends each chunk
- * after the ones before it, and `flush` waits for everything queued.
+ * One file's upload: `create` it, `enqueue` each chunk, then `flush`.
  *
  * Each chunk is appended at the offset the upload expects, so one can never
  * land twice or out of order. A request that gets no answer or a server error
- * is retried; when the retry finds the file already grew by exactly this
- * chunk, the earlier attempt landed and the chunk is done. Any other refusal
- * — the file changed underneath, the session ended — fails the upload.
+ * is retried. A refusal that says the file already grew by exactly this chunk
+ * counts as landed, which is how a retry learns that only the earlier reply was
+ * lost. Any other refusal — the file changed underneath, the session ended —
+ * fails the upload.
  */
 export class ChunkUpload {
 	readonly path: string;
@@ -56,7 +64,8 @@ export class ChunkUpload {
 	}
 
 	/**
-	 * Creates the file, empty. Call it once, before any `enqueue`.
+	 * Creates the file, empty. Call it once, before any `enqueue`. Unlike a chunk,
+	 * it isn't retried.
 	 *
 	 * @throws Error when the file can't be created — `already exists` for a taken path
 	 */

@@ -21,8 +21,9 @@ export const PUBLIC_ROUTE_PATHS = ['/about'] as const;
  * ignored: a static server without clean URLs serves the prerendered
  * `about.html` at `/about.html`, and SvelteKit hydrates it as `/about`.
  *
- * @param pathname - the URL pathname, e.g. `page.url.pathname`
- * @param public_paths - the public route paths (resolved against the base path)
+ * @param pathname - with the base path, as in `page.url.pathname`
+ * @param public_paths - the public route paths, already resolved against the base
+ * path, which the default isn't
  */
 export const is_public_route = (
 	pathname: string,
@@ -44,7 +45,7 @@ export const is_public_route = (
 export type AuthGateState = 'checking' | 'daemon_unreachable' | 'bootstrap' | 'login';
 
 export interface AuthGateInput {
-	/** Whether the first session check has settled — later checks don't show `checking`. */
+	/** Whether the first session check has settled. It stays `true` during later ones. */
 	session_checked: boolean;
 	/** Whether the backend probe has settled. */
 	backend_checked: boolean;
@@ -57,9 +58,9 @@ export interface AuthGateInput {
 }
 
 /**
- * Derive the gate's state. Only the *first* session check shows `checking`:
- * a login or bootstrap in flight keeps its form mounted, so a failure leaves
- * the fields as typed.
+ * Derives the gate's state. A session check after the first doesn't show
+ * `checking`: a login or bootstrap in flight keeps its form mounted, so a
+ * failure leaves the fields as typed.
  */
 export const to_auth_gate_state = (input: AuthGateInput): AuthGateState => {
 	if (!input.session_checked || !input.backend_checked || input.verified) return 'checking';

@@ -7,9 +7,6 @@ import type { Cell } from './cell.svelte.ts';
 import type { Frontend } from './frontend.svelte.ts';
 import type { CellRegistryMap } from './cell_classes.ts';
 
-/**
- * Error thrown when attempting to instantiate an unregistered class.
- */
 export class ClassNotRegisteredError extends Error {
 	readonly class_name: string;
 	readonly available_classes: Array<string>;
@@ -23,11 +20,10 @@ export class ClassNotRegisteredError extends Error {
 	}
 }
 
+// TODO doesn't justify its weight yet - the goal is instantiating every cell from JSON, for a fully snapshottable UI
 /**
- * Registry for managing cell classes and their instances.
- * The goal is to allow dynamic instantiation of all cells from serializable JSON.
- * `CellRegistry` does not currently justify its weight/complexity and may be removed in the future,
- * but I want to continue exploring the ideas behind it until we get fully snapshottable UI.
+ * The app's cell classes by name, to instantiate a cell from JSON, and its
+ * cells by `id`.
  */
 export class CellRegistry {
 	readonly app: Frontend;
@@ -39,10 +35,11 @@ export class CellRegistry {
 		return Array.from(this.#constructors.keys());
 	}
 
-	// TODO maybe make this a reactive SvelteMap? or delete this feature completely?
-	// currently not using except it logs some errors on mistakes, but I think there's a lot of potential,
-	// the idea being total knowledge of the full cell graph in memory,
-	// and we could potentially make the collection itself reactive
+	// TODO maybe make this a reactive SvelteMap?
+	/**
+	 * Cells by the `id` each had when it registered. Of two with the same `id`, the
+	 * later one is kept. Not reactive.
+	 */
 	readonly all: Map<Uuid, Cell> = new Map();
 
 	constructor(app: Frontend) {
@@ -50,9 +47,9 @@ export class CellRegistry {
 	}
 
 	/**
-	 * Register a cell class with the registry under `class_name` — the name
-	 * schemas refer to it by (their `cell_class_name` meta). It's explicit, not
-	 * `constructor.name`, which a minified build mangles.
+	 * Registers a cell class under `class_name`, the name schemas refer to it by
+	 * (their `cell_class_name` meta). It replaces a class already registered under
+	 * that name, logging an error in development.
 	 */
 	register(class_name: string, constructor: ClassConstructor<Cell>): void {
 		if (DEV && this.#constructors.has(class_name)) {
@@ -61,9 +58,7 @@ export class CellRegistry {
 		this.#constructors.set(class_name, constructor);
 	}
 
-	/**
-	 * Unregister a cell class from the registry.
-	 */
+	/** @returns whether the class was registered */
 	unregister(class_name: string): boolean {
 		if (DEV && !this.#constructors.has(class_name)) {
 			console.error(`Cannot unregister "${class_name}": class not found in registry`);
@@ -72,8 +67,10 @@ export class CellRegistry {
 	}
 
 	/**
-	 * Attempt to instantiate a class, returning null if not found.
-	 * Logs an error in development if the class isn't registered.
+	 * Creates a cell of the class registered as `class_name`, or returns `null` when
+	 * there is none, logging an error in development.
+	 *
+	 * @throws SchemaError when `json` doesn't match the class's schema
 	 */
 	maybe_instantiate<K extends keyof CellRegistryMap>(
 		class_name: K,
@@ -90,15 +87,13 @@ export class CellRegistry {
 			return null;
 		}
 
-		// Create a new instance with the provided options and cast to the specific type
 		return new constructor({ ...options, app: this.app, json }) as CellRegistryMap[K];
 	}
 
 	/**
 	 * Create an instance of a registered cell class by name.
-	 * Throws if the class isn't found.
 	 *
-	 * Type is automatically inferred from class name literals.
+	 * @throws ClassNotRegisteredError when no class is registered as `class_name`
 	 */
 	instantiate<K extends keyof CellRegistryMap>(
 		class_name: K,
@@ -110,7 +105,6 @@ export class CellRegistry {
 			throw new ClassNotRegisteredError(class_name, this.class_names);
 		}
 
-		// Create a new instance with the provided options and cast to the specific type
 		return new constructor({ ...options, app: this.app, json }) as CellRegistryMap[K];
 	}
 

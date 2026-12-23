@@ -58,9 +58,7 @@ const AUTONAME_PERMANENT_ERROR_CODES: ReadonlySet<number> = new Set([
  */
 const AUTONAME_PERMANENT_HTTP_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404]);
 
-/**
- * Whether a failed naming request can't succeed on retry.
- */
+/** Whether a failed naming request can't succeed on retry. */
 const is_permanent_autoname_error = (error: { code: number; data?: unknown }): boolean => {
 	if (AUTONAME_PERMANENT_ERROR_CODES.has(error.code)) return true;
 	const status = to_provider_http_status(error.data);
@@ -71,8 +69,8 @@ export const ChatJson = cell_json_schema(
 	{
 		name: with_default(string, ''),
 		/**
-		 * Whether auto-naming may still set `name` — true while it's a default
-		 * name, cleared once auto-naming succeeds or the user renames the chat.
+		 * Whether auto-naming may still replace `name`. Cleared once auto-naming
+		 * succeeds or the user renames the chat.
 		 */
 		autoname: with_default(boolean, true),
 		thread_ids: with_default_fn(array(Uuid), () => []),
@@ -115,10 +113,7 @@ export class Chat extends Cell<typeof ChatJson> {
 
 	readonly enabled_threads = $derived(this.threads.filter((t) => t.enabled)); // TODO indexed collection, also disabled variant?
 
-	/**
-	 * Enabled threads that can send now (see `Thread.can_send`: no send in
-	 * flight, a known model, an available provider) — the ones `send_to_all` sends to.
-	 */
+	/** Enabled threads that can send now (`Thread.can_send`), the ones `send_to_all` sends to. */
 	readonly sendable_threads: Array<Thread> = $derived(
 		this.enabled_threads.filter((t) => t.can_send)
 	);
@@ -139,18 +134,20 @@ export class Chat extends Cell<typeof ChatJson> {
 
 	// TODO refactor
 	/**
-	 * Auto-naming progress: `initial` while it may still run, `failure` once it
-	 * gives up (see `init_name_error`), `success` once it named the chat.
+	 * Auto-naming progress: `pending` while the naming model is asked, `success`
+	 * once it gave a name, `failure` once auto-naming gives up (see
+	 * `init_name_error`), otherwise `initial`. With `autoname` off, naming doesn't
+	 * run from `initial` either.
 	 */
 	init_name_status: AsyncStatus = $state.raw('initial');
 	/** Failed auto-naming attempts so far. */
 	init_name_attempts: number = $state.raw(0);
-	/** The last auto-naming failure, shown as a hint on the chat name. */
 	init_name_error: string | null = $state.raw(null);
 
 	/** Counts user sends — one `send_to_all` is one send across its threads. */
 	#send_count = 0;
-	/** The send that last triggered auto-naming, so each send triggers it at most once. */
+	// TODO holds only the last one, so when sends overlap, one can trigger it twice
+	/** The send that last triggered auto-naming, whose other replies then don't. */
 	#init_name_send: number | null = null;
 
 	constructor(options: ChatOptions) {
@@ -158,6 +155,10 @@ export class Chat extends Cell<typeof ChatJson> {
 		this.init();
 	}
 
+	/**
+	 * Adds a new thread for `model`, selected when `select` is set, or when it's
+	 * the chat's only thread and none is selected.
+	 */
 	add_thread(model: Model, select?: boolean): void {
 		const thread = new Thread({ app: this.app, json: { model_name: model.name } });
 		this.app.threads.add_thread(thread);
@@ -230,7 +231,8 @@ export class Chat extends Cell<typeof ChatJson> {
 	/**
 	 * Sends `content` to every thread in `sendable_threads`.
 	 *
-	 * @returns the number of threads a message was sent to
+	 * @returns the number of threads `content` was added to, whether or not they
+	 * got a reply
 	 */
 	async send_to_all(content: string): Promise<number> {
 		const send = ++this.#send_count;
@@ -242,19 +244,21 @@ export class Chat extends Cell<typeof ChatJson> {
 	}
 
 	/**
-	 * Sends `content` to one thread, and auto-names the chat from the first
-	 * successful exchange.
+	 * Sends `content` to one thread, and may then auto-name the chat from the
+	 * exchange (`init_name_from_turns`).
 	 *
-	 * @returns the assistant turn, or `null` if the send was skipped
+	 * @returns the assistant turn, with `error_message` set when the send failed, or
+	 * `null` when it was skipped: the thread doesn't exist or is already sending, or
+	 * its model is unknown or its provider unavailable
 	 */
 	send_to_thread(thread_id: Uuid, content: string): Promise<Turn | null> {
 		return this.#send_to_thread(thread_id, content, ++this.#send_count);
 	}
 
 	/**
-	 * Sends to one thread as part of user send `send`. Only the first successful
-	 * reply of a send triggers auto-naming, so a multi-thread send makes at most
-	 * one naming attempt and a failure is retried on a later send.
+	 * Sends to one thread as part of user send `send`. The first successful reply
+	 * that the naming model may receive triggers auto-naming, and the send's other
+	 * replies don't, unless sends overlap (see `#init_name_send`).
 	 */
 	async #send_to_thread(thread_id: Uuid, content: string, send: number): Promise<Turn | null> {
 		const thread = this.app.threads.items.by_id.get(thread_id);
@@ -306,14 +310,18 @@ export class Chat extends Cell<typeof ChatJson> {
 
 	// TODO needs to be reworked (maybe accept an array of messages?)
 	/**
-	 * Uses an LLM to name the chat based on the user input and AI response.
-	 * Only runs while `autoname` is set, so it never replaces a name the user
-	 * chose, and only when the naming model's provider is `provider_name`, the
-	 * one the exchange went to, unless `Chats.autoname_across_providers` opts in
-	 * to crossing providers. A failure is retried on a later send, up to
-	 * `CHAT_AUTONAME_ATTEMPTS_MAX` attempts, except one that can't change on
-	 * retry (e.g. an unknown model or an auth error), which ends it at once;
-	 * the last failure is kept in `init_name_error`.
+	 * Asks the naming model (`app.bots.namerbot`) to name the chat from the user
+	 * input and AI response. Does nothing when `autoname` is off, so it never
+	 * replaces a name the user chose, or when `init_name_status` isn't `initial`.
+	 *
+	 * It's skipped, to run on a later send, while the naming model is unknown or
+	 * its provider is unavailable. It's skipped too when that provider isn't
+	 * `provider_name`, unless `Chats.autoname_across_providers` opts in to
+	 * crossing providers.
+	 *
+	 * A failure is retried on a later send, up to `CHAT_AUTONAME_ATTEMPTS_MAX`
+	 * attempts, except one that can't change on retry (e.g. a model the provider
+	 * doesn't know, or an auth error), which ends it at once.
 	 *
 	 * @param provider_name - the provider the exchange was sent to
 	 */
@@ -432,9 +440,6 @@ export class Chat extends Cell<typeof ChatJson> {
 		this.selected_thread_id = thread_id;
 	}
 
-	/**
-	 * Reorder threads by moving from one index to another.
-	 */
 	reorder_threads(from_index: number, to_index: number): void {
 		reorder_list(this.thread_ids, from_index, to_index);
 	}

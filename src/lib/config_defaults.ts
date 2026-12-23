@@ -62,9 +62,6 @@ export const models_default: Array<InferInput<typeof ModelJson>> = [
 	{ name: 'gemini-2.5-flash-lite', provider_name: 'gemini', tags: ['cheap', 'cheaper'] }
 ];
 
-/**
- * Default chat templates available in the application
- */
 export const chat_template_defaults: Array<ChatTemplate> = [
 	{
 		id: create_uuid(),

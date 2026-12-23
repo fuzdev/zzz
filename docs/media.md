@@ -47,9 +47,10 @@ Recorder.stop()                                                        status: s
 local time it started, like `2026-01-31_09-05-07.webm` — in the directory
 `start` is given, and grows in place as chunks arrive — the filer sees it
 grow, broadcasting a `change` with the new size on each chunk. Nothing is
-buffered for the length of the recording: a crashed tab loses at most the
-last chunk (`chunk_duration`, a few seconds), and the file left behind
-still plays.
+buffered for the length of the recording: a crashed tab loses only what
+isn't uploaded yet, which is the audio not handed over (up to
+`chunk_duration`, a few seconds) and any chunk still queued, and the file
+left behind still plays.
 
 **Chunks land exactly once, in order.** `ChunkUpload` (`chunk_upload.ts`)
 sends one chunk at a time, each as an append at the offset it expects
@@ -204,7 +205,7 @@ cells — a file's tab and the jobs page show the same things raw.
 
 - **One recording at a time, per tab**
 - **A recording cut off isn't finalized** — a crashed or closed tab loses
-  at most the last chunk and leaves a file that still plays but has no
+  what isn't uploaded yet and leaves a file that still plays but has no
   duration, until `media_finalize` is run on it (the audio view's finalize
   button)
 - **Without the tools** — without `ffmpeg`, recording still saves the

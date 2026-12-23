@@ -34,12 +34,12 @@ on every request.
 
 ### Chat Auto-Naming
 
-After a chat's first successful reply, `Chat.init_name_from_turns` asks the
+After a successful reply, `Chat.init_name_from_turns` asks the
 `namerbot` model for a title. It only runs while the chat's `autoname` flag is
 set — true for a chat created with a default name, cleared once auto-naming
 succeeds or the user renames the chat (`Chat.rename`), and inherited by a
 duplicate — so it never replaces a name the user chose. A failed attempt is
-retried on a later send — at most one attempt per send, even across a
+retried on a later send — normally one attempt per send, even across a
 multi-thread send — up to `CHAT_AUTONAME_ATTEMPTS_MAX` (3) attempts, except a
 failure that can't change on retry, which ends it at once: a JSON-RPC
 `invalid_params`, `not_found`, `unauthenticated`, `forbidden`, …, or a provider

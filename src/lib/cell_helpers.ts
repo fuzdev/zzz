@@ -5,26 +5,25 @@ import {
 	unwrap_schema
 } from '@fuzdev/fuz_schema/introspect.ts';
 
-/** Sentinel value to indicate a parser has completely handled a property. */
+/** What a decoder returns when it took in the value itself, so `Cell` assigns nothing. */
 export const HANDLED = Symbol('HANDLED_BY_PARSER');
 
-// Constants for date formatting
 export const FILE_SHORT_DATE_FORMAT = 'MMM d, p';
 export const FILE_DATETIME_FORMAT = 'MMM d, yyyy h:mm:ss a';
 export const FILE_TIME_FORMAT = 'HH:mm:ss';
 
-/**
- * Schema class information extracted from a schema.
- */
+/** How `Cell` decodes a field, read from the field's schema. */
 export interface SchemaClassInfo {
 	/** The `kind` of the schema under its wrappers. */
 	kind: SchemaKind;
 	is_array: boolean;
+	/** The cell class a value instantiates. Never set for an array. */
 	class_name?: string;
+	/** The cell class each element of an array instantiates. */
 	element_class?: string;
 }
 
-// A type helper that makes it easier to define value parsers with correct input types
+/** `CellValueDecoder` without `HANDLED`. */
 export type ValueParser<
 	TSchema extends AnySchema,
 	TKey extends keyof Infer<TSchema> = keyof Infer<TSchema>
@@ -33,9 +32,8 @@ export type ValueParser<
 };
 
 /**
- * Type helper for decoders that includes base schema properties.
- * Use this instead of `ValueParser` when creating decoders for cells
- * to properly type the base properties.
+ * Decoders for a cell's fields, by key. Each returns the value to assign,
+ * `undefined` for the default decoding, or `HANDLED`.
  */
 export type CellValueDecoder<
 	TSchema extends AnySchema,
@@ -52,7 +50,6 @@ export type CellValueDecoder<
  *
  * @param clear - empties the collection, disposing the items it owns
  * @param add - creates and adds the item for one element's JSON
- * @returns a decoder for `Cell.decoders`
  */
 export const create_collection_decoder =
 	// `any`, not a `TJson` generic — an unannotated `(json) => ...` gives `TJson`
@@ -69,8 +66,7 @@ export const create_collection_decoder =
 		};
 
 /**
- * Get schema class information from a schema.
- * This helps determine how to decode values based on their schema definition.
+ * Reads how to decode a field from its schema, `null` only without a schema.
  *
  * An array under the field's wrappers (`optional`, `nullable`, the defaults,
  * a `pipe`'s first schema, `lazy`) reports the `cell_class_name` of its
@@ -114,10 +110,7 @@ export interface CellSchemaIntrospection {
 
 const cell_schema_introspections: WeakMap<AnySchema, CellSchemaIntrospection> = new WeakMap();
 
-/**
- * Gets the `CellSchemaIntrospection` of `schema`, computed once per schema
- * object — a schema is immutable, so every cell built from it shares the result.
- */
+/** Gets the `CellSchemaIntrospection` of `schema`, computed once per schema object. */
 export const get_cell_schema_introspection = (schema: AnySchema): CellSchemaIntrospection => {
 	let introspection = cell_schema_introspections.get(schema);
 	if (!introspection) {

@@ -17,23 +17,15 @@ declare module '@fuzdev/fuz_schema/meta.ts' {
 	}
 }
 
-/**
- * Get keys from a schema's output.
- */
 export type SchemaKeys<T extends AnySchema> = keyof Infer<T> & string;
 
-/**
- * Get value type for a specific key in a schema's output.
- */
 export type SchemaValue<T extends AnySchema, K extends SchemaKeys<T>> = Infer<T>[K];
 
-/**
- * Base schema that defines common properties for all cells.
- */
+/** Base schema that defines common properties for all cells. */
 export const CellJson = object({
 	id: UuidWithDefault,
 	created: DatetimeNow,
-	/** Required and initially equal to `created`. */
+	/** Defaults to now here, and to `created` in `Cell.set_json`. */
 	updated: DatetimeNow
 });
 export type CellJson = Infer<typeof CellJson>;
@@ -46,12 +38,10 @@ export type CellJsonInput = InferInput<typeof CellJson>;
 export type CellJsonEntries<T extends SchemaEntries> = Omit<typeof CellJson.def, keyof T> & T;
 
 /**
- * Creates a cell's schema: `CellJson`'s entries then `entries` (a later key
- * overrides an earlier one in its position), as an `object`, with
- * `cell_class_name` metadata naming the registered class it instantiates.
+ * Creates a cell's schema: an `object` of `CellJson`'s entries and `entries`
+ * (`CellJsonEntries`), with `cell_class_name` metadata.
  *
- * @param entries - the cell's own entries
- * @param cell_class_name - the registered `Cell` class name, its key in `cell_classes.ts`
+ * @param cell_class_name - the class a value instantiates, by its key in `cell_classes.ts`
  */
 export const cell_json_schema = <T extends SchemaEntries>(
 	entries: T,

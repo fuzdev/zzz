@@ -75,7 +75,8 @@ export const create_audio_capture_deps = (): AudioCaptureDeps => ({
 /**
  * A `LevelMeter` over Web Audio: an `AnalyserNode` on the stream, read as the
  * peak of its latest samples. It only listens — nothing is routed to the
- * speakers. `null` where there's no `AudioContext`.
+ * speakers. `null` where there's no `AudioContext`, or when the stream can't be
+ * metered.
  */
 export function create_level_meter(stream: MediaStream): LevelMeter | null {
 	if (typeof AudioContext === 'undefined') return null;
@@ -121,8 +122,9 @@ export interface AudioCaptureSink {
 
 export interface AudioCaptureStartOptions<TSink extends AudioCaptureSink = AudioCaptureSink> {
 	/**
-	 * How often the browser hands over a chunk, in milliseconds — the most a
-	 * sink can lose when the tab crashes.
+	 * How often the browser hands over a chunk, in milliseconds. A tab that
+	 * crashes loses the audio not handed over yet, and any chunk the sink hadn't
+	 * stored.
 	 */
 	chunk_duration: number;
 	/**
@@ -147,16 +149,17 @@ export interface AudioCaptureStartOptions<TSink extends AudioCaptureSink = Audio
 export type AudioCaptureStopResult = Result<object, { message: string }>;
 
 export interface AudioCaptureOptions {
-	/** The browser to capture with (default `create_audio_capture_deps()`). */
+	/**
+	 * The browser to capture with.
+	 *
+	 * @default create_audio_capture_deps()
+	 */
 	deps?: AudioCaptureDeps;
 }
 
 /**
  * Captures the microphone with `MediaRecorder`, handing each chunk to a sink
  * as it's recorded, with pause and resume, the duration so far, and a level.
- *
- * Capture starts only in `start`, and only during a user gesture. `active` is
- * true the whole time the microphone may be open, for an indicator.
  */
 export class AudioCapture {
 	deps: AudioCaptureDeps;
@@ -166,7 +169,7 @@ export class AudioCapture {
 	/**
 	 * How long the current capture is so far, in milliseconds, not counting
 	 * paused time. Updates every `AUDIO_CAPTURE_TICK_INTERVAL` while recording,
-	 * and keeps its last value once the capture ends.
+	 * and keeps its last value until the next capture starts recording.
 	 */
 	duration: number = $state.raw(0);
 
@@ -183,7 +186,7 @@ export class AudioCapture {
 	#stream: MediaStream | null = null;
 	#media_recorder: MediaRecorder | null = null;
 	#sink: AudioCaptureSink | null = null;
-	/** Bumped whenever a capture ends, so a `start` or `stop` still awaiting notices. */
+	/** Bumped when a capture starts or ends, so a `start` or `stop` still awaiting notices. */
 	#generation = 0;
 	#duration_before_segment = 0;
 	#segment_started: number | null = null;
@@ -199,12 +202,15 @@ export class AudioCapture {
 	 * Opens the microphone and the sink, and starts recording. Must be called
 	 * from a user gesture (a click handler).
 	 *
-	 * @returns the opened sink once recording, or `null` when the capture was
-	 * stopped or disposed before it got there
-	 * @throws Error when one is already under way (leaving it untouched), or
-	 * when there's no user gesture, the browser can't record, the microphone
-	 * can't be opened, or the sink can't be opened — each of those after
-	 * closing whatever the start opened
+	 * A start that doesn't get to recording closes the microphone, but never
+	 * closes a sink that opened.
+	 *
+	 * @returns the opened sink once recording, or `null` when `stop`, `dispose`, or
+	 * the sink's `fail` ended the capture first
+	 * @throws Error when a capture is already under way (leaving it untouched), there's
+	 * no user gesture, the browser can't record, or the microphone, the sink, or the
+	 * recorder can't be opened. A microphone or sink that fails to open still throws
+	 * after the capture was ended.
 	 */
 	async start<TSink extends AudioCaptureSink>(
 		options: AudioCaptureStartOptions<TSink>
@@ -289,7 +295,8 @@ export class AudioCapture {
 	 * microphone, and closes the sink. A capture still starting is abandoned.
 	 *
 	 * @returns how closing the sink went, or `null` when nothing was being
-	 * recorded, or the capture failed or was disposed while stopping
+	 * recorded, another `stop` was already under way, or the capture failed or
+	 * was disposed while stopping
 	 */
 	async stop(): Promise<AudioCaptureStopResult | null> {
 		if (this.status === 'starting') {
