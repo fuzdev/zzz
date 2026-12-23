@@ -1,6 +1,6 @@
 /**
- * Saving a file from a view or the `file_save` intent, pointing at the
- * conflict notice when the save is blocked.
+ * Saving a file from a view, pointing at the conflict notice when a conflict
+ * blocks the save.
  *
  * @module
  */
@@ -10,19 +10,23 @@ import { tick } from 'svelte';
 import type { DiskfileEditorState } from './diskfile_editor_state.svelte.ts';
 
 /**
- * Saves the file, pointing at the conflict notice when the save is blocked —
- * up front, or once the save's wait for the file's read
- * (`DiskfileEditorState.save_changes`) uncovers a change on disk. A conflict
- * found after the wait takes the focus only while the user hasn't moved on:
- * focus where it was when the save started (or on `<body>`), and nothing
- * typed since — so a keystroke made while the read waits is never taken
- * away from the editor.
+ * Saves the file, pointing at the conflict notice when a conflict blocks the
+ * save. The conflict may be there up front, or come up while saving: a change
+ * on disk that a read the save waits for brings in, or that the backend
+ * refuses to write over (`DiskfileEditorState.save_changes`).
  *
- * @param editor_state - the file's editing state, which saves
- * @param focus_conflict - moves the focus to the conflict notice, read when
- *   needed — after the wait, the one shown then; returns whether it asked
- *   (a view's notice, or a request one answers)
- * @returns whether the file saved
+ * Once the save was tried, a conflict takes the focus only if the focus is
+ * where it was when the save started, or on `<body>`, and the edited content
+ * is the same as then. Otherwise the user has likely moved on, and the focus
+ * stays.
+ *
+ * @param focus_conflict - moves the focus to the conflict notice, or asks for
+ *   it, and returns whether it did. After `false` for a conflict there up
+ *   front, the save is tried, and this is called again under that rule if the
+ *   conflict stands. The notice may render only during the save, so look it up
+ *   on each call.
+ * @returns what `DiskfileEditorState.save_changes` does, `false` for a save
+ *   blocked up front
  */
 export const save_from_view = async (
 	editor_state: DiskfileEditorState,

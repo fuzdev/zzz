@@ -96,11 +96,11 @@ The audio view (with its transcript beside it, § Transcription) is an
 and seeks with `Range` requests, so the file is never loaded into the app. A
 file's content being unloaded means its `content` can't show that it
 changed, so `Diskfile.mtime` — the disk node's modification time, kept
-current by every `filer_change` — keys the player: when the bytes change (a
-finalize, an external write) it remounts and loads them. While the recorder
-is writing a file, its view says so and shows no player. The view's finalize
-button runs `media_finalize` on the file — for a recording cut off before it
-was saved, which plays but has no duration.
+current by every `filer_change` — keys the player: when it moves (a
+finalize, an external write) the player remounts and loads the new bytes.
+While the recorder is writing a file, its view says so and shows no player.
+The view's finalize button runs `media_finalize` on the file — for a
+recording cut off before it was saved, which plays but has no duration.
 
 ## Jobs
 

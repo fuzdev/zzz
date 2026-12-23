@@ -54,8 +54,8 @@ export class DiskfileIndex {
 	readonly #directory_paths: SvelteSet<string> = new SvelteSet();
 
 	/**
-	 * The directories holding a file, each with a trailing `/` — changing only
-	 * as a directory gains its first file or loses its last.
+	 * The directories with a file under them at any depth, up to the file's root,
+	 * each with a trailing `/`. Reactive.
 	 */
 	readonly directory_paths: ReadonlySet<string> = this.#directory_paths;
 
@@ -90,13 +90,19 @@ export class DiskfileIndex {
 		return this.#records.size;
 	}
 
-	/** The file at `path`'s record. Subscribes a reactive reader to `path` alone. */
+	/**
+	 * The record of the file at `path`. Subscribes a reactive reader to `path`
+	 * alone — see `DiskfileIndex` for where that's safe.
+	 */
 	get(path: DiskfilePath): SerializableDisknode | undefined {
 		this.#watch(path);
 		return this.#records.get(path);
 	}
 
-	/** Whether the index holds the file at `path`. Subscribes a reactive reader to `path` alone. */
+	/**
+	 * Whether the index holds the file at `path`. Subscribes a reactive reader to
+	 * `path` alone — see `DiskfileIndex` for where that's safe.
+	 */
 	has(path: string): boolean {
 		this.#watch(path);
 		return this.#records.has(path as DiskfilePath);
@@ -199,9 +205,7 @@ export class DiskfileIndex {
 	 * subscription starts, which a `$derived` read outside any effect also
 	 * does — and nothing tears that one down: it leaves an entry per path
 	 * that stays for good, even once the derived is collected and the path
-	 * deleted, and writes to the path still notify it. So read `get` and
-	 * `has` per path only in component effects, or deriveds that live in
-	 * one; anything bulk or imperative reads the counters.
+	 * deleted, and writes to the path still notify it.
 	 */
 	#watch(path: string): void {
 		if (!$effect.tracking()) return;
@@ -245,18 +249,13 @@ export class DiskfileIndex {
 /**
  * Creates a numeric sorter over records from `index` (`Diskfiles.on_disk`
  * and `Diskfiles.listed`) by a field the index changes in place. Those
- * arrays track only `membership`, and their records' fields other than `id`
- * may be stale, so the sorter reads each record's live one (untracked, so
+ * arrays don't track such a change, so their records' fields other than `id`
+ * may be stale. The sorter reads each record's live one (untracked, so
  * no path is watched) and tracks `meta` itself (`Sorter.track`): a change
  * in place re-sorts under this sorter, and not under one that reads only
  * paths. A record the index doesn't hold (a file kept for a draft or a tab)
  * sorts by its own fields.
  *
- * @param index - the index the records come from
- * @param key - the sorter's key
- * @param label - the sorter's label
- * @param field - the record field to sort by
- * @param direction - the sort direction
  * @returns a sorter, unknown values last (`sort_by_numeric`)
  */
 export const sort_index_records_by_numeric = (

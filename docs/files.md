@@ -885,8 +885,8 @@ window's project alone (`Diskfiles.explorer_roots`); the list adds the
 files kept under no open root (below). The sort controls
 belong to the list, and "collapse all" to the tree — "expand all" while
 nothing is expanded, which reopens what the last collapse closed
-(`DiskfileTreeState.collapse_all` keeps it in the workspace), else every
-root a level.
+(`DiskfileTreeState.collapse_all` keeps it in the workspace), else opens
+every root.
 
 ### The list and the picker
 
@@ -932,7 +932,8 @@ switch to the list and back.
   one deleted meanwhile by another program lingers until then too).
 - **Nested roots** — a root nested in another shows under it as a folder
   holding the same files, once it holds any, and those files stay in the
-  outer root after the nested one closes — unless the outer root's walk
+  outer root after the nested one closes (a registry's root keeps only what
+  its top level and focused repos cover) — unless the outer root's walk
   never enters it (the app directory, whatever its name; what the root's
   rule skips — `to_unindexed_part`: a `.git` or other always-ignored name,
   a `.zzz-tmp-` staging name, and `node_modules` and the other fixed names,
@@ -969,8 +970,8 @@ creates a new file or folder inside it, opens a terminal there, expands every
 folder below it or collapses them, and copies its path, relative path, and name
 — a root only its path. Expanding skips the folders the rows never show, and
 past `EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT` files below (counted from the index's
-links, not walked) asks first: every file then shows, and each file change
-under it rederives them all — an unfocused repo isn't focused by it. A
+links, not walked) asks first: every file then shows, and each file added
+or removed rederives them all — an unfocused repo isn't focused by it. A
 compact row acts on its innermost folder. A registry's focused repo's menu
 also unfocuses it; an unfocused repo's lazy row has a "repo" menu instead —
 focus it, open a terminal there, copy its path, relative path, and name.
@@ -1001,18 +1002,19 @@ for another row) — after a switch to the list, once the tree is back. The
 box sits over the rows below — they keep one height for windowing — and lets
 clicks through. A `/` in the name creates the folders on the way. A new file
 opens in a permanent tab and is revealed in the tree, now or when its
-`filer_change` arrives, unless another input has opened meanwhile; a new
-folder is revealed and expanded. What the file index skips
-(`Diskfiles.to_unindexed`, by every holding root's rule: any part with an
-ignored name, such as a folder `node_modules` on the way under fixed names,
-or a `.zzz-tmp-` name; under a focused git root a path git ignores or a repo
-of its own) is created but never shows, so a note says why — the name it
-skips, the path git ignores, or the repo — kept in view at the top of the
-tree until it's dismissed, the next key in the tree, or the next create,
-rename, or repo focus or unfocus — not a click on a file or folder, which
-would shift the rows under a double click — and a file there isn't waited
-for. Any file this client creates
-(`Diskfiles.create_file_at`) is revealed the same way, an audio or
+`filer_change` arrives. It does neither if the tab selection has moved since
+the create began, and isn't revealed if another input is open for typing by
+then. A new folder is revealed and expanded, unless another input is open by
+then. What the file index skips (`Diskfiles.to_unindexed`, by every holding
+root's rule: any part with an ignored name, such as a folder `node_modules` on
+the way under fixed names, or a `.zzz-tmp-` name; under a focused git root a
+path git ignores or a repo of its own) is created but never shows, so, unless
+another input is open by then, a note says why — the name it skips, the path
+git ignores, or the repo — kept in view at the top of the tree until it's
+dismissed, the next key in the tree, or the next create, rename, or repo focus
+or unfocus — not a click on a file or folder, which would shift the rows under
+a double click — and a file there isn't waited for. Any file this client
+creates (`Diskfiles.create_file_at`) is revealed the same way, an audio or
 transcript view's "edit a copy" included.
 
 ### Renaming in the tree
@@ -1030,9 +1032,9 @@ folder (`parse_diskfile_rename_name`), and an empty name or the file's own
 daemon's refusal shows as an alert, the input kept — and, when no input
 shows it (its folder collapsed, it failed scrolled out or after the user
 moved to another row, the tree switched to the list), in the tree's note
-too, as for a create. The renamed file is revealed at its new name, the
-keyboard on it, unless another input has opened meanwhile — or, when the
-index skips the new name and nothing keeps it in the tree, a note says why.
+too, as for a create. Unless another input is open by then, the renamed
+file is revealed at its new name, the keyboard on it, or, when the index
+skips the new name and nothing keeps it in the tree, a note says why.
 
 ## Known limitations
 

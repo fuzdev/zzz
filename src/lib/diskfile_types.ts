@@ -27,9 +27,9 @@ import { PathWithTrailingSlash } from './path_schemas.ts';
  * What happened to a file the backend indexes:
  *
  * - `add` — it's newly indexed
- * - `change` — its contents, size, or timestamps moved — a `touch` or a
- *   rewrite of the same bytes included
- * - `delete` — it's gone
+ * - `change` — it may have changed: a write, a rewrite of the same bytes, a
+ *   `touch`, or a `chmod`, so its size and timestamps can be the same as before
+ * - `delete` — it's gone from disk, or the index now skips it
  *
  * A notification carries the file's metadata, never its contents, so the
  * frontend takes an `add` or `change` as a sign the file may have changed:
@@ -43,7 +43,10 @@ export type DiskfileChangeType = Infer<typeof DiskfileChangeType>;
 export const DiskfileExplorerMode = literals(['list', 'tree']);
 export type DiskfileExplorerMode = Infer<typeof DiskfileExplorerMode>;
 
-/** An absolute Unix-style file path. */
+/**
+ * An absolute Unix-style path, a file's or a directory's. Only the leading `/`
+ * is checked: it isn't normalized, so it may hold `..`.
+ */
 export const DiskfilePath = brand(
 	pipe(
 		string,
@@ -57,7 +60,10 @@ export const DiskfilePath = brand(
 );
 export type DiskfilePath = Infer<typeof DiskfilePath>;
 
-/** These always have a trailing slash. A `DiskfileDirectoryPath` is a `DiskfilePath`. */
+/**
+ * An absolute directory path with a trailing `/`, which parsing adds when it's
+ * missing — so `''` parses as `/`. A `DiskfileDirectoryPath` is a `DiskfilePath`.
+ */
 export const DiskfileDirectoryPath = brand(
 	pipe(PathWithTrailingSlash, DiskfilePath),
 	'DiskfileDirectoryPath'
@@ -85,17 +91,18 @@ export type DiskfileUnloadedReason = Infer<typeof DiskfileUnloadedReason>;
 export const WireSize = nullable(pipe(number, integer, min_value(0)));
 
 /**
- * A timestamp the backend sends, whole milliseconds since the epoch, `null`
- * when it can't say — the backend sends `null` for one before the epoch or
- * past 9999-12-31 (the last RFC 3339 year, which `Datetime` requires), so a
- * valid one always converts.
+ * A timestamp the backend sends, in whole milliseconds since the epoch. `null`
+ * when it can't say, or for a time before the epoch or past 9999-12-31, so any
+ * number it sends converts to a `Datetime`. The schema doesn't check that last
+ * bound.
  */
 export const WireTime = nullable(pipe(number, safe_integer, min_value(0)));
 
 // TODO hacky, uses the serializable form of the Gro `Disknode` (which uses maps)
 /**
  * A file the backend indexes — its metadata, never its contents, which the
- * frontend reads when it needs them (`diskfile_read`). `size` is the file's
+ * frontend reads when it needs them (`diskfile_read`). `id` is its path, and
+ * `source_dir` the directory whose filer reported it. `size` is the file's
  * size in bytes — `null` when the backend can't say (a deleted file's node).
  * `ctime` (the birth time) / `mtime` are whole milliseconds since the epoch,
  * `null` when the backend can't say.
@@ -140,7 +147,7 @@ export const is_snapshot_file = (v: unknown): v is SnapshotFile =>
 	is_wire_time(v[2]) &&
 	(v.length === 3 || is_wire_time(v[3]));
 
-/** The schema of a `SnapshotFile` — fuz_schema has no tuple, so it's a checked `unknown`. */
+// fuz_schema has no tuple, so it's a checked `unknown`
 export const SnapshotFile = pipe(
 	unknown,
 	message(check(is_snapshot_file), 'expected [rel, size, mtime, ctime?]')
@@ -156,8 +163,8 @@ export type SnapshotFileGroup = Infer<typeof SnapshotFileGroup>;
 /**
  * The files of a snapshot reply (`session_load`, `project_open`,
  * `repo_focus`, `repo_files`), one group per filer dir — the compact form of
- * an array of `SerializableDisknode`, which a large tree would make several
- * times larger. `decode_snapshot_files` turns it into one.
+ * an array of `SerializableDisknode`, which would repeat the dir twice for
+ * each file. `decode_snapshot_files` turns it into one.
  */
 export const SnapshotFiles = array(SnapshotFileGroup);
 export type SnapshotFiles = Infer<typeof SnapshotFiles>;
@@ -165,7 +172,7 @@ export type SnapshotFiles = Infer<typeof SnapshotFiles>;
 /**
  * Where a diskfile's content stands — see `Diskfile.content_status`:
  *
- * - `unrequested` — not loaded, and nothing asked for it yet
+ * - `unrequested` — not loaded: not asked for yet, or dropped since, as by a change on disk
  * - `loading` — a read is on its way
  * - `loaded` — `Diskfile.content` holds it
  * - `unloadable` — the read found no text to load (`Diskfile.unloaded_reason`)
@@ -196,8 +203,9 @@ export const DiskfileJson = cell_json_schema(
 		size: with_default(nullable(number), null),
 		/**
 		 * When the file was last modified on disk, in milliseconds since the
-		 * epoch — `null` when the backend couldn't say. It moves whenever the
-		 * file's bytes do, including for a file whose content isn't loaded.
+		 * epoch — `null` when the backend couldn't say. Known whether or not
+		 * `content` is loaded. The same `mtime` doesn't prove the same bytes: a
+		 * program can set it back (`touch -r`, `cp -p`).
 		 */
 		mtime: with_default(nullable(number), null)
 	},

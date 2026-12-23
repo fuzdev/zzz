@@ -22,8 +22,9 @@ import { to_file_tab_address } from './tab_address.ts';
 /**
  * The file tree as the explorer's tree mode shows it: the expanded folders,
  * the active row the keyboard moves, the inline create or rename in progress,
- * and the visible rows derived from them. Lives on `DiskfileExplorerState`, so the expanded
- * set outlives a switch to the list and back, and any remount of the tree.
+ * and the visible rows derived from them. The expanded folders, the collapsed roots, and the
+ * active row are kept on the window's `Workspace`, so they outlive a switch to the list and back,
+ * and each project has its own.
  *
  * The rows come from `DiskfileIndex.tree_index`, kept in step as files come and go,
  * and only expanded folders are walked: deriving the rows costs what they show,
@@ -33,13 +34,12 @@ import { to_file_tab_address } from './tab_address.ts';
  */
 
 /**
- * How many files below a folder make "expand all below" ask first. Expanding
- * shows every file below, and every file change under an expanded folder
- * rederives all the visible rows, so a burst of changes there — a build's
- * output — pays for the whole subtree each time. A judgment, not a
- * measurement: a couple thousand rows is past what a person scrolls through,
- * and a rederive of that many stays small beside the explorer's other
- * per-change passes.
+ * The most files below a folder that "expand all below" opens without asking
+ * first. Expanding shows every file below, and a file added to or removed from
+ * the index, under any folder, rederives all the visible rows. So a burst of
+ * them, such as a build's output, pays for the whole subtree each time. A
+ * judgment, not a measurement: a couple thousand rows is past what a person
+ * scrolls through.
  */
 export const EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT = 2000;
 
@@ -53,7 +53,10 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 export const compare_natural = (a: string, b: string): number =>
 	collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 
-/** A folder's children: folders (each with a trailing `/`), then files — each sorted by name. */
+/**
+ * A folder's children, by full path: folders (each with a trailing `/`), then
+ * files, each sorted by name.
+ */
 export interface DiskfileTreeChildren {
 	readonly dirs: ReadonlyArray<string>;
 	readonly files: ReadonlyArray<string>;
@@ -66,7 +69,6 @@ const EMPTY_CHILDREN: DiskfileTreeChildren = { dirs: [], files: [] };
  *
  * @param dir - the folder, with a trailing `/`
  * @param dirs - its child folders, each with a trailing `/`
- * @param files - its child files
  */
 export const sort_diskfile_tree_children = (
 	dir: string,
@@ -84,7 +86,7 @@ interface DiskfileTreeIndexEntry {
 	/** Child folders, each with how many of the files counted here pass through it. */
 	readonly dirs: Map<string, number>;
 	readonly files: Set<string>;
-	/** Cleared by any change to `dirs` or `files`. */
+	/** Cleared when a child folder or file is added or removed, not when a folder's count changes. */
 	sorted: DiskfileTreeChildren | null;
 }
 
@@ -92,18 +94,15 @@ interface DiskfileTreeIndexEntry {
  * Each folder's direct children, kept in step one file at a time — a file
  * adds itself to its parent and links each folder to the next one up, the
  * way `to_file_directories` lists them, so an add or remove costs the file's
- * depth, never the size of the index. A folder is in it while some counted
- * file is under it. `Diskfiles` links every file up to `/`, not to its
- * `source_dir` (whichever root's filer reported it last), so a root nested in
- * another shows under it as a folder (unless it's inside an ignored folder —
- * see `to_diskfile_tree_rows`), and the outer root keeps its files after the
- * nested one closes. Links are counted, so a folder stays while any file
- * passes through it.
+ * depth, never the size of the index. Links are counted, so a folder is in it
+ * while any file is under it.
  *
- * Fed by `Diskfiles` with the files on disk. Its maps aren't reactive: every
- * change bumps `version`, which every read tracks, so a reader reruns once
- * per batch of changes — and only `add_file` and `remove_file` (a file
- * appearing or going), never a file's content changing.
+ * `DiskfileIndex` feeds it the files on disk, each linked up to `/`, so a root
+ * nested in another is a folder there too.
+ *
+ * Its maps aren't reactive: `add_file` and `remove_file` bump `version`, which
+ * every read tracks, so a file coming or going anywhere reruns every reader. A
+ * file's size or times changing doesn't.
  */
 export class DiskfileTreeIndex {
 	/** Bumped by every change. */
@@ -117,7 +116,8 @@ export class DiskfileTreeIndex {
 	}
 
 	/**
-	 * Counts the file at `path` under its folders.
+	 * Counts the file at `path` under its folders. It must not be counted
+	 * already, or the folders above its parent count it twice.
 	 *
 	 * @param dirs - its folders, innermost first, as `to_file_directories` gives them
 	 */
@@ -173,7 +173,7 @@ export class DiskfileTreeIndex {
 		this.version++;
 	}
 
-	/** The children of folder `dir`, sorted (and cached until it changes). Reruns a reader on any change. */
+	/** The children of folder `dir`, sorted — empty when no file is under it. */
 	get_children(dir: string): DiskfileTreeChildren {
 		this.#track();
 		const entry = this.#entries.get(dir);
@@ -185,7 +185,7 @@ export class DiskfileTreeIndex {
 	 * How many files are below folder `dir`, at any depth — read off the
 	 * counted links, so it costs `dir`'s children, not its subtree. Includes a
 	 * nested root's files inside a folder the rows never show, so "expand all
-	 * below" can ask when it needn't. Reruns a reader on any change.
+	 * below" can ask when it needn't.
 	 */
 	count_files_below(dir: string): number {
 		this.#track();
@@ -198,8 +198,7 @@ export class DiskfileTreeIndex {
 
 	/**
 	 * The one child of folder `dir` when it holds a single folder and no files —
-	 * the chain compact folders collapse into one row — else `null`. Reruns a
-	 * reader on any change.
+	 * the chain compact folders collapse into one row — else `null`.
 	 */
 	get_only_child_dir(dir: string): string | null {
 		this.#track();
@@ -219,11 +218,17 @@ interface DiskfileTreeRowBase {
 	readonly root: string;
 	/** The file's path, or the folder's with a trailing `/` — a compact row's innermost one. */
 	readonly path: string;
-	/** The name shown: relative to the parent row, `a/b/c` for compact folders, the path for a root. */
+	/**
+	 * The name shown: relative to the parent row, `a/b/c` for compact folders. A
+	 * root's is what `DiskfileTreeSource.to_root_label` prints.
+	 */
 	readonly label: string;
 	/** `0` for a root — `aria-level` is one more. */
 	readonly depth: number;
-	/** How many rows share the parent row, for `aria-setsize`. */
+	/**
+	 * How many siblings the row is among, itself included, for `aria-setsize`. An
+	 * inline create's input isn't counted (`DiskfileTreeCreateRow`).
+	 */
 	readonly setsize: number;
 	/** The row's 1-based position among them, for `aria-posinset`. */
 	readonly posinset: number;
@@ -250,10 +255,11 @@ export interface DiskfileTreeFileRow extends DiskfileTreeRowBase {
 }
 
 /**
- * A repo of a registry project that isn't focused, so the index holds none
- * of its files: a lazy folder row, shown from the project's entries, whose
- * expanding focuses it (`DiskfileTreeState.focus_repo`) — it then shows as a
- * folder row. `path` is the repo's dir.
+ * A repo of a registry project that isn't focused: a lazy folder row, shown
+ * from the project's entries. It has no rows under it, even when a file there
+ * is kept for a draft or a tab. Expanding it focuses it
+ * (`DiskfileTreeState.focus_repo`), and it then shows as a folder row. `path`
+ * is the repo's dir.
  */
 export interface DiskfileTreeUnfocusedRow extends DiskfileTreeRowBase {
 	readonly kind: 'unfocused';
@@ -303,7 +309,7 @@ export const is_diskfile_tree_naming_row = (
 export interface DiskfileTreeRepo {
 	/** The registry project's root. */
 	readonly project_root: string;
-	/** Whether the project focuses it, so the index holds its files. */
+	/** Whether the project focuses it — if not, it shows as a `DiskfileTreeUnfocusedRow`. */
 	readonly focused: boolean;
 }
 
@@ -318,13 +324,14 @@ export type DiskfileCreateKind = 'file' | 'folder';
 export abstract class DiskfileTreeNaming {
 	readonly root: string;
 	name: string = $state.raw('');
-	/** Why the last attempt was refused, by the name's parse or the backend. */
+	/** Why the last attempt was refused or failed. */
 	error: string | null = $state.raw(null);
 	/** Whether the create or rename is in flight. */
 	pending: boolean = $state.raw(false);
 	/**
-	 * Whether the input should take focus when it mounts — at the start, not
-	 * when it remounts after scrolling. Not reactive.
+	 * Whether the input takes the focus from wherever it is when it mounts: true
+	 * until its first mount. A remount after scrolling takes it only when nothing
+	 * else has it. Not reactive.
 	 */
 	focus_pending: boolean = true;
 	/**
@@ -395,8 +402,7 @@ export interface DiskfileTreeSource {
 	is_expanded: (path: string, kind: 'root' | 'dir') => boolean;
 	/**
 	 * Whether the folder `child` is one the file index never enters from the
-	 * root around it — so its files can only come from a root nested inside
-	 * it, which shows as its own root.
+	 * root around it, so it isn't shown there.
 	 */
 	is_ignored_dir: (child: string) => boolean;
 	/**
@@ -424,16 +430,13 @@ export const to_diskfile_tree_create_key = (root: string, dir: string): string =
  * Flattens the tree into its visible rows, in display order: each root (once,
  * however often `roots` lists it), then — while it's expanded — its folders
  * and files, depth first, folders before files. A chain of folders that each
- * hold only the next one shows as one row labeled `a/b/c`, whose path is the
- * innermost; it's expanded when every folder in its chain is. Walks only
+ * hold only the next one shows as one row labeled `a/b/c`. Walks only
  * expanded folders.
  *
  * A folder the file index never enters from the root around it (the source's
- * `is_ignored_dir`) isn't shown under that root: its files can only come from
- * a root nested inside it — say the app directory inside a project — which
- * shows as its own root. A registry's repo (the source's `get_repo`) is
- * always a row of its own, never part of a compact one, and an unfocused one
- * is a lazy row with nothing under it.
+ * `is_ignored_dir`) isn't shown under that root. A root at or inside such a
+ * folder, say the app directory inside a project, shows as its own root. A
+ * registry's repos show as `DiskfileTreeSource.get_repo` says.
  *
  * @param roots - the indexed roots, each with a trailing `/`
  */
@@ -562,15 +565,18 @@ export class DiskfileTreeState {
 
 	/**
 	 * The expanded folders, by path with a trailing `/` — for a compact row
-	 * opened as one, every folder in its chain (see `set_expanded`). Roots
-	 * aren't in it; see `collapsed_roots`. The window's workspace's
-	 * (`Workspace.tree_expanded`), so each project keeps its own.
+	 * opened as one, every folder in its chain (see `set_expanded`). A root's
+	 * own row doesn't use it; see `collapsed_roots`. Kept on the window's
+	 * `Workspace` (`tree_expanded`), so each project has its own.
 	 */
 	get expanded(): SvelteSet<string> {
 		return this.app.workspace.tree_expanded;
 	}
 
-	/** Roots start expanded; these are the ones collapsed — the workspace's. */
+	/**
+	 * The collapsed roots, by path. A root not in it is expanded. Kept on the
+	 * window's `Workspace` (`tree_collapsed_roots`).
+	 */
 	get collapsed_roots(): SvelteSet<string> {
 		return this.app.workspace.tree_collapsed_roots;
 	}
@@ -601,8 +607,9 @@ export class DiskfileTreeState {
 
 	/**
 	 * Bumped when the active row should scroll into view: by keyboard moves,
-	 * `reveal`, and the inline input's start and failure — never by clicks, so
-	 * it never fights the user's own scrolling.
+	 * `reveal`, the inline input's start and failure, and the active row's repo
+	 * getting focused (`focus_repo`). A click that opens a file or toggles a
+	 * folder doesn't bump it, so the tree stays where the user scrolled it.
 	 */
 	scroll_request: number = $state.raw(0);
 
@@ -634,9 +641,8 @@ export class DiskfileTreeState {
 	 * What the tree shows that `DiskfileIndex.tree_index` lacks, merged into the
 	 * children it lists: files deleted on disk or out of the index but kept for
 	 * a draft or a tab (`Diskfiles.listed_unindexed`), the folders in `created_dirs`, and the
-	 * open registries' repos (`Projects.repos` — an unfocused one has no
-	 * files, a focused one may have none yet), with their folders up to `/`
-	 * like the index's — the index holds files on disk only. A few, or a
+	 * open registries' repos (`Projects.repos` — the index may hold no file of
+	 * one), with their folders up to `/` like the index's. A few, or a
 	 * registry's entries, so it's rebuilt whole.
 	 */
 	readonly #extra: Map<string, DiskfileTreeExtraEntry> = $derived.by(() => {
@@ -674,8 +680,8 @@ export class DiskfileTreeState {
 		},
 		is_expanded: (path, kind) =>
 			kind === 'root' ? !this.collapsed_roots.has(path) : this.expanded.has(path),
-		// the innermost root's rule — git's answer for a focused git root, else fixed
-		// names — and the app directory by its path, which only another root's walk can reach
+		// skipped by every root whose filer would hold it (`Diskfiles.to_unindexed`), or the
+		// app directory, by its path, which only another root's walk can reach
 		is_ignored_dir: (child) =>
 			child === this.app.zzz_dir || this.app.diskfiles.to_unindexed(child) !== null,
 		get_repo: (dir) => {
@@ -769,7 +775,11 @@ export class DiskfileTreeState {
 		this.app = options.app;
 	}
 
-	/** The children of folder `dir`, sorted, with what `#extra` adds. */
+	/**
+	 * The children of folder `dir`, sorted: the index's, and what the index lacks.
+	 * That's the files kept off it for a draft or a tab, the folders in
+	 * `created_dirs`, and the open registries' repos, with the folders holding them.
+	 */
 	get_children(dir: string): DiskfileTreeChildren {
 		const children = this.app.diskfiles.index.tree_index.get_children(dir);
 		const extra = this.#extra.get(dir);
@@ -782,14 +792,15 @@ export class DiskfileTreeState {
 
 	/**
 	 * Expands or collapses a root or folder row. A compact row expands or
-	 * collapses every folder in its chain, and reads expanded only when every
-	 * one is in `expanded`, so a row shows open only what the user opened:
-	 * one opened as one stays open when its chain splits (`a/b/c` becomes
-	 * `a/b` over `c`, when `a/b` gains a file); one that grows a folder never
-	 * opened (`x` becomes `x/a/b`, when `a/b` becomes all `x` holds) shows
-	 * collapsed; and a deeper folder left expanded when an outer one was
-	 * collapsed — collapsing `a` keeps `b` expanded, as VS Code does — never
-	 * reopens the row they merge into.
+	 * collapses every folder in its chain, and shows expanded only when every
+	 * one is in `expanded`. So as files come and go, a row stays open when its
+	 * chain splits (`a/b/c` becomes `a/b` over `c`, when `a/b` gains a file), and
+	 * shows collapsed when it takes in a collapsed folder (`x` becomes `x/a/b`,
+	 * when `a/b` becomes all `x` holds).
+	 *
+	 * Collapsing a row leaves the folders below it in `expanded`, as VS Code
+	 * does, so they show open when it's expanded again. `collapse_below` closes
+	 * them too.
 	 */
 	set_expanded(row: DiskfileTreeDirRow, expanded: boolean): void {
 		if (row.kind === 'root') {
@@ -813,12 +824,7 @@ export class DiskfileTreeState {
 		this.set_expanded(row, !row.expanded);
 	}
 
-	/**
-	 * Whether any root or folder row is expanded — the explorer offers to
-	 * collapse all while one is, else to expand all. A root's row precedes
-	 * everything under it, so the scan stops at the first expanded root: it
-	 * reads at most the roots.
-	 */
+	/** Whether any root or folder row is expanded. */
 	readonly has_expanded: boolean = $derived(
 		this.rows.some((row) => (row.kind === 'root' || row.kind === 'dir') && row.expanded)
 	);
@@ -842,10 +848,10 @@ export class DiskfileTreeState {
 	}
 
 	/**
-	 * Expands what the last `collapse_all` closed — the folders, and the roots
-	 * that were open — else, with nothing kept or nothing it kept showing,
-	 * every root a level. It never walks below what was open: expanding
-	 * every folder of a large root is `expand_all_below`'s, which asks first.
+	 * Expands what the last `collapse_all` closed: the folders, and the roots
+	 * that were open. With nothing kept, or when what it kept shows no root open,
+	 * it opens every root instead, and folders still in `expanded` show open under
+	 * them. Expanding every folder is `expand_all_below`'s.
 	 *
 	 * @mutates this.app.workspace.tree_collapsed_all - cleared
 	 */
@@ -866,7 +872,10 @@ export class DiskfileTreeState {
 		if (!this.has_expanded) this.collapsed_roots.clear();
 	}
 
-	/** How many files are below the folder at `path` — see `DiskfileTreeIndex.count_files_below`. */
+	/**
+	 * How many files the index holds below the folder at `path`, at any depth
+	 * (`DiskfileTreeIndex.count_files_below`).
+	 */
 	count_files_below(path: string): number {
 		return this.app.diskfiles.index.tree_index.count_files_below(path);
 	}
@@ -874,9 +883,9 @@ export class DiskfileTreeState {
 	/**
 	 * Expands `row` and every folder below it, except the folders the rows
 	 * never show (the source's `is_ignored_dir`) and unfocused repos, which
-	 * it doesn't focus. Walks every folder below it,
-	 * and the rows then list every file below it: on a large root that's the
-	 * whole subtree, which windowing keeps cheap to render but not to derive.
+	 * it doesn't focus. The rows then list every file in them, which windowing
+	 * keeps cheap to render but not to derive. It doesn't ask first: a caller
+	 * does, past `EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT`.
 	 */
 	expand_all_below(row: DiskfileTreeDirRow): void {
 		this.set_expanded(row, true);
@@ -923,10 +932,10 @@ export class DiskfileTreeState {
 	/**
 	 * Starts renaming the file `row` shows inline: the input replaces its row,
 	 * made active so the tree scrolls to it, its current name filled in.
-	 * Replaces any create or rename in progress. Not for a file that isn't on
-	 * disk to rename (`Diskfiles.can_rename`).
+	 * Replaces any create or rename in progress.
 	 *
-	 * @returns whether it started
+	 * @returns whether it started — `false`, changing nothing, when the file isn't
+	 *   on disk to rename (`Diskfiles.can_rename`)
 	 */
 	start_rename(row: DiskfileTreeFileRow): boolean {
 		const path = row.path as DiskfilePath;
@@ -945,8 +954,9 @@ export class DiskfileTreeState {
 	}
 
 	/**
-	 * Ends the create or rename in progress. A create's active row goes back
-	 * to its folder; a rename's is its file's row already.
+	 * Ends the create or rename in progress. One already in flight isn't
+	 * stopped: it can still land, and be revealed. A create's active row goes
+	 * back to its folder; a rename's is its file's row already.
 	 */
 	cancel_naming(): void {
 		const { naming } = this;
@@ -962,12 +972,15 @@ export class DiskfileTreeState {
 
 	/**
 	 * Commits what `naming` names, then ends it. An empty name ends it doing
-	 * nothing, as does a rename to the file's own name — untouched, or the
-	 * same once trimmed; a refused name or a failed create or rename keeps it
-	 * open with `error` set — and when its input isn't there to show it
-	 * (gone meanwhile, scrolled out, or left for another row), says why in
-	 * `notice` too. A create or rename started while this one was in flight
-	 * keeps the tree at its input: nothing is revealed and no note shows.
+	 * nothing, as does a rename to the file's own name, untouched or the same
+	 * once trimmed. Does nothing while the commit is already in flight.
+	 *
+	 * A refused name, or a failed create or rename, doesn't end it, and sets
+	 * `error`. A failure whose input isn't there to show it (gone meanwhile,
+	 * scrolled out, or left for another row) says why in `notice` too.
+	 *
+	 * When this one succeeds while another create or rename is open, it leaves
+	 * no note, and only a new file may be revealed (`reveal_created`).
 	 *
 	 * A create's name is parsed by `parse_new_diskfile_name`, so `a/b.ts`
 	 * creates the folders on the way. A new file is selected in a permanent
@@ -978,8 +991,8 @@ export class DiskfileTreeState {
 	 *
 	 * A rename's name is parsed by `parse_diskfile_rename_name` and sent
 	 * through the `file_rename` intent, which moves everything that follows
-	 * the file, the tree's active row included; the file is revealed at its
-	 * new name, or `notice` says why it can't show there.
+	 * the file, the tree's active row included. The file is revealed at its
+	 * new name, or `notice` says why when the file index skips that name.
 	 *
 	 * @returns whether something was created or renamed
 	 */
@@ -1029,7 +1042,7 @@ export class DiskfileTreeState {
 		} finally {
 			naming.pending = false;
 		}
-		// a create or rename started meanwhile keeps the tree at its input
+		// another create or rename, open by now, keeps the tree at its input
 		const replaced = this.naming !== null && this.naming !== naming;
 		if (this.naming === naming) this.cancel_naming();
 		if (naming.kind === 'rename') {
@@ -1094,8 +1107,6 @@ export class DiskfileTreeState {
 	 * into view. The keyboard passes over `naming`'s input row, which it
 	 * can't act on — to the next row in `direction`, else the one before — so
 	 * focus never moves into the input without the user choosing it.
-	 *
-	 * @param direction - which way to pass over the input row
 	 */
 	move_to(index: number, direction: 1 | -1 = 1): void {
 		const { rows } = this;
@@ -1111,7 +1122,7 @@ export class DiskfileTreeState {
 		this.scroll_request++;
 	}
 
-	/** Moves the active row by `delta` rows — from the first row when none is active. */
+	/** Moves the active row by `delta` rows, or to the first row when none is active. */
 	move(delta: number): void {
 		const index = this.active_index;
 		this.move_to(index === -1 ? 0 : index + delta, delta < 0 ? -1 : 1);
@@ -1130,7 +1141,8 @@ export class DiskfileTreeState {
 
 	/**
 	 * ArrowRight: expands a collapsed folder, or moves into an expanded one's
-	 * first child; focuses an unfocused repo (`focus_repo`).
+	 * first child; focuses an unfocused repo (`focus_repo`). With no active row,
+	 * moves to the first.
 	 */
 	expand_active(): void {
 		const row = this.#take_active_row();
@@ -1153,7 +1165,10 @@ export class DiskfileTreeState {
 		if (this.rows[next]?.parent_key === row.key) this.move_to(next);
 	}
 
-	/** ArrowLeft: collapses an expanded folder, or moves to the parent row. */
+	/**
+	 * ArrowLeft: collapses an expanded folder, or moves to the parent row. With no
+	 * active row, moves to the first.
+	 */
 	collapse_active(): void {
 		const row = this.#take_active_row();
 		if (!row) {
@@ -1173,8 +1188,8 @@ export class DiskfileTreeState {
 	/**
 	 * Enter and Space: opens the active file — in a permanent tab if
 	 * `open_not_preview`, else a preview, through the `tab_open` intent — toggles
-	 * the active folder, or focuses the active unfocused repo. Does nothing on
-	 * `naming`'s input row.
+	 * the active folder, or focuses the active unfocused repo. Does nothing with
+	 * no active row, or on `naming`'s input row.
 	 */
 	open_active(open_not_preview: boolean): void {
 		const row = this.#take_active_row();
@@ -1195,10 +1210,11 @@ export class DiskfileTreeState {
 	/**
 	 * Focuses the unfocused repo `row` shows (`Projects.focus_repo`), so its
 	 * files are indexed, and shows them: the row turns into its folder's row,
-	 * expanded, kept in view. A focus already in flight is left to land; a
-	 * failure collapses it again and says why in `notice`.
+	 * expanded, and scrolls into view if it's the active one. A failure says why
+	 * in `notice`.
 	 *
-	 * @returns whether it was focused
+	 * @returns whether the backend focused it — `false`, with no notice, when a
+	 *   focus or unfocus of the repo is already in flight
 	 */
 	async focus_repo(row: DiskfileTreeUnfocusedRow): Promise<boolean> {
 		const { projects } = this.app;
@@ -1222,7 +1238,9 @@ export class DiskfileTreeState {
 	 * files leave the tree, and the row turns into a lazy one. A failure says
 	 * why in `notice`.
 	 *
-	 * @returns whether it was unfocused
+	 * @returns whether the backend unfocused it — `false`, with no notice, when a
+	 *   focus or unfocus of the repo is already in flight, or `row` isn't an open
+	 *   registry's repo
 	 */
 	async unfocus_repo(row: DiskfileTreeDirRow): Promise<boolean> {
 		const { projects } = this.app;
@@ -1259,7 +1277,8 @@ export class DiskfileTreeState {
 	 * row.
 	 *
 	 * @param path - a file's path, or a folder's with a trailing `/`
-	 * @returns whether the path is in the tree
+	 * @returns whether it's shown — `false`, changing nothing, when the path isn't
+	 *   in the tree, or is under an ignored folder or an unfocused repo
 	 */
 	reveal(path: string): boolean {
 		const root_row = this.rows.find((row) => row.kind === 'root' && row.path === path);
