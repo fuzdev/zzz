@@ -998,7 +998,7 @@ Population, per capability:
 - `websocket` — `$derived` off the `Socket` wrapper's connection state; its
   panel is also a live control surface (connect/disconnect, heartbeat and
   reconnect tuning — the setters coerce and clamp input, and the heartbeat's
-  receive timeout scales with its interval so an idle socket isn't closed)
+  receive timeout is at least twice its interval, so an idle socket isn't closed)
 - `filesystem` — `$derived` off `zzz_dir`/`scoped_dirs` from `session_load`,
   gated on backend status; after a `session_load` fails (to load or to
   apply) it reads as failed with the error, and until a load succeeds its

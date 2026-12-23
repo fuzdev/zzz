@@ -145,27 +145,29 @@ export abstract class Cell<TSchema extends AnySchema = AnySchema> implements Cel
 		this.dispose();
 	}
 
-	/** Flag to track registration status - prevents double registration. */
-	#registered = false;
+	/** The `id` the cell registered with, which `id` can move from. `null` while it isn't registered. */
+	#registered_id: Uuid | null = null;
 
 	/** Adds the cell to `app.cell_registry`. `init` calls it. */
 	protected register(): void {
-		if (this.#registered) {
+		if (this.#registered_id !== null) {
 			console.error(`Cell ${this.constructor.name} is already registered`);
 			return;
 		}
 
 		this.app.cell_registry.add_cell(this);
-		this.#registered = true;
+		this.#registered_id = this.id;
 	}
 
-	// TODO removes by the current `id`, so a cell whose `id` changed since `register` stays in the registry
 	/** Removes the cell from `app.cell_registry`. `dispose` calls it. */
 	protected unregister(): void {
-		if (!this.#registered) return;
+		const id = this.#registered_id;
+		if (id === null) return;
+		this.#registered_id = null;
 
-		this.app.cell_registry.remove_cell(this.id);
-		this.#registered = false;
+		// a later cell with the same `id` may have replaced this one
+		const { cell_registry } = this.app;
+		if (cell_registry.all.get(id) === this) cell_registry.remove_cell(id);
 	}
 
 	/** The derived `json`, for `$state.snapshot` and `JSON.stringify`. */

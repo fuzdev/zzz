@@ -224,7 +224,6 @@ test('settle_recreated, the flag setters, a direct remove, and a decoded reset',
 		'the test builds a second cell with an id already registered'
 	);
 	expect_logged_error('a diskfile is already at /dev/r/a.ts');
-	expect_logged_error('cell not found in registry');
 	const a = await disk.load('/dev/r/a.ts', 'a');
 	app.diskfiles.select(a.path, true);
 	delete_change('/dev/r/a.ts');

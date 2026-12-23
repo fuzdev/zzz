@@ -206,7 +206,7 @@ describe('per-path watches', () => {
 			assert.isFalse(holder.exists);
 		}
 		await settle_teardown();
-		// the derived owns the subscription its last run made, until it runs again or is collected
+		// the derived owns the subscription its last run made, until it runs again
 		assert.strictEqual(index.watch_count, 1, 'repeated reads reuse the one watch');
 
 		const w = watch(() => plain.exists);

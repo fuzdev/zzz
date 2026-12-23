@@ -85,7 +85,7 @@ const render = (component: Component<any>, props: Record<string, unknown>) => {
 	};
 };
 
-/** Toggles the details drawer's setting, as the files header's button does. */
+/** Toggles the details drawer's setting, as the tab strip's button does. */
 const toggle_details = (): void => {
 	app.workspace.toggle_diskfile_details();
 	flushSync();

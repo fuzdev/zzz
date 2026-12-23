@@ -1159,9 +1159,9 @@ commands):
   bookkeeping nor notify's own path map survives lost events. The watcher
   comes from a factory (`WatcherFactory`) that holds the event channel's
   sender, so the event loop runs — polling, answering rescans — even with
-  no watcher. **Degraded mode** (./projects.md § Filer): the trigger is
-  inotify's `ENOSPC` from `max_user_watches`, `FilerConfig::watch_limit`,
-  or no watcher at all (e.g. `max_user_instances`); the topmost unwatched
+  no watcher. **Degraded mode** (./projects.md § Filer): its triggers
+  include inotify's `ENOSPC` from `max_user_watches`, `FilerConfig::watch_limit`,
+  and no watcher at all (e.g. `max_user_instances`); the topmost unwatched
   directories are rescanned every `DEGRADED_RESCAN_INTERVAL` (or 10x the
   last rescan's duration if longer), retrying their watches, and a limit
   hit stops watch attempts until the next rescan. `Filer::watch_status`

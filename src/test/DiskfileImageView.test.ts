@@ -14,8 +14,8 @@ import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test
 import { mount_in_app } from './mount_test_helpers.ts';
 
 /**
- * An image file shows the image from the byte route — its text never read —
- * with its size once it loads, and says so when the browser can't show it.
+ * An image file shows the image from the byte route, with its size once it
+ * loads, and says so when the browser can't show it.
  */
 
 const SOURCE_DIR = parse_or_throw(SerializableDisknode.def.source_dir, '/w/');

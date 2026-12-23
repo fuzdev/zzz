@@ -269,7 +269,7 @@ describe('the status bar', () => {
 		assert.deepEqual(project_status_params.at(-1), { root: '/w/dev/', key: 'site' });
 	});
 
-	test('counts the running jobs, linking to the jobs page through `view_show`', () => {
+	test('counts the unfinished jobs, linking to the jobs page through `view_show`', () => {
 		mount_bar();
 		assert.notInclude(to_visible_text(bar()), 'job');
 		const snapshot = {

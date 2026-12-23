@@ -182,6 +182,30 @@ describe('Cell registry lifecycle', () => {
 		assert.ok(!app.cell_registry.all.has(cell_id));
 	});
 
+	test('dispose removes a cell whose id changed since it registered', () => {
+		const cell = new BasicTestCell({ app });
+		const registered_id = cell.id;
+
+		// `id` left out: a new one
+		cell.set_json({ text: 'replaced' });
+		assert.notStrictEqual(cell.id, registered_id);
+
+		cell.dispose();
+		assert.ok(!app.cell_registry.all.has(registered_id));
+	});
+
+	test('dispose leaves a later cell registered with the same id', () => {
+		expect_logged_error('registry already has a different cell instance with this id');
+		const id = create_uuid();
+		const earlier = new BasicTestCell({ app, json: { id } });
+		const later = new BasicTestCell({ app, json: { id } });
+
+		earlier.dispose();
+		assert.ok(app.cell_registry.all.get(id) === (later as any));
+		later.dispose();
+		assert.ok(!app.cell_registry.all.has(id));
+	});
+
 	test('dispose is safe to call multiple times', () => {
 		const cell_id = create_uuid();
 

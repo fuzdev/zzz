@@ -180,7 +180,7 @@ would — and reads again once 256 KiB or less is unacked.
   burst is acked too, and never more than one in flight — what's consumed
   meanwhile waits for it and goes in the next. The ack threshold is no
   higher than the backend's resume mark, so a view that has caught up
-  acks at once rather than after the delay.
+  with a paused terminal acks at once rather than after the delay.
 - **Other tabs' terminals** — output for a terminal this tab doesn't hold
   is never acked, so the backend never slows one down for this tab.
 - **Acks are flow control, not user actions**: they stay out of the
@@ -344,8 +344,8 @@ A terminal the backend no longer has becomes `lost`, with an
 `terminal_data_send` or `terminal_resize` answers `not_found`, or when the
 session snapshot loaded after a reconnect doesn't list a terminal that was
 running (the message tells a zzzd restart — a new `server_instance_id` —
-from a process that ended or was closed from another tab while the
-connection was down, whose `terminal_exited` was missed). A lost terminal
+from a process that ended while the connection was down, whose
+`terminal_exited` was missed, or that another tab closed, which sends none). A lost terminal
 can be restarted. The backend drops a terminal just before sending its
 `terminal_exited`, so one can be marked lost moments before its real exit
 arrives; the exit then wins (`exited` with its code).

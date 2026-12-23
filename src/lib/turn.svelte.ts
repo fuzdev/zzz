@@ -188,10 +188,11 @@ export class Turn extends Cell<typeof TurnJson> {
 	/**
 	 * Cancels the completion streaming into this turn — through its thread when
 	 * it's the thread's pending turn, so the request is aborted too — settling
-	 * the turn so late chunks are ignored.
+	 * the turn so late chunks are ignored. A turn already `settled` isn't marked `cancelled`.
 	 */
 	cancel_completion(): void {
-		if (!this.#get_thread()?.cancel_pending_turn(this)) this.cancelled = true;
+		if (this.#get_thread()?.cancel_pending_turn(this)) return;
+		if (!this.settled) this.cancelled = true;
 	}
 
 	#get_thread(): Thread | undefined {

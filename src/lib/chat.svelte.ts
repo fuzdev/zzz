@@ -83,6 +83,12 @@ export const ChatJson = cell_json_schema(
 export type ChatJson = Infer<typeof ChatJson>;
 export type ChatJsonInput = InferInput<typeof ChatJson>;
 
+/** One user send, shared by the threads it goes to. */
+interface ChatSend {
+	/** Whether one of its replies has triggered auto-naming. */
+	autonamed: boolean;
+}
+
 export interface ChatOptions extends CellOptions<typeof ChatJson> {}
 
 export class Chat extends Cell<typeof ChatJson> {
@@ -143,12 +149,6 @@ export class Chat extends Cell<typeof ChatJson> {
 	/** Failed auto-naming attempts so far. */
 	init_name_attempts: number = $state.raw(0);
 	init_name_error: string | null = $state.raw(null);
-
-	/** Counts user sends — one `send_to_all` is one send across its threads. */
-	#send_count = 0;
-	// TODO holds only the last one, so when sends overlap, one can trigger it twice
-	/** The send that last triggered auto-naming, whose other replies then don't. */
-	#init_name_send: number | null = null;
 
 	constructor(options: ChatOptions) {
 		super(ChatJson, options);
@@ -235,7 +235,7 @@ export class Chat extends Cell<typeof ChatJson> {
 	 * got a reply
 	 */
 	async send_to_all(content: string): Promise<number> {
-		const send = ++this.#send_count;
+		const send: ChatSend = { autonamed: false };
 		const turns = await Promise.all(
 			// TODO batched endpoint
 			this.sendable_threads.map((thread) => this.#send_to_thread(thread.id, content, send))
@@ -252,15 +252,15 @@ export class Chat extends Cell<typeof ChatJson> {
 	 * its model is unknown or its provider unavailable
 	 */
 	send_to_thread(thread_id: Uuid, content: string): Promise<Turn | null> {
-		return this.#send_to_thread(thread_id, content, ++this.#send_count);
+		return this.#send_to_thread(thread_id, content, { autonamed: false });
 	}
 
 	/**
 	 * Sends to one thread as part of user send `send`. The first successful reply
 	 * that the naming model may receive triggers auto-naming, and the send's other
-	 * replies don't, unless sends overlap (see `#init_name_send`).
+	 * replies don't.
 	 */
-	async #send_to_thread(thread_id: Uuid, content: string, send: number): Promise<Turn | null> {
+	async #send_to_thread(thread_id: Uuid, content: string, send: ChatSend): Promise<Turn | null> {
 		const thread = this.app.threads.items.by_id.get(thread_id);
 		if (!thread) return null;
 
@@ -287,10 +287,10 @@ export class Chat extends Cell<typeof ChatJson> {
 			!assistant_turn.error_message &&
 			!assistant_turn.cancelled &&
 			assistant_turn.content.trim() &&
-			this.#init_name_send !== send &&
+			!send.autonamed &&
 			!this.#autoname_crosses_provider(provider_name)
 		) {
-			this.#init_name_send = send;
+			send.autonamed = true;
 			void this.init_name_from_turns(content, assistant_turn.content, provider_name);
 		}
 

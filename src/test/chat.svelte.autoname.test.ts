@@ -222,6 +222,50 @@ describe('Chat auto-naming', () => {
 		assert.strictEqual(namer_calls, 2, 'the next send retries once');
 	});
 
+	test('makes at most one naming attempt per send when sends overlap', async () => {
+		expect_logged_error('[chat.init_name_from_turns] failed to name the chat (attempt 1)');
+		expect_logged_error('[chat.init_name_from_turns] failed to name the chat (attempt 2)');
+		const chat = create_chat();
+		chat.add_thread(app.models.find_by_name('m_slow')!);
+		for (let i = 0; i < CHAT_AUTONAME_ATTEMPTS_MAX; i++) namer_replies.push(transient());
+
+		const slow_reply = Promise.withResolvers<void>();
+		hold_slow = slow_reply.promise;
+		const first = chat.send_to_all('one');
+		await wait();
+		assert.strictEqual(namer_calls, 1);
+
+		// the slow thread is still replying to the first send, so this goes to the fast one alone
+		assert.strictEqual(await chat.send_to_all('two'), 1);
+		await wait();
+		assert.strictEqual(namer_calls, 2);
+
+		slow_reply.resolve();
+		await first;
+		await wait();
+		assert.strictEqual(namer_calls, 2, 'the slow reply of the first send does not retry');
+	});
+
+	test('a later send’s attempt leaves an overlapping earlier send its own', async () => {
+		expect_logged_error('[chat.init_name_from_turns] failed to name the chat (attempt 1)');
+		const chat = create_chat(undefined, 'm_slow');
+		chat.add_thread(app.models.find_by_name('m')!);
+		namer_replies.push(transient(), { ok: true, name: 'from the first' });
+
+		const slow_reply = Promise.withResolvers<void>();
+		hold_slow = slow_reply.promise;
+		const first = chat.send_to_thread(chat.thread_ids[0]!, 'one');
+		await chat.send_to_thread(chat.thread_ids[1]!, 'two');
+		await wait();
+		assert.strictEqual(namer_calls, 1);
+
+		slow_reply.resolve();
+		await first;
+		await wait();
+		assert.strictEqual(namer_calls, 2);
+		assert.strictEqual(chat.name, 'from the first');
+	});
+
 	test('renaming clears a naming failure, and later failures are not recorded', async () => {
 		expect_logged_error('[chat.init_name_from_turns] failed to name the chat (attempt 1)');
 		const chat = create_chat();

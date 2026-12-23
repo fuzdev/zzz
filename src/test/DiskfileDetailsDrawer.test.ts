@@ -19,8 +19,8 @@ import { install_fake_disk, with_file_tab, type FakeDisk } from './diskfile_test
 import { stub_element_animate, mount_in_app, allow_drawer_motion } from './mount_test_helpers.ts';
 
 /**
- * Every file view's details sit in one drawer, which follows the app-wide
- * `Ui.show_diskfile_details`: it takes its width in the flow at once, and its
+ * Every file view's details sit in one drawer, which follows the workspace's
+ * `Workspace.show_diskfile_details`: it takes its width in the flow at once, and its
  * content slides in and out, inert while closing.
  */
 
@@ -54,7 +54,7 @@ const render_drawer = () =>
 		children: createRawSnippet(() => ({ render: () => '<div><h4>the details</h4></div>' }))
 	});
 
-/** Toggles the setting, as the files header's button does. */
+/** Toggles the setting, as the tab strip's button does. */
 const toggle = (): void => {
 	app.workspace.toggle_diskfile_details();
 	flushSync();

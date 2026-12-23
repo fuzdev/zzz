@@ -71,7 +71,7 @@ describe('collapse all and expand all', () => {
 		assert.isNull(app.workspace.tree_collapsed_all, 'used once');
 	});
 
-	test('with nothing kept, or nothing kept showing, expand all opens every root a level', () => {
+	test('with nothing kept, or nothing kept showing, expand all opens every root', () => {
 		write('/w/a/x.md');
 		const { tree } = app.diskfiles.explorer;
 		// nothing kept: collapsed by hand

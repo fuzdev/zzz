@@ -351,6 +351,23 @@ describe('get_fuz_terminal_unshifted_codepoint', () => {
 		assert.strictEqual(unshifted(key_event('KeyA', 'å', { altKey: true })), 'a');
 	});
 
+	test('Shift with CapsLock on: a lowercase letter is the key’s own', () => {
+		const locked = { shiftKey: true, locks: ['CapsLock'] };
+		assert.strictEqual(unshifted(key_event('KeyA', 'a', locked)), 'a');
+		// AZERTY, Russian, and German: on another key than the US letter's
+		assert.strictEqual(unshifted(key_event('KeyQ', 'a', locked)), 'a');
+		assert.strictEqual(unshifted(key_event('KeyC', 'с', locked)), 'с');
+		assert.strictEqual(unshifted(key_event('Semicolon', 'ö', locked)), 'ö');
+		// not a letter: the US character
+		assert.strictEqual(unshifted(key_event('Digit1', '!', locked)), '1');
+		// Alt or AltGraph may have made the letter: the physical key's
+		assert.strictEqual(unshifted(key_event('KeyA', 'å', { ...locked, altKey: true })), 'a');
+		assert.strictEqual(
+			unshifted(key_event('KeyS', 'ß', { ...locked, locks: ['CapsLock', 'AltGraph'] })),
+			's'
+		);
+	});
+
 	test('keys with no character: 0', () => {
 		for (const [code, key] of [
 			['F1', 'F1'],
@@ -364,7 +381,7 @@ describe('get_fuz_terminal_unshifted_codepoint', () => {
 		}
 	});
 
-	test('a key the US table hasn’t: the text’s own character, lowercased', () => {
+	test('a key the US table hasn’t: the text’s own character, a capital lowercased', () => {
 		assert.strictEqual(unshifted(key_event('IntlBackslash', '<')), '<');
 		assert.strictEqual(unshifted(key_event('IntlBackslash', '>', { shiftKey: true })), '>');
 		assert.strictEqual(unshifted(key_event('IntlRo', '_', { shiftKey: true })), '_');

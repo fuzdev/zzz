@@ -1271,6 +1271,32 @@ describe('a registry project after a restart', () => {
 		assert.ok(app.projects.get_by_root(DEV));
 	});
 
+	test('a project another client opened since the close, as its workspace resumes, is left open', async () => {
+		// the saved workspace fails to load, so it's loaded again as the project reopens
+		expect_logged_error('[workspaces] failed to load the saved workspace');
+		app.api.workspace_load = () =>
+			Promise.resolve(result_error(JSONRPC_ERROR_CODES.internal_error, 'no'));
+		const load_calls: Array<(result: ApiResult<'workspace_load'>) => void> = [];
+		await load({ projects: [create_dev_registry_info([APP, SITE])] });
+		app.api.workspace_load = () => new Promise((resolve) => load_calls.push(resolve));
+		server_instance_id = create_uuid();
+		await load();
+
+		const close_calls = stub_close();
+		open_calls[0]!.resolve(reply([APP, SITE], [], 3));
+		await flush();
+		assert.ok(load_calls.length, 'the reopen waits for the workspace');
+		const closed = app.close_project(DEV);
+		close_calls[0]!.resolve({ ok: true, value: { rev: 4 } });
+		assert.ok((await closed).ok);
+		receive_project_change(app, 'open', create_dev_registry_info([SITE], 5));
+
+		for (const resolve of load_calls) resolve({ ok: true, value: { workspace: null } });
+		await flush();
+		assert.strictEqual(close_calls.length, 1, 'not closed again');
+		assert.strictEqual(app.projects.get_by_root(DEV)?.rev, 5);
+	});
+
 	test('a root that is no longer a registry reopens as what it is, its focus refused', async () => {
 		await setup_restarted();
 		const loads = calls.length;

@@ -262,9 +262,10 @@ a notification, and two clients' changes interleave:
   since a checkout's or plain directory's one focus is its root — releases
   the dropped directories' files here (`Diskfiles.release_uncovered`),
   since stopping a filer deletes nothing on clients: a file still indexed
-  (another focus, another root, a registry root's loose files) stays; one
-  in a present but unfocused repo is forgotten unless a draft or a tab
-  holds it, kept as it is — not flagged deleted, since it's still on disk;
+  (another focus, another root, a registry root's loose files) stays; any
+  other is forgotten unless a draft or a tab holds it. A held one in a
+  present but unfocused repo is kept as it is, not flagged deleted, since
+  it's still on disk; one already deleted on disk stays flagged so;
   any other (its repo no longer a present entry, under a root become a
   registry's, or under a closed project's root) is kept flagged `uncovered`
   (./files.md § Files that leave the index). A repo that's no longer a

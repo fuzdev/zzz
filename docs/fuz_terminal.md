@@ -341,8 +341,8 @@ keydown ─ FuzTerminalState.handle_key
   modifyOtherKeys 2, which the C API doesn't expose, the output is
   `CSI 27;…~` instead, so it's left as the program asked. The chord's
   character is found as the library finds it for its other C0 chords: the
-  text when it's one byte, else, with Ctrl alone, the physical key's — so
-  German Ctrl+Ü, on the US `[` key, is ESC, and a `[` typed with AltGr isn't
+  text when it's one byte, else, with neither Shift nor Super, the physical
+  key's — so German Ctrl+Ü, on the US `[` key, is ESC, and a `[` typed with AltGr isn't
   a Ctrl chord at all. Ctrl+Shift+I and Ctrl+Shift+M stay the library's (`@`
   takes Shift on a US layout, so Ctrl+Shift+2 is NUL). With the prefix,
   Ctrl+Alt+[ sends ESC ESC.
@@ -381,7 +381,9 @@ keydown ─ FuzTerminalState.handle_key
   is still to come, as a host option.
 - **The unshifted code point** is the key's text lowercased when it's a
   capital letter, the key's own text when it's a single code point and
-  nothing (Shift, Alt, AltGraph) changed it, and otherwise the character a US
+  nothing (Shift, Alt, AltGraph) changed it, the text again when it's a
+  lowercase letter typed with Shift and CapsLock on and neither Alt nor
+  AltGraph held, and otherwise the character a US
   layout has on that physical key — or, for a key the US layout hasn't
   (`IntlBackslash`, `IntlRo`, `IntlYen`, an empty `code`), the text's own
   character, so the key keeps its modifiers and its release. That's right for

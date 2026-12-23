@@ -220,6 +220,8 @@ const single_code_point = (text: string): number | null => {
 const is_alt_graph = (event: FuzTerminalKeyboardEvent): boolean =>
 	event.getModifierState?.('AltGraph') === true;
 
+const LOWERCASE_LETTER = /^\p{Ll}$/u;
+
 /**
  * The code point the event's key makes without Shift:
  *
@@ -227,6 +229,9 @@ const is_alt_graph = (event: FuzTerminalKeyboardEvent): boolean =>
  *   made it uppercase. A Turkish `I` gives `i`, not `ı`
  * - otherwise, with no Shift, Alt, or AltGraph held, the key's own text when
  *   it's a single code point: the current layout's character
+ * - otherwise, with neither Alt nor AltGraph held, a lowercase letter typed with
+ *   Shift and CapsLock on, since CapsLock undoes Shift. A key with another letter
+ *   on Shift gives that one: `é` for Italian `è`
  * - otherwise the US layout's character for the physical key: `1` for
  *   Shift+`!`, and for `Numpad1` with NumLock off
  * - for a key the US layout hasn't (`IntlBackslash`, `IntlRo`, an empty
@@ -248,7 +253,13 @@ export const get_fuz_terminal_unshifted_codepoint = (
 		// the first code point: `İ` lowercases to `i` and a combining dot
 		const lower = text.toLowerCase().codePointAt(0)!;
 		if (lower !== code_point) return lower;
-		if (!event.shiftKey && !event.altKey && !is_alt_graph(event)) return code_point;
+		if (!event.altKey && !is_alt_graph(event)) {
+			if (!event.shiftKey) return code_point;
+			// CapsLock undoes Shift on a letter
+			if (event.getModifierState?.('CapsLock') === true && LOWERCASE_LETTER.test(text)) {
+				return code_point;
+			}
+		}
 	}
 	const { code } = event;
 	const letter = /^Key([A-Z])$/.exec(code);

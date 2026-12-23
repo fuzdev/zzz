@@ -42,9 +42,9 @@ Run \`gro gen\` to refresh it; \`gro check\` fails if it drifts. Don't edit by h
 
 ## Action specs (${domain_specs.length})
 
-The fuz_app protocol actions \`heartbeat\` (WS-only) and \`peer/ping\` are
-registered too but omitted here — they belong to the shared runtime, not zzz
-(\`cancel\` is a WS notification the read loop owns, not a spec).
+The fuz_app protocol actions \`heartbeat\`, \`cancel\`, and \`peer/ping\` are in
+\`all_action_specs\` too but omitted here — they belong to the shared runtime,
+not zzz.
 
 ${to_action_bullets(domain_specs)}
 

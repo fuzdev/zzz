@@ -275,7 +275,7 @@ describe('the snapshot', () => {
 		assert.strictEqual(to_workspace_snapshot(app, app.workspace).terminal_id, panel_id);
 	});
 
-	test('one saved at another version, or that doesn’t parse, is dropped', () => {
+	test('one saved at another version, or that doesn’t parse, gives null', () => {
 		const saved = saved_of(app.workspace);
 		assert.ok(from_saved_workspace(app, saved));
 		assert.isNull(from_saved_workspace(app, { ...saved, version: WORKSPACE_SNAPSHOT_VERSION + 1 }));

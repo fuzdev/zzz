@@ -54,7 +54,7 @@ describe('to_classic_ctrl_chord_bytes', () => {
 		);
 	});
 
-	test('the character: one-byte text, else the physical key with Ctrl alone', () => {
+	test('the character: one-byte text, else the physical key, with no Shift or Super', () => {
 		const out = bytes('\x1b[252;5u');
 		assert.deepEqual(
 			to_classic_ctrl_chord_bytes({ ...ctrl_bracket, text: 'ü', unshifted_codepoint: 252 }, out),

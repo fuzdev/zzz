@@ -932,8 +932,12 @@ export class Frontend extends Cell<typeof FrontendJson> implements ActionEventEn
 				} else if (result.value.project?.root === root) {
 					reopened = true;
 					// created by this open, and nothing changed it since — a newer state
-					// held means someone acted on it after the close, which stands
-					opened = result.value.opened && result.value.project.rev === result.value.rev;
+					// held means someone acted on it after the close, which stands. The
+					// one held may not be the reply's: closed here, then opened again by
+					// another client, while the open waited on the workspace
+					const { project, rev } = result.value;
+					const held = this.projects.get_by_root(root) ?? project;
+					opened = result.value.opened && held.rev === rev;
 					for (const { dir, reason } of result.value.refused) {
 						if (reason === ERROR_REPO_INDEX_FAILED) failed.push(dir);
 					}
