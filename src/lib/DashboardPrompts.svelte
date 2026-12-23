@@ -1,3 +1,9 @@
+<!--
+@component
+
+The prompts view (`ViewTabView`): the prompt list, beside the prompt `prompt_id` names, or a note
+that it's gone. Without a `prompt_id`, it offers to pick or make one.
+-->
 <script lang="ts">
 	import { fade } from 'svelte/transition';
 	import CopyToClipboard from '@fuzdev/fuz_ui/CopyToClipboard.svelte';
@@ -29,13 +35,6 @@
 	import { DURATION_SM } from './helpers.ts';
 	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
-	/*
-
-	The prompts view (`ViewTabView`): the prompt list, beside the prompt `prompt_id` names — a
-	prompt's own tab — or, in the prompts tab, a way to pick or make one.
-
-	*/
-
 	const {
 		prompt_id
 	}: {
@@ -57,7 +56,6 @@
 
 	let show_diskfile_picker = $state.raw(false);
 
-	// Create and add a Text part
 	const add_text_part = () => {
 		if (!prompt) return;
 
@@ -69,11 +67,9 @@
 		prompt.add_part(part);
 	};
 
-	// Create and add a Diskfile part
 	const add_diskfile_part = () => {
 		if (!prompt) return;
 
-		// Show the diskfile picker dialog
 		show_diskfile_picker = true;
 	};
 

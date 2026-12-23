@@ -25,8 +25,7 @@
 
 	let checking = $state.raw(false);
 
-	// Provider keys come from the server's environment, not the browser — see
-	// the `env_var_name` note below. This component reads status only.
+	// where the server reads the provider's key: the browser never takes one
 	const env_var_name = $derived(
 		provider_name === 'claude'
 			? 'SECRET_ANTHROPIC_API_KEY'
@@ -41,7 +40,7 @@
 		await capabilities.providers[provider_name].init_check();
 	});
 
-	// a failed reload, shown until the provider status refreshes some other way
+	// a failed reload, shown until the next reload or until the provider status refreshes
 	let reload_failure: { message: string; updated: number | null } | null = $state.raw(null);
 	const reload_error = $derived.by(() =>
 		reload_failure?.updated === capability.updated ? reload_failure.message : null

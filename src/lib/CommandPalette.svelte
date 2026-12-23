@@ -1,3 +1,10 @@
+<!--
+@component
+
+The command palette: a filter input over a list of commands (`palette_commands.ts`), shown and
+hidden by the `palette_toggle` intent. The "go to a file" command keeps it open and lists files
+instead, until Backspace in the empty filter goes back.
+-->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -17,23 +24,6 @@
 	} from './palette_commands.ts';
 	import { PALETTE_SHORTCUTS, is_key_composing, is_palette_shortcut } from './keymap.ts';
 
-	/**
-	 * The command palette: a filter input over a list of commands
-	 * (`palette_commands.ts`), opened by the `palette_toggle` intent
-	 * (Ctrl+K or Ctrl+Space). Focus stays in the input, which names the
-	 * active command by `aria-activedescendant`, like the file tree names its
-	 * active row; Up and Down move it, Enter runs it, a click runs the one
-	 * clicked, and Escape, Ctrl+K or Ctrl+Space, or a click outside closes
-	 * the palette — through the dialog's own close, which returns the focus,
-	 * as does the intent closing it from code (`palette_toggle {show: false}`).
-	 *
-	 * Running a command closes the palette first — the native dialog's close
-	 * returns focus to where it was — so the command acts on the page as the
-	 * user left it, and lands in the recent intents after the close.
-	 *
-	 * @module
-	 */
-
 	const app = frontend_context.get();
 
 	const id_prefix = $props.id();
@@ -48,7 +38,7 @@
 		app.ui.show_palette && mode === 'commands' ? create_palette_commands(app, page.route.id) : []
 	);
 	const recency = $derived(to_palette_recency(app.recent_intents.entries));
-	// made once per index change, so a keystroke only filters
+	// a derived of its own, so a keystroke only filters
 	const file_entries = $derived(
 		app.ui.show_palette && mode === 'files' ? to_palette_file_entries(app) : null
 	);
@@ -109,6 +99,7 @@
 			reset_list();
 			return;
 		}
+		// closed first, which returns the focus, so the command acts on the page as the user left it
 		close_dialog();
 		command.run();
 	};

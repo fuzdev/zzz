@@ -37,10 +37,7 @@
 	}: OmitStrict<ComponentProps<typeof Contextmenu>, 'entries'> & {
 		/** The file's path — no menu when `null` or `undefined`. */
 		path: DiskfilePath | null | undefined;
-		/**
-		 * Whether to offer "reveal in tree" — on the explorer's list rows and
-		 * the editor's file tabs, not on the tree's own rows.
-		 */
+		/** Whether to offer "reveal in tree", for a menu opened outside the tree. */
 		reveal_in_tree?: boolean | undefined;
 		/**
 		 * The tree row the menu was opened from, if any: "rename file" renames
@@ -59,7 +56,7 @@
 	const app = frontend_context.get();
 	const { diskfiles } = app;
 
-	// only the content entries need the cell, held while the menu's open (`DiskfileHold`)
+	// may be `undefined` until the menu opens, which holds the cell (`DiskfileHold`)
 	const diskfile = $derived(path ? diskfiles.peek(path) : undefined);
 
 	// the folder holding `path`, without a trailing slash, as a terminal's `cwd`
@@ -74,7 +71,6 @@
 
 {#snippet entries()}
 	{#if path}
-		<!-- held while the menu's open, so its content entries have the file's cell to read -->
 		<DiskfileHold {path}>
 			{@const group = app.editor.active_group}
 			{@const tab = group.by_path.get(path)}

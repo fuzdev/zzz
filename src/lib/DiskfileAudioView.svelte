@@ -1,3 +1,9 @@
+<!--
+@component
+
+An audio file: a player, and under it the transcript, the one a job is writing now or else one on
+disk.
+-->
 <script lang="ts">
 	import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 	import ConfirmButton from '@fuzdev/fuz_ui/ConfirmButton.svelte';
@@ -23,13 +29,6 @@
 		transcript_to_text
 	} from './transcript_helpers.ts';
 	import { to_file_tab_address } from './tab_address.ts';
-
-	/*
-
-	An audio file: a player on the byte route, and its transcript beside it —
-	the one on disk, or the one a job is writing now.
-
-	*/
 
 	const {
 		diskfile,
@@ -66,8 +65,7 @@
 		if (!result.ok) finalize_error = result.error.message;
 	};
 
-	// the transcripts on disk, one per model, and the job writing another — named for this audio,
-	// they load on view so their content can be read
+	// the files named like this audio's transcripts load on view, since their contents say which are
 	const candidate_paths = $derived(diskfiles.to_transcript_candidate_paths(diskfile.path));
 	$effect(() => diskfiles.hold_all(candidate_paths));
 	const transcript_candidates: Array<Diskfile> = $derived(
@@ -253,7 +251,7 @@
 						{#if transcribe_error !== null}
 							<p class="color_c_60">couldn't start: {transcribe_error}</p>
 						{:else if job}
-							<!-- the last attempt, failed or cancelled -->
+							<!-- the last attempt -->
 							<JobStatusView {job} />
 						{/if}
 					{/if}

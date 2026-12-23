@@ -1,3 +1,10 @@
+<!--
+@component
+
+Asks about a file's draft when the last tab showing the file closes (`EditorArea.request_close_tab`):
+save, don't save, or cancel. For a file whose project is closed, keeping the draft takes the place
+of saving. It goes away on its own when the draft does, saved or discarded elsewhere.
+-->
 <script lang="ts">
 	import Dialog from '@fuzdev/fuz_ui/Dialog.svelte';
 	import DialogContent from '@fuzdev/fuz_ui/DialogContent.svelte';
@@ -8,10 +15,6 @@
 	import type { EditorTab } from './editor_tab.svelte.ts';
 	import type { EditorGroup } from './editor_group.svelte.ts';
 
-	// Asks about the draft when the last tab of a file with one closes — in any group — like
-	// VS Code: save, don't save, or cancel (`EditorArea.request_close_tab`).
-	// It goes away on its own when the draft does (saved or discarded elsewhere).
-
 	const app = frontend_context.get();
 	const { diskfiles } = app;
 	const { editor } = app;
@@ -21,7 +24,7 @@
 	const diskfile = $derived(tab?.diskfile);
 	const editor_state = $derived(diskfile ? diskfiles.find_editor_state(diskfile.path) : undefined);
 
-	// keyed to the tab, so a failure never carries over to another close
+	// keyed to the tab, so a failure never carries over to another tab
 	let failure = $state.raw<{ tab_id: Uuid; message: string } | null>(null);
 	const failure_message = $derived(failure && failure.tab_id === tab?.id ? failure.message : null);
 
@@ -89,10 +92,7 @@
 
 	// the question lapsed (its draft went away elsewhere) with the tab still
 	// open and shown — focus its editor rather than leaving focus on `<body>`;
-	// an unshown tab's editor isn't mounted, so a pending key would steal focus later.
-	// The teardown reads state, not a derived: in a teardown Svelte returns the
-	// pre-flush value of a signal written in the same flush, and a derived with
-	// no reactions its cached value, which can be stale
+	// an unshown tab's editor isn't mounted, so a pending key would steal focus later
 	$effect(() => {
 		const asked = tab;
 		asked_tab = asked;

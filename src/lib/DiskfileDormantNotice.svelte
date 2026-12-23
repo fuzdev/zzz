@@ -1,3 +1,9 @@
+<!--
+@component
+
+Says a file is dormant, its project closed so it can't be saved, and offers to reopen the project.
+It doesn't check: render it only while `DiskfileEditorState.dormant`.
+-->
 <script lang="ts">
 	import { to_error_message } from '@fuzdev/fuz_util/error.ts';
 
@@ -5,18 +11,6 @@
 	import type { Diskfile } from './diskfile.svelte.ts';
 	import { DISKFILE_DORMANT_LABEL, to_parent_path } from './diskfile_helpers.ts';
 
-	/**
-	 * Says a file is dormant (`DiskfileEditorState.dormant`: its project
-	 * closed, so it can't be saved) and offers to reopen the project — the
-	 * one holding the file's directory, as the daemon resolves it
-	 * (`Projects.open`, the way `zzz <file>` does), which binds the file and
-	 * its draft again. By the directory, since the file may be gone from
-	 * disk, and the daemon opens a file's directory anyway. Its known files
-	 * are reconciled with the reopened index, so one deleted while it was
-	 * closed is flagged deleted — under the directories the reopen focuses.
-	 *
-	 * @module
-	 */
 	const {
 		diskfile,
 		small = false
@@ -35,7 +29,10 @@
 		opening = true;
 		error = null;
 		try {
+			// by the directory, since the file may be gone from disk
 			const result = await app.projects.open(to_parent_path(diskfile.path), {
+				// so a file deleted while the project was closed is flagged deleted, when it's under a
+				// directory the reopen focuses
 				reconcile_files: true
 			});
 			if (!result.ok) error = result.error.message;

@@ -1,3 +1,8 @@
+<!--
+@component
+
+The auxbar, the frame's right pane. It has no views yet.
+-->
 <script lang="ts">
 	import { icon_close } from '@fuzdev/fuz_ui/icons.ts';
 
@@ -5,13 +10,6 @@
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 	import { to_keymap_title_suffix } from './keymap.ts';
 	import { create_pane_focus } from './pane_focus.svelte.ts';
-
-	/*
-
-	The auxbar, the frame's right pane (`Dashboard` places it): empty until a view of its own — a
-	chat beside the editor is planned for it. The projects moved to the sidebar's projects view.
-
-	*/
 
 	const app = frontend_context.get();
 

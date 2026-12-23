@@ -1,5 +1,15 @@
+<!--
+@component
+
+A file view's details - its actions, info, and history - in a drawer at the view's right edge,
+open while `Workspace.show_diskfile_details` is, which every file in the workspace shares.
+
+The view's root has to be a stacking context (`isolation:isolate`), which keeps the drawer's
+`z-index` over the panes from covering the status bar's popovers (`StatusBar`).
+-->
 <script lang="ts" module>
-	/** The drawer's id, which the files header's toggle names in `aria-controls` - one file view shows at a time. */
+	// TODO not unique: each editor group showing a file view renders a drawer with this id
+	/** The drawer's element id, which its toggle names in `aria-controls` (`DiskfileTabActions`). */
 	export const DISKFILE_DETAILS_DRAWER_ID = 'diskfile-details';
 </script>
 
@@ -7,22 +17,6 @@
 	import { untrack, type Snippet } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
-
-	/*
-
-	A file view's details - its actions, info, and history - in a drawer at the view's right edge,
-	open while `Workspace.show_diskfile_details` is, a layout preference shared by every file in the
-	project's workspace. The files header's toggle writes it, and the drawer follows.
-
-	The wrapper takes the drawer's width in the flow, or none, at once, so the panes beside it resize
-	once per toggle rather than reflowing every frame. The content sits out of the flow at the view's
-	right edge, the drawer's width whether open or not, so nothing in it re-wraps, and clips the
-	panel, which slides in from beyond that edge and back out over it - closing, across the panes
-	that have already widened. Its `z-index` is over the panes, so the view's root is a stacking
-	context (`isolation:isolate`), which keeps it under the status bar's popovers
-	(`StatusBar`).
-
-	*/
 
 	const {
 		children
@@ -113,6 +107,7 @@
 </div>
 
 <style>
+	/* the width changes at once, so the panes beside it resize once per toggle */
 	.details-drawer {
 		position: relative;
 		flex-shrink: 0;

@@ -32,7 +32,6 @@
 		socket?: Socket | undefined;
 	} = $props();
 
-	// Get socket from props or context
 	const app = frontend_context.get();
 	const socket = $derived(socket_prop || app.socket);
 	const { capabilities } = app;
@@ -41,14 +40,12 @@
 	let previous_url = $state.raw('');
 	let has_undo_state = $state.raw(false);
 
-	// Reset the socket configuration to defaults
 	const reset_to_defaults = () => {
 		socket.heartbeat_interval = DEFAULT_HEARTBEAT_INTERVAL;
 		socket.reconnect_delay = DEFAULT_RECONNECT_DELAY;
 		socket.reconnect_delay_max = DEFAULT_RECONNECT_DELAY_MAX;
 	};
 
-	// Reset the URL to the default value
 	const reset_url = () => {
 		if (socket.url_input !== WEBSOCKET_URL) {
 			previous_url = socket.url_input;
@@ -57,7 +54,6 @@
 		}
 	};
 
-	// Restore the previous URL
 	const restore_previous_url = () => {
 		if (has_undo_state) {
 			socket.url_input = previous_url;
@@ -66,7 +62,6 @@
 		}
 	};
 
-	// Check if the current URL is the default
 	const is_default_url = $derived(socket.url_input === WEBSOCKET_URL); // TODO maybe move to `socket.url_input_is_default`
 </script>
 
@@ -74,8 +69,6 @@
 <form class="flex flex-wrap:wrap gap_xl mb_md">
 	<!-- Left column: Connection status and controls -->
 	<div class="flex:1 width_atleast_sm">
-		<!-- Status display -->
-
 		<!-- URL input and connect/disconnect -->
 		<div class="flex flex-direction:column gap_sm mb_sm">
 			<div

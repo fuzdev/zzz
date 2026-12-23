@@ -1,6 +1,5 @@
 <script lang="ts">
 	// @slop Claude Opus 4
-	// ActionList.svelte
 
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
@@ -16,6 +15,7 @@
 		attrs,
 		onselect
 	}: {
+		/** How many actions to list: the newest ones, whatever the sort. */
 		limit?: number | undefined;
 		selected_action_id?: string | null | undefined;
 		attrs?: SvelteHTMLElements['div'] | undefined;
@@ -25,10 +25,9 @@
 	const app = frontend_context.get();
 	const { actions } = app;
 
-	// Count total actions for the "showing X of Y" action
 	const total_actions = $derived(actions.items.size);
 
-	// the newest `limit` actions — `values` is in insertion order, oldest first
+	// `values` is in insertion order, oldest first
 	// TODO inefficient, query collection better probably
 	const items = $derived(limit > 0 ? actions.items.values.slice(-limit) : []);
 </script>

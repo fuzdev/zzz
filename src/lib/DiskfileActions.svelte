@@ -26,17 +26,18 @@
 		diskfile: Diskfile;
 		editor_state: DiskfileEditorState;
 		readonly?: boolean | undefined;
+		/** Hides the save button, for a host that saves by itself. */
 		auto_save?: boolean | undefined;
 		/**
-		 * Where the delete confirmation opens, `left` by default (not `ConfirmButton`'s below) -
-		 * delete can be the row's first button, so a container that clips at its left edge opens
-		 * it elsewhere.
+		 * Where the delete confirmation opens. Delete can be the row's first button,
+		 * so pass another side in a container that clips at its left edge.
+		 *
+		 * @default 'left'
 		 */
 		delete_position?: Position | undefined;
 		/**
-		 * The tab the file shows in, when the host shows the diff
-		 * (`DiskfileCompareView`) while the tab compares — comparing is offered
-		 * only with one.
+		 * The tab the file shows in, without which comparing isn't offered. Pass it
+		 * only when the host shows `DiskfileCompareView` while the tab compares.
 		 */
 		tab?: EditorTab | undefined;
 	} = $props();
@@ -44,7 +45,6 @@
 	const app = frontend_context.get();
 </script>
 
-<!-- Content modification actions (copy, paste, clear) -->
 <div class="flex gap_xs">
 	{#if editor_state.content_loaded}
 		<!-- what the editor shows, the disk version included -->

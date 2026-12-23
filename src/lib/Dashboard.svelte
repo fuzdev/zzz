@@ -1,3 +1,16 @@
+<!--
+@component
+
+The frame: a grid of the nav, the sidebar, the main area, and the auxbar, each side pane beside a
+splitter, with the panel and its splitter under the main area, and the status bar under all of it.
+
+The main area is the editor area on every workbench route (`is_workbench_route`). Such a route
+renders nothing of its own: `LocationSync` applies what its URL asks for. Any other route renders
+whole there.
+
+The hidden panel stays mounted, invisible and inert, laid over the main area's bottom at its size,
+so its terminals keep parsing at the size they show at.
+-->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onNavigate } from '$app/navigation';
@@ -15,20 +28,6 @@
 	import type { SidebarViewName } from './action_specs.ts';
 	import EditorAreaView from './EditorAreaView.svelte';
 	import { is_workbench_route } from './views.ts';
-
-	/*
-
-	The frame: a grid of the nav (the icon rail), the sidebar, the main area, and
-	the auxbar, each side pane beside a splitter, with the panel and its splitter
-	under the main area, over the status bar. The main area is the editor area on every route but
-	the few outside the workbench (`is_workbench_route`), which render whole there; a workbench
-	route renders nothing of its own — it names a location, which `LocationSync` shows.
-
-	The hidden panel stays mounted, laid over the main area's bottom at its
-	size, invisible and inert, so its terminals keep parsing at the size they
-	show at.
-
-	*/
 
 	const {
 		children

@@ -5,14 +5,14 @@
 	import { frontend_context, type Frontend } from './frontend.svelte.ts';
 
 	/**
-	 * Hands the focus back when the tab stops comparing — by the diff's close,
-	 * the palette, a settled conflict — to whichever of the view's panes shows
-	 * then (its `focus_key`), as a mode switch does. Only from the view or
-	 * from nowhere: the diff about to unmount, the editor hidden under it, or
-	 * `<body>`, where a closing palette leaves it when its opener is gone —
-	 * a focus elsewhere stays. Call it in a file view's init.
+	 * Moves the focus to the pane the view shows when the tab stops comparing,
+	 * however it stops. It does so only for the selected tab of the active
+	 * group, and only when the focus is in the view or on `<body>`: a focus
+	 * elsewhere stays.
 	 *
-	 * @param app - the frontend, whose `ui.pending_element_to_focus_key` a pane's `focus_key` takes
+	 * Call it in a file view's init. The pane shown has to have the tab's `id`
+	 * as its `focus_key`, and bind `app.ui.pending_element_to_focus_key`.
+	 *
 	 * @param tab - the view's tab, read as it changes
 	 * @param get_root - the view's element, read when the compare stops
 	 */
@@ -72,7 +72,7 @@
 
 	let base_select: HTMLSelectElement | undefined = $state.raw();
 
-	/** Moves focus to the base picker — where a settled conflict leaves the user while comparing. */
+	/** Focuses the base picker. */
 	export const focus = (): void => {
 		base_select?.focus();
 	};
@@ -91,8 +91,6 @@
 	);
 	const selected_base = $derived(tab.compare_base_entry?.id ?? 'disk');
 	const split = $derived(app.workspace.diff_split);
-	// a large file's unchanged regions are left out, not folded, and its lines aren't
-	// highlighted, which halves the HTML a rewrite makes (see the constant)
 	const large = $derived(
 		Math.max(base_content.length, content.length) > DISKFILE_COMPARE_FOLD_MAX_LENGTH
 	);

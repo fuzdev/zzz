@@ -1,3 +1,8 @@
+<!--
+@component
+
+A chat tab's body (`EDITOR_TAB_VIEWS.chat`): the chat, or word that it was deleted.
+-->
 <script lang="ts">
 	import { onMount } from 'svelte';
 
@@ -6,7 +11,6 @@
 	import ChatContextmenu from './ChatContextmenu.svelte';
 	import ChatView from './ChatView.svelte';
 
-	/** A chat tab's body (`EDITOR_TAB_VIEWS.chat`): the chat, or word that it was deleted. */
 	const { address }: { address: ChatTabAddress } = $props();
 
 	const app = frontend_context.get();

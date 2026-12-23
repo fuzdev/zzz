@@ -21,13 +21,12 @@
 	const app = frontend_context.get();
 	const { recorder, diskfiles, jobs } = app;
 
-	// `recordings/` in the app directory: no project needed, and out of any repo
 	const recordings_dir = $derived(
 		app.zzz_dir ? parse_or_throw(DiskfileDirectoryPath, to_recordings_dir(app.zzz_dir)) : null
 	);
 
-	// the recordings' paths, newest first — a recording's name is when it started;
-	// walked from the tree index, so it costs the folder, not the whole index
+	// sorted by path, last first: newest first within a folder, since a recording is named by when it
+	// started; walked from the tree index, so it costs the folder, not the whole index
 	const recordings: Array<DiskfilePath> = $derived.by(() => {
 		if (recordings_dir === null) return [];
 		const { tree_index } = diskfiles.index;
@@ -62,7 +61,6 @@
 	const is_loading = (diskfile: Diskfile): boolean =>
 		diskfile.content_status === 'unrequested' || diskfile.content_status === 'loading';
 
-	// the transcripts' contents say which recording they're of, so they load with the page
 	$effect(() => {
 		for (const recording of recordings) {
 			for (const candidate of to_candidates(recording)) void diskfiles.ensure_content(candidate);

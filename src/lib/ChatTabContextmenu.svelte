@@ -1,3 +1,9 @@
+<!--
+@component
+
+A chat tab's context menu (`EDITOR_TAB_VIEWS.chat`): closing the tab, and the chat's own entries
+unless it was deleted.
+-->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
@@ -7,7 +13,6 @@
 	import ChatContextmenu from './ChatContextmenu.svelte';
 	import EditorTabCloseContextmenu from './EditorTabCloseContextmenu.svelte';
 
-	/** A chat tab's context menu (`EDITOR_TAB_VIEWS.chat`) — closing it, and the chat's own entries. */
 	const { tab, address, children }: { tab: EditorTab; address: ChatTabAddress; children: Snippet } =
 		$props();
 

@@ -1,3 +1,12 @@
+<!--
+@component
+
+The context menu of a folder or root row in the file tree, or of an unfocused repo's row, which has
+fewer entries since nothing under it is indexed.
+
+On a compact row (`a/b/c`) it acts on the innermost folder, the one the row's `path` names, except
+that expanding and collapsing take the whole chain, as a click does.
+-->
 <script lang="ts">
 	import type { ComponentProps, Snippet } from 'svelte';
 	import Contextmenu from '@fuzdev/fuz_ui/Contextmenu.svelte';
@@ -23,17 +32,6 @@
 	} from './diskfile_tree_state.svelte.ts';
 	import type { DiskfileDirectoryPath } from './diskfile_types.ts';
 	import DiskfileCopyPathEntries from './DiskfileCopyPathEntries.svelte';
-
-	/**
-	 * The contextmenu of a folder or root row in the file tree. A compact row
-	 * (`a/b/c`) acts on its innermost folder, the one its `path` names, except
-	 * that expanding and collapsing take its whole chain, as a click does. A
-	 * registry's focused repo can be unfocused from its row; an unfocused
-	 * repo's lazy row has a "repo" menu instead — focus it, open a terminal
-	 * there, copy its path — since nothing under it is indexed.
-	 *
-	 * @module
-	 */
 
 	const {
 		row,

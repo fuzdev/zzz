@@ -17,19 +17,17 @@
 	}: {
 		editor_state: DiskfileEditorState;
 		/**
-		 * The tab the file shows in, when the host shows the diff
-		 * (`DiskfileCompareView`) while the tab compares — comparing the two
-		 * versions is offered only with one.
+		 * The tab the file shows in, without which comparing isn't offered. Pass it
+		 * only when the host shows `DiskfileCompareView` while the tab compares.
 		 */
 		tab?: EditorTab | undefined;
 		/**
-		 * Called after the user overwrites or keeps the disk version (ending a
-		 * compare that has nothing left to show), e.g. to refocus the editor —
-		 * not after an overwrite that leaves the conflict standing (refused, or
-		 * failed): the notice takes the focus back then (its button, disabled
-		 * while the save waited, lost it), unless the user moved it elsewhere
-		 * meanwhile. While a compare stays, the host focuses it, not the hidden
-		 * editor.
+		 * Called once the user settles the conflict, by overwriting the disk
+		 * version or keeping it, so the host can take the focus. When `tab`
+		 * still compares, focus the diff.
+		 *
+		 * Not called after an overwrite that leaves the conflict standing,
+		 * refused or failed.
 		 */
 		onresolve?: (() => void) | undefined;
 		attrs?: SvelteHTMLElements['div'] | undefined;
@@ -57,12 +55,7 @@
 			: 'your version'
 	);
 
-	/**
-	 * The conflict is settled: a compare left with nothing to show — the disk
-	 * against itself, now that the editor holds it — ends, and the editor shows
-	 * again before `onresolve` focuses it. A compare from a history entry stays,
-	 * still showing what changed since.
-	 */
+	/** Ends a compare whose base is what the editor holds, then calls `onresolve`. */
 	const resolve = (): void => {
 		if (tab?.comparing && tab.compare_base_content === editor_state.current_content) {
 			app.intents.file_compare_set({ tab: tab.address, group: tab.group.id, base: null });

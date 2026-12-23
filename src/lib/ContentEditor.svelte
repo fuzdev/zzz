@@ -27,20 +27,26 @@
 		onsave
 	}: {
 		content: string; // TODO maybe rename to value? rethink `ContentEditor` in general when we switch to CodeMirror
-		/** Estimated if not provided and `show_stats` is true. */
+		/** The count that `show_stats` shows, estimated from the content by default. */
 		token_count?: number | undefined;
 		placeholder?: string | null | undefined;
 		readonly?: boolean | undefined;
 		show_stats?: boolean | undefined;
+		/** Shows the copy, paste, and clear buttons. Ignored when `readonly`. */
 		show_actions?: boolean | undefined;
 		textarea_height?: string | undefined;
 		// TODO @many think about how these two could be refactored, like a single class instance
+		/** Focuses the textarea when `pending_element_to_focus_key` equals it, then clears that. */
 		focus_key?: string | number | null | undefined;
 		pending_element_to_focus_key?: string | number | null | undefined;
 		attrs?: SvelteHTMLElements['textarea'] | undefined;
 		after?: Snippet | undefined;
 		children?: Snippet | undefined;
-		/** Called with the content on Ctrl+S / Cmd+S while the textarea has focus. */
+		/**
+		 * Called with the content on Ctrl+S / Cmd+S while the textarea has focus.
+		 * Without it the key goes to the page, whose `file_save` saves the selected
+		 * tab's file, if any.
+		 */
 		onsave?: ((value: string) => void) | undefined;
 	} = $props();
 
@@ -48,18 +54,10 @@
 
 	const token_count = $derived(token_count_prop ?? estimate_token_count(content));
 
-	/**
-	 * Focus the textarea element - exposed for parent components.
-	 */
 	export const focus = (): void => {
 		textarea_el?.focus();
 	};
 
-	/**
-	 * Ctrl+S / Cmd+S calls `onsave`, swallowing the event; the textarea is
-	 * marked (`SAVE_SHORTCUT_ATTRIBUTE`), so the workbench's `file_save` chord
-	 * leaves it here rather than saving the file tab behind.
-	 */
 	const handle_save_shortcut = (event: KeyboardEvent): void => {
 		handle_save_shortcut_keydown(event, onsave && (() => onsave(content)));
 	};

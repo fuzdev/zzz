@@ -1,3 +1,9 @@
+<!--
+@component
+
+The sidebar's chats view: a new chat, the chat list, and the backend's state while it isn't
+available.
+-->
 <script lang="ts">
 	import PendingAnimation from '@fuzdev/fuz_ui/PendingAnimation.svelte';
 	import { onMount } from 'svelte';
@@ -10,12 +16,6 @@
 	import TutorialForDatabase from './TutorialForDatabase.svelte';
 	import TutorialForChats from './TutorialForChats.svelte';
 	import ErrorMessage from './ErrorMessage.svelte';
-
-	/*
-
-	The chats view, in the sidebar: a new chat, the chat list, and the backend's state.
-
-	*/
 
 	const app = frontend_context.get();
 	const { chats, capabilities } = app;

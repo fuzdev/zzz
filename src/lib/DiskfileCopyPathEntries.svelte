@@ -1,16 +1,14 @@
+<!--
+@component
+
+The copy entries of a file's or folder's context menu: its absolute path, its path relative to the
+innermost indexed root holding it, left out when there's none, and its name
+(`to_diskfile_copy_paths`).
+-->
 <script lang="ts">
 	import { frontend_context } from './frontend.svelte.ts';
 	import ContextmenuCopyEntry from '@fuzdev/fuz_ui/ContextmenuCopyEntry.svelte';
 	import { to_diskfile_copy_paths } from './diskfile_helpers.ts';
-
-	/**
-	 * The copy entries of a file's or folder's contextmenu: its absolute path,
-	 * its path relative to the innermost root holding it, and its name (see
-	 * `to_diskfile_copy_paths`). A root copies only its path — relative to
-	 * itself it's empty, and its name says less than its path.
-	 *
-	 * @module
-	 */
 
 	const {
 		path,
@@ -18,7 +16,7 @@
 	}: {
 		/** A file's path, or a folder's with a trailing `/`. */
 		path: string;
-		/** Whether `path` is an indexed root, shown as its own row. */
+		/** Whether `path` is an indexed root's own row, which offers only its path. */
 		root?: boolean | undefined;
 	} = $props();
 

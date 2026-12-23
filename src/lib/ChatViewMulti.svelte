@@ -31,12 +31,10 @@
 		pending = true;
 		const sent_count = await chat.send_to_all(parsed);
 		pending = false;
-		// nothing was sent (e.g. every provider unavailable), so restore the draft
+		// nothing was sent, so restore the draft
 		if (!sent_count && !chat.main_input) chat.main_input = parsed;
 	};
 
-	// threads that can't send (busy, unknown model, unavailable provider) are skipped,
-	// so they're excluded from the count
 	const count = $derived(chat.sendable_threads.length);
 
 	let show_model_picker = $state.raw(false);

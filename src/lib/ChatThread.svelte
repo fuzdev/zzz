@@ -33,8 +33,6 @@
 		attrs?: SvelteHTMLElements['div'] | undefined;
 	} = $props();
 
-	// the draft lives on the thread so it stays with it across chat/thread switches
-	// (this component instance is reused when the displayed thread changes)
 	let content_input: { focus: () => void } | undefined;
 
 	const send = async () => {
@@ -44,7 +42,7 @@
 			return;
 		}
 		thread.main_input = '';
-		void tick().then(() => content_input?.focus()); // timeout is maybe unnecessary, lets the input clear first to maybe avoid a frame of jank
+		void tick().then(() => content_input?.focus()); // the `tick` is maybe unnecessary, lets the input clear first to maybe avoid a frame of jank
 		await onsend(parsed);
 	};
 

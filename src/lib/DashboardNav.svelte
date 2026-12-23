@@ -1,3 +1,10 @@
+<!--
+@component
+
+The frame's nav, an icon rail: the logo, which goes home and switches
+futuremode (`Futureclicks`), the sidebar's views, futuremode's experimental pages, and at its foot
+the pages of `RAIL_PAGE_VIEW_NAMES` and settings.
+-->
 <script module lang="ts">
 	import type { onNavigate } from '$app/navigation';
 
@@ -5,9 +12,8 @@
 	type OnNavigateEvent = Parameters<Parameters<typeof onNavigate>[0]>[0];
 
 	/**
-	 * The logo's futuremode switch: three clicks turn futuremode on, and once
-	 * they have, one click on home toggles it. `Dashboard` owns it, so it
-	 * outlives the nav hiding.
+	 * The logo's futuremode switch: three clicks toggle futuremode, and once
+	 * they have, one click on home toggles it.
 	 */
 	export class Futureclicks {
 		static readonly CLICKS = 3;
@@ -52,14 +58,6 @@
 	import { EXPERIMENTAL_VIEW_NAMES, RAIL_PAGE_VIEW_NAMES, VIEWS } from './views.ts';
 	import { to_view_href } from './location.ts';
 	import { create_view_link_onclick } from './nav.ts';
-
-	/*
-
-	The frame's nav, an icon rail (`Dashboard` places it): the logo, home and futuremode's
-	switch; the sidebar's views, a click showing one or hiding the one shown; futuremode's
-	experimental pages; then at its foot the other pages, each opening its tab, and settings.
-
-	*/
 
 	const {
 		futureclicks,

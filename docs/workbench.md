@@ -52,10 +52,10 @@ The URL names the window's location — the active group's focused tab
   segment percent-encoded
 - `/`, an empty editor area, which shows home
 
-The routes render nothing of their own — each is a declaration of a
-location — and a malformed chat, prompt, or terminal id matches no route
-(`src/params.ts`), so it is SvelteKit's 404, rendered whole, as an unknown
-path is. `LocationSync` keeps the URL and the window one.
+The routes render nothing of their own, and a malformed chat, prompt, or
+terminal id matches no route (`src/params.ts`), so it is SvelteKit's 404,
+rendered whole, as an unknown path is. `LocationSync` keeps the URL and the
+window one.
 
 **State first, the URL following.** A new focused tab is written as a real
 navigation (`goto` without `reset` — the routes swap nothing, the focus

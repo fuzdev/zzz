@@ -9,7 +9,7 @@
 	const {
 		name
 	}: {
-		/** The provider's name — the `/providers/[slug]` param, or a providers view tab's `id`. */
+		/** The provider's name, a providers view tab's `id`. */
 		name: string;
 	} = $props();
 
@@ -30,7 +30,6 @@
 			no provider found with name "{name}"
 		</Alert>
 	{:else}
-		<!-- for SSR - is the animation what we want? better than nothing? -->
 		<PendingAnimation running />
 	{/if}
 </div>

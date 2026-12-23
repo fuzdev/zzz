@@ -8,7 +8,7 @@
 	const {
 		name
 	}: {
-		/** The model's name — the `/models/[slug]` param, or a models view tab's `id`. */
+		/** The model's name, a models view tab's `id`. */
 		name: string;
 	} = $props();
 

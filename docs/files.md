@@ -494,8 +494,8 @@ notice) and the save button write nothing, and a notice offers:
 
 - **overwrite with your draft** (`save_draft({overwrite: true})`) or
   **keep the disk version** (`discard_draft`, the draft set aside in the
-  history); either returns focus to the editor, and both versions are in
-  the history to compare.
+  history); either returns focus to the pane shown (the diff, while a
+  compare stays), and both versions are in the history to compare.
 - **show disk version** (while it shows, it reads **show your draft**, or
   **show your version** for a picked entry) — the file on disk in place of
   the draft, in the editor, the markdown preview, and file-part editors
@@ -508,7 +508,7 @@ notice) and the save button write nothing, and a notice offers:
   is picked from the history, or when the file is deleted on disk (so its
   return shows the draft), and isn't offered while the file is gone.
 - a **compare** toggle — the diff from the disk version to yours in place
-  of the editor (§ Compare); settling the conflict ends it.
+  of the editor (§ Compare); keeping the disk version ends it.
 
 A disk change equal to the draft settles the conflict, the content of our
 own save in flight landing on disk (our broadcast, with typing continuing
@@ -746,9 +746,9 @@ the content being edited, unified or split (`Workspace.diff_split`, the
 `file_compare_set` intent — from the actions in the details, the conflict
 notice, or the palette — and its base is kept by the tab
 (`EditorTab.compare_base`): a newly opened tab of the file shows the
-editor, a split or a reopened closed tab its compare again, and settling a conflict ends it when
-it leaves the compare nothing to show (a compare from a history entry
-stays). The editor
+editor, a split or a reopened closed tab its compare again, and keeping
+the disk version in a conflict ends it when it leaves the compare nothing
+to show (a compare from a history entry with other text stays). The editor
 stays mounted beneath it, hidden, so its undo survives. However a compare
 stops — the diff's close, a compare toggle, the palette, a settled conflict —
 the view's shown pane takes the focus back, as a mode switch's does, when the
