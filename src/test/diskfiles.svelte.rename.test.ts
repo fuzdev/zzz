@@ -148,6 +148,34 @@ describe('Diskfiles.rename', () => {
 		assert.strictEqual(app.editor.active_group.selected_path, A);
 	});
 
+	test('a failed rename keeps a file reported back after a delete meanwhile', async () => {
+		app.diskfiles.select(A, true);
+		const C = at('/w/c.txt'); // a file with no cell
+		app.diskfiles.upsert(disk.disknode(C));
+		for (const path of [A, C]) {
+			reply = Promise.withResolvers<RenameReply>();
+			const renaming = app.diskfiles.rename(path, 'b.txt');
+			app.diskfiles.remove_by_path(path);
+			app.diskfiles.upsert(disk.disknode(path));
+			reply.resolve({ ok: false, error: { code: -32603, message: 'failed' } });
+			assert.isFalse((await renaming).ok);
+			assert.isTrue(app.diskfiles.index.has(path), path);
+		}
+		assert.isFalse(diskfile.deleted_on_disk);
+	});
+
+	test('a file renamed onto a path found absent forgets the answer', async () => {
+		const release = app.diskfiles.hold(B);
+		await app.diskfiles.check_absent(B);
+		assert.isTrue(app.diskfiles.absent.has(B));
+		const renaming = app.diskfiles.rename(A, 'b.txt');
+		reply.resolve(moved([A, B]));
+		assert.isTrue((await renaming).ok);
+		assert.strictEqual(app.diskfiles.peek(B), diskfile);
+		assert.isFalse(app.diskfiles.absent.has(B));
+		release();
+	});
+
 	test("a sidecar's tab moves with its audio", async () => {
 		const audio = at('/w/rec.webm');
 		const sidecar = at('/w/rec.webm.m.transcript.json');

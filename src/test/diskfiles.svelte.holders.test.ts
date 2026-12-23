@@ -149,6 +149,28 @@ test('copying content holds the file while it reads', async () => {
 	assert.isFalse(diskfiles.is_acquired(x.path));
 });
 
+test('a rename while content is copied leaves no hold on the old path', async () => {
+	const { diskfiles } = app;
+	const x = disk.write('/dev/r/x.ts', 'v1');
+	const old_path = x.path;
+	const new_path = at('/dev/r/y.ts');
+	app.api.diskfile_rename = () => {
+		disk.move(old_path, new_path);
+		return Promise.resolve({
+			ok: true,
+			value: { renamed: [{ path: old_path, new_path }] }
+		});
+	};
+	const release_reads = disk.hold_reads();
+	const loading = diskfiles.load_content(x);
+	await flush_reads();
+	assert.isTrue((await diskfiles.rename(old_path, 'y.ts')).ok);
+	release_reads();
+	assert.strictEqual(await loading, 'v1');
+	assert.isFalse(diskfiles.is_acquired(old_path));
+	assert.isFalse(diskfiles.is_acquired(new_path));
+});
+
 test('get_by_path returns the index record, not a kept cell', () => {
 	const { diskfiles } = app;
 	const x = disk.write('/dev/r/x.ts', 'v1');

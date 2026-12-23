@@ -1035,6 +1035,25 @@ describe('create_file', () => {
 			assert.deepEqual(calls, [{ path: '/dev/app/y.md', content: '' }]);
 		});
 
+		test('a loose file of a registry nested in another is created, whichever opened first', async () => {
+			const NESTED = parse_or_throw(SerializableDisknode.def.source_dir, '/dev/nested/');
+			const path = parse_or_throw(DiskfilePath, '/dev/nested/x.md');
+			for (const roots of [
+				[DEV, NESTED],
+				[NESTED, DEV]
+			]) {
+				app = new Frontend();
+				setup_registry();
+				app.projects.remove_by_root(DEV);
+				for (const root of roots) app.projects.add({ root, kind: 'registry' });
+				assert.isTrue(app.diskfiles.is_indexed(path));
+				await app.diskfiles.create_file_at(path);
+				assert.deepEqual(calls, [{ path, content: '' }]);
+				assert.isTrue(app.diskfiles.is_unfocused_path('/dev/nested/deep/x.md'));
+				assert.isTrue(app.diskfiles.is_unfocused_path('/dev/other/x.md'));
+			}
+		});
+
 		test('a folder whose files would be refused is refused too', async () => {
 			setup_registry();
 			const folders: Array<unknown> = [];

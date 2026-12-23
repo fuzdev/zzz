@@ -151,8 +151,8 @@ rather than `directory_not_writable`.
   in the tree it's typed inline, and a failure shows there.
 - **What opens** — a file appearing on disk — seeded by a snapshot or
   created by another tool — never moves the selection or opens a tab; only
-  a file created from zzz (`Diskfiles.create_file`) is selected and opened
-  in a permanent tab — at once if its `filer_change` already arrived, else
+  a file created from zzz (`Diskfiles.create_file_at`) is selected and
+  opened in a permanent tab — at once if its `filer_change` already arrived, else
   when it arrives (under the path as the backend normalizes it), unless
   the user selects another file or tab or closes its project first.
 
@@ -196,15 +196,18 @@ row, the markdown view mode, the compare, and every chat turn's and
 prompt's file part. The filer reports the rename as a delete and an add,
 which can arrive before the reply: a delete of the file, or of a sidecar
 named for it, changes nothing until the reply moves it, so nothing
-reads it as deleted, and is applied if the rename fails. A save started
-meanwhile waits for the rename to settle, then writes at wherever the file
-is. Refused here, before the daemon, for a name that isn't one plain path
-component, a file that's saving, being recorded, dormant, or deleted on
-disk, and a new name — the file's or a sidecar's — with a draft or a tab
-here. A new name the index skips (git-ignored in a focused checkout) keeps
-the file as uncovered. The tree renames inline (§ Renaming in the tree); the
-file's menu elsewhere ("rename file" on the list, tabs, and file views) and
-the palette ("rename the file", for the selected tab) ask by a prompt. Both
+reads it as deleted, and is applied if the rename fails, unless the file
+was reported on disk again since. A save started meanwhile waits for the
+rename to settle, then writes at wherever the file is. Refused here,
+before the daemon, for a name that isn't one plain path component, a
+file that's saving, being recorded, already being renamed, dormant, or
+deleted on disk, and a new name — the file's or a sidecar's — with a
+draft or a tab here, or of a file kept here as deleted on disk. A new name the index skips
+(git-ignored, or an ignored name such as `dist`) keeps the file as
+uncovered. The tree renames inline (§ Renaming in the tree); the
+file's menu elsewhere ("rename file" on the list, tabs, and file views)
+and the palette ("rename the file", for the selected tab) ask by a
+prompt. Both
 parse the name alike (`parse_diskfile_rename_name`: surrounding whitespace
 dropped, no `/` or `\`, and not `.` or `..`).
 
@@ -290,8 +293,8 @@ per-file editing state, the drafts store, and the metadata index:
   drops it.
   `Diskfiles.get_editor_state` creates it on first use, detached from the
   calling component (./architecture.md § Cells outlive components), and
-  keeps it until nothing holds the file
-  and it has nothing to keep (`can_drop`: no draft or other unsaved
+  keeps it until the path's last holder lets go
+  while it has nothing to keep (`can_drop`: no draft or other unsaved
   content, no discarded edit, no save under way, no heading to reveal) —
   closing a clean file's last tab drops it with the cell, and its saved and
   disk history goes with it — or the diskfile is removed. How a tab shows
@@ -335,7 +338,7 @@ blocked save hands the focus to that tab's conflict notice (by its key,
 
 The index's metadata lives in `DiskfileIndex` (`Diskfiles.index`): one
 record per file on disk the index reports (its disknode, keyed by path) —
-not the files kept for a draft or a tab after leaving it. It owns what
+not the files kept flagged deleted on disk or uncovered. It owns what
 derives from the records: the folder tree (`tree_index`), how many files
 each directory holds and which hold any (`directory_paths`), and so the
 markdown link checks (`Diskfiles.link_index`). Reactivity is two counters
@@ -417,8 +420,8 @@ recordings page's transcript sidecars), its context menu while open
 the next cell at the path too. It doesn't keep a file the index no
 longer has (deleted on disk, or uncovered): only a draft or a tab does,
 so a part referencing a deleted file finds it missing — though a kept
-file whose draft is saved while it's out of the index stays until its
-last holder lets go. A path whose last holder lets go is released in a
+file whose draft is saved can outlast both (§ Files that leave the
+index). A path whose last holder lets go is released in a
 microtask (`release_if_unneeded`) unless held again first, so an effect
 re-running doesn't release it. Only then does a file have a `Diskfile`
 cell: every other file is its index record (`DiskfileIndex`,
@@ -613,9 +616,11 @@ the explorer's ● and file parts.
 so a path never has two `Diskfile`s. A file that leaves the index is
 forgotten, its editing state and history dropped — unless it has a draft
 (edited in a tab, a file part, anywhere) or a tab, which keep it. A kept
-file is forgotten once nothing holds it: no draft (discarded from the
-editor's notice or a "don't save") and no tab
-(`Diskfiles.release_if_unneeded`). How it's kept depends on why it left:
+file is forgotten once it has neither, when its draft is discarded (from the
+editor's notice or a "don't save") or its last tab closes
+(`Diskfiles.release_if_unneeded`). Saving its draft with no tab open
+doesn't forget it at once. How it's kept depends on why it
+left:
 
 - **Deleted on disk** (a `delete`) — kept flagged `deleted_on_disk`
   (marked in its tab, the explorer, and the editors), so saving writes the
@@ -657,8 +662,8 @@ gone only when it's next read or saved).
 
 The explorer's list shows a kept file for its draft or tab
 (`Diskfiles.explorer_listed` — the window's project's, and those under no
-open root, a closed project's among them); pickers don't (`on_disk`); a
-`DiskfilePart` shows and sends the draft, marked deleted only when it's
+open root, a closed project's among them); pickers don't, except one kept
+from an unfocused repo (`on_disk`); a `DiskfilePart` shows and sends the draft, marked deleted only when it's
 deleted on disk. History and editing state are page memory; tabs and layout
 resume from the saved workspace (./workbench.md § Saved workspaces).
 
@@ -668,7 +673,7 @@ A file tab with no file here — back onto a deleted file, a pasted link to
 one outside the open projects — asks the daemon why
 (`Diskfiles.check_absent`, a `diskfile_read` kept as `Diskfiles.absent`,
 forgotten when the tab closes or the file gets a cell, asked again when a
-snapshot lands or a project closes): missing (`path_not_found`), outside
+snapshot lands or directories leave the index): missing (`path_not_found`), outside
 every root (`path_not_allowed`), or in a protected directory
 (`protected_dir_not_allowed`) strikes its label through, and its body says
 which (`to_diskfile_absence_text`); a file read but not in the index, or

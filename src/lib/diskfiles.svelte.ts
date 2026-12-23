@@ -457,6 +457,9 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 */
 	upsert(disknode: SerializableDisknode): Diskfile | undefined {
 		const path = disknode.id;
+		// on disk again, so a rename in flight has no delete to apply
+		const pending = this.#pending_renames.get(path);
+		if (pending) pending.deleted = false;
 		const existing = untrack(() => this.#cells.get(path));
 		if (!existing) {
 			this.#write(() => this.index.set(disknode));
@@ -609,11 +612,12 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	async load_content(diskfile: Diskfile): Promise<string> {
 		// held while it reads, as a copy in flight
 		const holder = {};
-		this.acquire(diskfile.path, holder);
+		const { path } = diskfile; // a rename meanwhile moves the cell, not this hold
+		this.acquire(path, holder);
 		try {
 			return await this.#load_content(diskfile);
 		} finally {
-			this.release(diskfile.path, holder);
+			this.release(path, holder);
 		}
 	}
 
@@ -942,9 +946,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * editing state intact, so the user can save it back (recreating the file),
 	 * or close the tab and discard the draft (see `release_if_unneeded`). A
 	 * rename made elsewhere arrives as a delete plus an add, so its tab stays
-	 * on the old path; zzz's own (`rename`) holds a delete of a pending
-	 * rename's old path until the reply moves the file, and applies it if the
-	 * rename fails.
+	 * on the old path; during zzz's own (`rename`), a delete of a path that may
+	 * move is only remembered until the reply (`#pending_renames`).
 	 * If the path comes back on disk, `upsert` reattaches the same cell.
 	 * Otherwise it's removed along with its editing state.
 	 */
@@ -1187,7 +1190,8 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * file's and its transcript sidecars' — so a delete of one the filer
 	 * reports before the reply changes nothing yet (the file is moving, not
 	 * gone, and `#move_path` moves its cell and record), and is remembered,
-	 * so a rename that fails applies it. `done` resolves once the rename
+	 * so a rename that fails applies it, unless the file was reported on disk
+	 * again since (`upsert`). `done` resolves once the rename
 	 * settles, moved or not — a save waits on it (`pending_rename`).
 	 */
 	readonly #pending_renames: Map<DiskfilePath, { deleted: boolean; done: Promise<void> }> =
@@ -1355,6 +1359,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 			this.index.delete(from);
 			diskfile.path = to;
 			this.#cells.set(to, diskfile);
+			this.absent.delete(to);
 			if (diskfile.deleted_on_disk) diskfile.deleted_on_disk = false;
 			// a new name the index skips (git-ignored in a focused checkout — coverage is otherwise
 			// the folder's, the same for both names) gets no filer events: kept, as uncovered; one
@@ -1472,15 +1477,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	}
 
 	/**
-	 * Whether `path` is under a registry project's root where the index doesn't
-	 * look — below its top level and in no focused repo — so a file there
-	 * never arrives.
+	 * Whether `path` is under a registry project's root but outside what the
+	 * index covers (`is_indexed`), so a file there never arrives.
 	 */
 	is_unfocused_path(path: string): boolean {
-		const { trees, top_levels } = this.index_coverage;
-		if (is_under_any(path, trees)) return false;
-		const top = top_levels.find((root) => path.startsWith(root));
-		return top !== undefined && path.slice(top.length).includes('/');
+		return is_under_any(path, this.index_coverage.top_levels) && !this.is_indexed(path);
 	}
 
 	/**
@@ -1738,7 +1739,7 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 *
 	 * @param path - the new file's absolute path
 	 * @param content - the new file's content
-	 * @throws Error when the path is in an unfocused repo, the file already
+	 * @throws Error when the path is refused as above, the file already
 	 * exists, or the write fails
 	 */
 	async create_file_at(path: DiskfilePath, content: string = ''): Promise<void> {
@@ -1802,11 +1803,11 @@ export class Diskfiles extends Cell<typeof DiskfilesJson> {
 	 * keeps one it created itself (`DiskfileTreeState.created_dirs`).
 	 *
 	 * A folder whose files would be refused (`create_file_at`) is refused
-	 * too: in a registry project, anywhere but inside a focused repo.
+	 * too (`is_unfocused_path`).
 	 *
 	 * @param path - the new directory's absolute path
-	 * @throws Error when the folder's files wouldn't be indexed, the path is
-	 * taken, or the backend refuses
+	 * @throws Error when the folder is refused as above, the path is taken, or
+	 * the backend refuses
 	 */
 	async create_directory_at(path: DiskfilePath): Promise<void> {
 		// as a folder, it holds files below it — refused where they would be
