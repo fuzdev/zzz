@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { test, describe, assert, beforeEach } from 'vitest';
+import { test, describe, assert, beforeEach, afterEach, vi } from 'vitest';
 import { assert_rejects } from '@fuzdev/fuz_util/testing.ts';
 
 import {
 	AudioCapture,
+	create_level_meter,
 	type AudioCaptureDeps,
 	type AudioCaptureSink,
 	type AudioCaptureStartOptions
@@ -180,5 +181,32 @@ describe('AudioCapture', () => {
 		assert.deepEqual(h.sink.chunks, [5], 'the last chunk is still handed over');
 		assert.ok(!h.sink.closed);
 		assert.deepEqual(h.failures, []);
+	});
+});
+
+describe('create_level_meter', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	test('closes its context when the stream can not be metered', () => {
+		let closed = 0;
+		vi.stubGlobal(
+			'AudioContext',
+			class {
+				createAnalyser(): object {
+					return {};
+				}
+				createMediaStreamSource(): never {
+					throw new Error('no audio track');
+				}
+				close(): Promise<void> {
+					closed++;
+					return Promise.resolve();
+				}
+			}
+		);
+		assert.isNull(create_level_meter(new FakeStream() as unknown as MediaStream));
+		assert.strictEqual(closed, 1);
 	});
 });

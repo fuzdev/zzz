@@ -34,7 +34,10 @@ export class CellRegistry {
 
 	readonly #constructors: Map<string, ClassConstructor<Cell>> = new Map();
 
-	readonly class_names: Array<string> = $derived(Array.from(this.#constructors.keys()));
+	// a getter, not a `$derived`, which would never update: `#constructors` isn't reactive
+	get class_names(): Array<string> {
+		return Array.from(this.#constructors.keys());
+	}
 
 	// TODO maybe make this a reactive SvelteMap? or delete this feature completely?
 	// currently not using except it logs some errors on mistakes, but I think there's a lot of potential,

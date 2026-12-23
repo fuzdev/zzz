@@ -62,6 +62,23 @@ describe('registered cell classes', () => {
 	});
 });
 
+describe('class_names', () => {
+	test('follows classes registered and unregistered after it was read', () => {
+		const { cell_registry } = app;
+		assert.notInclude(cell_registry.class_names, 'Late');
+
+		cell_registry.register('Late', Chat as any);
+		assert.include(cell_registry.class_names, 'Late');
+		assert.throws(
+			() => cell_registry.instantiate('Missing' as any),
+			/Available classes: .*\bLate\b/
+		);
+
+		cell_registry.unregister('Late');
+		assert.notInclude(cell_registry.class_names, 'Late');
+	});
+});
+
 describe('registry names survive minification', () => {
 	/** A subclass whose `name` is mangled, like a minified build's. */
 	const mangle = <T extends abstract new (...args: Array<any>) => any>(

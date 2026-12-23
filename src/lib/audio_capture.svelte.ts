@@ -79,7 +79,7 @@ export const create_audio_capture_deps = (): AudioCaptureDeps => ({
  */
 export function create_level_meter(stream: MediaStream): LevelMeter | null {
 	if (typeof AudioContext === 'undefined') return null;
-	let context: AudioContext;
+	let context: AudioContext | undefined;
 	let analyser: AnalyserNode;
 	let source: MediaStreamAudioSourceNode;
 	try {
@@ -89,6 +89,7 @@ export function create_level_meter(stream: MediaStream): LevelMeter | null {
 		source = context.createMediaStreamSource(stream);
 		source.connect(analyser);
 	} catch {
+		void context?.close();
 		return null;
 	}
 	const samples = new Float32Array(analyser.fftSize);
