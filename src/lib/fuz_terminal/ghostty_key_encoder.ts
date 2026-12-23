@@ -545,7 +545,7 @@ const has_control_character = (text: string): boolean => {
 };
 
 const to_mods = (value: number, what: string): number => {
-	if (!Number.isSafeInteger(value) || value < 0 || (value & ~MODS_MASK) !== 0) {
+	if (!Number.isSafeInteger(value) || value < 0 || value > MODS_MASK) {
 		throw new RangeError(`${what} must be GHOSTTY_KEY_MODS bits, got ${value}`);
 	}
 	return value;
