@@ -229,14 +229,14 @@ const is_alt_graph = (event: FuzTerminalKeyboardEvent): boolean =>
  * The code point the event's key makes without shift, or 0 when there's
  * none to tell (a function key):
  *
- * - a cased letter, lowercased: `a` for `A`, whatever the layout or the
- *   reason it's uppercase (Shift, CapsLock)
+ * - a capital letter, lowercased: `a` for `A`, whether Shift or CapsLock
+ *   made it uppercase. A Turkish `I` gives `i`, not `ı`
  * - otherwise, with no Shift, Alt, or AltGraph changing it, the key's own
  *   text: the current layout's character
  * - otherwise the US layout's character for the physical key — `1` for
  *   Shift+`!` — and for the letters, their letter
  * - for a key the US layout hasn't (`IntlBackslash`, `IntlRo`, an empty
- *   `code`), the text's own character, lowercased
+ *   `code`), the text's own character
  *
  * @param text - the key's text, as `get_fuz_terminal_key_text` gives it
  */
@@ -246,8 +246,9 @@ export const get_fuz_terminal_unshifted_codepoint = (
 ): number => {
 	const code_point = single_code_point(text);
 	if (code_point !== null) {
-		const lower = single_code_point(text.toLowerCase());
-		if (lower !== null && lower !== code_point) return lower;
+		// the first code point: `İ` lowercases to `i` and a combining dot
+		const lower = text.toLowerCase().codePointAt(0)!;
+		if (lower !== code_point) return lower;
 		if (!event.shiftKey && !event.altKey && !is_alt_graph(event)) return code_point;
 	}
 	const { code } = event;
@@ -258,9 +259,8 @@ export const get_fuz_terminal_unshifted_codepoint = (
 	const us = FUZ_TERMINAL_US_UNSHIFTED[code];
 	if (us !== undefined) return us.charCodeAt(0);
 	// a key the US table hasn't (IntlBackslash, IntlRo, IntlYen, an empty
-	// `code`): the text's own character, lowercased
-	if (code_point === null) return 0;
-	return single_code_point(text.toLowerCase()) ?? code_point;
+	// `code`): the text's own character
+	return code_point ?? 0;
 };
 
 /** Each right-hand modifier key's modifier bit and side bit. */

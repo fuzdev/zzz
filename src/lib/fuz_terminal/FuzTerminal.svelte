@@ -251,7 +251,8 @@ nothing is a live region, so a repaint announces nothing -->
 		user-select: text;
 	}
 	/* inside the root, so a host's `overflow: hidden` can't clip the ring;
-	quiet by default, since the cursor already shows the focus (hollow to solid) */
+	quiet by default, since a block cursor shows the focus too (hollow to solid)
+	while the view takes keys */
 	.fuz-terminal:focus-visible {
 		outline: var(--fuz_terminal_focus_outline, var(--border_width) solid var(--border_color_30));
 		outline-offset: -2px;

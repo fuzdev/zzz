@@ -281,7 +281,7 @@ write not yet parsed — and `false` at the end (the mode reset, a full
 reset, or a resize). A renderer updates its `GhosttyRenderState` from the
 handler when a hold begins, then doesn't update until it ends — or until a
 timeout of its own, after which it stops honoring the hold, since the
-terminal has no clock and never ends one itself. Updating from
+terminal has no clock to time one out. Updating from
 a handler is allowed: an update reads the terminal and consumes its change
 tracking without changing what it shows, and effects fire between whole
 steps of the parse. Writing, resizing, or disposing the terminal from a
@@ -379,15 +379,16 @@ keydown ─ FuzTerminalState.handle_key
   mapping takes it as an argument, so it's tested both ways. Option as Meta
   is still to come, as a host option.
 - **The unshifted code point** is the key's text lowercased when it's a
-  cased letter, the key's own text when nothing (Shift, Alt, AltGraph)
-  changed it, and otherwise the character a US layout has on that physical
-  key — or, for a key the US layout hasn't (`IntlBackslash`, `IntlRo`,
-  `IntlYen`, an empty `code`), the text's own character, lowercased, so the
-  key keeps its modifiers and its release. That's right for letters on any
-  layout and for unshifted keys, and wrong for a shifted digit or
-  punctuation key on a layout that puts another character there unshifted
-  (German Shift+ß, `?`, reports the US `-`); under the Kitty protocol that's
-  the key code sent, and its base-layout alternates assume US too. A
+  capital letter, the key's own text when it's a single code point and
+  nothing (Shift, Alt, AltGraph) changed it, and otherwise the character a US
+  layout has on that physical key — or, for a key the US layout hasn't
+  (`IntlBackslash`, `IntlRo`, `IntlYen`, an empty `code`), the text's own
+  character, so the key keeps its modifiers and its release. That's right for
+  a key pressed alone that types a single code point and for nearly every
+  capital letter (a Turkish Shift+`ı`, `I`, reports `i`), and wrong for a
+  shifted digit or punctuation key on a layout that puts another character
+  there unshifted (German Shift+ß, `?`, reports the US `-`); under the Kitty
+  protocol that's the key code sent, and its base-layout alternates assume US too. A
   browser's layout map (`navigator.keyboard.getLayoutMap()`) would fix it,
   but only Chromium has one.
 - **Copy chords**: Ctrl+Alt+C and Ctrl+Insert, with no Shift or Meta,
@@ -499,7 +500,7 @@ Every view's terminal is created with `FUZ_TERMINAL_MODES`, set as
 the modes' reset defaults (`GhosttyTerminalOptions.modes`, the library's
 `GHOSTTY_TERMINAL_OPT_MODE_DEFAULT`), so a full reset (RIS) keeps them:
 grapheme clustering (mode 2027) on, so an emoji sequence or a base and its
-combining marks take one cell, and a mark in a write of its own is drawn. A
+combining marks are one character, one or two cells wide, and a mark in a write of its own is drawn. A
 program can still turn it off. It's the view's, not a prop: a host has no
 reason to want the stale rows that come with it off.
 
@@ -510,18 +511,20 @@ default, which keeps a single page of history; zzz's `TerminalView` passes
 `TERMINAL_SCROLLBACK_MAX_BYTES`); `label`, the
 accessible name; `accepts_input` (default on — off, a key is neither encoded
 nor prevented, so the browser's default runs, and the cursor is drawn
-hollow, as when unfocused: hollow rather than hidden, so where the program
-left it stays visible; drawing, selection, copy, resizing, and replies to
+as when unfocused (a block hollow, nothing blinking) rather than hidden, so
+where the program left it stays visible; drawing, selection, copy, resizing, and replies to
 queries go on); `pass_key`, the keydowns the host keeps (above); and the callbacks `ondata` (bytes for the PTY: the keys
-typed, and the terminal's replies), `onresize`
+typed, pastes, and the terminal's replies), `onresize`
 (the size in cells, at creation and on each change), `ontitle`, `onbell`,
 `onstatus`, and `onerror`. `module` and `scrollback_max_bytes` are read once,
 when the view starts; the callbacks whenever they're called, and never once
-the view is destroyed. Through `bind:this` the host calls:
+the view is destroyed, except `onerror`, for an exception from the callback
+that destroyed it or from an earlier one in the same write or resize. Through `bind:this` the host calls:
 
 - `write(data, options?)` — bytes or a string, written in call order:
-  queued while the module loads; from a callback inside a write, written
-  right after that write rather than reentering it. Callbacks may make at
+  queued while the module loads; from a callback inside a write or
+  resize, queued too, and written once that call returns, behind any already
+  waiting. Callbacks may make at
   most `FUZ_TERMINAL_MAX_CALLBACK_WRITES` writes during one outermost write
   or resize — past that they're dropped and reported through `onerror`, so
   an `ondata` that writes its replies back as output can't loop forever.
@@ -546,7 +549,9 @@ queued while loading are written, so a write it makes follows them, and
 replies to those writes reach `ondata` before it. A
 callback that throws — inside a write, from a frame, or on a resize — never
 escapes: it's handed to `onerror` (or the console) and shown as a notice,
-and the view goes on; so is a failed copy (above), with its own notice.
+and the view goes on (one may be dropped when another is thrown, or the
+library fails, in the same write or resize);
+so is a failed copy (above), with its own notice.
 
 ### Paste
 
@@ -580,8 +585,8 @@ changed, it's rejected again as it is now, and text the toggle made safe is
 sent.
 
 Nothing is sent while the view takes no input (`unavailable`: not ready,
-`accepts_input` off, or from a callback inside a write, where the bytes
-would land among its replies, a replay's included), for empty text
+`accepts_input` off, or from a callback inside a write or resize,
+where the bytes would land among its replies, a replay's included), for empty text
 (`empty`), or when the encoded text is longer than `max_length`
 (`too_large`, in UTF-16 code units of its bytes decoded as UTF-8, framing
 included). The length is checked before the text's safety, so a paste that
@@ -603,7 +608,7 @@ While the view takes keys — ready, `accepts_input` on
 and `is_fuz_terminal_key_target(target)` says whether an event target is
 inside such a view. A page's global shortcuts check it beside their check
 for a text field: the view takes keys on a focusable `div`, which isn't an
-editable element, and every key typed into it may be the program's.
+editable element.
 
 ### What a host provides
 
@@ -613,13 +618,13 @@ layer positioned over the root's box. So the container needs a definite
 size: an explicit height, or a stretched flex or grid item (`min-height: 0`
 in a flex column). A container with no size leaves the view unmeasurable,
 and the terminal keeps its size (`FUZ_TERMINAL_DEFAULT_SIZE` at first)
-until the box has one. A view whose first frame finds no size warns once in
+until the box has one. A view that still has no size at its first frame warns once in
 the console, naming what's missing (a hidden view warns too); it's never a
 failure.
 
 ### The frame loop
 
-A frame is requested after output, after the box changes
+A frame is requested at the start, after output, after the box changes
 size, and when a render hold ends, and at most one is pending
 (`FuzTerminalFrameLoop`); with nothing changing nothing is scheduled. A
 frame resizes the terminal if the box changed, then updates the reader and
@@ -745,8 +750,9 @@ One element over the rows at the cursor's cell, two cells
 wide over a wide character (on either of its cells), in the shape the
 program set — a block (drawing the cell's text in the background color, or
 a blank over invisible text), a bar, an underline, or a hollow block — and
-hidden when the program hides it or it's out of the viewport. Without focus
-a block is hollow and nothing blinks; a blinking cursor blinks by CSS, not
+hidden when the program hides it or it's out of the viewport. Without focus,
+or while the view takes no keys (input off, failed, or poisoned), a block is
+hollow and nothing blinks; a blinking cursor blinks by CSS, not
 under `prefers-reduced-motion`.
 
 ### Sizing
@@ -770,7 +776,7 @@ The root is focusable (`tabindex="0"`, a `group` with the
 `terminal` role description and `label` as its name) and takes the keys
 typed while it has focus; the rows are plain
 text in the accessibility tree, the cursor and probe are hidden from it,
-and nothing is a live region, so a repaint announces nothing. A deliberate
+and they are in no live region, so a repaint announces nothing. A deliberate
 screen-reader mode is still to come.
 
 ## The module

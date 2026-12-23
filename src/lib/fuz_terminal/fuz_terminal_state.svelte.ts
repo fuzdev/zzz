@@ -276,11 +276,7 @@ export class FuzTerminalState {
 	readonly cursor_box: FuzTerminalCursorBox | null = $derived.by(() =>
 		this.cursor === null || this.status.kind === 'loading'
 			? null
-			: to_fuz_terminal_cursor_box(
-					this.cursor,
-					this.rows,
-					this.focused && this.#options().accepts_input !== false
-				)
+			: to_fuz_terminal_cursor_box(this.cursor, this.rows, this.focused && this.takes_keys)
 	);
 
 	/** The host's options, read lazily: a getter, so they're the props in effect when read. */

@@ -145,7 +145,7 @@ export interface FuzTerminalCursorBox {
 	readonly y: number;
 	/** How many columns it covers: 2 over a wide character. */
 	readonly width: number;
-	/** Its shape — a block drawn hollow when the view doesn't have focus. */
+	/** Its shape. A `block` becomes `block_hollow` unless the view has focus and takes keys. */
 	readonly shape: GhosttyRenderCursorStyle;
 	readonly blinking: boolean;
 	/**

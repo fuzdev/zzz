@@ -302,6 +302,13 @@ describe('get_fuz_terminal_unshifted_codepoint', () => {
 		assert.strictEqual(unshifted(key_event('KeyA', 'a', { ctrlKey: true })), 'a');
 	});
 
+	test('a capital whose lowercase is a letter and a combining mark: the letter', () => {
+		// Turkish-Q's İ, on the key where US has the apostrophe
+		assert.strictEqual(unshifted(key_event('Quote', 'İ', { shiftKey: true })), 'i');
+		assert.strictEqual(unshifted(key_event('Quote', 'İ', { locks: ['CapsLock'] })), 'i');
+		assert.strictEqual(unshifted(key_event('', 'İ', { shiftKey: true })), 'i');
+	});
+
 	test('digits and punctuation: the key’s own text unshifted, the US character shifted', () => {
 		const cases: Array<[string, string, string]> = [
 			['Digit1', '1', '1'],
