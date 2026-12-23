@@ -55,8 +55,7 @@ export interface ReorderableListParams {
 	onreorder: (from_index: number, to_index: number) => void;
 	/**
 	 * Called with `onreorder`'s indices on each `dragover` of another item, and on a
-	 * drop there. `false` ignores the drop, and shows `invalid_drop_class` if it was
-	 * the answer when the drag reached the item.
+	 * drop there. `false` shows `invalid_drop_class` and ignores the drop.
 	 */
 	can_reorder?: (from_index: number, to_index: number) => boolean;
 	/** Overrides `ReorderableOptions.direction` for this list. */
@@ -124,7 +123,7 @@ export class Reorderable implements ReorderableStyleOptions {
 			this.drag_over_left_class,
 			this.drag_over_right_class,
 			this.invalid_drop_class
-		].filter((c): c is string => c !== null);
+		].filter((c): c is string => !!c);
 	}
 
 	list_node: HTMLElement | null = null;
@@ -132,6 +131,9 @@ export class Reorderable implements ReorderableStyleOptions {
 
 	readonly indices: Map<ReorderableItemId, number> = new Map();
 	readonly elements: Map<ReorderableItemId, HTMLElement> = new Map();
+
+	/** Whether the shown indicator is for an allowed drop. */
+	#indicator_valid = true;
 
 	#cleanup: (() => void) | null = null;
 	#pending_init_frame: number | null = null;
@@ -222,7 +224,11 @@ export class Reorderable implements ReorderableStyleOptions {
 			return;
 		}
 
-		if (item_id === this.active_indicator_item_id && new_indicator === this.current_indicator) {
+		if (
+			item_id === this.active_indicator_item_id &&
+			new_indicator === this.current_indicator &&
+			is_valid === this.#indicator_valid
+		) {
 			return;
 		}
 
@@ -248,6 +254,7 @@ export class Reorderable implements ReorderableStyleOptions {
 
 		this.active_indicator_item_id = item_id;
 		this.current_indicator = new_indicator;
+		this.#indicator_valid = is_valid;
 	}
 
 	#find_item_from_event(

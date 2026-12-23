@@ -286,7 +286,7 @@ describe('to_markdown_link_status', () => {
 			assert.strictEqual(status_from('../site/deep/x.md', '/dev/app/README.md'), 'unfocused');
 		});
 
-		test('an unregistered dir linked without a slash reads as a missing loose file', () => {
+		test('an unregistered dir in the root linked without a slash reads as a missing loose file', () => {
 			// the index can't tell `./scratch` from a file, and lists no unregistered dir
 			assert.strictEqual(status_from('./scratch', '/dev/README.md'), 'broken');
 		});
@@ -338,6 +338,12 @@ describe('to_directory_readme_path', () => {
 		assert.strictEqual(to_directory_readme_path('/w/a/', index), '/w/a/README.md');
 		assert.strictEqual(to_directory_readme_path('/w/b/', index), '/w/b/Readme.md');
 		assert.isNull(to_directory_readme_path('/w/c/', index));
+	});
+
+	test('a folder with no trailing slash finds the same README', () => {
+		const index = create_index(['/w/a/README.md', '/w/bREADME.md']);
+		assert.strictEqual(to_directory_readme_path('/w/a', index), '/w/a/README.md');
+		assert.isNull(to_directory_readme_path('/w/b', index));
 	});
 });
 

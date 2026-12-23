@@ -203,6 +203,59 @@ describe('DiskfileCloseDialog', () => {
 		assert.ok(app.editor.active_group.items.by_id.has(tab.id));
 	});
 
+	test('a cancel during the save keeps the tab when the close was asked twice', async () => {
+		const { a, tab } = await setup_pending();
+		const deferred = Promise.withResolvers<HeldUpdateResult>();
+		app.diskfiles.update = (_path, content) =>
+			deferred.promise.then((result) => answer_update(content, result));
+		const address = { kind: 'file', path: a.path } as const;
+		const group = tab.group.id;
+
+		const saving = app.intents.tab_close_resolve({ tab: address, group, choice: 'save' });
+		assert.deepEqual(app.intents.tab_close({ tab: address, group }), { result: 'asking' });
+		const cancelled = await app.intents.tab_close_resolve({
+			tab: address,
+			group,
+			choice: 'cancel'
+		});
+		assert.ok(cancelled.ok);
+		assert.strictEqual(cancelled.value.result, 'kept_open');
+		deferred.resolve({ ok: true, value: null });
+		const saved = await saving;
+
+		assert.ok(saved.ok);
+		assert.strictEqual(saved.value.result, 'kept_open');
+		assert.ok(app.editor.active_group.items.by_id.has(tab.id));
+	});
+
+	test('a failure never shows on another file’s close in the same, reused tab', async () => {
+		const a = await disk.load(PATH_A, 'v1');
+		const b = await disk.load(PATH_B, 'b');
+		app.diskfiles.select(a.path);
+		const tab = app.editor.active_group.by_path.get(a.path);
+		assert.ok(tab);
+		app.diskfiles.get_editor_state(a).current_content = 'draft';
+		assert.strictEqual(tab.group.preview_tab, tab, 'still a preview');
+		app.diskfiles.update = () =>
+			Promise.resolve({ ok: false, error: { code: -32603, message: 'disk full' } });
+		const view = render(DiskfileCloseDialog, {});
+		app.editor.request_close_tab(tab);
+		flushSync();
+		click_button(view.target, 'save');
+		await wait();
+		flushSync();
+		assert.include(view.target.textContent, 'disk full');
+
+		app.intents.tab_open({ tab: { kind: 'file', path: b.path } });
+		assert.strictEqual(app.editor.active_group.by_path.get(b.path), tab, 'the tab is reused');
+		app.diskfiles.get_editor_state(b).current_content = 'b draft';
+		app.editor.request_close_tab(tab);
+		flushSync();
+
+		assert.include(view.target.querySelector('dialog')?.textContent, 'b.txt');
+		assert.notInclude(view.target.textContent, 'disk full');
+	});
+
 	test('a failure shows for its own close only', async () => {
 		const { a, tab, editor_state, view } = await setup_pending();
 		app.diskfiles.update = () =>

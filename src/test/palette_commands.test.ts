@@ -351,7 +351,7 @@ describe('the page and project commands', () => {
 });
 
 describe('the file mode', () => {
-	test('"go to a file" switches the mode, offered once anything is indexed', () => {
+	test('"go to a file" switches the mode, offered once a file it lists is indexed', () => {
 		const command = create_palette_commands(app, '/').find((c) => c.label === 'go to a file');
 		assert.ok(command);
 		assert.strictEqual(command.mode, 'files');
@@ -407,6 +407,23 @@ describe('the file mode', () => {
 		const empty = new Frontend();
 		assert.notInclude(labels(create_palette_commands(empty, '/')), 'go to a file');
 		empty.dispose();
+	});
+
+	test('with every indexed file outside the explorer’s roots there is no "go to a file"', () => {
+		const other = new Frontend();
+		other.zzz_dir = '/w/';
+		const project = (root: string) => ({
+			root: parse_or_throw(DiskfileDirectoryPath, root),
+			name: root
+		});
+		other.projects.add(project('/p/'));
+		other.projects.add(project('/q/'));
+		write_diskfile(other, '/q/theirs.md', '/q/');
+		assert.deepEqual(to_palette_file_entries(other), []);
+		assert.notInclude(labels(create_palette_commands(other, '/')), 'go to a file');
+		other.intents.project_activate({ root: parse_or_throw(DiskfileDirectoryPath, '/q/') });
+		assert.include(labels(create_palette_commands(other, '/')), 'go to a file');
+		other.dispose();
 	});
 
 	test('the best matches survive the cap, whatever their path', () => {

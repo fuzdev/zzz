@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 import { describe, test, assert, afterEach } from 'vitest';
 
 import { get_datetime_now } from '#lib/datetime.ts';
@@ -63,6 +64,17 @@ describe('TurnListitem', () => {
 		assert.include(text, 'partial reply');
 		assert.include(text, 'declined to respond');
 		assert.notInclude(text, 'truncated');
+	});
+
+	test('says when a turn has no parts, and names the ones it is missing', () => {
+		const { app, turn } = create_turn();
+		const missing = create_uuid();
+		turn.part_ids = [missing];
+		assert.include(render_text(app, turn), `missing parts: ${missing}`);
+		turn.part_ids = [];
+		const text = render_text(app, turn);
+		assert.include(text, 'no parts in turn');
+		assert.notInclude(text, 'missing parts');
 	});
 
 	test('shows no note for a finished reply', () => {

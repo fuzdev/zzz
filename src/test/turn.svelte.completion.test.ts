@@ -104,6 +104,26 @@ describe('Turn pending and settled', () => {
 	});
 });
 
+describe('Turn.cancel_completion', () => {
+	test('cancels a turn that is not its thread’s pending one', () => {
+		const turn = thread.add_assistant_turn('');
+		turn.cancel_completion();
+		assert.ok(turn.cancelled);
+	});
+
+	test('leaves a settled turn as it is', () => {
+		const failed = thread.add_assistant_turn('', { error_message: 'boom' });
+		failed.cancel_completion();
+		assert.ok(!failed.cancelled);
+
+		const finished = thread.add_assistant_turn('done', {
+			response: create_claude_response('done')
+		});
+		finished.cancel_completion();
+		assert.ok(!finished.cancelled);
+	});
+});
+
 describe('completion_create receive_error', () => {
 	test('keeps streamed content and sets the error separately', () => {
 		expect_logged_error('[frontend_action_handlers] completion failed');

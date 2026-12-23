@@ -23,6 +23,7 @@ surprise.
 	import { frontend_context } from './frontend.svelte.ts';
 	import { to_home_path } from './diskfile_helpers.ts';
 	import type { DiskfileTreeNamingRow } from './diskfile_tree_state.svelte.ts';
+	import { is_key_composing } from './keymap.ts';
 	import Icon from '@fuzdev/fuz_ui/Icon.svelte';
 
 	const {
@@ -78,6 +79,7 @@ surprise.
 	};
 
 	const onkeydown = (e: KeyboardEvent & { currentTarget: HTMLInputElement }): void => {
+		if (is_key_composing(e)) return;
 		if (e.key === 'Enter') {
 			swallow(e);
 			void submit(e.currentTarget);

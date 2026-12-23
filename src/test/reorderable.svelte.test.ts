@@ -336,6 +336,27 @@ describe('Reorderable', () => {
 			assert.ok(item.classList.contains(reorderable.invalid_drop_class!));
 		});
 
+		test('update_indicator follows a change of validity over the same edge', () => {
+			const { classList } = item;
+			reorderable.update_indicator(item_id, 'top', true);
+			reorderable.update_indicator(item_id, 'top', false);
+			assert.ok(classList.contains(reorderable.invalid_drop_class!));
+			assert.ok(!classList.contains(reorderable.drag_over_top_class!));
+
+			reorderable.update_indicator(item_id, 'top', true);
+			assert.ok(!classList.contains(reorderable.invalid_drop_class!));
+			assert.ok(classList.contains(reorderable.drag_over_top_class!));
+		});
+
+		test('an empty class is skipped when clearing, as when adding', () => {
+			const with_empty = new Reorderable({ drag_over_class: '', invalid_drop_class: '' });
+			with_empty.elements.set(item_id, item);
+			with_empty.update_indicator(item_id, 'top');
+			assert.ok(item.classList.contains(with_empty.drag_over_top_class!));
+			with_empty.clear_indicators();
+			assert.ok(!item.classList.contains(with_empty.drag_over_top_class!));
+		});
+
 		test('clear_indicators removes all indicator classes', () => {
 			// Add indicator
 			reorderable.update_indicator(item_id, 'right');

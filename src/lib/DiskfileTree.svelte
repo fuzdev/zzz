@@ -88,7 +88,7 @@ expanding it focuses it (`DiskfileTreeState.focus_repo`).
 		if (tree.naming && tree.naming_index === -1) untrack(() => tree.cancel_naming());
 	});
 
-	// keyboard moves and `reveal` ask for the active row to scroll into view, clicks don't
+	// scrolls the active row into view when asked (`DiskfileTreeState.scroll_request`)
 	$effect(() => {
 		if (!tree.scroll_request) return;
 		const index = untrack(() => tree.active_index);

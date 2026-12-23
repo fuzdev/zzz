@@ -230,8 +230,14 @@ export class EditorGroup extends Cell<typeof EditorGroupJson> {
 		super.dispose();
 	}
 
-	/** Asks before closing `tab`, about `question_id` — see `pending_close_request`. */
+	/**
+	 * Asks before closing `tab`, about `question_id` — see `pending_close_request`.
+	 * Asked again while it's pending, it keeps the same request, so a cancel
+	 * still reaches a save that holds it.
+	 */
 	ask_close(tab: EditorTab, question_id: Uuid): void {
+		const pending = this.pending_close_request;
+		if (pending?.tab === tab && pending.question_id === question_id) return;
 		this.#pending_close = { tab, question_id, cancelled: false };
 	}
 

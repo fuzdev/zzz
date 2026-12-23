@@ -293,14 +293,15 @@ export const MARKDOWN_DIRECTORY_INDEX_NAMES: ReadonlyArray<string> = [
  * The README a link to the folder at `dir_path` opens, or `null` when the
  * index has none there (see `MARKDOWN_DIRECTORY_INDEX_NAMES`).
  *
- * @param dir_path - the folder, with a trailing `/`, without which none is found
+ * @param dir_path - the folder, with or without a trailing `/`
  */
 export const to_directory_readme_path = (
 	dir_path: string,
 	index: MarkdownLinkIndex
 ): string | null => {
+	const prefix = dir_path.endsWith('/') ? dir_path : dir_path + '/';
 	for (const name of MARKDOWN_DIRECTORY_INDEX_NAMES) {
-		const path = dir_path + name;
+		const path = prefix + name;
 		if (index.has_file(path)) return path;
 	}
 	return null;

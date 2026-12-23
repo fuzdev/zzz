@@ -90,6 +90,27 @@ describe('the inline create', () => {
 		assert.strictEqual(document.activeElement, tree_el(target), 'focus is back on the tree');
 	});
 
+	test('a key an input method holds neither creates nor cancels', async () => {
+		write('/w/a/x.md');
+		const create_file_at = spy_create_file();
+		const target = render_tree();
+		const input = await start(target, 'a', 'new file…');
+		type_into(input, 'n');
+		for (const init of [
+			{ key: 'Enter', isComposing: true },
+			{ key: 'Escape', isComposing: true },
+			// eslint-disable-next-line @typescript-eslint/no-deprecated
+			{ key: 'Enter', keyCode: 229 }
+		] as Array<KeyboardEventInit>) {
+			const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+			input.dispatchEvent(event);
+			await tick();
+			assert.isFalse(event.defaultPrevented, JSON.stringify(init));
+			assert.strictEqual(find_inline_input(target), input, JSON.stringify(init));
+		}
+		assert.strictEqual(create_file_at.mock.calls.length, 0);
+	});
+
 	test('Escape cancels, creating nothing', async () => {
 		write('/w/a/x.md');
 		const create_file_at = spy_create_file();

@@ -3,7 +3,7 @@
 
 The editor area: the shown workspace's groups in a row, each its share of the width
 (`EditorGroup.size`), with a splitter laid over the start of each group after the first. A drag
-previews the two groups' shares and ends in one `group_resize`.
+previews the two groups' shares and calls `group_resize` only as it ends.
 
 Each splitter follows its left group in the DOM, for the keyboard's order.
 -->

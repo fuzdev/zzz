@@ -44,9 +44,9 @@
 	const TODO_create_file_pending = false;
 	const TODO_create_folder_pending = false;
 
-	// the tree names it inline in the row of the folder new files go in — the
-	// project's root, or its last open's focused repo, revealed first; the list
-	// (or a folder inside a compact row) asks with a prompt
+	// the tree names it inline in the row of the folder new files go in
+	// (`Project.new_files_dir`), revealed first; the list (or a folder inside
+	// a compact row) asks with a prompt
 	const create = (kind: DiskfileCreateKind): void => {
 		if (tree_mode && new_files_dir) {
 			explorer.tree.reveal(new_files_dir);

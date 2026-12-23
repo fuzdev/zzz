@@ -9,6 +9,8 @@ the new text, trimmed. Escape drops it, as does leaving it blank.
 	import { swallow } from '@fuzdev/fuz_util/dom.ts';
 	import type { SvelteHTMLElements } from 'svelte/elements';
 
+	import { is_key_composing } from './keymap.ts';
+
 	// TODO either refactor to support Textarea or make that a separate EditableTextarea
 
 	// TODO maybe rewrite with contenteditable, be less opinionated
@@ -32,8 +34,9 @@ the new text, trimmed. Escape drops it, as does leaving it blank.
 	let input_el: HTMLInputElement | undefined = $state.raw();
 	let span_el: HTMLSpanElement | undefined = $state.raw();
 
-	/** Ends the edit, keeping the trimmed text unless it's blank. */
+	/** Ends the edit, keeping the trimmed text unless it's blank. Does nothing with no edit under way. */
 	const commit = (): void => {
+		if (!is_editing) return;
 		is_editing = false;
 		const trimmed = edited_value.trim(); // TODO parse with an optional schema
 		if (trimmed) value = trimmed;
@@ -77,6 +80,7 @@ the new text, trimmed. Escape drops it, as does leaving it blank.
 			});
 		}}
 		onkeydown={async (event) => {
+			if (is_key_composing(event)) return;
 			const { key } = event;
 			if (key === 'Enter' || key === 'F2') {
 				swallow(event);

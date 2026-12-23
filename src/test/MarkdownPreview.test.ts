@@ -261,6 +261,15 @@ describe('MarkdownPreview in-zzz links', () => {
 		assert.isUndefined(status_of(target, 'bare'));
 	});
 
+	test('a link to a folder with no trailing slash opens its README too', async () => {
+		await add_file(GUIDE);
+		const readme = await add_file('/w/sub/README.md');
+		const target = render_in_app({ path: GUIDE, content: '[sub](../sub)' });
+		assert.include(find_link(target, 'sub').title, 'readme');
+		assert.isTrue(click_link(target, 'sub'));
+		assert.strictEqual(app.diskfiles.selected_path, readme.path);
+	});
+
 	test('a missing file inside the index is marked broken, and clicking it does nothing', async () => {
 		await add_file(GUIDE);
 		app.editor.active_group.close_all_tabs();

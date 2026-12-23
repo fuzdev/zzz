@@ -140,7 +140,8 @@ export const create_palette_commands = (
 
 	const { diskfiles, workspace } = app;
 
-	if (diskfiles.index.size) {
+	const { explorer_roots } = diskfiles;
+	if (diskfiles.on_disk.some((record) => is_palette_file(record.id, explorer_roots))) {
 		commands.push({
 			key: 'files_mode',
 			label: 'go to a file',
@@ -371,6 +372,10 @@ export const is_view_shown = (app: Frontend, view: ViewName, route_id: string | 
 	return address?.kind === 'view' && address.view === view && address.id === undefined;
 };
 
+/** Whether the file mode lists the indexed file at `path`: it's under one of the explorer's `roots`. */
+const is_palette_file = (path: string, roots: ReadonlyArray<string>): boolean =>
+	roots.some((root) => path.startsWith(root));
+
 /** An indexed file as the palette's file mode matches it. */
 export interface PaletteFileEntry {
 	readonly path: DiskfilePath;
@@ -392,7 +397,7 @@ export const to_palette_file_entries = (app: Frontend): Array<PaletteFileEntry> 
 	const entries: Array<PaletteFileEntry> = [];
 	for (const record of app.diskfiles.on_disk) {
 		const path = record.id;
-		if (!roots.some((root) => path.startsWith(root))) continue;
+		if (!is_palette_file(path, roots)) continue;
 		const label = to_home_path(path, home);
 		entries.push({
 			path,

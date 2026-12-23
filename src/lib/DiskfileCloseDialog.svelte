@@ -8,12 +8,11 @@ of saving. It goes away on its own when the draft does, saved or discarded elsew
 <script lang="ts">
 	import Dialog from '@fuzdev/fuz_ui/Dialog.svelte';
 	import DialogContent from '@fuzdev/fuz_ui/DialogContent.svelte';
-	import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 	import { untrack } from 'svelte';
 
 	import { frontend_context } from './frontend.svelte.ts';
 	import type { EditorTab } from './editor_tab.svelte.ts';
-	import type { EditorGroup } from './editor_group.svelte.ts';
+	import type { EditorGroup, EditorTabCloseRequest } from './editor_group.svelte.ts';
 
 	const app = frontend_context.get();
 	const { diskfiles } = app;
@@ -24,9 +23,9 @@ of saving. It goes away on its own when the draft does, saved or discarded elsew
 	const diskfile = $derived(tab?.diskfile);
 	const editor_state = $derived(diskfile ? diskfiles.find_editor_state(diskfile.path) : undefined);
 
-	// keyed to the tab, so a failure never carries over to another tab
-	let failure = $state.raw<{ tab_id: Uuid; message: string } | null>(null);
-	const failure_message = $derived(failure && failure.tab_id === tab?.id ? failure.message : null);
+	// keyed to the request, not the tab: a reused preview tab can ask about another file
+	let failure = $state.raw<{ request: EditorTabCloseRequest; message: string } | null>(null);
+	const failure_message = $derived(failure?.request === request ? failure?.message : undefined);
 
 	/** Focuses the editor of `group`'s selected tab — after a close, the next one. */
 	const focus_selected_editor = (group: EditorGroup): void => {
@@ -44,7 +43,8 @@ of saving. It goes away on its own when the draft does, saved or discarded elsew
 	// each answer is the `tab_close_resolve` intent; the dialog keeps only the focus and the failure
 	const save = async (): Promise<void> => {
 		if (!tab || !request) return;
-		const { id: tab_id, address, group } = tab;
+		const asked_request = request;
+		const { address, group } = tab;
 		failure = null;
 		handled = true;
 		const result = await app.intents.tab_close_resolve({
@@ -54,7 +54,7 @@ of saving. It goes away on its own when the draft does, saved or discarded elsew
 		});
 		if (!result.ok) {
 			handled = false;
-			failure = { tab_id, message: result.error.message };
+			failure = { request: asked_request, message: result.error.message };
 			return;
 		}
 		if (result.value.result === 'closed') focus_selected_editor(group);
@@ -140,7 +140,7 @@ of saving. It goes away on its own when the draft does, saved or discarded elsew
 							It has unsaved edits. Not saving keeps them in the file's history as a discarded edit.
 						{/if}
 					</p>
-					{#if failure_message !== null}
+					{#if failure_message !== undefined}
 						<p class="color_c_60" role="alert">{failure_message}</p>
 					{/if}
 					<div class="flex gap_sm flex-wrap:wrap">

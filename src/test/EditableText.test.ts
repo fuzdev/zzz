@@ -7,6 +7,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import EditableText from '#lib/EditableText.svelte';
 
 import { settle } from './mount_test_helpers.ts';
+import { create_reactive_props } from './reactive_test_helpers.svelte.ts';
 
 const cleanups: Array<() => void> = [];
 
@@ -82,4 +83,47 @@ test('Enter on blank text keeps the old text and returns the focus to it', async
 
 	assert.strictEqual(target.textContent.trim(), 'old');
 	assert.strictEqual(document.activeElement, target.querySelector('[role="button"]'));
+});
+
+test('a key an input method holds ends nothing', async () => {
+	const { target, input } = await start_edit('n');
+
+	for (const init of [
+		{ key: 'Enter', isComposing: true },
+		{ key: 'Escape', isComposing: true },
+		{ key: 'Process' },
+		// eslint-disable-next-line @typescript-eslint/no-deprecated
+		{ key: 'Enter', keyCode: 229 }
+	] as Array<KeyboardEventInit>) {
+		const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+		input.dispatchEvent(event);
+		await settle();
+		assert.isFalse(event.defaultPrevented, JSON.stringify(init));
+		assert.strictEqual(target.querySelector('input'), input, JSON.stringify(init));
+	}
+});
+
+test('`save` with no edit under way keeps a value set since the last edit', async () => {
+	const target = document.createElement('div');
+	document.body.append(target);
+	const props = create_reactive_props({ value: 'old' });
+	const mounted = mount(EditableText, { target, props });
+	cleanups.push(() => {
+		void unmount(mounted);
+		target.remove();
+	});
+	flushSync();
+	await mounted.edit();
+	const input = target.querySelector('input')!;
+	input.value = 'edited';
+	input.dispatchEvent(new Event('input', { bubbles: true }));
+	await mounted.save();
+	assert.strictEqual(target.textContent.trim(), 'edited');
+
+	props.value = 'newer';
+	flushSync();
+	await mounted.save();
+	flushSync();
+
+	assert.strictEqual(target.textContent.trim(), 'newer');
 });
