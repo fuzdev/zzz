@@ -2,13 +2,16 @@
 
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
 import { test, beforeEach, describe, assert } from 'vitest';
+import { expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 
+import { SAVE_ERROR_CHANGED_AGAIN } from '#lib/diskfile_editor_state.svelte.ts';
 import { DiskfilePath, SerializableDisknode } from '#lib/diskfile_types.ts';
 import { Frontend } from '#lib/frontend.svelte.ts';
 import type { Diskfile } from '#lib/diskfile.svelte.ts';
 import type { DiskfilePart } from '#lib/part.svelte.ts';
 
 import {
+	content_hash,
 	flush_reads,
 	install_fake_disk,
 	open_file_tab,
@@ -207,6 +210,92 @@ describe('Diskfiles.rename', () => {
 			[B]
 		);
 	});
+
+	test.each([
+		['that succeeds', true],
+		['that fails', false]
+	])(
+		'an overwrite during a rename %s is of the version shown when asked',
+		async (_label, succeeds) => {
+			app.diskfiles.select(A, true);
+			const editor_state = app.diskfiles.get_editor_state(diskfile);
+			editor_state.current_content = 'mine';
+			disk.write(A, 'V2');
+			await flush_reads();
+			assert.isTrue(editor_state.has_conflict);
+
+			const renaming = app.diskfiles.rename(A, 'b.txt');
+			const saving = editor_state.save_changes({ overwrite: true });
+			// V3 is read while the overwrite waits
+			disk.write(A, 'V3');
+			await flush_reads();
+			assert.strictEqual(diskfile.content, 'V3');
+			reply.resolve(
+				succeeds ? moved([A, B]) : { ok: false, error: { code: -32603, message: 'nope' } }
+			);
+			assert.strictEqual((await renaming).ok, succeeds);
+
+			assert.isFalse(await saving);
+			const path = succeeds ? B : A;
+			assert.deepEqual(disk.updates, [
+				{ path, content: 'mine', expected_hash: content_hash('V2') }
+			]);
+			assert.strictEqual(disk.files.get(path), 'V3', 'not written over unseen');
+			assert.strictEqual(editor_state.current_content, 'mine', 'the draft kept');
+			assert.isTrue(editor_state.has_conflict);
+			assert.strictEqual(editor_state.save_error, SAVE_ERROR_CHANGED_AGAIN);
+		}
+	);
+
+	test('an overwrite asked for after a failed read stays unchecked through a rename', async () => {
+		expect_logged_error('[diskfiles] reading /w/a.txt failed');
+		app.diskfiles.select(A, true);
+		const editor_state = app.diskfiles.get_editor_state(diskfile);
+		editor_state.current_content = 'mine';
+		disk.fail_reads(1, 'socket closed');
+		disk.write(A, 'V2');
+		await flush_reads();
+		assert.strictEqual(diskfile.content_error, 'socket closed');
+
+		const renaming = app.diskfiles.rename(A, 'b.txt');
+		const saving = editor_state.save_changes({ overwrite: true });
+		disk.write(A, 'V3');
+		await flush_reads();
+		assert.isNull(diskfile.content_error);
+		reply.resolve(moved([A, B]));
+		await renaming;
+
+		assert.isTrue(await saving);
+		assert.deepEqual(
+			disk.updates.map((u) => [u.path, u.expected_hash]),
+			[[B, undefined]]
+		);
+		assert.strictEqual(disk.files.get(B), 'mine');
+	});
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a save waiting on a rename is dropped by %s',
+		async (give_up) => {
+			app.diskfiles.select(A, true);
+			const editor_state = app.diskfiles.get_editor_state(diskfile);
+			editor_state.current_content = 'a';
+			assert.isTrue(await editor_state.save_changes());
+			editor_state.current_content = 'ab';
+
+			const renaming = app.diskfiles.rename(A, 'b.txt');
+			const saving = editor_state.save_changes();
+			editor_state[give_up]();
+			reply.resolve(moved([A, B]));
+			await renaming;
+
+			assert.isFalse(await saving);
+			assert.deepEqual(
+				disk.updates.map((u) => u.content),
+				['a']
+			);
+			assert.strictEqual(disk.files.get(B), 'a');
+		}
+	);
 
 	test("a sidecar's early delete doesn't flag it deleted", async () => {
 		const audio = at('/w/rec.webm');

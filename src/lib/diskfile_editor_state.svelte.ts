@@ -211,6 +211,9 @@ export class DiskfileEditorState {
 	/** The follow-up save queued behind the in-flight write. */
 	#queued_save: Promise<boolean> | null = null;
 
+	/** Counts `#drop_save` calls, so a save waiting on a read or a rename can tell it was dropped. */
+	#drops = 0;
+
 	// Basic derived states
 	readonly original_content: string | null = $derived.by(() => this.diskfile.content);
 	readonly path: DiskfilePath = $derived.by(() => this.diskfile.path);
@@ -389,8 +392,7 @@ export class DiskfileEditorState {
 	 */
 	get current_content(): string {
 		if (!this.content_loaded) return '';
-		if (this.selected_history_entry) return this.selected_history_entry.content;
-		return this.original_content ?? '';
+		return this.#held_content ?? '';
 	}
 
 	set current_content(value: string) {
@@ -401,6 +403,15 @@ export class DiskfileEditorState {
 		const shown = this.current_content;
 		this.content_was_modified_by_user = value !== this.original_content;
 		if (value !== shown) this.#apply_edit(value, shown);
+	}
+
+	/**
+	 * `current_content` without its `''` while the content isn't loaded: the
+	 * selected entry's text, else the disk's, `null` when that isn't loaded.
+	 */
+	get #held_content(): string | null {
+		const { selected_history_entry } = this;
+		return selected_history_entry ? selected_history_entry.content : this.original_content;
 	}
 
 	/**
@@ -565,6 +576,16 @@ export class DiskfileEditorState {
 				?.id ?? null;
 	}
 
+	/**
+	 * Drops a save that is queued, or waiting on a read or a rename, for when the
+	 * editor gives up the text it was asked to write. One already sent isn't
+	 * stopped.
+	 */
+	#drop_save(): void {
+		this.#queued_save = null;
+		this.#drops++;
+	}
+
 	#clear_conflict_if_settled(): void {
 		if (!this.content_was_modified_by_user && !this.draft) {
 			this.disk_conflict = false;
@@ -575,7 +596,10 @@ export class DiskfileEditorState {
 	 * Records the diskfile's content in the history if it changed on disk
 	 * since last seen. `Diskfiles` calls it whenever new content lands, so
 	 * the history tracks the disk whether or not an editor shows the file. A
-	 * re-read of the same text only fills in its hash where none was known.
+	 * re-read of the same text fills in its hash where none was known, and
+	 * settles an edit that equals it, such as one whose save landed while the
+	 * content wasn't loaded, unless a save in flight is about to replace that
+	 * text.
 	 *
 	 * The first content to land for a state made before the file loaded seeds
 	 * the original state instead: it's the file as first seen, not a change
@@ -598,6 +622,17 @@ export class DiskfileEditorState {
 				if (draft && draft.base_hash === null) draft.base_hash = content_hash;
 				this.last_seen_disk_hash = content_hash;
 			}
+			// a save in flight is about to replace this text, so an edit back to it stays an edit
+			if (this.#in_flight_save && this.#in_flight_save.content !== disk_content) return;
+			// our own save may have moved `last_seen_disk_content` without settling an
+			// edit that the disk is now read to hold
+			const { draft } = this;
+			if (draft?.text === disk_content) {
+				const shown = draft.id === this.selected_history_entry_id;
+				this.app.diskfiles.drafts.remove(this.path, draft.id);
+				if (shown) this.#select_disk_entry();
+			}
+			if (this.current_content === disk_content) this.content_was_modified_by_user = false;
 			return;
 		}
 		// never loaded until now (nothing can be edited before), so nothing to weigh it against
@@ -667,9 +702,11 @@ export class DiskfileEditorState {
 	 * follow-up that writes whatever the editor holds once the first settles,
 	 * skipped if that write failed. Repeat calls share the follow-up with the
 	 * options of the call that queued it, so an `overwrite` asked for behind a
-	 * queued plain save is lost. If the editor or the disk moves on while the
-	 * write is in flight, the saved content is recorded in history without
-	 * taking over the editor.
+	 * queued plain save is lost. A save still queued, or waiting on a read or a
+	 * rename, is dropped if the editor gives up what it showed (such as by
+	 * `discard_draft`). If the editor or the disk moves on while the write is in
+	 * flight, the saved content is recorded in history without taking over the
+	 * editor.
 	 *
 	 * What keeps a save from writing over a change nobody has seen:
 	 *
@@ -689,21 +726,17 @@ export class DiskfileEditorState {
 	 *
 	 * An `overwrite` is checked against the disk version shown when it's asked
 	 * for, so a newer one refuses it (`SAVE_ERROR_CHANGED_AGAIN`), even one read
-	 * while it waits. After a failed re-read (`content_error`), there's no
-	 * version the user can trust as shown, so an `overwrite` asked for then
-	 * carries no hash. One queued behind a save or a rename in flight counts as
-	 * asked for when it runs.
+	 * while it waits for a read or a rename. After a failed re-read
+	 * (`content_error`) of a file still on disk, there's no version the user can
+	 * trust as shown, so an `overwrite` asked for then carries no hash. One
+	 * queued behind a save in flight counts as asked for when it runs.
 	 *
-	 * @returns whether the content was written — for a queued follow-up with
-	 * nothing left to write, whether the in-flight save succeeded, and for a
-	 * save refused because the disk moved on, whether the disk now holds what
-	 * it would have written
+	 * @returns whether the content was written — for a follow-up dropped while
+	 * queued, or with nothing left to write, whether the in-flight save
+	 * succeeded, and for a save refused because the disk moved on, whether the
+	 * disk now holds what it would have written
 	 */
 	save_changes(options?: DiskfileSaveOptions): Promise<boolean> {
-		// a rename in flight: save once it settles, wherever the file is then — never to the name
-		// it's leaving
-		const renaming = this.app.diskfiles.pending_rename(this.diskfile.path);
-		if (renaming) return renaming.then(() => this.save_changes(options));
 		// an overwrite is of the version shown now, whatever lands while it waits
 		const overwrite_base: OverwriteBase | null = options?.overwrite
 			? { hash: this.#save_base(options) }
@@ -713,13 +746,22 @@ export class DiskfileEditorState {
 
 	/**
 	 * `save_changes`, with an overwrite's base taken when it was asked for
-	 * (`null` when it isn't an overwrite). A queued follow-up goes through
-	 * `save_changes`, which takes a new one.
+	 * (`null` when it isn't an overwrite). A queued follow-up takes a
+	 * new one when it runs.
 	 */
 	#save_changes(
 		options: DiskfileSaveOptions | undefined,
 		overwrite_base: OverwriteBase | null
 	): Promise<boolean> {
+		// a rename in flight: save once it settles, wherever the file is then — never to the name
+		// it's leaving
+		const renaming = this.app.diskfiles.pending_rename(this.diskfile.path);
+		if (renaming) {
+			const drops = this.#drops;
+			return renaming.then(() =>
+				this.#drops === drops ? this.#save_changes(options, overwrite_base) : false
+			);
+		}
 		// choosing to overwrite shows the content being written
 		if (options?.overwrite) this.#show_disk = false;
 		if (this.#disposed) return Promise.resolve(false);
@@ -736,19 +778,33 @@ export class DiskfileEditorState {
 		}
 		const in_flight = this.#in_flight_save;
 		if (in_flight) {
+			if (this.#queued_save) return this.#queued_save;
 			// cleared as soon as the in-flight save settles (it never rejects),
 			// so a save issued during the follow-up queues a fresh one
-			this.#queued_save ??= in_flight.saving.then((ok) => {
-				this.#queued_save = null;
+			const queued: Promise<boolean> = in_flight.saving.then((ok) => {
+				const dropped = this.#queued_save !== queued;
+				if (!dropped) this.#queued_save = null;
 				if (!ok) return false;
+				// the edit it would have written was given up meanwhile
+				if (dropped) return true;
 				// nothing typed since — the in-flight save already wrote it
-				if (this.current_content === in_flight.content) return true;
-				// a file gone dormant meanwhile refuses the follow-up, saying so
-				if (this.dormant) return this.save_changes(options);
-				if (!this.can_save) return true;
+				if (this.#held_content === in_flight.content) return true;
+				// a file gone dormant or unloaded meanwhile refuses the follow-up, saying so
+				if (this.dormant || !this.content_loaded) return this.save_changes(options);
+				if (!this.can_save) {
+					// matches the disk as last read — settled, unless that's from before the save
+					// that just landed, whose text isn't read back yet
+					if (this.current_content === this.last_seen_disk_content) return true;
+					return this.#save_after_read(
+						this.app.diskfiles.read_again(this.diskfile),
+						options,
+						options?.overwrite ? { hash: this.#save_base(options) } : null
+					);
+				}
 				return this.save_changes(options);
 			});
-			return this.#queued_save;
+			this.#queued_save = queued;
+			return queued;
 		}
 		// a change on disk was reported and its content is still on the way, or
 		// the last read failed — decide once it's checked, so a save can't write
@@ -780,14 +836,20 @@ export class DiskfileEditorState {
 	 * against and what a conflict shows — an uncovered file's
 	 * (`Diskfile.uncovered`) included, since it may still be on disk.
 	 *
-	 * `null` for a file deleted on disk, whose save is an exclusive create
-	 * instead (`InFlightSave.create`), for an `overwrite` after a failed read
-	 * (`content_error`), which is the user's way to force the write, and when no
-	 * hash is known.
+	 * `null` for an `overwrite` after a failed read (`content_error`), which is
+	 * the user's way to force the write, unless the file is deleted on disk, and
+	 * when no hash is known. A deleted file's save is an exclusive create, which
+	 * doesn't use the hash (`InFlightSave.create`), but the file can be back
+	 * before a waiting `overwrite` runs.
 	 */
 	#save_base(options: DiskfileSaveOptions | undefined): string | null {
-		if (this.diskfile.deleted_on_disk) return null;
-		if (options?.overwrite && this.diskfile.content_error !== null) return null;
+		if (
+			options?.overwrite &&
+			this.diskfile.content_error !== null &&
+			!this.diskfile.deleted_on_disk
+		) {
+			return null;
+		}
 		// an overwrite is of the version shown, whose hash this state has or not
 		if (options?.overwrite) return this.last_seen_disk_hash;
 		// a draft made before this state, on content this state saw without a
@@ -810,13 +872,15 @@ export class DiskfileEditorState {
 	/**
 	 * Waits for `pending_read`, retries a failed read once if
 	 * `#must_check_failed_read` says to (`Diskfiles.read_again`), then decides
-	 * again from the top (`#save_changes`), keeping the overwrite's base.
+	 * again from the top (`#save_changes`), keeping the overwrite's base. A save
+	 * dropped during the wait returns `false`.
 	 */
 	async #save_after_read(
 		pending_read: Promise<void> | null,
 		options: DiskfileSaveOptions | undefined,
 		overwrite_base: OverwriteBase | null
 	): Promise<boolean> {
+		const drops = this.#drops;
 		this.#save_waits++;
 		try {
 			if (pending_read) await pending_read;
@@ -836,6 +900,7 @@ export class DiskfileEditorState {
 		} finally {
 			this.#save_waits--;
 		}
+		if (this.#drops !== drops) return false;
 		return this.#save_changes(options, overwrite_base);
 	}
 
@@ -910,6 +975,9 @@ export class DiskfileEditorState {
 		if (refused) return this.#follow_refused_save(in_flight_save);
 		if (error_message !== null) {
 			this.save_error = error_message;
+			// no write is about to replace the disk's text now, so an edit back to it settles —
+			// skipped while `content` is from before an earlier save, not read back yet
+			if (diskfile.content === this.last_seen_disk_content) this.check_disk_changes();
 			return false;
 		}
 		this.save_error = null;
@@ -923,8 +991,11 @@ export class DiskfileEditorState {
 		const disk_moved_on =
 			this.last_seen_disk_content !== last_seen_at_start && diskfile.content !== content_to_save;
 
-		// nothing moved while in flight, so the editor settles on the saved content
-		const settled = !disk_moved_on && this.current_content === content_to_save;
+		// nothing moved while in flight, so the editor settles on the saved content —
+		// not while it's unloaded: another program may have replaced what was saved, so
+		// an edit still selected is kept until the file is read back (`check_disk_changes`)
+		const settled =
+			!disk_moved_on && this.content_loaded && this.current_content === content_to_save;
 
 		// the draft saved is done with, if it still holds exactly that content —
 		// not if it was edited since, a disk change already claimed it, or the
@@ -1055,6 +1126,7 @@ export class DiskfileEditorState {
 	 * (`Diskfiles.release_if_unneeded`), disposing this state.
 	 */
 	discard_draft(): void {
+		this.#drop_save();
 		const { draft } = this;
 		if (draft) this.#set_aside_draft(draft);
 		this.#select_disk_entry();
@@ -1071,11 +1143,14 @@ export class DiskfileEditorState {
 	reset_view(): void {
 		this.#show_disk = false;
 		const { draft } = this;
+		const held = this.#held_content;
 		if (draft) {
 			this.selected_history_entry_id = draft.id;
 		} else {
 			this.#select_disk_entry();
 		}
+		// now showing other text than the save was asked to write
+		if (this.#held_content !== held) this.#drop_save();
 		this.content_was_modified_by_user = this.current_content !== this.original_content;
 		this.#clear_conflict_if_settled();
 		this.save_error = null;
@@ -1107,6 +1182,7 @@ export class DiskfileEditorState {
 		const { history } = this;
 		if (history.entries.length <= 1) return;
 
+		const held = this.#held_content;
 		const disk_content = this.original_content;
 		const saved = history.entries.filter(is_saved_state);
 		// not just the newest saved entry: an older state would show as a change to save
@@ -1121,6 +1197,8 @@ export class DiskfileEditorState {
 
 		if (!this.selected_history_entry) {
 			this.selected_history_entry_id = disk_entry?.id ?? null;
+			// now showing other text than the save was asked to write
+			if (this.#held_content !== held) this.#drop_save();
 			this.content_was_modified_by_user = this.current_content !== this.original_content;
 		}
 	}
@@ -1136,6 +1214,7 @@ export class DiskfileEditorState {
 		const selected_unsaved = !!draft && this.selected_history_entry_id === draft.id;
 		if (draft) this.app.diskfiles.drafts.remove(this.path, draft.id);
 		if (selected_unsaved) {
+			this.#drop_save();
 			this.#select_disk_entry();
 			this.content_was_modified_by_user = false;
 		}

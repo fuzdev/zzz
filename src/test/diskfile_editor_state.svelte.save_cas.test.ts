@@ -78,6 +78,433 @@ describe('the base a save sends', () => {
 		assert.strictEqual(disk.files.get(PATH), 'ab');
 	});
 
+	test.each([
+		['text', 'a'],
+		['an empty file', '']
+	])(
+		'a save queued behind one of %s says so when the content stops being loadable',
+		async (_label, first_content) => {
+			editor_state.current_content = first_content;
+			const release = disk.hold_updates();
+			const first = editor_state.save_changes();
+			editor_state.current_content = 'ab';
+			const second = editor_state.save_changes();
+			disk.write(PATH, null);
+			await flush_reads();
+			assert.strictEqual(diskfile.content_status, 'unloadable');
+			// the first write still lands
+			disk.files.set(PATH, 'v1');
+			release();
+
+			assert.isTrue(await first);
+			assert.isFalse(await second, "'ab' was never written");
+			assert.deepEqual(sent(), [[first_content, content_hash('v1')]]);
+			assert.strictEqual(
+				editor_state.save_error,
+				"not saved — content not loaded — the file isn't UTF-8 text"
+			);
+			assert.strictEqual(editor_state.draft?.text, 'ab', 'the draft kept');
+		}
+	);
+
+	test('a queued save with nothing new to write succeeds though the content stops being loadable', async () => {
+		editor_state.current_content = 'a';
+		const release = disk.hold_updates();
+		const first = editor_state.save_changes();
+		const second = editor_state.save_changes();
+		disk.write(PATH, null);
+		await flush_reads();
+		disk.files.set(PATH, 'v1');
+		release();
+
+		assert.isTrue(await first);
+		assert.isTrue(await second);
+		assert.isNull(editor_state.save_error);
+	});
+
+	test.each([
+		['text', 'a'],
+		['an empty file', '']
+	])(
+		'a save of %s settles once read back, though the content stopped being loadable before it landed',
+		async (_label, content) => {
+			editor_state.current_content = content;
+			const release = disk.hold_updates();
+			const saving = editor_state.save_changes();
+			disk.write(PATH, null);
+			await flush_reads();
+			assert.strictEqual(diskfile.content_status, 'unloadable');
+			// the write still lands
+			disk.files.set(PATH, 'v1');
+			release();
+
+			assert.isTrue(await saving);
+
+			disk.write(PATH, content);
+			await flush_reads();
+			assert.strictEqual(diskfile.content, content);
+			assert.isNull(editor_state.draft, 'nothing is left unsaved');
+			assert.isFalse(editor_state.dirty);
+			assert.strictEqual(editor_state.current_content, content);
+		}
+	);
+
+	test('a save replaced by an unloadable file before its reply keeps the draft', async () => {
+		editor_state.current_content = 'mine';
+		// the write lands at once, its reply held
+		const { diskfile_update } = app.api;
+		const reply = Promise.withResolvers<void>();
+		app.api.diskfile_update = async (input) => {
+			const result = await diskfile_update(input);
+			await reply.promise;
+			return result;
+		};
+		const saving = editor_state.save_changes();
+		await flush_reads();
+		assert.strictEqual(disk.files.get(PATH), 'mine');
+		disk.write(PATH, null);
+		await flush_reads();
+		assert.strictEqual(diskfile.content_status, 'unloadable');
+		reply.resolve();
+
+		assert.isTrue(await saving);
+		assert.strictEqual(editor_state.draft?.text, 'mine', 'the disk no longer holds it');
+		assert.isTrue(editor_state.dirty);
+		assert.isFalse(editor_state.can_drop);
+
+		disk.write(PATH, 'V3');
+		await flush_reads();
+		assert.strictEqual(editor_state.current_content, 'mine', 'the draft kept');
+		assert.isTrue(editor_state.has_conflict);
+	});
+
+	test('a picked entry whose save landed while unloaded follows the disk once read back', async () => {
+		editor_state.current_content = 'mine';
+		assert.isTrue(await editor_state.save_changes());
+		disk.write(PATH, 'mine');
+		await flush_reads();
+		const v1 = editor_state.history.entries.find((entry) => entry.content === 'v1')!;
+		editor_state.set_content_from_history(v1.id);
+		const release = disk.hold_updates();
+		const saving = editor_state.save_changes();
+		disk.write(PATH, null);
+		await flush_reads();
+		// the write still lands
+		disk.files.set(PATH, 'mine');
+		release();
+		assert.isTrue(await saving);
+		disk.write(PATH, 'v1');
+		await flush_reads();
+		assert.isFalse(editor_state.dirty);
+
+		disk.write(PATH, 'V3');
+		await flush_reads();
+		assert.strictEqual(editor_state.current_content, 'V3');
+		assert.isFalse(editor_state.has_conflict);
+	});
+
+	test('typing back to the saved text before its broadcast is read settles', async () => {
+		editor_state.current_content = 'a';
+		const release = disk.hold_updates();
+		const saving = editor_state.save_changes();
+		editor_state.current_content = 'ab';
+		release();
+		assert.isTrue(await saving);
+		editor_state.current_content = 'a';
+
+		disk.write(PATH, 'a');
+		await flush_reads();
+		assert.strictEqual(diskfile.content, 'a');
+		assert.isNull(editor_state.draft, 'nothing is left unsaved');
+		assert.isFalse(editor_state.dirty);
+	});
+
+	test('typing back to an earlier save stays an edit while a newer save is in flight', async () => {
+		editor_state.current_content = 'a';
+		assert.isTrue(await editor_state.save_changes());
+		editor_state.current_content = 'ab';
+		const release = disk.hold_updates();
+		const saving = editor_state.save_changes();
+		editor_state.current_content = 'a';
+		// the first save's broadcast is read before the second save lands
+		disk.write(PATH, 'a');
+		await flush_reads();
+		release();
+		assert.isTrue(await saving);
+		assert.strictEqual(disk.files.get(PATH), 'ab');
+		assert.strictEqual(editor_state.draft?.text, 'a', "the disk holds 'ab'");
+		assert.isFalse(editor_state.can_drop);
+
+		disk.write(PATH, 'V3');
+		await flush_reads();
+		assert.strictEqual(editor_state.current_content, 'a', 'the draft kept');
+		assert.isTrue(editor_state.has_conflict);
+	});
+
+	test('typing back to an earlier save settles once the newer save fails', async () => {
+		editor_state.current_content = 'a';
+		assert.isTrue(await editor_state.save_changes());
+		editor_state.current_content = 'ab';
+		const reply = Promise.withResolvers<Awaited<ReturnType<typeof app.api.diskfile_update>>>();
+		app.api.diskfile_update = () => reply.promise;
+		const saving = editor_state.save_changes();
+		editor_state.current_content = 'a';
+		// the first save's broadcast is read before the second save fails
+		disk.write(PATH, 'a');
+		await flush_reads();
+		reply.resolve({ ok: false, error: { code: -32603, message: 'nope' } });
+
+		assert.isFalse(await saving);
+		assert.strictEqual(editor_state.save_error, 'nope');
+		assert.isNull(editor_state.draft, 'nothing is left unsaved');
+		assert.isFalse(editor_state.dirty);
+
+		disk.write(PATH, 'V3');
+		await flush_reads();
+		assert.strictEqual(editor_state.current_content, 'V3');
+		assert.isFalse(editor_state.has_conflict);
+	});
+
+	test('a failed save before an earlier one is read back records no disk change', async () => {
+		editor_state.current_content = 'a';
+		assert.isTrue(await editor_state.save_changes());
+		editor_state.current_content = 'ab';
+		app.api.diskfile_update = () =>
+			Promise.resolve({ ok: false, error: { code: -32603, message: 'nope' } });
+
+		assert.isFalse(await editor_state.save_changes());
+		assert.strictEqual(diskfile.content, 'v1', 'not read back yet');
+		assert.strictEqual(editor_state.last_seen_disk_content, 'a');
+		assert.strictEqual(editor_state.draft?.text, 'ab', 'the draft kept');
+		assert.isFalse(editor_state.has_conflict);
+	});
+
+	test('a save queued after typing back to the text on disk before the one in flight is written', async () => {
+		editor_state.current_content = 'a';
+		const release = disk.hold_updates();
+		const first = editor_state.save_changes();
+		editor_state.current_content = 'v1';
+		const second = editor_state.save_changes();
+		release();
+
+		assert.isTrue(await first);
+		assert.isTrue(await second);
+		assert.deepEqual(sent(), [
+			['a', content_hash('v1')],
+			['v1', content_hash('a')]
+		]);
+		assert.strictEqual(disk.files.get(PATH), 'v1');
+	});
+
+	test.each([
+		['a plain save', false],
+		['an overwrite', true]
+	])(
+		'%s queued after typing back is refused for a write landing before it runs',
+		async (_label, overwrite) => {
+			editor_state.current_content = 'a';
+			const release = disk.hold_updates();
+			const first = editor_state.save_changes();
+			editor_state.current_content = 'v1';
+			const second = editor_state.save_changes({ overwrite });
+			release();
+			assert.isTrue(await first);
+			disk.files.set(PATH, 'V3');
+
+			assert.isFalse(await second);
+			assert.strictEqual(disk.files.get(PATH), 'V3', 'not written over unseen');
+		}
+	);
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a queued save is dropped by %s, leaving what the one in flight wrote',
+		async (give_up) => {
+			editor_state.current_content = 'a';
+			const release = disk.hold_updates();
+			const first = editor_state.save_changes();
+			editor_state.current_content = 'ab';
+			const second = editor_state.save_changes();
+			editor_state[give_up]();
+			release();
+
+			assert.isTrue(await first);
+			assert.isTrue(await second);
+			assert.deepEqual(sent(), [['a', content_hash('v1')]]);
+			assert.strictEqual(disk.files.get(PATH), 'a');
+		}
+	);
+
+	test.each(['reset_view', 'clear_history'] as const)(
+		'a queued save of a picked entry is dropped by %s, leaving what the one in flight wrote',
+		async (give_up) => {
+			disk.write(PATH, 'V2');
+			await flush_reads();
+			const v1 = editor_state.history.entries.find((entry) => entry.content === 'v1')!;
+			editor_state.set_content_from_history(v1.id);
+			const release = disk.hold_updates();
+			const first = editor_state.save_changes();
+			const second = editor_state.save_changes();
+			editor_state[give_up]();
+			assert.strictEqual(editor_state.current_content, 'V2');
+			release();
+
+			assert.isTrue(await first);
+			assert.isTrue(await second);
+			assert.deepEqual(sent(), [['v1', content_hash('V2')]]);
+			assert.strictEqual(disk.files.get(PATH), 'v1');
+		}
+	);
+
+	test('a queued save of a picked entry is dropped when `reset_view` shows the draft', async () => {
+		editor_state.current_content = 'a';
+		assert.isTrue(await editor_state.save_changes());
+		disk.write(PATH, 'a');
+		await flush_reads();
+		editor_state.current_content = 'draft';
+		const v1 = editor_state.history.entries.find((entry) => entry.content === 'v1')!;
+		editor_state.set_content_from_history(v1.id);
+		const release = disk.hold_updates();
+		const first = editor_state.save_changes();
+		const second = editor_state.save_changes();
+		editor_state.reset_view();
+		assert.strictEqual(editor_state.current_content, 'draft');
+		release();
+
+		assert.isTrue(await first);
+		assert.isTrue(await second);
+		assert.strictEqual(disk.files.get(PATH), 'v1');
+		assert.strictEqual(editor_state.draft?.text, 'draft', 'kept, not saved');
+	});
+
+	test.each([
+		['reset_view', false],
+		['reset_view', true],
+		['clear_history', false]
+	] as const)(
+		'a save of a picked entry waiting on a read is dropped by %s (with a draft: %s)',
+		async (give_up, with_draft) => {
+			disk.write(PATH, 'V2');
+			await flush_reads();
+			if (with_draft) editor_state.current_content = 'draft';
+			const v1 = editor_state.history.entries.find((entry) => entry.content === 'v1')!;
+			editor_state.set_content_from_history(v1.id);
+			assert.isTrue(await editor_state.save_changes());
+			const release_reads = disk.hold_reads();
+			// the first save's broadcast
+			disk.write(PATH, 'v1');
+			const second = editor_state.save_changes();
+			assert.isTrue(editor_state.save_pending);
+			editor_state[give_up]();
+			release_reads();
+
+			assert.isFalse(await second);
+			assert.deepEqual(sent(), [['v1', content_hash('V2')]]);
+			assert.strictEqual(disk.files.get(PATH), 'v1');
+			assert.strictEqual(editor_state.draft?.text, with_draft ? 'draft' : undefined);
+		}
+	);
+
+	test('a save queued after typing back is still written when `reset_view` shows the same text', async () => {
+		editor_state.current_content = 'a';
+		const release = disk.hold_updates();
+		const first = editor_state.save_changes();
+		editor_state.current_content = 'v1';
+		const second = editor_state.save_changes();
+		editor_state.reset_view();
+		release();
+
+		assert.isTrue(await first);
+		assert.isTrue(await second);
+		assert.strictEqual(disk.files.get(PATH), 'v1');
+	});
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a save waiting on a read is dropped by %s',
+		async (give_up) => {
+			editor_state.current_content = 'a';
+			assert.isTrue(await editor_state.save_changes());
+			editor_state.current_content = 'ab';
+			const release_reads = disk.hold_reads();
+			// the first save's broadcast
+			disk.write(PATH, 'a');
+			const second = editor_state.save_changes();
+			assert.isTrue(editor_state.save_pending);
+			editor_state[give_up]();
+			release_reads();
+
+			assert.isFalse(await second);
+			assert.deepEqual(sent(), [['a', content_hash('v1')]]);
+			assert.strictEqual(disk.files.get(PATH), 'a');
+		}
+	);
+
+	test.each(['discard_draft', 'clear_unsaved_edits'] as const)(
+		'a queued save waiting on a read once the first lands is dropped by %s',
+		async (give_up) => {
+			editor_state.current_content = 'a';
+			const release = disk.hold_updates();
+			const first = editor_state.save_changes();
+			editor_state.current_content = 'ab';
+			const second = editor_state.save_changes();
+			const release_reads = disk.hold_reads();
+			disk.write(PATH, 'v1');
+			release();
+			assert.isTrue(await first);
+			assert.isTrue(editor_state.save_pending);
+			editor_state[give_up]();
+			release_reads();
+
+			assert.isFalse(await second);
+			assert.deepEqual(sent(), [['a', content_hash('v1')]]);
+			assert.strictEqual(disk.files.get(PATH), 'a');
+		}
+	);
+
+	test('a save queued after typing back to a version read behind the one in flight has nothing to write', async () => {
+		editor_state.current_content = 'a';
+		// the write lands at once, its reply held
+		const { diskfile_update } = app.api;
+		const reply = Promise.withResolvers<void>();
+		app.api.diskfile_update = async (input) => {
+			const result = await diskfile_update(input);
+			await reply.promise;
+			return result;
+		};
+		const first = editor_state.save_changes();
+		await flush_reads();
+		disk.write(PATH, 'V3');
+		await flush_reads();
+		editor_state.current_content = 'V3';
+		const second = editor_state.save_changes();
+		reply.resolve();
+
+		assert.isTrue(await first);
+		assert.isTrue(await second);
+		assert.deepEqual(sent(), [['a', content_hash('v1')]]);
+		assert.strictEqual(disk.files.get(PATH), 'V3');
+	});
+
+	test('a save asked for after the queued one was dropped is written', async () => {
+		editor_state.current_content = 'a';
+		const release = disk.hold_updates();
+		const first = editor_state.save_changes();
+		editor_state.current_content = 'ab';
+		const second = editor_state.save_changes();
+		editor_state.discard_draft();
+		editor_state.current_content = 'abc';
+		const third = editor_state.save_changes();
+		release();
+
+		assert.isTrue(await first);
+		assert.isTrue(await second);
+		assert.isTrue(await third);
+		assert.deepEqual(sent(), [
+			['a', content_hash('v1')],
+			['abc', content_hash('a')]
+		]);
+		assert.strictEqual(disk.files.get(PATH), 'abc');
+	});
+
 	test("our own save's broadcast raises no conflict and keeps the base", async () => {
 		editor_state.current_content = 'mine';
 		assert.isTrue(await editor_state.save_changes());
@@ -179,6 +606,50 @@ describe('the base a save sends', () => {
 		assert.isTrue(await saving);
 		assert.deepEqual(sent(), [['mine', undefined]]);
 		assert.strictEqual(disk.files.get(PATH), 'mine');
+	});
+
+	test('an overwrite of a deleted file is refused when the file is back before it runs', async () => {
+		editor_state.current_content = 'mine';
+		const release = disk.hold_reads();
+		disk.write(PATH, 'V2');
+		await flush_reads();
+		app.diskfiles.remove_by_path(PATH);
+		assert.isTrue(diskfile.deleted_on_disk);
+		const saving = editor_state.save_changes({ overwrite: true });
+		assert.isTrue(editor_state.save_pending);
+		disk.write(PATH, 'V3', 'add');
+		assert.isFalse(diskfile.deleted_on_disk);
+		release();
+
+		assert.isFalse(await saving);
+		assert.strictEqual(disk.files.get(PATH), 'V3', 'not written over unseen');
+		assert.isTrue(editor_state.has_conflict);
+		assert.strictEqual(editor_state.save_error, SAVE_ERROR_CHANGED_AGAIN);
+	});
+
+	test('an overwrite of a deleted file is refused when the file is back, though its last read had failed', async () => {
+		expect_logged_error('[diskfiles] reading /w/a.txt failed');
+		editor_state.current_content = 'mine';
+		disk.fail_reads(1, 'cannot read');
+		disk.write(PATH, 'V2');
+		await flush_reads();
+		assert.isNotNull(diskfile.content_error);
+		const release = disk.hold_reads();
+		disk.write(PATH, 'V2b');
+		await flush_reads();
+		app.diskfiles.remove_by_path(PATH);
+		assert.isTrue(diskfile.deleted_on_disk);
+		assert.isNotNull(diskfile.content_error, 'a delete keeps the error');
+		const saving = editor_state.save_changes({ overwrite: true });
+		assert.isTrue(editor_state.save_pending);
+		disk.write(PATH, 'V3', 'add');
+		release();
+
+		assert.isFalse(await saving);
+		assert.strictEqual(disk.files.get(PATH), 'V3', 'not written over unseen');
+		assert.strictEqual(editor_state.draft?.text, 'mine', 'the draft kept');
+		assert.isTrue(editor_state.has_conflict);
+		assert.strictEqual(editor_state.save_error, SAVE_ERROR_CHANGED_AGAIN);
 	});
 
 	test('a save after a failed read says when the file is gone', async () => {

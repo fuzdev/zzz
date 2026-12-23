@@ -545,21 +545,21 @@ starts.
 **An overwrite** (**overwrite with your draft**) is checked the same way,
 against the disk version the conflict showed — the one the user chose to
 write over, its `last_seen_disk_hash` taken at the click, so a newer
-version whose read lands while the save waits for it doesn't move it. A
-newer write is refused and read, and shows as a new conflict rather than
-being replaced: the notice stays and takes the focus back (unless the user
-moved it elsewhere while the save waited), and `save_error` says the file
-changed on disk again, until the disk settles on the draft. An overwrite
-queued behind a save in flight takes its base when it runs, after that
-save. A save of a file deleted on disk compares too, expecting it absent:
-it's an exclusive create, refused if anything is at the path, so a file
-something else recreated before the filer reported it is read and shown,
-not replaced.
+version whose read lands while the save waits, for that read or for a
+rename, doesn't move it. A newer write is refused and read, and shows as a
+new conflict rather than being replaced: the notice stays and takes the
+focus back (unless the user moved it elsewhere while the save waited), and
+`save_error` says the file changed on disk again, until the disk settles on
+the draft. An overwrite queued behind a save in flight takes its base when
+it runs, after that save. A save of a file deleted on disk compares too,
+expecting it absent: it's an exclusive create, refused if anything is at
+the path, so a file something else recreated before the filer reported it
+is read and shown, not replaced.
 
-**What goes unchecked.** When the file's last read had failed
-(`content_error`) at the click, there's no version the user can trust as
-shown, so the overwrite sends no hash and writes over whatever is there:
-the way to force a save. So does a save of content that came without a
+**What goes unchecked.** When the last read of a file still on disk had
+failed (`content_error`) at the click, there's no version the user can
+trust as shown, so the overwrite sends no hash and writes over whatever is
+there: the way to force a save. So does a save of content that came without a
 read (seeded from JSON — no app path does). And for every checked save
 there's the gap between the daemon's compare and its rename (or, on the
 in-place fallback, its truncate): a write landing in it is replaced
