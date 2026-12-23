@@ -146,10 +146,10 @@ ends, so the recent intents hold one entry per resize; the workspace
 clamps each size to `PANE_SIZES`.
 
 The three share one focus model (`create_pane_focus`): showing a pane
-leaves the focus where it is (but a gesture that shows a sidebar view,
-§ Views and the rail), and a pane hiding with the focus in it gives the
-focus back to where it came from, else blurs it. The panes' visibility and
-sizes persist with the workspace.
+doesn't itself move the focus (a gesture that shows a sidebar view,
+§ Views and the rail, or a terminal asks for it), and a pane hiding with
+the focus in it gives the focus back to where it came from, else blurs it.
+The panes' visibility and sizes persist with the workspace.
 
 ## The workspace
 
@@ -388,7 +388,8 @@ through the dialog's own close, which returns the focus, as does
 `palette_toggle {show: false}` from code.
 
 **Commands.** It lists the commands the app's state can fill the input of
-(`create_palette_commands`); a command that would do nothing is left out:
+(`create_palette_commands`); a command with nothing to act on is left
+out, and so is one for what is current already, such as the view shown:
 
 - the selected tab's close, pin, reveal, rename, save, compare and the
   diff's layout, split, and markdown modes; reopen when there's a closed
@@ -417,8 +418,9 @@ indexed files by path — under the explorer's roots
 (`Diskfiles.explorer_roots`: the app directory, the scoped directories,
 the window's project), the home directory as `~`, a match at a name's
 start first — at most `PALETTE_FILES_MAX` of them with a count of the
-rest; one opens in a preview tab (`tab_open`), and Backspace in an empty
-filter goes back to the commands.
+rest; one opens in a preview tab unless the active group has it open
+already (`tab_open`), and Backspace in an empty filter goes back to the
+commands.
 
 `Picker`'s filter input names its active item the same way
 (`SortableList`'s `listbox`), and the file picker's rows stay out of the

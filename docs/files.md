@@ -828,17 +828,18 @@ split, three things track the editor:
   mode is for reading, and a click there switching layouts would be a jump
   the reader didn't ask for.
 - **Scroll sync, in lockstep** (`MarkdownScrollSync`) — the pane the user
-  last touched (wheel, pointer, touch, key, or focus) leads, and the other
-  follows its scroll on the next frame, aligned on the tops and bottoms of
-  the innermost blocks (a table's rows, not their cells) and interpolated
-  between them, so it moves smoothly through a long block; over the
-  leader's last screenful the follower eases to its own bottom. A
-  follower's scroll never syncs back, so there's no feedback loop, and a
-  re-render or a resize realigns the follower. The editor measures its
-  lines on `CodeTextarea`'s highlight backdrop. Lockstep rather than the
-  preview following only the caret's block, so reading the source by
-  scrolling it reads the preview too; the mapping is one pure function
-  (`to_synced_scroll_top`), so another policy is another caller.
+  last touched (wheel, pointer, touch, key, or focus) leads, or the preview
+  after a click-to-source, and the other follows its scroll on the next
+  frame, aligned on the tops and bottoms of the innermost blocks (a table's
+  rows, not their cells) and interpolated between them, so it moves
+  smoothly through a long block; over the leader's last screenful the
+  follower eases to its own bottom. A follower's scroll never syncs back,
+  so there's no feedback loop, and a re-render or a resize realigns the
+  follower. The editor measures its lines on `CodeTextarea`'s highlight
+  backdrop. Lockstep rather than the preview following only the caret's
+  block, so reading the source by scrolling it reads the preview too; the
+  mapping is one pure function (`to_synced_scroll_top`), so another policy
+  is another caller.
 
 **Links.** `MarkdownPreview`'s links never navigate the app
 (`markdown_links.ts` resolves them; the preview only acts):
@@ -846,10 +847,9 @@ split, three things track the editor:
 - **Where a link goes** — an external link opens in a new tab; a
   `#fragment` scrolls the preview; and with the file's `path`, a relative
   link resolves against the file's directory, a root-relative `/docs/x.md`
-  against the innermost indexed directory holding the file (a focused
-  repo, or a checkout's or directory's root — usually the repository, the
-  way a repository host reads it), with any query dropped and the fragment
-  kept. A link to an indexed file opens it in the preview tab — a middle-
+  against the innermost of the index's roots holding the file (usually the
+  repository's, the way a repository host reads it), with any query
+  dropped and the fragment kept. A link to an indexed file opens it in the preview tab — a middle-
   or Ctrl/Cmd-click in a kept tab instead — and a fragment on a markdown
   file reveals that heading once its content shows
   (`markdown_pending_fragment` on the target's `DiskfileEditorState`). A
@@ -862,10 +862,10 @@ split, three things track the editor:
   UTF-8.
 - **Unknown**, never broken, since the index can't see there — a link
   outside every root (a relative `..` climbing out of the root included),
-  in a registry project's unfocused repo (the index covers a registry's
+  in a registry project's unfocused repo the index doesn't cover (it covers a registry's
   root at its top level and its focused repos only; a link to an entry's
   dir counts with or without its trailing slash, while an unregistered
-  directory linked without one reads as a missing loose file), in what the
+  directory linked without one can read as a missing loose file), in what the
   index skips (titled "not indexed" with why: an ignored name, or under a
   focused git root what git ignores or a repo of its own — so a link into
   a tracked `dist/` there can be broken), or root-relative and not found.

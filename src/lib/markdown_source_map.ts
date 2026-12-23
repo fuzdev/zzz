@@ -7,10 +7,6 @@
  * `source_offsets`): `data-mdz-start` and `data-mdz-end`, UTF-16 indices
  * into the parsed string, end exclusive.
  *
- * The offsets index the string mdz parsed, and the editor's caret indexes
- * the textarea's `value`, which reads every line break as `\n` — so the view
- * parses `to_textarea_value` of its source, and the two agree.
- *
  * @module
  */
 
@@ -57,10 +53,8 @@ const to_integer = (value: string | null): number | null => {
 };
 
 /**
- * The block-level elements mdz renders with source offsets — what the caret
- * marks and, table cells aside, scroll sync anchors on
- * (`to_markdown_scroll_anchors`). Inline marks (`strong`, `em`, `s`,
- * `code`) and links carry offsets too but aren't blocks.
+ * The block-level elements mdz renders with source offsets. Inline marks
+ * (`strong`, `em`, `s`, `code`) and links carry offsets too but aren't blocks.
  */
 export const MDZ_BLOCK_SELECTOR = [
 	'p',

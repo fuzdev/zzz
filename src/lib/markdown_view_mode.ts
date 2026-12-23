@@ -16,7 +16,6 @@ export type MarkdownViewMode = Infer<typeof MarkdownViewMode>;
 /** The markdown view's modes, in the order the UI offers them — the schema's own. */
 export const MARKDOWN_VIEW_MODES: ReadonlyArray<MarkdownViewMode> = MarkdownViewMode.def;
 
-/** What each mode is called in the UI. */
 export const MARKDOWN_VIEW_MODE_LABELS: Readonly<Record<MarkdownViewMode, string>> = {
 	split: 'split view',
 	preview: 'preview',
@@ -25,10 +24,10 @@ export const MARKDOWN_VIEW_MODE_LABELS: Readonly<Record<MarkdownViewMode, string
 
 /**
  * The mode a file opens in until one is chosen: `preview` where its content
- * can't be loaded (read-only for good), else `split` — a file still loading
+ * can't be loaded, so it can't be edited, else `split` — a file still loading
  * opens in `split` too, so the view doesn't switch when it lands.
  *
- * @param loadable - whether the file's content is loaded or can be, so it can be edited
+ * @param loadable - whether the file's content is loaded or may still be
  */
 export const to_default_markdown_view_mode = (loadable: boolean): MarkdownViewMode =>
 	loadable ? 'split' : 'preview';
@@ -45,12 +44,11 @@ export const MARKDOWN_VIEW_MODE_SHORTCUTS: Readonly<Record<MarkdownViewMode, str
 
 /**
  * The mode a keydown switches the markdown view to, or `null` when it isn't
- * one of `MARKDOWN_VIEW_MODE_SHORTCUTS`. Matches the physical digit key
- * (`event.code`), since Shift turns the digit into a layout's symbol, and
- * takes Ctrl on every platform — Cmd+Shift+3 is a macOS screenshot. Ctrl+Shift
- * types no character, so taking it from a textarea loses no input.
- *
- * @param event - the keydown event
+ * one of `MARKDOWN_VIEW_MODE_SHORTCUTS`. Matches the physical digit key, the
+ * numpad's too (`event.code`), since Shift turns the digit into a layout's
+ * symbol, and takes Ctrl on every platform — Cmd+Shift+3 is a macOS
+ * screenshot. Ctrl+Shift types no character, so taking it from a textarea
+ * loses no input.
  */
 export const to_markdown_view_mode_for_shortcut = (
 	event: Pick<KeyboardEvent, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'code'>

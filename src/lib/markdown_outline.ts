@@ -3,11 +3,10 @@
  * outline: which sections the pane being read shows (`to_onscreen_sections`),
  * and, with no caret to say, which one the reader is at
  * (`to_followed_heading`). Pure — the view feeds them its panes'
- * measurements once per frame, so a test needs no layout.
+ * measurements once per frame.
  *
- * A heading's section runs from the heading to the next heading at its level
- * or above, or to the document's end (`to_markdown_sections`), so sections
- * nest as headings do: a parent shows while any of its children does.
+ * Sections nest as headings do (`to_markdown_sections`), so a parent shows
+ * while any of its children does.
  *
  * @module
  */
@@ -48,7 +47,7 @@ export const to_markdown_sections = (
  * shown, and an empty view shows nothing.
  *
  * @param sections - from `to_markdown_sections`
- * @param visible - from `to_visible_source_range`, `null` when nothing is in view
+ * @param visible - from `to_visible_source_range`, `null` for none
  */
 export const to_onscreen_sections = (
 	sections: ReadonlyArray<MarkdownSourceRange>,
@@ -83,8 +82,6 @@ export interface MarkdownMeasuredRange extends MarkdownSourceRange {
  *
  * @param count - the number of items
  * @param measure - the `index`th item's source range and content ys, `null` when it can't be measured
- * @param view_top - the content y of the pane's top edge
- * @param view_bottom - the content y of the pane's bottom edge
  * @returns the range, or `null` when no item is in view or a needed one can't be measured
  */
 export const to_visible_source_range = (
@@ -128,17 +125,11 @@ export const to_visible_source_range = (
 const HEADING_TOP_SLACK = 1;
 
 /**
- * The heading the reader is at when no caret says — the outline's brightly
- * lit item in the preview alone: the topmost heading whose top is in the
- * pane (one cut off at the bottom edge counts).
- * Going down, the next heading takes over as soon as the current one starts
- * to leave the top; going up, the previous takes over once its heading is
- * back in view, so the outline never points at a heading the reader can't
- * see. With no heading in view, the current one holds while its section
- * still shows, else the innermost section showing takes over.
- *
- * Nothing is held back at the very top: the document's first heading in view
- * is current there too, since the outline has no entry for what's above it.
+ * The heading the reader is at when there's no caret to say — the outline's
+ * brightly lit item then: the topmost heading whose top is in the pane (one cut off at
+ * the bottom edge counts). With no heading in view, the current one holds
+ * while its section still shows, else the innermost section showing takes
+ * over.
  *
  * @param count - the number of headings
  * @param heading_top - the `index`th heading's content y, `null` when it can't be measured;

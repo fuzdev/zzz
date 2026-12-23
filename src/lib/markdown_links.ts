@@ -1,16 +1,13 @@
 /**
  * Links and headings in rendered markdown, for `MarkdownPreview` and the
- * markdown view's drawer — pure functions over mdz's parsed nodes, with no
- * app state, plus the one DOM query matching links to their rendered anchors
- * by their source offsets.
+ * markdown view's drawer, with no app state.
  *
  * A link in a file resolves against the file's path, the way a repository
  * host reads it: `./x.md`, `../y/z.md`, and `x.md` against the file's
- * directory, and a root-relative `/docs/x.md` against the innermost indexed
- * directory holding the file (a focused repo, or a checkout's or directory's
- * root — usually the repository). Whether the result exists is the file index's call
- * (`MarkdownLinkIndex`), and what the index can't see is `unknown`, never
- * `broken`.
+ * directory, and a root-relative `/docs/x.md` against the innermost root of
+ * the file index holding the file, usually the repository's
+ * (`to_root_dir`). Whether the result exists is the file index's call
+ * (`MarkdownLinkStatus`).
  *
  * @module
  */
@@ -32,10 +29,12 @@ import {
  * - `fragment` — a heading in the same document (`#id`, decoded)
  * - `path` — an absolute path on disk, with `directory` when the link names
  *   a folder (a trailing `/`, or a last segment of `.` or `..`), its decoded
- *   `#fragment` if any, and `root_relative` when it was written `/…`
- * - `inert` — nothing to follow: empty, query-only, another scheme,
- *   protocol-relative, malformed, climbing past its root, or relative with
- *   no file to resolve against
+ *   `#fragment` if any, and `root_relative` when it was written `/…`. With
+ *   `directory` set, the path ends in `/`. A folder linked as `./docs` has
+ *   `directory` `false`
+ * - `inert` — nothing to follow, such as a query alone, another scheme, a
+ *   protocol-relative or malformed reference, or a path with nothing to
+ *   resolve against
  */
 export type MarkdownLinkTarget =
 	| { kind: 'external'; href: string }
@@ -78,9 +77,6 @@ const decode = (value: string): string | null => {
  * `root_dir` for a root-relative link — which makes it `inert`. An escape
  * that decodes to `/` or a NUL is `inert` too, since it would change the
  * path's shape.
- *
- * @param href - the link's reference as written (an `<a>`'s `href` attribute)
- * @param options - the file the link is in, and the root a root-relative link resolves against
  */
 export const resolve_markdown_link = (
 	href: string,
@@ -154,9 +150,6 @@ export const resolve_markdown_link = (
  * The innermost of `roots` (directories with a trailing `/`) holding `path`,
  * or `null` when none does — the directory a root-relative link in the file
  * at `path` resolves against.
- *
- * @param path - an absolute path
- * @param roots - the open directories, each with a trailing `/`
  */
 export const to_root_dir = (path: string, roots: ReadonlyArray<string>): string | null => {
 	let found: string | null = null;
@@ -173,7 +166,10 @@ export const to_root_dir = (path: string, roots: ReadonlyArray<string>): string 
 export interface MarkdownLinkIndex {
 	/** Whether a file is indexed at `path`. */
 	has_file: (path: string) => boolean;
-	/** Whether an indexed file sits somewhere under `path`, a directory with a trailing `/`. */
+	/**
+	 * Whether an indexed file sits somewhere under `path`, a directory with a
+	 * trailing `/`. A directory above every root needn't count.
+	 */
 	has_directory: (path: string) => boolean;
 	/**
 	 * The directories whose whole trees the index covers, each with a trailing
@@ -189,14 +185,13 @@ export interface MarkdownLinkIndex {
 	readonly top_level_roots: ReadonlyArray<string>;
 	/**
 	 * A registry project's entry dirs that aren't focused, each with a
-	 * trailing `/` — named by the registry, so a link to one reads as out of
-	 * sight even without a trailing slash, where it would otherwise look like
-	 * a missing loose file.
+	 * trailing `/`. A link to one without its trailing slash could otherwise
+	 * look like a missing loose file.
 	 */
 	readonly unfocused_dirs: ReadonlyArray<string>;
 	/**
-	 * The rule of each root in `roots` the daemon indexes by git's answer, by
-	 * root; every other root is on fixed names (`FileIndexIgnoreRule`).
+	 * The rule of each root in `roots` the daemon sent git's answer for, by
+	 * root. Any other counts as on fixed names (`FileIndexIgnoreRule`).
 	 */
 	readonly ignore_rules: ReadonlyMap<string, FileIndexIgnoreRule>;
 }
@@ -205,30 +200,25 @@ export interface MarkdownLinkIndex {
  * How a path link stands against the file index:
  *
  * - `file` / `directory` — it names an indexed file, or a folder holding one
- * - `broken` — it's inside a root the index covers, where the index would
- *   list it, yet nothing is there
+ * - `broken` — it's where the index looks, and isn't listed: missing, or
+ *   something the index never lists, such as a symlink or an empty folder
  * - the index can't say (see `MarkdownLinkMark`'s `unknown`):
  *   - `outside` — outside every root the index covers
- *   - `unfocused` — under a registry project's root, below its top level and
- *     in no focused repo, where the index doesn't look
+ *   - `unfocused` — under a registry project's root, at or inside a folder the
+ *     index doesn't cover, such as a repo that isn't focused. A folder the
+ *     registry doesn't name can read as `broken` when linked without a
+ *     trailing `/`
  *   - `skipped` — a path part no filer holding it enters or lists, by its
  *     name, because git ignores it, or as a repo of its own nested in a git
  *     root (`to_innermost_unindexed_part`, `MarkdownLink.unindexed`) —
  *     shown as not indexed
- *   - `root_relative` — written `/…` and not found from the project's
- *     root, which may not be the repository's
+ *   - `root_relative` — written `/…` and not found from the root it
+ *     resolves against, which may not be the repository's
  */
 export type MarkdownLinkStatus =
 	'file' | 'directory' | 'broken' | 'outside' | 'unfocused' | 'skipped' | 'root_relative';
 
-/**
- * Checks a path link's target against the file index (see
- * `MarkdownLinkStatus`). A folder holding no indexed file — say an empty
- * one — reads as missing, since the index lists only files.
- *
- * @param target - a resolved path link
- * @param index - what the file index knows
- */
+/** Checks a path link's target against the file index (see `MarkdownLinkStatus`). */
 export const to_markdown_link_status = (
 	target: Extract<MarkdownLinkTarget, { kind: 'path' }>,
 	index: MarkdownLinkIndex
@@ -251,7 +241,7 @@ const check_markdown_link = (
 		if (index.unfocused_dirs.some((dir) => dir_path.startsWith(dir))) return found('unfocused');
 		// only a file directly in a top-level root is where the index looks
 		// TODO an unregistered directory linked without a trailing slash
-		// (`./scratch`) reads as a missing loose file, so broken: the honest fix
+		// (`./scratch`) can read as a missing loose file, so broken: the honest fix
 		// is for the top-level filer to report the root's child directory names,
 		// a wire change
 		const name = path.slice(top.length);
@@ -303,8 +293,7 @@ export const MARKDOWN_DIRECTORY_INDEX_NAMES: ReadonlyArray<string> = [
  * The README a link to the folder at `dir_path` opens, or `null` when the
  * index has none there (see `MARKDOWN_DIRECTORY_INDEX_NAMES`).
  *
- * @param dir_path - the folder, with a trailing `/`
- * @param index - what the file index knows
+ * @param dir_path - the folder, with a trailing `/`, without which none is found
  */
 export const to_directory_readme_path = (
 	dir_path: string,
@@ -318,9 +307,9 @@ export const to_directory_readme_path = (
 };
 
 /**
- * Calls `visit` on each node mdz renders, in document order — the order of
- * the rendered elements. A table's cells past its column count are skipped,
- * as the renderer drops them.
+ * Calls `visit` on each node mdz renders but a table's rows, in document
+ * order — the order of the rendered elements. A table's cells past its column
+ * count are skipped, as the renderer drops them.
  */
 const walk_rendered = (nodes: ReadonlyArray<MdzNode>, visit: (node: MdzNode) => void): void => {
 	for (const node of nodes) {
@@ -383,8 +372,8 @@ export const to_markdown_headings = (nodes: ReadonlyArray<MdzNode>): Array<Markd
 /** A link in a markdown document, resolved. */
 export interface MarkdownLink {
 	/**
-	 * The reference as written — the rendered `<a>`'s `href`, except where mdz
-	 * collapses a leading slash run (see `query_markdown_link_anchors`).
+	 * The reference as written. The rendered `<a>`'s `href` can differ
+	 * (`query_markdown_link_anchors`).
 	 */
 	reference: string;
 	text: string;
@@ -402,19 +391,19 @@ export interface MarkdownLink {
 export interface ToMarkdownLinksOptions {
 	/** The absolute path of the document's file — without it, path links are `inert`. */
 	file_path?: string | null | undefined;
-	/** What the file index knows; without it, nothing gets a `status`. */
+	/**
+	 * What the file index knows. Without it, nothing gets a `status`, and
+	 * root-relative links are `inert`.
+	 */
 	index?: MarkdownLinkIndex | null | undefined;
 }
 
 /**
  * The document's links that render as `<a>` elements (mdz renders an unsafe
- * reference as plain text), in rendered order, each resolved against
- * `file_path` and checked against `index`. A root-relative link resolves
- * against the innermost of the index's roots holding the file, a top-level
- * root included.
+ * reference as plain text), in rendered order, each resolved
+ * (`resolve_markdown_link`) and checked against `index`.
  *
  * @param nodes - the document, parsed by `mdz_parse`
- * @param options - the document's file and the file index
  */
 export const to_markdown_links = (
 	nodes: ReadonlyArray<MdzNode>,
@@ -450,16 +439,13 @@ export const to_markdown_links = (
 
 /**
  * The rendered `<a>` of each of `links` inside `container`, or `null` for a
- * link with none — the `i`th entry is the `i`th link's. An anchor is paired
- * by the source offsets mdz puts on it (`Mdz`'s `source_offsets`, which must
- * be on), matching the link node's `start` and `end` exactly, so an anchor
- * mdz didn't render for a link node — one an injected component renders,
- * which carries another node's offsets or none — pairs with nothing. Offsets,
- * not `href`, because the `href` isn't always the reference: mdz renders a
- * root-relative one through SvelteKit's `resolve`, collapsing its leading run
- * of `/` and `\` to one `/` (`//a/b.md` renders `/a/b.md`), so an anchor that
- * reads as a path can stand for a reference this module reads as
- * protocol-relative or backslashed, and inert.
+ * link with none — the `i`th entry is the `i`th link's.
+ *
+ * An anchor is paired by the source offsets mdz puts on it, matching the
+ * link's `start` and `end` exactly, so one an injected component renders pairs
+ * with nothing. The `href` won't do, since mdz rewrites a root-relative one:
+ * `//a/b.md` renders `/a/b.md`, which reads as a path where the reference is
+ * inert.
  *
  * @param container - the element mdz rendered the document into, with `source_offsets` on
  * @param links - the document's links, from `to_markdown_links`
@@ -511,10 +497,9 @@ const to_unindexed_cause = (part: FileIndexUnindexedPart | null): string => {
 };
 
 /**
- * The title a link shows on hover to say how it stands, or `null` for a link
- * that needs none.
+ * The title a link shows on hover to say how it stands, or `null` for one that
+ * isn't a path link, wasn't checked, or names an indexed file.
  *
- * @param link - a resolved link
  * @param readme_path - for a folder link, the README it opens, if any
  * @param home_dir - the daemon's home, under which paths print `~`-relative (`to_home_path`)
  */

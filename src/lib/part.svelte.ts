@@ -30,7 +30,6 @@ import type { Frontend } from './frontend.svelte.ts';
 import { DiskfilePath, type DiskfileContentStatus } from './diskfile_types.ts';
 import { CONTENT_PREVIEW_LENGTH } from './constants.ts';
 
-/** Common properties for all part types. */
 export const PartJsonBase = object({
 	...CellJson.def,
 	type: string,
@@ -47,7 +46,6 @@ export const PartJsonBase = object({
 });
 export type PartJsonBase = Infer<typeof PartJsonBase>;
 
-/** Text part schema - direct content storage. */
 export const TextPartJson = meta(
 	object({
 		...PartJsonBase.def,
@@ -59,7 +57,6 @@ export const TextPartJson = meta(
 export type TextPartJson = Infer<typeof TextPartJson>;
 export type TextPartJsonInput = InferInput<typeof TextPartJson>;
 
-/** Diskfile part schema - references a diskfile. */
 export const DiskfilePartJson = meta(
 	object({
 		...PartJsonBase.def,
@@ -96,11 +93,7 @@ export type TextPartOptions = PartOptions<typeof TextPartJson>;
 export type DiskfilePartOptions = PartOptions<typeof DiskfilePartJson>;
 export type PartOptionsUnion = TextPartOptions | DiskfilePartOptions;
 
-/**
- * Abstract base class for all part types.
- */
 export abstract class Part<T extends AnySchema = typeof PartJsonBase> extends Cell<T> {
-	// The type discriminator - to be set by subclasses
 	abstract readonly type: string;
 
 	abstract get content(): string | null | undefined;
@@ -111,7 +104,7 @@ export abstract class Part<T extends AnySchema = typeof PartJsonBase> extends Ce
 	readonly token_count: number | null | undefined = $derived.by(() =>
 		this.content == null ? this.content : estimate_token_count(this.content)
 	);
-	/** `content` with a max length. */
+	/** `content` cut to `CONTENT_PREVIEW_LENGTH`. */
 	readonly content_preview = $derived.by(() =>
 		this.content && this.content.length > CONTENT_PREVIEW_LENGTH
 			? this.content.substring(0, CONTENT_PREVIEW_LENGTH)
@@ -137,9 +130,7 @@ export abstract class Part<T extends AnySchema = typeof PartJsonBase> extends Ce
 		this.attributes.push(parse_or_throw(XmlAttributeWithDefaults, partial));
 	}
 
-	/**
-	 * @returns `true` if the attribute was updated, `false` if the attribute was not found
-	 */
+	/** @returns `false` when no attribute has the id */
 	update_attribute(
 		id: Uuid,
 		updates: Partial<OmitStrict<XmlAttributeWithDefaults, 'id'>>
@@ -173,6 +164,7 @@ export abstract class Part<T extends AnySchema = typeof PartJsonBase> extends Ce
 		}
 	}
 
+	/** @throws Error when `json.type` is missing, which the input types allow */
 	static create(app: Frontend, json: TextPartJsonInput, options?: TextPartOptions): TextPart;
 	static create(
 		app: Frontend,
@@ -200,9 +192,6 @@ export abstract class Part<T extends AnySchema = typeof PartJsonBase> extends Ce
 	}
 }
 
-/**
- * Text part - stores content directly.
- */
 export class TextPart extends Part<typeof TextPartJson> {
 	override readonly type = 'text';
 
@@ -214,24 +203,24 @@ export class TextPart extends Part<typeof TextPartJson> {
 	}
 }
 
-/**
- * Diskfile part - references content from a Diskfile.
- */
+/** A part whose content is the file's at `path`, not its own. */
 export class DiskfilePart extends Part<typeof DiskfilePartJson> {
 	override readonly type = 'diskfile';
 
-	/** Path property with private backing field. */
 	#path: DiskfilePath | null = $state.raw()!;
 
 	/** The path this part holds (`Diskfiles.acquire`). Not reactive. */
 	#held_path: DiskfilePath | null = null;
 
 	/**
-	 * Writable value that determines `this.diskfile`.
-	 * Also includes special diskfile part logic for attributes.
-	 * The part holds the file at the path while it references it
-	 * (`Diskfiles.acquire`), so its content is kept current, and reads it
-	 * once attached if it isn't loaded.
+	 * The path of the file the part references (`diskfile`). The part holds the
+	 * path until it changes or the part is disposed (`Diskfiles.acquire`), so the
+	 * file's content is loaded and kept current.
+	 *
+	 * Setting it also writes the `path` XML attribute, from the file's
+	 * `Diskfile.path_relative`. With none to write, such as for a `null` path or
+	 * one with no known file, the attributes stay as they were, so `path` there
+	 * can still name the previous file.
 	 */
 	get path(): DiskfilePath | null {
 		return this.#path;
@@ -243,7 +232,6 @@ export class DiskfilePart extends Part<typeof DiskfilePartJson> {
 
 		if (value === null) return;
 
-		// Update the path attribute when the path changes
 		const diskfile = untrack(() => this.app.diskfiles.peek(value));
 		const relative_path = diskfile?.path_relative;
 
@@ -267,10 +255,10 @@ export class DiskfilePart extends Part<typeof DiskfilePartJson> {
 	}
 
 	/**
-	 * The diskfile at `path`. One deleted on disk counts as missing unless it
-	 * has a draft — then it's kept for the draft (see `Diskfiles.remove_by_path`),
-	 * which the part shows and sends. One uncovered (`Diskfile.uncovered`)
-	 * counts as present: it may still be on disk.
+	 * The diskfile at `path`: `null` with no path, `undefined` when it's missing.
+	 * One deleted on disk counts as missing unless it has a draft, which the
+	 * part shows and sends. One uncovered (`Diskfile.uncovered`) counts as
+	 * present: it may still be on disk.
 	 */
 	readonly diskfile: Diskfile | null | undefined = $derived.by(() => {
 		if (!this.path) return null;
@@ -283,7 +271,7 @@ export class DiskfilePart extends Part<typeof DiskfilePartJson> {
 	 * How `content` relates to the disk: `'unsaved'` when it's the file's
 	 * draft, `'conflict'` when that draft predates a change on disk,
 	 * `'deleted'` when the file is gone from disk and only the draft remains,
-	 * else `null` (the disk content).
+	 * else `null`.
 	 */
 	readonly draft_status: 'unsaved' | 'conflict' | 'deleted' | null = $derived.by(() => {
 		const { diskfile } = this;
@@ -294,7 +282,6 @@ export class DiskfilePart extends Part<typeof DiskfilePartJson> {
 		return draft.status === 'stale' ? 'conflict' : 'unsaved';
 	});
 
-	// The current relative path value for display in the XML path attribute
 	readonly relative_path = $derived(this.diskfile?.path_relative);
 
 	/**
@@ -304,9 +291,8 @@ export class DiskfilePart extends Part<typeof DiskfilePartJson> {
 	 * `DiskfileEditorState`, whose `save_changes` reports failures.
 	 *
 	 * `undefined` when there's no file at `path`, `null` when the file's
-	 * content isn't loaded (`content_status` — not yet, or not loadable) —
-	 * never an editor's empty text, so an unloaded file can't pass for an
-	 * empty one. What sends or copies the part awaits `ensure_content` first.
+	 * content isn't loaded (`content_status` — not yet, or not loadable). What
+	 * sends or copies the part awaits `ensure_content` first.
 	 */
 	override get content(): string | null | undefined {
 		const { diskfile } = this;

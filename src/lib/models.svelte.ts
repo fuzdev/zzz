@@ -55,7 +55,6 @@ export class Models extends Cell<typeof ModelsJson> {
 		]
 	});
 
-	/** Get all models ordered alphabetically by name. */
 	readonly ordered_by_name: Array<Model> = $derived(this.items.derived_index('ordered_by_name'));
 
 	constructor(options: ModelsOptions) {
@@ -87,6 +86,10 @@ export class Models extends Cell<typeof ModelsJson> {
 		return this.items.by_optional('name', name);
 	}
 
+	/**
+	 * The models with these names, in their order, skipping a name no model has.
+	 * `undefined`, not empty, when none match.
+	 */
 	filter_by_names(names: Array<string>): Array<Model> | undefined {
 		let found: Array<Model> | undefined = undefined;
 

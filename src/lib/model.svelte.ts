@@ -37,7 +37,6 @@ export const ModelJson = cell_json_schema(
 		tags: with_default_fn(array(string), () => []),
 
 		// TODO expand/improve these
-		// fetched from provider APIs:
 		architecture: optional(string),
 		parameter_count: optional(number),
 		context_window: optional(number),
@@ -45,7 +44,9 @@ export const ModelJson = cell_json_schema(
 		embedding_length: optional(number),
 		/** Size in gigabytes. */
 		filesize: optional(number),
+		/** Dollars per million input tokens. */
 		cost_input: optional(number),
+		/** Dollars per million output tokens. */
 		cost_output: optional(number),
 		training_cutoff: optional(string)
 	},
@@ -67,13 +68,12 @@ export class Model extends Cell<typeof ModelJson> {
 	embedding_length: number | undefined = $state.raw();
 	/** Size in gigabytes. */
 	filesize: number | undefined = $state.raw();
+	/** Dollars per million input tokens. */
 	cost_input: number | undefined = $state.raw();
+	/** Dollars per million output tokens. */
 	cost_output: number | undefined = $state.raw();
 	training_cutoff: string | undefined = $state.raw();
 
-	/**
-	 * Lookup the provider for this model.
-	 */
 	readonly provider: Provider | undefined = $derived(
 		this.app.providers.find_by_name(this.provider_name)
 	);
@@ -89,9 +89,9 @@ export class Model extends Cell<typeof ModelJson> {
 }
 
 /**
- * The model pickers' sort orders. Models of one provider tie on `name`, not
- * the sorters' default `id` tiebreak: a model's `id` is random per load, so
- * tied models would reshuffle on every reload.
+ * The model pickers' sort orders. Models of one provider are ordered by `name`,
+ * not by the `id` tiebreak of `sort_by_text`: a model's `id` is random per load,
+ * so they would reshuffle on every reload.
  */
 export const model_sorters: Array<Sorter<Model>> = [
 	sort_by_text<Model>('name_asc', 'name (a-z)', 'name'),

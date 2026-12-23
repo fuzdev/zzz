@@ -5,14 +5,11 @@
  * two anchors, each pane is interpolated linearly, so the follower moves
  * smoothly as the leader scrolls through a block.
  *
- * The leader is the pane the user last touched — a wheel, a pointer press,
- * a touch, a key, or the focus entering it — and only its scrolls sync. A
- * follower scrolled by a sync doesn't sync back, so there's no feedback
- * loop to guard against with timers or expected positions.
- *
- * The mapping is `to_synced_scroll_top`, a pure function the class only
- * feeds measurements; another policy (say, the preview following only the
- * caret's block) is a different caller of the same pieces.
+ * The leader is the pane the user last touched (a wheel, a pointer press, a
+ * touch, a key, or the focus entering it) or the one last given to `lead`,
+ * whichever is later, and only its scrolls sync. A follower scrolled by a
+ * sync doesn't sync back, so there's no feedback loop to guard against with
+ * timers or expected positions.
  *
  * @module
  */
@@ -40,19 +37,15 @@ const to_scroll_metrics = (element: Element): MarkdownScrollMetrics => ({
 });
 
 /**
- * The scroll position for the follower that matches the leader's, mapped
- * through `count` shared anchors: `from_y(i)` and `to_y(i)` are the `i`th
- * anchor's content y in the leader and the follower, each non-decreasing in
- * `i` (out-of-order measurements land somewhere in their segment, never
- * outside it). The content's top and bottom anchor both panes too. Over the
- * leader's last screenful the result eases to the follower's bottom, so both
- * reach their ends together, without a jump on the last step.
+ * The scroll position for the follower that matches the leader's,
+ * interpolated between `count` shared anchors, with the content's top and
+ * bottom as anchors too. Over the leader's last screenful the result eases to
+ * the follower's bottom, so both reach their ends together, without a jump on
+ * the last step.
  *
- * Measures lazily — a binary search over the leader's anchors, then the
- * follower's two around it — so a sync costs a few measurements, not one per
- * block.
+ * `from_y` and `to_y` are non-decreasing in `index`, so a binary search
+ * measures a few anchors, not all.
  *
- * @param count - the number of anchors
  * @param from_y - the leader's content y of an anchor, `null` when it can't be measured
  * @param to_y - the follower's content y of an anchor, `null` when it can't be measured
  * @param from - the leader's scroll metrics
@@ -128,8 +121,8 @@ export const measure_element_extent = (
 };
 
 /**
- * The content y of an element's top or bottom inside `container`, the
- * element scrolling it — how the preview measures its anchors.
+ * The content y of the top or bottom of the anchor's element inside
+ * `container`, the element scrolling it (`measure_element_extent`).
  */
 export const measure_element_anchor = (
 	container: HTMLElement,
@@ -140,17 +133,17 @@ export const measure_element_anchor = (
 };
 
 export interface MarkdownScrollSyncOptions {
-	/** The editor pane, or `null` when it isn't shown. */
+	/** The editor pane. Nothing syncs while it's `null`. */
 	get_editor: () => MarkdownScrollPane | null;
-	/** The preview pane, or `null` when it isn't shown. */
+	/** The preview pane. Nothing syncs while it's `null`. */
 	get_preview: () => MarkdownScrollPane | null;
 	/** The anchors of the preview's current render, from `to_markdown_scroll_anchors`. */
 	get_anchors: () => ReadonlyArray<MarkdownScrollAnchor>;
 	/**
 	 * Called once per frame in which anything inside the attached element
-	 * scrolled, it resized, or `refresh` asked — after that frame's sync, in
-	 * any layout, panes not synced included. For what reads where the panes
-	 * are, like the outline's highlight, so it shares the sync's frame.
+	 * scrolled, it resized, or `refresh` asked, after that frame's sync if there
+	 * is one. It runs when nothing syncs too, such as with one pane shown. For
+	 * what reads where the panes are, like the outline's highlight.
 	 */
 	onframe?: (() => void) | undefined;
 }
@@ -171,19 +164,21 @@ export class MarkdownScrollSync {
 		this.#options = options;
 	}
 
-	/** The pane the user last touched, whose scrolls the other follows. */
+	/**
+	 * The pane whose scrolls the other follows: the one last touched, or given to
+	 * `lead`. `null` before either.
+	 */
 	get leader(): MarkdownScrollSide | null {
 		return this.#leader;
 	}
 
-	/** Makes `side` the leader. */
 	lead(side: MarkdownScrollSide): void {
 		this.#leader = side;
 	}
 
 	/**
-	 * A pane scrolled: the leader's scroll moves the other, a follower's moves
-	 * nothing, and either runs `onframe`.
+	 * A pane scrolled. In the next frame the leader's scroll moves the other
+	 * pane, a follower's moves nothing, and either runs `onframe`.
 	 */
 	handle_scroll(side: MarkdownScrollSide): void {
 		if (side === this.#leader) this.#sync_due = true;
@@ -192,7 +187,7 @@ export class MarkdownScrollSync {
 
 	/**
 	 * The layout changed — the preview re-rendered, a pane resized — so
-	 * realign the follower, and run `onframe`.
+	 * realign the follower and run `onframe`, in the next frame.
 	 */
 	refresh(): void {
 		if (this.#leader) this.#sync_due = true;
@@ -202,7 +197,9 @@ export class MarkdownScrollSync {
 	/**
 	 * Aligns the follower to the leader now.
 	 *
-	 * @returns whether the follower was scrolled
+	 * @returns whether the follower was scrolled: `false` when it's aligned
+	 * already (within a pixel), or when there's no leader, a pane is `null`, or a
+	 * needed anchor can't be measured
 	 */
 	sync(): boolean {
 		const leader = this.#leader;
@@ -255,7 +252,7 @@ export class MarkdownScrollSync {
 
 	/**
 	 * Listens on an element holding both panes: input inside a pane makes it
-	 * the leader, a pane's scroll syncs, and a resize realigns.
+	 * the leader, the leader's scroll moves the other, and a resize realigns.
 	 */
 	readonly attach: Attachment<HTMLElement> = (el) => {
 		const handle_input = (event: Event): void => {

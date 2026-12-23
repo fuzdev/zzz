@@ -1,10 +1,9 @@
 /**
  * The frame's one focus model for its panes — the sidebar, the auxbar, the
- * panel. Showing a pane leaves the focus where it is (a gesture that shows
- * a sidebar view — a rail click, a link, a palette go-to — focuses the
- * sidebar, `Ui.pending_sidebar_focus`); hiding a pane with the focus in
- * it gives the focus back to where it came from, else blurs it, so it
- * never drops to the page unseen — VS Code's.
+ * panel. Showing a pane doesn't itself move the focus. A gesture that should
+ * move it asks separately, as a rail click (`Ui.pending_sidebar_focus`) and
+ * `terminal_toggle` (`Terminals.request_focus`) do. Hiding a pane with the
+ * focus in it gives the focus back to where it came from, else blurs it.
  *
  * @module
  */
@@ -19,7 +18,6 @@ import type { Attachment } from 'svelte/attachments';
  * (the side panes) as it goes.
  *
  * @param get_shown - whether the pane shows, read reactively
- * @returns the attachment for the pane's root element
  */
 export const create_pane_focus = (get_shown: () => boolean): Attachment<HTMLElement> => {
 	let root: HTMLElement | null = null;
@@ -29,8 +27,8 @@ export const create_pane_focus = (get_shown: () => boolean): Attachment<HTMLElem
 	 * Whether the focus is inside — tracked, not read at teardown, when the
 	 * pane is already detached and the focus dropped to the page. A focus
 	 * that left for the page (a click on blank space) can't be told from the
-	 * pane's removal, so it still counts as inside, and a later hide gives
-	 * the focus back from the page too.
+	 * pane's removal, so it still counts as inside, and unmounting the pane
+	 * gives the focus back then too. Hiding one that stays mounted doesn't.
 	 */
 	let focused_inside = false;
 

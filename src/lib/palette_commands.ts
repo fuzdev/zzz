@@ -1,10 +1,8 @@
 /**
  * The command palette's commands (`CommandPalette`): the intents a user can
  * run from it, each with its input bound from app state — the selected tab's
- * path, the explorer's mode — plus a few commands that aren't intents (the
- * tree's expand and collapse, view state the recent intents don't record).
- * An intent whose input the app state can't fill (open any file, move a
- * tab) has no command.
+ * path, the explorer's mode — plus a few commands that aren't a bound intent,
+ * such as the tree's expand and collapse, and the files its file mode lists.
  *
  * @module
  */
@@ -29,16 +27,24 @@ import { to_file_tab_address } from './tab_address.ts';
 
 /** One entry in the command palette. */
 export interface PaletteCommand {
-	/** Unique among the commands listed together: the intent and its bound input, or the command's name. */
+	/**
+	 * Unique among the commands listed together: an intent's `recent_key`, a
+	 * file's path, or the command's own name.
+	 */
 	readonly key: string;
 	readonly label: string;
 	/**
 	 * The key a recent intent call matches it by (`to_palette_recent_key`),
-	 * `null` for a command that isn't an intent, which the recent intents
-	 * never record.
+	 * `null` for a command recent use doesn't rank, such as a file or the
+	 * rename, which asks for its input.
 	 */
 	readonly recent_key: string | null;
-	/** The keymap's chords for the command's intent, as shown, if any are bound. */
+	/**
+	 * The keymap's chords for the command's intent, as shown, if any are bound.
+	 * Except on `group_focus`, a chord calls the intent without the command's
+	 * input, so it can do something else than `run`: "go to chats" shows Ctrl+B,
+	 * which toggles the sidebar.
+	 */
 	readonly chord?: string | undefined;
 	/** Runs the command — call it from an event handler, never a `$derived`. */
 	readonly run: () => void;
@@ -91,20 +97,16 @@ type IntentInput<TMethod extends LocalCallActionMethod> = Parameters<
 >[0];
 
 /**
- * Creates the commands the palette offers now, in roster order: tabs, the
- * explorer, the markdown view, the dashboard's panels, the other open
- * projects, and the views but the one shown on the route `route_id` names
- * (`is_view_shown`). A command that would do nothing — no tab to close,
- * no closed tab to reopen, the mode already shown — is left out, as is
- * every command on the tabs off the workbench (`is_workbench_route`),
- * where the editor area is hidden.
+ * Creates the commands the palette offers now, in roster order. A command
+ * with nothing to act on, such as a tab to close, is left out, and so is one for
+ * what is current already, such as the explorer's mode or the view shown
+ * (`is_view_shown`). Off the workbench (`is_workbench_route`), where the editor
+ * area is hidden, every command on the tabs is left out too.
  *
- * Reads the app's state, so it re-runs inside a `$derived`; the commands'
- * `run`s call `app.intents` and must only run from an event handler.
+ * Reads the app's state, so it re-runs inside a `$derived`.
  *
  * @param route_id - the shown page's SvelteKit route id (`page.route.id`),
- *   `null` for a page not found — required, so a caller can't fall into
- *   the workbench's commands by omission
+ *   `null` for a page not found
  */
 export const create_palette_commands = (
 	app: Frontend,
@@ -346,13 +348,16 @@ export const create_palette_commands = (
 };
 
 /**
- * Whether `view` shows already where `view_show` would show it, on the route
- * `route_id` names — the sidebar showing it; on a workbench route, the
- * active group's selected tab its own (a prompt's by id is another), or for
- * home an empty editor area; off one, the route's own view
- * (`to_route_outside_view`), the editor area not shown — so going there
- * would do nothing. Not the URL's path, which follows the focused tab a
- * navigation later.
+ * Whether `view` is shown already:
+ *
+ * - a sidebar view when the sidebar shows it
+ * - on a workbench route, a view whose tab is the active group's selected one
+ *   (a tab with an `id`, such as one prompt's, doesn't count), and home when
+ *   that group has no tabs
+ * - on any other route, the route's own view (`to_route_outside_view`)
+ *
+ * Doesn't read the URL's path, which follows the focused tab a navigation
+ * later.
  */
 export const is_view_shown = (app: Frontend, view: ViewName, route_id: string | null): boolean => {
 	if (is_sidebar_view(view)) {
@@ -366,7 +371,7 @@ export const is_view_shown = (app: Frontend, view: ViewName, route_id: string | 
 	return address?.kind === 'view' && address.view === view && address.id === undefined;
 };
 
-/** An indexed file as the palette's file mode matches it, made once per index change. */
+/** An indexed file as the palette's file mode matches it. */
 export interface PaletteFileEntry {
 	readonly path: DiskfilePath;
 	/** The path with the home directory as `~`, what the palette shows. */
@@ -377,11 +382,9 @@ export interface PaletteFileEntry {
 }
 
 /**
- * The indexed files as the file mode matches them — the window's project's,
- * under the explorer's roots (`Diskfiles.explorer_roots`) — sorted by label.
- * Read it in a `$derived` of its own, so a keystroke reuses it and only a
- * change to the index, the window's project, or the home directory
- * rebuilds it.
+ * The indexed files under the explorer's roots (`Diskfiles.explorer_roots`),
+ * as the file mode matches them, sorted by label. Read it in a `$derived` of
+ * its own, so a keystroke reuses it.
  */
 export const to_palette_file_entries = (app: Frontend): Array<PaletteFileEntry> => {
 	const home = app.home_dir;
@@ -403,8 +406,8 @@ export const to_palette_file_entries = (app: Frontend): Array<PaletteFileEntry> 
 };
 
 /**
- * Where lowercase `q` falls in a file's label: `0` at its name's start (a
- * `q` starting with `/` there by the slash before it), `1` at a folder's or
+ * Where lowercase `q` falls in a file's label: `0` at its name's start (or at
+ * the slash before the name, for a `q` starting with `/`), `1` at a folder's or
  * a word's start, `2` inside a word, `-1` nowhere.
  */
 const to_file_match_rank = (entry: PaletteFileEntry, q: string): number => {
@@ -425,7 +428,8 @@ const to_file_match_rank = (entry: PaletteFileEntry, q: string): number => {
  * a match at a name's start, then at a folder's or word's, then inside one,
  * ties by label — at most `PALETTE_FILES_MAX` of them. One pass over
  * `entries` (`to_palette_file_entries`), sorted already, so a keystroke
- * sorts nothing. Each opens its file in a preview tab (`tab_open`).
+ * sorts nothing. Each opens its file (`tab_open`), in a preview tab unless the
+ * active group has it open already.
  *
  * @returns the commands, and how many files matched in all
  */
@@ -475,8 +479,8 @@ export const to_palette_recency = (
 };
 
 /**
- * Where `query` falls in `label`: `0` at its start, `1` at a word's start,
- * `2` inside a word, `-1` nowhere. Ignores case.
+ * Where lowercase `query` falls in `label`, ignoring the label's case: `0` at
+ * its start, `1` at a word's start, `2` inside a word, `-1` nowhere.
  */
 const to_match_rank = (label: string, query: string): number => {
 	const lower = label.toLowerCase();

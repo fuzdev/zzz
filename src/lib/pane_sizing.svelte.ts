@@ -6,7 +6,7 @@
  */
 
 export class PaneSizing {
-	/** A splitter's drag shows its size here before it ends in one `pane_resize`. */
+	/** The size of the splitter's drag under way, `null` outside one. */
 	preview: number | null = $state.raw(null);
 
 	/** What the pane renders at, bound from its element — `0` before layout. */
@@ -18,9 +18,9 @@ export class PaneSizing {
 	readonly size: number = $derived.by(() => this.preview ?? this.#get_size());
 
 	/**
-	 * The size the splitter works from: what's on screen, which a narrow
-	 * window holds under the workspace's size (the CSS cap), so a key or a
-	 * drag moves what's shown — the workspace's size before layout.
+	 * The size the splitter works from, so a key or a drag moves what's shown:
+	 * the workspace's, or the rendered size when that's smaller, as a narrow
+	 * window's CSS cap makes it. Before layout it's the workspace's.
 	 */
 	readonly splitter_size: number = $derived.by(() => {
 		const size = this.#get_size();

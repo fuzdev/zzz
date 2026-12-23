@@ -72,20 +72,18 @@ export const are_parts_pending_read = (parts: Iterable<PartUnion>): boolean => {
 };
 
 /**
- * Loads the content of every file part `get_parts` gives for an explicit
- * ask — a send or a copy: what isn't loaded yet
- * (`DiskfilePart.ensure_content`), then each file whose read failed is read
- * once more (`Diskfiles.read_again`), so a transient error doesn't stick.
- * The parts are asked for again before the retry, so one removed meanwhile,
- * or in a turn disabled meanwhile, isn't read. What's sent or copied next
- * holds the files' text, or the marker of one that still can't load
- * (`to_part_not_loaded_marker`) — never a loading placeholder, nor a file
- * missing only because its read hadn't landed. `ensure_content` alone never
- * retries, since effects call it and would loop on a failure.
- * Never rejects.
+ * Loads the content of every file part `get_parts` gives, for an explicit
+ * ask — a send or a copy. It loads what isn't loaded yet
+ * (`DiskfilePart.ensure_content`), then reads each file that a failed read
+ * left `unloadable` once more (`Diskfiles.read_again`), so a transient error
+ * doesn't stick.
+ *
+ * Never rejects over a read: a file that still can't load gives its marker
+ * (`to_part_not_loaded_marker`).
  *
  * @param get_parts - the parts, asked for before the loads and again before
- * the retry
+ * the retry, so one removed meanwhile, or in a turn disabled meanwhile, isn't
+ * retried
  * @param signal - once aborted, the failed reads aren't retried
  */
 export const load_parts_content = async (
@@ -146,8 +144,7 @@ export const to_part_not_loaded_message = (part: PartUnion): string | null => {
  * turn's text (`Turn.content`), and so a send or a copy, marks the file
  * instead of silently leaving it out. The path is named because a turn joins
  * its parts' text with no tag to carry it; it's `Diskfile.path_relative`, as
- * the XML `path` attribute has it — relative inside the app directory,
- * absolute elsewhere.
+ * the XML `path` attribute has it.
  *
  * @returns the marker, `null` for any other part
  */
