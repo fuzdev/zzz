@@ -7,9 +7,9 @@ export interface Sorter<T> {
 	label: string;
 	fn: (a: T, b: T) => number;
 	/**
-	 * Read before each sort, so a sort over values the items array doesn't
-	 * track — like fields of records replaced in place — re-runs when they
-	 * change. Without it, a sort re-runs only when the items or the sorter do.
+	 * Called before each sort (`SortableList`), to read the reactive state that
+	 * signals a change `fn` can't track, like a field of a record replaced in place.
+	 * Without it, that change doesn't re-sort.
 	 */
 	track?: () => unknown;
 }
@@ -19,39 +19,21 @@ export interface Sorter<T> {
  * consumer's (see `SortableList` and `sort_with_hint`).
  */
 export class Sortable<T> {
-	/**
-	 * Thunk to get the current sorters reactively.
-	 */
 	#sorters_getter: Thunk<Array<Sorter<T>>>;
 	readonly sorters: Array<Sorter<T>> = $derived.by(() => this.#sorters_getter());
 
-	/**
-	 * Optional thunk to get the current default sort key reactively.
-	 */
 	#key_getter_default: Thunk<string | undefined> | undefined;
 	readonly default_key: string | undefined = $derived.by(() => this.#key_getter_default?.());
 
-	/** Current active sort key. */
+	/** The active sorter's key, `''` when there are no sorters. */
 	active_key: string = $state.raw('');
 
-	/**
-	 * The currently active sorter.
-	 */
 	readonly active_sorter: Sorter<T> | undefined = $derived(
 		this.sorters.find((s) => s.key === this.active_key)
 	);
 
-	/**
-	 * The sort function from the active sorter.
-	 */
 	readonly active_sort_fn: ((a: T, b: T) => number) | undefined = $derived(this.active_sorter?.fn);
 
-	/**
-	 * Creates a new `Sortable` instance with reactive sources.
-	 *
-	 * @param sorters_getter - function that returns the current sorters
-	 * @param key_getter_default - optional function that returns the current default sort key
-	 */
 	constructor(
 		sorters_getter: Thunk<Array<Sorter<T>>>,
 		key_getter_default?: Thunk<string | undefined>
@@ -59,32 +41,31 @@ export class Sortable<T> {
 		this.#sorters_getter = sorters_getter;
 		this.#key_getter_default = key_getter_default;
 
-		// Initialize active key from sorters or default
 		this.update_active_key();
 	}
 
 	/**
-	 * Updates the active key based on sorters and default key.
-	 * Called on initialization only — nothing re-runs it when the sorters or
+	 * Sets the active key to the default one when a sorter has it, replacing a
+	 * valid choice of the user's. Otherwise keeps the active key while a sorter
+	 * has it, else takes the first sorter's.
+	 *
+	 * Called on construction only — nothing re-runs it when the sorters or
 	 * the default key change, so call it again after they do.
 	 */
 	update_active_key(): void {
 		const sorters = this.sorters;
 		const default_key = this.default_key;
 
-		// Skip if no sorters
 		if (!sorters.length) {
 			this.active_key = '';
 			return;
 		}
 
-		// If we have a default key and it exists in sorters, use it
 		if (default_key && sorters.some((sorter) => sorter.key === default_key)) {
 			this.active_key = default_key;
 			return;
 		}
 
-		// If current key isn't valid anymore, reset to first sorter
 		if (!sorters.some((sorter) => sorter.key === this.active_key)) {
 			const first_sorter = sorters[0];
 			if (first_sorter) {
@@ -103,14 +84,12 @@ export class Sortable<T> {
  * previous sorted result. The items still present keep their hinted order and
  * new ones are appended, so after a small change the input is nearly sorted,
  * which the engine's sort (TimSort in V8) handles in close to linear time
- * instead of a full `n log n` re-sort. With a comparator that orders every
- * pair (`sort_by_text` and `sort_by_numeric` break ties by `id`) the result doesn't depend on
- * `hint`, only the cost does: a stale or unrelated hint just sorts slower.
+ * instead of a full `n log n` re-sort.
  *
- * @param items - the items to sort, left unmodified
- * @param compare - the sort comparator
- * @param hint - an earlier ordering of (some of) the items, or `null` for none
- * @returns a new sorted array
+ * With a consistent comparator that never returns 0 for two different items,
+ * only the cost depends on `hint`, not the result: a stale or unrelated hint
+ * just sorts slower. `sort_by_text` and `sort_by_numeric` break ties by `id`
+ * for this.
  */
 export const sort_with_hint = <T>(
 	items: ReadonlyArray<T>,
@@ -154,7 +133,7 @@ export const compare_sort_ids = (a: SortableItem, b: SortableItem): number =>
 	a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /**
- * Creates a text sorter with optional direction.
+ * Creates a sorter that compares values as strings, by locale.
  * Falls back to `id` for equal values (`compare_sort_ids`).
  */
 export const sort_by_text = <T extends SortableItem>(
@@ -179,7 +158,8 @@ export const sort_by_text = <T extends SortableItem>(
 /**
  * Creates a numeric sorter with optional direction.
  * A `null` or `undefined` value (unknown, like a file's size the backend
- * couldn't say) sorts after every known one in both directions.
+ * couldn't say) sorts after every known one in both directions. A `NaN` isn't
+ * handled: with one, the order depends on the input's.
  * Falls back to `id` for equal values (`compare_sort_ids`).
  */
 export const sort_by_numeric = <T extends SortableItem>(

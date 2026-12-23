@@ -8,9 +8,17 @@ import { on } from 'svelte/events';
 // TODO maybe make this more generic than just always adding a class?
 
 export interface ScrollableParameters {
-	/** CSS class to apply to the target element when scrolled. Defaults to 'scrolled'. */
+	/**
+	 * CSS class to apply to the target element when scrolled.
+	 *
+	 * @default 'scrolled'
+	 */
 	target_class?: string;
-	/** Threshold in pixels before considering the element scrolled. Defaults to 0. */
+	/**
+	 * Threshold in pixels before considering the element scrolled.
+	 *
+	 * @default 0
+	 */
 	threshold?: number;
 }
 
@@ -24,7 +32,10 @@ export class Scrollable {
 	/** Threshold in pixels before considering the element scrolled. */
 	threshold: number = $state.raw()!;
 
-	/** The current scroll Y position. */
+	/**
+	 * How far the container is scrolled, in pixels: from the top, or from the
+	 * bottom when it's a `column-reverse` flex container.
+	 */
 	scroll_y: number = $state.raw(0);
 
 	/** Whether element is scrolled past threshold. */
@@ -36,9 +47,7 @@ export class Scrollable {
 	}
 
 	// TODO maybe change the API to take params and return attachments like `reorderable` does?
-	/**
-	 * Attachment for the scrollable container - detects scrolling and updates state.
-	 */
+	/** Attachment for the scrollable container - detects scrolling and updates state. */
 	container: Attachment = (element) => {
 		const computed_style = window.getComputedStyle(element);
 
@@ -56,10 +65,7 @@ export class Scrollable {
 		};
 	};
 
-	/**
-	 * Attachment for the element that should receive the scrolled class.
-	 * Since attachments run in effects, the class updates will be reactive automatically.
-	 */
+	/** Attachment for the element that has `target_class` while `scrolled`. */
 	target: Attachment = (element) => {
 		// the attachment runs in an effect, so this will re-run when scrolled changes
 		if (this.scrolled) {

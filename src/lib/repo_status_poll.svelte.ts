@@ -7,12 +7,10 @@
  * reported.
  *
  * Each poll answers at once with what the daemon knows and starts probes of
- * the stale entries (the daemon's `repo_status` module), so a poll soon
- * after one that left probes running picks up their results:
- * `POLL_PROBING_MS` while any entry is probing, `POLL_IDLE_MS` otherwise —
- * the idle polls are what notice a commit or an edit, and what drive the
- * daemon's slow sweep. A view-scoped helper, not a cell: nothing persists
- * it, and it lives only as long as the component that started it.
+ * the stale entries (the daemon's `repo_status` module). A poll soon after
+ * (`POLL_PROBING_MS`) picks up their results. The idle ones (`POLL_IDLE_MS`)
+ * are what notice a commit or an edit, and what drive the daemon's slow sweep.
+ * A view-scoped helper, not a cell: nothing persists it.
  *
  * @module
  */
@@ -32,7 +30,7 @@ import type { ProjectKind } from './project_types.ts';
 /** How soon to poll again while an entry is probing. */
 export const POLL_PROBING_MS = 1000;
 
-/** How soon to poll again once nothing is probing. */
+/** How soon to poll again when no entry is probing, or when the last poll failed. */
 export const POLL_IDLE_MS = 4000;
 
 /** The `project_status` call, as `app.api` makes it. */
@@ -40,7 +38,6 @@ export type FetchProjectStatus = (
 	input: ProjectStatusInput
 ) => Promise<Result<{ value: ProjectStatusOutput }, { error: { message: string } }>>;
 
-/** What a `RepoStatusPoll` polls, and how. */
 export interface RepoStatusPollOptions {
 	root: DiskfileDirectoryPath;
 	/** One entry alone, by key — what a view showing one repo polls; every entry without it. */
@@ -57,7 +54,10 @@ export class RepoStatusPoll {
 	readonly root: DiskfileDirectoryPath;
 	readonly key: string | undefined;
 
-	/** The latest status of each entry, by key (a registry's, or a checkout's root name); refused entries are absent. */
+	/**
+	 * The latest status of each entry polled, by key (a registry's, or a checkout's
+	 * root name). Refused entries are absent, and a failed poll keeps the last statuses.
+	 */
 	statuses: ReadonlyMap<string, RepoStatusJson> = $state.raw(new Map());
 
 	/** Why the last poll failed, if it did. */
@@ -98,7 +98,7 @@ export class RepoStatusPoll {
 		this.#timer = null;
 	}
 
-	/** Ask the daemon to re-probe every entry now, then keep polling. */
+	/** Ask the daemon to re-probe what this polls now, then keep polling. Does nothing while stopped. */
 	refresh(): void {
 		if (!this.#running) return;
 		if (this.#timer !== null) clearTimeout(this.#timer);
@@ -162,9 +162,10 @@ const RELATION_LABELS: Partial<Record<RepoRelationJson['kind'], string>> = {
 /**
  * Why `repos sync` would leave a repo to a person, by `needs_human` kind,
  * in `repos status`'s words as far as the kind alone says them (the wire
- * carries no URL or branch). `null` for a reason the line always shows
- * otherwise: a detached HEAD, not a repo; `format_repo_status` drops a
- * reason the line's other parts already say (`is_said_already`).
+ * carries no URL or branch). `null` for a reason shown elsewhere: a detached
+ * HEAD, by the line's `detached`, and not a repo, by the status's `state`.
+ * `format_repo_status` drops a reason the line's other parts already say
+ * (`is_said_already`).
  */
 const NEEDS_HUMAN_LABELS: Record<string, string | null> = {
 	not_a_repo: null,
@@ -191,7 +192,10 @@ const format_status_kind = (kind: string): string => kind.replaceAll('_', ' ');
  * A status's short summary for a listing, in `repos status`'s words: the
  * branch when it isn't the one followed, the operation in progress, the
  * uncommitted counts, the followed branch's distance from origin, stashes,
- * and why `repos sync` would leave it to a person. Empty when it's at rest.
+ * and why `repos sync` would leave it to a person.
+ *
+ * Empty when there's nothing to report, which only means a clean repo when
+ * `state` is `ok`: a pending or missing one is empty too.
  */
 export const format_repo_status = (status: RepoStatusJson): string => {
 	const parts: Array<string> = [];
@@ -228,9 +232,10 @@ export const format_repo_status = (status: RepoStatusJson): string => {
 /**
  * Whether the line's other parts already say what the `needs_human` `kind`
  * does: the followed branch's upstream gone or absent (its relation; a
- * reference following no branch has only the reason). The primary
- * checkout's operation never arrives as a reason — the daemon drops it for
- * `in_progress` — so `operation_in_progress` is always a linked worktree's.
+ * third-party reference, whose branches aren't compared with origin, has only
+ * the reason). The primary checkout's operation never arrives as a reason — the
+ * daemon drops it for `in_progress` — so `operation_in_progress` is always a
+ * linked worktree's.
  */
 const is_said_already = (kind: string, status: RepoStatusJson): boolean => {
 	switch (kind) {

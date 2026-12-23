@@ -6,13 +6,13 @@ interface QueuedTask {
 }
 
 /**
- * Runs async tasks at most `concurrency` at a time, the waiting ones in
+ * Runs up to `concurrency` async tasks at a time, the waiting ones in
  * priority order (lowest first), first come first served within a priority.
  * A task's priority is read when a slot frees up, not when it's queued, so
  * it can follow what changed meanwhile (a tab coming into view).
  *
- * Tasks start in a microtask, never synchronously from `run`: everything
- * queued in one turn is ordered by priority before any starts.
+ * Tasks start in a microtask, never synchronously from `run`: tasks
+ * queued with no `await` between them are ordered by priority before any starts.
  *
  * Not fuz_util's `AsyncSemaphore`: it admits waiters first come first
  * served, with no priority.
@@ -24,7 +24,10 @@ export class TaskQueue {
 	readonly #waiting: Array<QueuedTask> = [];
 	#pump_scheduled = false;
 
-	/** @param concurrency - how many tasks run at once, at least 1 */
+	/**
+	 * @param concurrency - how many tasks run at once
+	 * @throws Error when `concurrency` is under 1 or `NaN`
+	 */
 	constructor(concurrency: number) {
 		if (!(concurrency >= 1)) throw new Error(`concurrency must be at least 1, got ${concurrency}`);
 		this.concurrency = concurrency;
@@ -43,8 +46,8 @@ export class TaskQueue {
 	/**
 	 * Queues `fn`.
 	 *
-	 * @param fn - the task
-	 * @param get_priority - read when the task could start; lower runs first, default 0
+	 * @param get_priority - lower runs first, default 0. Must not throw: the waiting
+	 *   tasks would stop starting
 	 * @returns what `fn` resolves to, or its rejection
 	 */
 	run<T>(fn: () => Promise<T>, get_priority?: () => number): Promise<T> {

@@ -14,21 +14,16 @@ export const TERMINAL_OUTPUT_MAX_LENGTH = 1_000_000;
 
 /**
  * The most scrollback a terminal view's emulator keeps, in bytes of its
- * memory (`FuzTerminal`'s `scrollback_max_bytes`): the history above the
- * screen that the copy button copies, the oldest lines dropped first, in
- * whole pages. A line's cost grows with the terminal's width and its
- * styles, so a wider terminal keeps fewer. Sized so a wide terminal still
- * keeps around a thousand lines while a view's wasm memory stays a few MiB;
- * each view has its own. The library's default keeps a single page. A view
- * mounted later is replayed the whole output buffer
- * (`TERMINAL_OUTPUT_MAX_LENGTH`), which usually holds more than this, so it
- * keeps the newest history up to this limit.
+ * memory (`FuzTerminal`'s `scrollback_max_bytes`). The oldest lines are
+ * dropped first, in whole pages. A line's cost grows with the terminal's
+ * width and its styles, so a wider terminal keeps fewer. Each view has its own.
  */
 export const TERMINAL_SCROLLBACK_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
- * Max characters of input queued per terminal while a send is in flight or
- * waiting to retry. Input past this is refused and surfaced, not queued.
+ * Max characters of a terminal's input waiting to be sent: input that would go
+ * past it is refused and surfaced, not queued. A send in flight isn't counted, so
+ * one put back on `queue_overflow` can take the queue past this.
  */
 export const TERMINAL_INPUT_PENDING_MAX_LENGTH = 64 * 1024;
 
@@ -40,15 +35,14 @@ export const TERMINAL_INPUT_PENDING_MAX_LENGTH = 64 * 1024;
  * output at or under which a paused terminal reads again). While the backend
  * holds a terminal paused, more than that mark is unacked; so a client that
  * has consumed everything it was sent has at least this much waiting, and
- * acks at once instead of leaving the process blocked for the delay. The
- * cross-backend terminal suite pins the relation against the backend.
+ * acks at once instead of leaving the process blocked for the delay.
  */
 export const TERMINAL_ACK_THRESHOLD_BYTES = 256 * 1024;
 
 /** How long (ms) consumed output under the threshold waits to be acked. */
 export const TERMINAL_ACK_DELAY = 100;
 
-/** How long (ms) before a failed ack is sent again. */
+/** How long (ms) a failed ack waits to be sent again, if newly consumed output doesn't send one sooner. */
 export const TERMINAL_ACK_RETRY_DELAY = 1000;
 
 /** Why a terminal is `lost` when the backend answers `not_found` for it. */
@@ -60,7 +54,7 @@ export const TERMINAL_LOST_TO_RESTART_MESSAGE = 'lost: zzzd restarted, ending th
 
 /**
  * Why a terminal is `lost` when a session snapshot from the same backend lacks
- * it — it exited, or was closed from another tab, while the connection was down.
+ * it — it exited while the connection was down, or another tab closed it.
  */
 export const TERMINAL_LOST_WHILE_DISCONNECTED_MESSAGE =
 	'lost: the terminal ended while the connection was down';
@@ -125,23 +119,18 @@ export class TerminalOutputBuffer {
 		return this.#length;
 	}
 
-	/** Whether any output has been dropped to stay under `max_length`. */
+	/** Whether older output is missing: dropped to stay under `max_length`, or before it got here (`mark_dropped`). */
 	get dropped(): boolean {
 		return this.#dropped;
 	}
 
-	/**
-	 * The buffered output as one string. Doesn't merge the stored chunks —
-	 * trimming drops whole chunks when there's no newline to cut at, so one
-	 * merged chunk would be dropped all at once.
-	 */
+	/** The buffered output as one string. */
 	get text(): string {
+		// the stored chunks stay unmerged: trimming drops a whole chunk when there's no
+		// newline to cut at, so a merged one would be dropped all at once
 		return this.#chunks.join('');
 	}
 
-	/**
-	 * Appends `data`, then drops the oldest output past `max_length`.
-	 */
 	push(data: string): void {
 		if (!data) return;
 		this.#chunks.push(data);
@@ -150,8 +139,8 @@ export class TerminalOutputBuffer {
 	}
 
 	/**
-	 * Records that output was dropped before reaching this buffer,
-	 * e.g. from a buffer whose content was handed over.
+	 * Records that output was dropped before reaching this buffer, e.g. from a
+	 * buffer whose content was handed over, or printed before a page reload.
 	 */
 	mark_dropped(): void {
 		this.#dropped = true;
@@ -189,8 +178,12 @@ export class TerminalOutputBuffer {
 export type TerminalAckOutcome = 'ok' | 'retry' | 'stop';
 
 export interface TerminalOutputAckerOptions {
-	/** Sends a `terminal_ack` for output consumed through `bytes`. Must not throw. */
+	/**
+	 * Sends a `terminal_ack` for output consumed through `bytes`. Must not throw or
+	 * reject: no ack would be sent after.
+	 */
 	send: (bytes: number) => Promise<TerminalAckOutcome>;
+	/** At most the backend's low-water mark (`TERMINAL_ACK_THRESHOLD_BYTES`, the default). */
 	threshold_bytes?: number;
 	delay?: number;
 	retry_delay?: number;
@@ -209,15 +202,7 @@ export interface TerminalOutputAckerOptions {
  * An ack is sent at once when `threshold_bytes` of consumed output are
  * waiting, and after `delay` when fewer are — so the last of a burst is
  * always acked. At most one ack is in flight: output consumed meanwhile
- * waits for it to return and is then acked by the same rule, so under a
- * flood acks go out per `threshold_bytes` consumed, not per round trip
- * (each ack is a request the backend runs in a transaction).
- *
- * Acks can't stall a terminal the backend has paused, as long as
- * `threshold_bytes` is at most the backend's low-water mark (see
- * `TERMINAL_ACK_THRESHOLD_BYTES`): once everything sent is consumed, at
- * least the threshold is waiting, and the ack goes out at once or as soon as
- * the one in flight returns. `delay` bounds every other case.
+ * waits for it to return.
  *
  * The backend paces a terminal only against connections that have acked it,
  * so a connection's first ack is `announce`d — sent at once, even at 0 or
@@ -311,9 +296,8 @@ export class TerminalOutputAcker {
 	}
 
 	/**
-	 * Acks what's been consumed now, unless an ack is in flight (what it
-	 * leaves is acked when it returns), acks are held, or nothing is waiting
-	 * and no announce is.
+	 * Acks what's been consumed now, unless acking has stopped, an ack is in
+	 * flight, acks are held, or nothing is waiting and no announce is.
 	 */
 	flush(): void {
 		this.#clear_timer();

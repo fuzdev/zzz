@@ -24,9 +24,6 @@ export type ReorderableDropPosition = 'none' | 'top' | 'bottom' | 'left' | 'righ
 
 export type ReorderableValidDropPosition = Exclude<ReorderableDropPosition, 'none'>;
 
-/**
- * Styling configuration for reorderable components.
- */
 export interface ReorderableStyleOptions {
 	list_class: string | null;
 	item_class: string | null;
@@ -50,29 +47,34 @@ export const DRAG_OVER_LEFT_CLASS_DEFAULT = 'drag-over-left';
 export const DRAG_OVER_RIGHT_CLASS_DEFAULT = 'drag-over-right';
 export const INVALID_DROP_CLASS_DEFAULT = 'invalid_drop';
 
-/**
- * Parameters for list attachment.
- */
 export interface ReorderableListParams {
+	/**
+	 * Called on a drop on another item, to move the dragged one: `to_index` is where
+	 * it ends up, counted with it already removed. An error it throws is logged.
+	 */
 	onreorder: (from_index: number, to_index: number) => void;
+	/**
+	 * Called with `onreorder`'s indices on each `dragover` of another item, and on a
+	 * drop there. `false` ignores the drop, and shows `invalid_drop_class` if it was
+	 * the answer when the drag reached the item.
+	 */
 	can_reorder?: (from_index: number, to_index: number) => boolean;
+	/** Overrides `ReorderableOptions.direction` for this list. */
 	direction?: ReorderableDirection;
 }
 
-/**
- * Parameters for item attachment.
- */
 export interface ReorderableItemParams {
 	index: number;
 }
 
 /**
- * Additional configuration options for Reorderable.
+ * An omitted class takes its `*_CLASS_DEFAULT`, and `null` adds none. Each is a
+ * single class name: one with a space throws.
  */
 export interface ReorderableOptions {
 	/**
-	 * Forces a specific direction for the reorderable list.
-	 * Defaults to auto-detection, `'vertical'` as the fallback.
+	 * Which way the items run. By default it's read from the list's layout when it
+	 * attaches (`detect_reorderable_direction`).
 	 */
 	direction?: ReorderableDirection;
 	list_class?: string | null;
@@ -86,6 +88,11 @@ export interface ReorderableOptions {
 	invalid_drop_class?: string | null;
 }
 
+/**
+ * Drag-and-drop reordering for one list element: `list` attaches to the
+ * container and `item` to each child. It doesn't move the items itself,
+ * which is `ReorderableListParams.onreorder`'s to do.
+ */
 export class Reorderable implements ReorderableStyleOptions {
 	initialized = false;
 
@@ -162,7 +169,7 @@ export class Reorderable implements ReorderableStyleOptions {
 		if (direction) this.direction = direction;
 	}
 
-	/** Made public for testing purposes. */
+	/** Registers the waiting items and starts listening. `list` calls it a frame after it attaches. */
 	init(): void {
 		if (!this.list_node || this.initialized) return;
 
@@ -422,6 +429,14 @@ export class Reorderable implements ReorderableStyleOptions {
 		}
 	}
 
+	/**
+	 * Attachment for the container.
+	 *
+	 * Reattaching it (`params` changed, say) forgets the items, and one can't be
+	 * dragged until its own attachment runs again.
+	 *
+	 * @throws Error on attach, when another element is already attached
+	 */
 	list = (params: ReorderableListParams): Attachment<HTMLElement> => {
 		return (node) => {
 			if (this.list_node && this.list_node !== node) {

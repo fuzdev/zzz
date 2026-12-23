@@ -126,10 +126,10 @@ dropped first, trimmed at a line or chunk boundary) whether or not a view
 is mounted. `attach_output` streams new output and hands back the buffered
 history, which a (re)mounted view replays into a fresh emulator — after a
 dim "earlier output not kept" line if output was dropped — as a replay
-write (`{replay: true}`), which answers nothing: the queries in the
-history (cursor position, device attributes) were answered when the output
-first arrived, and get no second answer typed into the live process. What
-the history does to the emulator's state carries forward
+write (`{replay: true}`), which answers nothing: a query in the
+history (cursor position, device attributes) was for the view attached when
+it arrived, if there was one, and an answer now would be typed into the live
+process. What the history does to the emulator's state carries forward
 (./fuz_terminal.md § Effects). Live chunks after it are plain writes,
 whose queries the view answers.
 
@@ -178,9 +178,9 @@ would — and reads again once 256 KiB or less is unacked.
 - **Batching** — `TerminalOutputAcker` batches the acks: one at once when
   256 KiB are waiting, otherwise after a short delay so the last of a
   burst is acked too, and never more than one in flight — what's consumed
-  meanwhile waits for it and goes in the next, by the same rule. The ack
-  threshold is no higher than the backend's resume mark, so a view that
-  has caught up acks at once rather than after the delay.
+  meanwhile waits for it and goes in the next. The ack threshold is no
+  higher than the backend's resume mark, so a view that has caught up
+  acks at once rather than after the delay.
 - **Other tabs' terminals** — output for a terminal this tab doesn't hold
   is never acked, so the backend never slows one down for this tab.
 - **Acks are flow control, not user actions**: they stay out of the
@@ -196,8 +196,8 @@ requests concurrently. A `queue_overflow` (the child isn't reading its
 input) requeues the refused data ahead of newer input and retries with
 backoff — nothing was enqueued, so a resend can't duplicate — and shows
 the error until a send succeeds; other failures are shown without a retry,
-since the data may have been delivered. Pending input is capped
-(`TERMINAL_INPUT_PENDING_MAX_LENGTH`).
+since the data may have been delivered. New input that would take the
+characters waiting past `TERMINAL_INPUT_PENDING_MAX_LENGTH` is refused.
 
 The view's bytes arrive as `Uint8Array`s (keys typed, replies to live
 queries) and are decoded as UTF-8 by a streaming decoder per view, since
@@ -254,9 +254,8 @@ of the component so tests drive it with a real `Terminal` cell.
   as the emulator's `scrollback_max_bytes`: the limit counts the
   emulator's memory, pruned in whole pages, so a wider or more styled
   terminal keeps fewer lines, dropping the oldest; the library's default
-  keeps a single page. A remount replays the whole output buffer, which
-  usually holds more than that, so the fresh emulator keeps the newest
-  history up to the limit.
+  keeps a single page. A remount replays the whole output buffer, so the
+  fresh emulator keeps the newest history up to the limit.
 
 ### Paste
 
@@ -295,7 +294,7 @@ room, and the question (`paste_terminal_text`, `terminal_paste.ts`, over
 `starting` → `running` → `exited` (natural exit via the account-scoped
 `terminal_exited`, with its code) or `closed` (the user's `terminal_close`,
 with the code from its response, or `null` if the process outlived the
-close grace), or `failed` (spawn error), or `lost` (§ Lost terminals).
+close grace or was already gone), or `failed` (spawn error), or `lost` (§ Lost terminals).
 Exits are recorded on the cell whether or not a view is mounted.
 
 ## Starting, restarting, and adopting
@@ -329,14 +328,14 @@ arrives, the queued input is discarded.
   snapshot adopts the listed terminals no cell here has
   (`Terminals.reconcile`, `Terminal.adopt`) — after a reload, or another
   window's — so no process runs unseen and unacked (the flood an orphaned
-  terminal made). An adopted terminal's earlier output is gone (the daemon
-  keeps none), so its view starts with the "earlier output not kept" line,
-  and its acks wait for its first chunk on this connection, as after a
-  reconnect. Adoption waits out a spawn in flight, whose terminal the
-  snapshot may list before its reply names it, and never takes back a
-  terminal a stale snapshot still lists that this client let go (removed,
-  restarted, or abandoned mid-spawn) or saw end while no terminal here
-  held it. Every window of an account adopts all its terminals.
+  terminal made). The daemon keeps no output, so an adopted terminal's view
+  starts with the "earlier output not kept" line, and its acks wait for its
+  first chunk on this connection, as after a reconnect. Adoption waits
+  out a spawn in flight, whose terminal the snapshot may list before its
+  reply names it, and never takes back a terminal a stale snapshot still
+  lists that this client let go (removed, restarted, or abandoned
+  mid-spawn) or saw end while no terminal here held it. Every window of
+  an account adopts all its terminals.
 
 ## Lost terminals
 

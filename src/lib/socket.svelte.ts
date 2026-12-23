@@ -35,7 +35,7 @@ export interface QueuedMessage {
 	created: number;
 }
 
-/** Failed message that exceeded retry count. */
+/** A queued message whose retry failed. */
 export interface FailedMessage extends QueuedMessage {
 	failed: number;
 	reason: string;
@@ -47,20 +47,7 @@ export interface FailedMessage extends QueuedMessage {
  * request-level durable queue), URL input tracking, and a mapping from
  * fuz_app's `SocketStatus` onto zzz's `AsyncStatus`. Plain reactive class
  * — not a Cell. Implements `WebsocketRpcConnection` so it can back
- * `FrontendWebsocketTransport`; the `request` method is a one-line
- * delegate to the underlying `FrontendWebsocketClient`, keeping the
- * pending-request map in one canonical place.
- *
- * fuz_app's `FrontendWebsocketClient` owns the activity-aware heartbeat,
- * sending the shared `heartbeat_action` at `heartbeat_interval` idle, with a
- * receive timeout it scales to the interval (`resolve_heartbeat_receive_timeout`).
- * Assigning `heartbeat_interval` pushes the new policy into the live
- * client immediately (the timer is restarted in place when connected).
- *
- * Reconnect settings (`reconnect_delay`, `reconnect_delay_max`,
- * `auto_reconnect`) propagate to the underlying client on assignment
- * via `apply_reconnect_policy()` — in-flight waits are monotonically
- * shortened (never extended).
+ * `FrontendWebsocketTransport`.
  *
  * The millisecond settings coerce and clamp on assignment
  * (`HEARTBEAT_INTERVAL_BOUNDS`, `RECONNECT_DELAY_BOUNDS`) since form inputs
@@ -77,9 +64,10 @@ export class Socket implements WebsocketRpcConnection {
 
 	/**
 	 * Heartbeat idle interval in ms, clamped to `HEARTBEAT_INTERVAL_BOUNDS`.
-	 * Writing pushes the new policy into the underlying client immediately —
-	 * when connected, the live timer is restarted in place; when
-	 * disconnected, the policy is stashed for the next `connect()`.
+	 * The client keeps its receive timeout at least twice this
+	 * (`resolve_heartbeat_receive_timeout`).
+	 *
+	 * Assigning applies it at once, restarting the live timer.
 	 */
 	get heartbeat_interval(): number {
 		return this.#heartbeat_interval;
@@ -92,9 +80,9 @@ export class Socket implements WebsocketRpcConnection {
 	}
 
 	/**
-	 * Reconnect policy fields. Assignments push into the underlying client via
-	 * `apply_reconnect_policy()` so in-flight waits honor the new policy
-	 * (monotonically shortened, never extended).
+	 * Base reconnect delay in ms, clamped to `RECONNECT_DELAY_BOUNDS`. Assigning
+	 * applies it at once: a pending reconnect's wait is shortened when the new
+	 * policy's is shorter, and never extended.
 	 */
 	get reconnect_delay(): number {
 		return this.#reconnect_delay;
@@ -105,6 +93,7 @@ export class Socket implements WebsocketRpcConnection {
 		this.#reconnect_delay = delay;
 		this.apply_reconnect_policy();
 	}
+	/** Cap on the reconnect backoff in ms, clamped and applied as `reconnect_delay` is. */
 	get reconnect_delay_max(): number {
 		return this.#reconnect_delay_max;
 	}
@@ -114,6 +103,11 @@ export class Socket implements WebsocketRpcConnection {
 		this.#reconnect_delay_max = delay_max;
 		this.apply_reconnect_policy();
 	}
+	/**
+	 * Whether the client reconnects on its own when the connection drops. Turning
+	 * it off cancels a pending reconnect. Turning it on doesn't start one: it takes
+	 * effect from the next drop.
+	 */
 	get auto_reconnect(): boolean {
 		return this.#auto_reconnect;
 	}
@@ -140,21 +134,19 @@ export class Socket implements WebsocketRpcConnection {
 	readonly last_connect_time: number | null = $derived(this.#client?.last_connect_time ?? null);
 	/**
 	 * Epoch ms of the current client's last frame sent — requests,
-	 * notifications, heartbeats, and cancels alike — for the "last send"
-	 * diagnostic in `CapabilityWebsocket`. `null` until the first send, and
-	 * again after `connect` replaces the client.
+	 * notifications, heartbeats, and cancels alike. `null` before its first send,
+	 * and when there is no client.
 	 */
 	readonly last_send_time: number | null = $derived(this.#client?.last_send_time ?? null);
 	/**
 	 * Epoch ms of the current client's last frame received — responses (error
-	 * responses and heartbeat replies included), notifications, and requests —
-	 * for the "last receive" diagnostic. `null` until the first receive, and
-	 * again after `connect` replaces the client.
+	 * responses and heartbeat replies included), notifications, and requests.
+	 * `null` before its first receive, and when there is no client.
 	 */
 	readonly last_receive_time: number | null = $derived(this.#client?.last_receive_time ?? null);
 	/**
-	 * Changes each time a close fires — used by the UI as an animation key so
-	 * each reconnect wait restarts the progress bar.
+	 * Epoch ms of the current client's last close, `0` before one. Not a count: it's
+	 * the key that restarts the progress bar of a reconnect wait.
 	 */
 	readonly reconnect_attempt: number = $derived(this.#client?.last_close_time ?? 0);
 	readonly is_reconnect_pending: boolean = $derived(this.#client?.status === 'reconnecting');
@@ -207,6 +199,11 @@ export class Socket implements WebsocketRpcConnection {
 		this.app = options.app;
 	}
 
+	/**
+	 * Opens a new client on `url_input`, which `url` replaces first unless it's
+	 * `null`. Drops the current client, rejecting its unanswered requests. With no
+	 * URL, logs an error and keeps the current client.
+	 */
 	connect(url: string | null = null): void {
 		if (url !== null) {
 			this.url_input = url;
@@ -244,6 +241,10 @@ export class Socket implements WebsocketRpcConnection {
 		client.connect();
 	}
 
+	/**
+	 * Drops the client, rejecting its unanswered requests. With `auto_reconnect` on,
+	 * the next `send` opens a new one.
+	 */
 	disconnect(): void {
 		this.#teardown_client();
 	}
@@ -255,7 +256,7 @@ export class Socket implements WebsocketRpcConnection {
 	 * some revocations close every socket of the account while leaving its
 	 * sessions valid (an API-token revoke-all).
 	 *
-	 * @returns whether a reconnect started (`false` unless revoked)
+	 * @returns whether the socket was revoked, so `connect` was called
 	 */
 	reconnect_revoked(): boolean {
 		if (!this.revoked) return false;
@@ -275,9 +276,9 @@ export class Socket implements WebsocketRpcConnection {
 	}
 
 	/**
-	 * Delegate to the underlying `FrontendWebsocketClient.request` — keeps the
-	 * pending-request map, durable queue, and `AbortSignal` cancel in one
-	 * canonical place. Rejects when there is no client (call `connect()` first).
+	 * `FrontendWebsocketClient.request` on the current client, which by default
+	 * queues a request made while the socket is down. Rejects when there is no
+	 * client (call `connect()` first).
 	 */
 	request(
 		method: string,
@@ -292,9 +293,12 @@ export class Socket implements WebsocketRpcConnection {
 	}
 
 	/**
-	 * Fire-and-forget send, queued for retry when it can't go out now. With
+	 * Fire-and-forget send. A message that can't go out now is queued until
+	 * `retry_queued_messages` is called: connecting doesn't send it. With
 	 * `auto_reconnect` on, queueing connects an idle socket (`status` `initial`)
 	 * — except a `superseded` one.
+	 *
+	 * @returns whether it was sent, `false` when it was queued
 	 */
 	send(data: object): boolean {
 		if (this.can_send && this.#client) {
@@ -312,6 +316,11 @@ export class Socket implements WebsocketRpcConnection {
 		return false;
 	}
 
+	/**
+	 * Sets `url_input` and, when connected, calls `connect`. A client still
+	 * connecting or waiting to reconnect keeps its URL. Does nothing when `url` is
+	 * already the client's.
+	 */
 	update_url(url: string): void {
 		if (this.url === url) return;
 		const was_connected = this.connected;
@@ -321,6 +330,10 @@ export class Socket implements WebsocketRpcConnection {
 		}
 	}
 
+	/**
+	 * Sends every queued message, moving each that fails to `failed_messages`.
+	 * Does nothing while disconnected.
+	 */
 	retry_queued_messages(): void {
 		if (!this.can_send || this.message_queue.length === 0) return;
 

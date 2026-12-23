@@ -34,8 +34,8 @@ const read_path = (value: unknown, ...keys: Array<string | number>): unknown => 
 
 // TODO hacky, shouldn't exist
 /**
- * Extracts the text content from a completion response.
- * For Claude, joins every `text` content block, skipping `thinking` blocks.
+ * The text of a completion response, `null` when it has none. For Claude it
+ * joins every `text` content block, skipping the others, such as `thinking`.
  */
 export const to_completion_response_text = (
 	completion_response: CompletionResponse | null | undefined
@@ -100,7 +100,8 @@ export const to_completion_stop_reason = (
  * Why a completion response was cut off rather than finished. The backend fails
  * a cut-off reply with no text, so a truncated response always has some.
  *
- * @returns the limit that cut the reply off, or `null` when it finished
+ * @returns the limit that cut the reply off, or `null` when none is known to
+ *   have: it finished, stopped for another reason, or gave no reason
  */
 export const to_completion_truncation = (
 	completion_response: CompletionResponse | null | undefined

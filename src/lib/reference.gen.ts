@@ -9,9 +9,8 @@ import { is_intent_action_spec, type IntentActionSpec } from './intent_spec.ts';
 const cell_classes_path = 'src/lib/cell_classes.ts';
 
 /**
- * zzz's own action specs, excluding the fuz_app protocol actions
- * (`heartbeat` / `peer/ping`) that `all_action_specs` folds in for dispatch,
- * and the intents, which have their own list.
+ * zzz's own action specs: `all_action_specs` without the fuz_app protocol
+ * actions it folds in, and without the intents, which have their own list.
  */
 const domain_specs = all_action_specs.filter(
 	(spec) => !is_protocol_action_method(spec.method) && !is_intent_action_spec(spec)
@@ -72,7 +71,7 @@ type Action_Auth = {
 	credential_types?: ReadonlyArray<string>;
 } | null;
 
-/** Render an action's four-axis auth record as a compact cell string. */
+/** An action's auth record on one line, `public` for `null`. */
 const format_auth = (auth: Action_Auth): string => {
 	if (!auth) return 'public';
 	const parts = [`account=${auth.account}`, `actor=${auth.actor}`];

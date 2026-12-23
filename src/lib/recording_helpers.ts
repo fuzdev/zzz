@@ -38,8 +38,7 @@ export const RECORDINGS_DIRNAME = 'recordings';
 
 /**
  * The directory the recordings page records to: `recordings/` in the app
- * directory. It needs no open project, and keeps voice notes out of whatever
- * repository a project is.
+ * directory.
  *
  * @param zzz_dir - the app directory, with its trailing slash
  */
@@ -49,19 +48,14 @@ const pad2 = (n: number): string => String(n).padStart(2, '0');
 
 /**
  * Names a recording by when it started, in local time: `2026-01-31_09-05-07`.
- * Sorts by time and has no character a filesystem or a shell minds.
- *
- * @param date - when the recording started
+ * Names sort by time, except across a clock set back, and have no character a
+ * filesystem or a shell minds.
  */
 export const to_recording_name = (date: Date): string =>
 	`${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}` +
 	`_${pad2(date.getHours())}-${pad2(date.getMinutes())}-${pad2(date.getSeconds())}`;
 
-/**
- * Formats a duration as `m:ss`, or `h:mm:ss` from an hour up.
- *
- * @param ms - the duration in milliseconds
- */
+/** Formats a duration as `m:ss`, or `h:mm:ss` from an hour up. */
 export const format_recording_duration = (ms: number): string => {
 	const total_seconds = Math.max(0, Math.floor(ms / 1000));
 	const hours = Math.floor(total_seconds / 3600);
@@ -73,8 +67,6 @@ export const format_recording_duration = (ms: number): string => {
 /**
  * Says why the microphone couldn't be opened, from the error `getUserMedia`
  * rejected with.
- *
- * @param error - the rejection
  */
 export const to_microphone_error_message = (error: unknown): string => {
 	const name = (error as { name?: unknown } | null)?.name;
@@ -94,11 +86,9 @@ export const to_microphone_error_message = (error: unknown): string => {
 };
 
 /**
- * Handles `beforeunload`: while the microphone is live, asks the browser to
- * confirm leaving the page, since that ends the recording.
+ * Handles `beforeunload`: while a recording is starting, in progress, or still
+ * being saved (`Recorder.active`), asks the browser to confirm leaving the page.
  *
- * @param event - the `beforeunload` event
- * @param recorder - the app's recorder, if there's an app
  * @mutates event - cancels it (`preventDefault` plus the legacy `returnValue`) to ask for confirmation
  */
 export const confirm_unload_while_recording = (

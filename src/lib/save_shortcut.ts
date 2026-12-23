@@ -21,7 +21,7 @@ export const is_save_shortcut_target = (target: EventTarget | null): boolean =>
 	target instanceof Element && target.closest(`[${SAVE_SHORTCUT_ATTRIBUTE}]`) !== null;
 
 /**
- * Calls `save` on Ctrl+S / Cmd+S (case-insensitive, without Alt), swallowing
+ * Calls `save` on Ctrl+S / Cmd+S, with Shift too but not with Alt, swallowing
  * the event so the browser's save dialog never opens and a page-level
  * listener never saves a different editor than the focused one. An event a
  * handler already took (`defaultPrevented`) is ignored, and a held key saves

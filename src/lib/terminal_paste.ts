@@ -1,8 +1,5 @@
 /**
- * Pasting the clipboard into a terminal view: the text read, refused whole
- * when the terminal's input can't take it, confirmed by the person when it
- * could inject commands, then pasted (`FuzTerminal.paste`) — bracketed when
- * the program asked for bracketed paste. `TerminalView` runs it for the
+ * Pasting the clipboard into a terminal view (`FuzTerminal.paste`), for the
  * terminal context menu's "paste".
  *
  * @module
@@ -31,8 +28,6 @@ export interface TerminalPasteDeps {
  * - `pasted` - the text went to the terminal
  * - `declined` - the person chose not to paste text that could inject commands
  * - `failed` - nothing was sent, and `message` says why, for the person
- *   (a confirmed paste the program's toggle of bracketed paste left unsafe
- *   in another way — its hazard or its mode — included)
  */
 export type TerminalPasteOutcome =
 	| { readonly kind: 'pasted' }
@@ -42,8 +37,7 @@ export type TerminalPasteOutcome =
 /**
  * Read the clipboard's text (`navigator.clipboard.readText`). Call it from
  * the click or key press that asked for the paste, before anything awaits:
- * browsers allow the read only with that user activation (Chrome asks for
- * permission once, Firefox shows its own paste button). Never throws — a
+ * browsers allow the read only with that user activation. Never throws — a
  * page without clipboard access (an insecure context) gets a rejection.
  */
 export const read_clipboard_text = (): Promise<string> => {
@@ -63,24 +57,19 @@ export const read_clipboard_text = (): Promise<string> => {
 };
 
 /**
- * Paste the text a clipboard read gives into a terminal view. Nothing is
- * sent until the whole paste fits what the terminal's input takes now
- * (`Terminal.input_room`, which `Terminal.send_input` would otherwise drop it
- * past) — measured as the input is, in characters of the text sent, its
- * bracketed framing included — so a paste is never sent partway, and one
- * that doesn't fit is refused before anything is asked. Text that could
- * inject commands (`GhosttyPasteHazard`) is pasted only once
- * `TerminalPasteDeps.confirm` says so, and the confirmation covers only the
- * hazard asked about: the second paste allows that hazard in that mode, so
- * if the program toggled bracketed paste while the person was asked and the
- * text is unsafe in the new mode (its hazard, or only the mode, differs
- * from what was asked), nothing is sent and the outcome says to paste
- * again — a fresh paste asks about the hazard as it is then. (Asking again
- * instead could repeat for as long as a program keeps toggling the mode;
- * a refusal is bounded, and the next paste is one click.)
+ * Paste the text a clipboard read gives into a terminal view, whole or not at
+ * all. Text longer than the terminal's input takes now (`Terminal.input_room`),
+ * its bracketed framing counted, is refused. That is checked before anything is
+ * asked, and again after, since the room can shrink while the person decides.
  *
- * Never throws: a failed read or a refusal is a `failed` outcome, whose
- * message the caller shows.
+ * Text that could inject commands (`GhosttyPasteHazard`) is pasted only once
+ * `TerminalPasteDeps.confirm` says so, and the confirmation covers only the
+ * hazard asked about, in the paste mode it was asked in. If the program toggled
+ * bracketed paste meanwhile and the text is unsafe in the new mode, nothing is
+ * sent and the outcome says to paste again.
+ *
+ * A paste that can't go through (a failed read, say, or an empty clipboard) is a
+ * `failed` outcome, whose message the caller shows.
  *
  * @param text - the clipboard read, started from the user's gesture (`read_clipboard_text`)
  */
@@ -107,13 +96,12 @@ export const paste_terminal_text = async (
 		allow_unsafe: { hazard: result.hazard, bracketed: result.bracketed },
 		max_length: room_now
 	});
+	// asking again instead could repeat for as long as a program keeps toggling the mode
 	if (confirmed.kind === 'rejected') return HAZARD_CHANGED;
 	return to_outcome(confirmed, room_now);
 };
 
-/**
- * The question asked before pasting text that could inject commands.
- */
+/** The question asked before pasting text that could inject commands. */
 export const to_paste_hazard_question = (hazard: GhosttyPasteHazard): string =>
 	hazard === 'paste_end'
 		? 'The text to paste contains the sequence that ends a bracketed paste (ESC [201~). Text like this is made to break out of a paste and run what follows as commands.\n\nPaste it anyway?'

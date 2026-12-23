@@ -32,37 +32,21 @@ export type TerminalViewLinkTerminal = Pick<Terminal, 'attach_output' | 'send_in
 /**
  * Links one view to a terminal cell, from `connect` until `disconnect`.
  *
- * **Output**: connecting attaches to the cell's output. What the cell
- * buffered is written first as a replay (`{replay: true}`, after a dim
- * notice when older output was dropped), so the queries in it — answered
- * when the output first arrived — get no second answer; each chunk after it
- * is a plain write, whose queries the view answers through `ondata`.
+ * **Output**: what the cell buffered is written first, as a replay
+ * (`{replay: true}`, after a dim notice when older output is missing). Each
+ * chunk after it is a plain write, whose queries the view answers through
+ * `ondata`. A replayed query gets no answer, even one that arrived with no view
+ * attached.
  *
  * **Acks**: a chunk is consumed — and acked to the backend, which paces the
- * PTY by it — once the view has parsed it. A ready view's `write` parses
- * synchronously, so that's as soon as `write` returns. A view still loading
- * its module queues the chunk unparsed, so its `consumed` waits until the
- * view leaves `loading` (`view_status_changed`): at `ready` the queued
- * writes have been parsed, and every waiting chunk is consumed in order;
- * at `failed` or `poisoned` nothing will parse them, and they're consumed
- * too, so a view that can't draw never holds the process blocked. So the
- * backend's window bounds the output that can queue while a view loads:
- * the cell announces its position to the backend when the process starts
- * and with the first chunk after each socket connect, so it doesn't wait on this view's first
- * consumed chunk to be paced (see `Terminal.receive_socket_connect`). A
- * load that never finishes is ended by the loader's timeout
- * (`FUZ_TERMINAL_MODULE_LOAD_TIMEOUT_MS`): the view fails, and what it held
- * is released.
- * Disconnecting detaches from the cell, which then waits on this view for
- * nothing — the chunks still waiting are dropped, not consumed, since the
- * cell no longer counts this listener. A `write` that throws is logged and
- * its chunk still consumed: an exception must not reach the cell's
- * delivery to its other listeners.
+ * PTY by it — once the view has parsed it, which a ready view does before
+ * `write` returns. A loading view queues its chunks unparsed, and they're
+ * consumed once it leaves `loading` (`view_status_changed`). At `failed` or
+ * `poisoned` nothing will parse them, and they're consumed too, so a view that
+ * can't draw never holds the process blocked.
  *
  * **Input**: the view's bytes (`ondata` — keys typed, replies to queries)
  * are decoded as UTF-8, streaming, since input goes over the wire as text.
- * A U+FEFF is kept wherever it falls, the link's first input included: it's
- * the user's or the program's text, not a byte order mark.
  *
  * **Size**: the view's size in cells (`onresize`) resizes the PTY.
  */
@@ -71,7 +55,8 @@ export class TerminalViewLink {
 	// TODO: mouse reporting can send bytes that aren't UTF-8 (X10 coordinates
 	// past 95), which this decoder turns into U+FFFD — those need a byte-safe
 	// input path
-	// `ignoreBOM` keeps a leading U+FEFF, which a default decoder strips from the stream's start
+	// `ignoreBOM` keeps a leading U+FEFF, which a default decoder strips from the stream's
+	// start: here it's the user's or the program's text, not a byte order mark
 	readonly #decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 	#view: TerminalViewLinkView | null = null;
 	#detach: (() => void) | null = null;
@@ -84,7 +69,10 @@ export class TerminalViewLink {
 		this.#terminal = terminal;
 	}
 
-	/** Replay the cell's buffered output into `view` and stream what follows. Once only. */
+	/**
+	 * Replay the cell's buffered output into `view` and stream what follows. Does
+	 * nothing on a second call, or after `disconnect`.
+	 */
 	connect(view: TerminalViewLinkView): void {
 		if (this.#connected || this.#disconnected) return;
 		this.#connected = true;
@@ -154,6 +142,7 @@ export class TerminalViewLink {
 		try {
 			this.#view?.write(data, options);
 		} catch (error) {
+			// an exception must not reach the cell's delivery to its other listeners
 			console.error('[TerminalViewLink] writing terminal output failed:', error);
 		}
 	}

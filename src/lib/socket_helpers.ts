@@ -10,9 +10,8 @@ export interface MsSettingBounds {
 }
 
 /**
- * Allowed heartbeat idle intervals — fuz_app's client scales the receive
- * timeout with it (`resolve_heartbeat_receive_timeout` in
- * `@fuzdev/fuz_app/actions/socket.svelte.ts`).
+ * Allowed heartbeat idle intervals. The backend's `WS_RECEIVE_TIMEOUT`
+ * (`crates/zzz_server/src/lib.rs`) is twice the `max`, and has to move with it.
  */
 export const HEARTBEAT_INTERVAL_BOUNDS: MsSettingBounds = { min: 1_000, max: 600_000 };
 
@@ -26,8 +25,6 @@ export const RECONNECT_DELAY_BOUNDS: MsSettingBounds = { min: 100, max: 300_000 
  * Coerce a user-entered millisecond setting — inputs can hand over strings,
  * `null`, or `NaN` — into a whole number within `bounds`.
  *
- * @param value - the raw value
- * @param bounds - the allowed range
  * @returns the clamped value, or `null` when `value` isn't a finite number (the caller keeps the current one)
  */
 export const to_bounded_ms = (value: unknown, bounds: MsSettingBounds): number | null => {

@@ -33,9 +33,8 @@ export interface TerminalPresetsOptions extends CellOptions<typeof TerminalPrese
 /**
  * App-level collection of saved terminal commands. Seeded once with
  * `TERMINAL_PRESETS_DEFAULT` unless constructed with `items`.
- *
- * TODO persist user-created presets — they last only as long as the page
  */
+// TODO persist user-created presets — they last only as long as the page
 export class TerminalPresets extends Cell<typeof TerminalPresetsJson> {
 	readonly items: IndexedCollection<TerminalPreset> = new IndexedCollection({
 		dispose_item: (preset) => preset.dispose()
@@ -75,9 +74,7 @@ export class TerminalPresets extends Cell<typeof TerminalPresetsJson> {
 		return this.items.remove(id);
 	}
 
-	/**
-	 * Removes and disposes every preset.
-	 */
+	/** Removes and disposes every preset. */
 	clear(): void {
 		this.items.clear();
 	}

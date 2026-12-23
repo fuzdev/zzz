@@ -31,13 +31,14 @@ import {
  *
  * - `starting` — `terminal_create` is in flight
  * - `running` — the PTY process is live
- * - `exited` — the process exited on its own (`terminal_exited`), `exit_code` is its real code
+ * - `exited` — the process exited on its own (`terminal_exited`), `exit_code` is its code,
+ *   or `null` if the backend couldn't read it
  * - `closed` — the user closed it (`terminal_close`), `exit_code` is the code the close
- *   observed, or `null` if the process outlived the close grace (the backend reaps it and
- *   broadcasts no `terminal_exited`)
+ *   observed, or `null` if it observed none: the process outlived the close grace, say, or
+ *   was already gone
  * - `failed` — `terminal_create` failed, see `error_message`
- * - `lost` — the backend no longer has the process: zzzd restarted, or it ended
- *   or was closed elsewhere while this client wasn't listening; see `error_message`
+ * - `lost` — the backend no longer has the process: zzzd restarted, it ended while this
+ *   client was disconnected, or another window closed it; see `error_message`
  */
 export const TerminalStatus = literals([
 	'starting',
@@ -59,7 +60,10 @@ export const TerminalJson = cell_json_schema(
 		terminal_id: with_default(nullable(Uuid), null),
 		status: with_default(TerminalStatus, 'starting'),
 		exit_code: with_default(nullable(number), null),
-		/** The last failure to spawn, close, or send to the terminal. */
+		/**
+		 * Why the terminal is `failed` or `lost`, or else the last problem closing it,
+		 * resizing it, or sending it input. Input that goes through clears it.
+		 */
 		error_message: with_default(nullable(string), null),
 		preset_id: with_default(nullable(Uuid), null)
 	},
@@ -82,7 +86,7 @@ export type TerminalOutputListener = (data: string, consumed: () => void) => voi
 export interface TerminalOutputAttachment {
 	/** Output buffered before attaching, to replay before any streamed output. */
 	buffered: string;
-	/** Whether older output was dropped from `buffered` to stay under the cap. */
+	/** Whether output older than `buffered` is missing from it (`TerminalOutputBuffer.dropped`). */
 	truncated: boolean;
 	detach: () => void;
 }
@@ -98,15 +102,7 @@ const INPUT_RETRY_DELAY_MAX = 2000;
  * what paces a process that prints faster than this client takes it: with
  * views attached, once every view has consumed a chunk; with none, as soon as
  * it's buffered (the buffer drops its oldest output, so it never backs up).
- * The backend paces it only against a connection that has acked it, so the
- * consumed position is announced when the process starts, and after each
- * socket connect from the first chunk on the new connection (see
- * `receive_socket_connect`).
- *
- * Input goes through a per-terminal queue with at most one `terminal_data_send`
- * in flight — the backend dispatches one socket's requests concurrently, so
- * independent sends could reorder keystrokes. Data queued while a send is in
- * flight is coalesced into the next send. Resizes coalesce to the latest size.
+ * `TerminalOutputAcker` has the protocol.
  */
 export class Terminal extends Cell<typeof TerminalJson> {
 	name: string = $state.raw()!;
@@ -125,7 +121,8 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	/**
 	 * Whether some output may be missing — set when the socket reconnects while
 	 * the process runs, since `terminal_data` sent while it was down is lost.
-	 * Cleared on `reset` and when dismissed. Transient, not serialized.
+	 * Cleared on `reset`, when the terminal is `lost`, and when dismissed. Transient,
+	 * not serialized.
 	 */
 	output_gap: boolean = $state.raw(false);
 
@@ -165,9 +162,9 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	#output_acker: TerminalOutputAcker | null = null;
 
 	/**
-	 * Where the socket connection's output for the current process starts:
-	 * 0 for a process started on it, `null` after the socket connects anew
-	 * until the first chunk on the new connection says.
+	 * Where the socket connection's output for the current process starts: 0 for a
+	 * process started on it. After a new socket connect or an adoption, `null` until
+	 * the first chunk says.
 	 */
 	#ack_floor: number | null = 0;
 
@@ -265,10 +262,7 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	/**
 	 * Takes up a process this client didn't start: one the daemon lists
 	 * (`session_load`) that no terminal here has — the reload's, or another
-	 * window's. Its output so far is gone, so a view replays only the
-	 * "earlier output not kept" line; its acks hold until its first chunk
-	 * on this connection says where that connection's output starts, as
-	 * after a reconnect (`receive_socket_connect`).
+	 * window's. A view's replay opens with the "earlier output not kept" line.
 	 *
 	 * @param terminal_id - the backend PTY's id
 	 * @param exited - an exit that arrived before the adoption, recorded instead of starting
@@ -279,9 +273,7 @@ export class Terminal extends Cell<typeof TerminalJson> {
 		this.start(terminal_id, exited);
 	}
 
-	/**
-	 * Records a failed spawn.
-	 */
+	/** Records a failed spawn. */
 	fail(error_message: string): void {
 		this.status = 'failed';
 		this.error_message = error_message;
@@ -290,7 +282,7 @@ export class Terminal extends Cell<typeof TerminalJson> {
 
 	/**
 	 * Records a natural process exit (`terminal_exited`).
-	 * Ignored once the terminal has already exited or been closed. A `lost`
+	 * Ignored once the terminal has exited, been closed, or failed. A `lost`
 	 * terminal takes it — the backend drops a terminal just before sending its
 	 * exit, so a `not_found` or a session snapshot in between marks it lost
 	 * first — replacing the lost message with the real exit.
@@ -321,14 +313,9 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	}
 
 	/**
-	 * Re-announces the consumed position to a new socket connection, which
-	 * the backend doesn't pace against until it acks. A position consumed
-	 * before the connect is behind the output the backend sent while the
-	 * socket was down, which never arrives — acking it could leave the
-	 * backend paused for good on output this tab can't consume — so acks hold until the first chunk on the new
-	 * connection, whose start is announced then (`TerminalOutputAcker.hold`).
-	 * Called on each socket connect. A terminal whose process ended has no
-	 * acks, and a restart starts the new process's count over.
+	 * Call on each socket connect. Holds the acks until the first chunk on the new
+	 * connection, whose start is announced then: a position consumed before the
+	 * connect is unsafe to ack (`TerminalOutputAcker.hold`).
 	 */
 	receive_socket_connect(): void {
 		this.#ack_floor = null;
@@ -368,15 +355,21 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	 * How many characters `send_input` takes now: what's left of
 	 * `TERMINAL_INPUT_PENDING_MAX_LENGTH` after the input already waiting to
 	 * be sent. Input longer than this is dropped whole, so a caller that must
-	 * not send partway (a paste) checks it first. Not reactive.
+	 * not send partway (a paste) checks it first. Doesn't look at `status`: an
+	 * ended terminal takes none. Not reactive.
 	 */
 	get input_room(): number {
 		return Math.max(0, TERMINAL_INPUT_PENDING_MAX_LENGTH - this.#input_pending.length);
 	}
 
 	/**
-	 * Queues `data` as input, sent in order with at most one `terminal_data_send`
-	 * in flight. Input queued while starting is sent once the process starts.
+	 * Queues `data` as input, sent in order. At most one `terminal_data_send` is in
+	 * flight, since the backend dispatches a socket's requests concurrently and two
+	 * could reorder. Input queued meanwhile goes in the next, and input queued while
+	 * starting is sent once the process starts.
+	 *
+	 * Ignored unless starting or running. Input longer than `input_room` is dropped
+	 * whole, with an `error_message`.
 	 *
 	 * On `queue_overflow` (the child isn't reading its input) the data is retried
 	 * with backoff — the backend enqueued none of it, so a resend can't duplicate —
@@ -406,11 +399,12 @@ export class Terminal extends Cell<typeof TerminalJson> {
 	}
 
 	/**
-	 * Closes the running process with `terminal_close`. The backend broadcasts
-	 * no `terminal_exited` for a closed terminal, so the response settles the
-	 * status — unless a natural exit was recorded first. A `not_found` means
-	 * the process is already gone (it just ended, or zzzd restarted), which is
-	 * what closing wanted, so it closes with an unknown exit code and no error.
+	 * Closes the running process with `terminal_close`. Does nothing when it isn't
+	 * running or a close is already in flight. The backend broadcasts no
+	 * `terminal_exited` for a closed terminal, so the response settles the status —
+	 * unless it stopped running first. A `not_found` means the process is already
+	 * gone, which is what closing wanted, so it closes with an unknown exit code and
+	 * no error. Any other failure leaves it running, with an `error_message`.
 	 */
 	async close(): Promise<void> {
 		const { terminal_id } = this;
