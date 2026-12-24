@@ -200,7 +200,7 @@ skipping those tests (except a cross-backend run, which has none of them).
 
 ## Commands
 
-- `gro check` — typecheck, test, gen, format (CI adds `--lint --build`)
+- `gro check` — typecheck, test, gen, format (CI adds `--lint --build --workspace`, which needs a clean git tree)
 - `gro typecheck` — Type checking only (faster iteration)
 - `gro test` (or `npm test`) — Run the Vitest unit tests; the
   `cross_backend_*` projects are excluded unless `FUZ_TEST_CROSS_BACKEND=1`
@@ -337,7 +337,7 @@ rules are in § The `zzz` CLI below.
 
 ## The `zzz` CLI
 
-The Rust CLI (`crates/zzz`, argh; its modules in ../crates/CLAUDE.md) manages
+The Rust CLI (`crates/zzz`, argh; its modules in ./backend.md § Crates) manages
 the daemon and opens the UI:
 
 ```bash
@@ -750,6 +750,8 @@ export const cell_classes = {
 } satisfies Record<string, typeof Cell<any>>;
 ```
 
+4. Run `gro gen` to regenerate `docs/reference.md`.
+
 ### Adding a New Action
 
 1. Define the spec in `src/lib/action_specs.ts`:
@@ -800,7 +802,7 @@ my_action: {
    so the handler is picked up on both transports. See ../crates/CLAUDE.md.
 
 `zzzd` mounts no `_testing_*` action: the test-only backdoors are the
-`testing_zzzd` binary's, behind the daemon-token gate (../crates/CLAUDE.md).
+`testing_zzzd` binary's, behind the daemon-token gate (./backend.md § Crates).
 
 ### Streaming Handlers
 

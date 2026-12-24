@@ -861,6 +861,10 @@ commands):
   (spine crate), where the pure functions carry their own `#[cfg(test)]` unit
   tests.
 
+A schema-parity snapshot gate exists as a fuz_app capability
+(`query_schema_snapshot` + `assert_schema_snapshots_equal`) but isn't wired
+into zzz's cross-backend projects.
+
 ## Known Issues
 
 - **No batch requests** — a JSON array of requests isn't supported on
@@ -1239,11 +1243,11 @@ commands):
   as the workspace actions' `root` does through
   `parse_strict_params_allowing_null`; nested `optional` fields refuse `null`
   through a `present` deserializer; UUID fields use
-  `fuz_http::deserialize_wire_uuid`), and the `z.void()` methods (`ping`,
-  `session_load`, `project_list`) declare `InputShape::Void`, so the
-  dispatcher refuses any declared key before the handler runs — an absent
-  `params` and a `{}` are both the no-arg call, since fuz_app's WebSocket
-  client sends `{}` for a parameterless request. Every other spec declares
+  `fuz_http::deserialize_wire_uuid`), and the methods whose TS input is
+  fuz_schema's `void` (`ping`, `session_load`, `project_list`) declare
+  `InputShape::Void`, so the dispatcher refuses any declared key before the
+  handler runs — an absent `params` and a `{}` are both the no-arg call,
+  since fuz_app's WebSocket client sends `{}` for a parameterless request. Every other spec declares
   `InputShape::Object`.
 - **Filesystem errors**: `handlers::filesystem::scoped_fs_error` maps each
   `ScopedFsError` by cause, with `data.reason` set to an `ERROR_*` constant:

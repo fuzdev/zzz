@@ -29,7 +29,7 @@
  * production daemon (zzz on `4460`, dev on `4461`):
  *
  * - Rust test binary → `4462` (matches `testing_zzz_server`'s
- *   `TESTING_DEFAULT_PORT`)
+ *   `TESTING_DEFAULT_ADDR`)
  * - Rust+proxy test binary → `4463`
  * - Rust dev-origins test binary → `4464`
  *   (`rust_dev_origins_backend_config`, spawned by its one suite

@@ -12,7 +12,7 @@
 //! `ProviderManager`, `ProjectManager`) that don't live on `ActionContext`.
 //!
 //! Auth, dispatch, and the JSON-RPC / WS routes come from the spine
-//! (`fuz_actions::perform_action` plus the route states built in `main.rs`).
+//! (`fuz_actions::perform_action` plus the route states built in `run_app`).
 //! `App.realtime` is the sole connection-tracking surface; it drives the
 //! `broadcast` shim called from `filer/` and `project_manager.rs`, and
 //! `pty_manager.rs`, `job_manager.rs`, and `transcription/` send a terminal's
