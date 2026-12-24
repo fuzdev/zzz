@@ -141,17 +141,6 @@ export class Chats extends Cell<typeof ChatsJson> {
 	}
 
 	/**
-	 * Adds chats, opening no tab — a chat shows when something opens it. Unlike
-	 * `add`, it generates no name, and auto-naming may replace a given one unless
-	 * its `autoname` is `false`.
-	 */
-	add_many(chats_json: Array<ChatJsonInput>): Array<Chat> {
-		const chats = chats_json.map((json) => new Chat({ app: this.app, json }));
-		this.items.add_many(chats);
-		return chats;
-	}
-
-	/**
 	 * Removes a chat and its tabs, along with its threads unless another chat still
 	 * has them (what that takes with it: `Threads.remove`).
 	 */

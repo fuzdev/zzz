@@ -178,11 +178,6 @@ export class DiskfileHistory extends Cell<typeof DiskfileHistoryJson> {
 	find_entry_by_id(id: Uuid): HistoryEntry | undefined {
 		return this.entries.find((entry) => entry.id === id);
 	}
-
-	get_content(id: Uuid): string | null {
-		const entry = this.find_entry_by_id(id);
-		return entry ? entry.content : null;
-	}
 }
 
 /**

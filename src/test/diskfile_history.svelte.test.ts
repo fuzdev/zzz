@@ -239,29 +239,6 @@ describe('DiskfileHistory', () => {
 			// Verify undefined is returned
 			assert.ok(result === undefined);
 		});
-
-		test('get_content returns content from entry', () => {
-			// Add an entry
-			const entry = history.add_entry('specific content');
-
-			// Get content by id
-			const content = history.get_content(entry.id);
-
-			// Verify content was retrieved
-			assert.strictEqual(content, 'specific content');
-		});
-
-		test('get_content returns null for non-existent id', () => {
-			// Add some entries
-			history.add_entry('content 1');
-
-			// Try to get content with non-existent id
-			const unknown_id = create_uuid();
-			const content = history.get_content(unknown_id);
-
-			// Verify null is returned
-			assert.isNull(content);
-		});
 	});
 
 	describe('edge cases and integration', () => {

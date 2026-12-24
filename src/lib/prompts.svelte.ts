@@ -132,14 +132,6 @@ export class Prompts extends Cell<typeof PromptsJson> {
 		return get_unique_name(base_name, this.items.single_index('by_name'));
 	}
 
-	// TODO @many look into making these more generic, less manual bookkeeping
-	/** Creates prompts and adds them. Unlike `add`, it names none: a missing name stays `''`. */
-	add_many(prompts_json: Array<PromptJsonInput>): Array<Prompt> {
-		const prompts = prompts_json.map((json) => new Prompt({ app: this.app, json }));
-		this.items.add_many(prompts);
-		return prompts;
-	}
-
 	/** Removes a prompt, disposing it with its parts — see `remove_many`. */
 	remove(prompt: Prompt): void {
 		this.remove_many([prompt.id]);

@@ -156,21 +156,6 @@ export const ERROR_DISK_CHANGED = 'disk_changed';
 export const ERROR_ALREADY_EXISTS = 'already_exists';
 
 /**
- * `data.reason` of the `conflict` a rename gets while a job (a
- * transcription) works on the file, or on its new path — twin of
- * `ERROR_JOB_ON_FILE` in the backend's filesystem handlers.
- */
-export const ERROR_JOB_ON_FILE = 'job_on_file';
-
-/**
- * `data.reason` of the `conflict` a rename gets on a filesystem that can't
- * do it safely (a hard link to a sidecar is refused, as on FAT or exFAT, or
- * there's no `RENAME_NOREPLACE`, as on some FUSE and NFS) — twin of
- * `ERROR_RENAME_UNSUPPORTED` in the backend's filesystem handlers.
- */
-export const ERROR_RENAME_UNSUPPORTED = 'rename_unsupported';
-
-/**
  * Stands in for a file part's content in a formatted prompt while the file's
  * content is loading — what a preview shows until it arrives. Sending or
  * copying awaits the content instead (`load_parts_content`), so neither
