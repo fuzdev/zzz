@@ -1,6 +1,6 @@
 //! `ActionSpec` builders for project methods.
 //!
-//! Mirrors the project specs in `src/lib/action_specs.ts`: `project_list`
+//! Mirrors the project specs in `src/lib/action_specs.ts`: `project_list`,
 //! `repo_files`, and `project_status` (read-only), `project_open`, `project_close`,
 //! `repo_focus`, and `repo_unfocus` (side-effects) — each account-grain
 //! (`account: required, actor: none`) like its TS spec.
