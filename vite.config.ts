@@ -204,16 +204,17 @@ export default defineConfig(({ mode }) => ({
 		watch: {
 			ignored: ['**/target/**', '**/.fuz/**', '**/.gro/**', '**/build/**', '**/.zzz/**']
 		},
+		// `127.0.0.1`, where `zzzd` binds: another process can hold the port on `::1`, where `localhost` can lead
 		proxy: {
 			// `ws` too, so the `/api/ws` fallback works in dev - kit 3 writes the dev env to
 			// `.svelte-kit/generated/`, and a test run rewrites it with test-mode values
 			'/api': {
-				target: `http://localhost:${process.env.PUBLIC_ZZZ_SERVER_PROXIED_PORT || '4461'}`,
+				target: `http://127.0.0.1:${process.env.PUBLIC_ZZZ_SERVER_PROXIED_PORT || '4461'}`,
 				ws: true
 			},
 			// `/health` lives outside `/api`; proxy it to the daemon so the gate's
 			// liveness probe hits zzzd in dev, not the SvelteKit SPA fallback.
-			'/health': `http://localhost:${process.env.PUBLIC_ZZZ_SERVER_PROXIED_PORT || '4461'}`
+			'/health': `http://127.0.0.1:${process.env.PUBLIC_ZZZ_SERVER_PROXIED_PORT || '4461'}`
 		}
 	},
 	// `vite preview` serves the built frontend and proxies as `server` does. Its origin
