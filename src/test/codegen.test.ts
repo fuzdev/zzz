@@ -128,12 +128,13 @@ describe('ImportBuilder', () => {
 		test('namespace imports are not mixed with regular imports', () => {
 			const imports = new ImportBuilder();
 
-			// These should create separate import statements
 			imports.add('$lib/module.ts', '* as mod');
 			imports.add('$lib/module.ts', 'specific');
 
-			// Namespace imports should be on their own line
-			assert.strictEqual(imports.build(), `import * as mod from '$lib/module.ts';`);
+			assert.strictEqual(
+				imports.build(),
+				`import * as mod from '$lib/module.ts';\nimport {specific} from '$lib/module.ts';`
+			);
 		});
 	});
 
@@ -166,13 +167,16 @@ describe('ImportBuilder', () => {
 			assert.strictEqual(imports.build(), `import type {Foo} from '$lib/types.ts';`);
 		});
 
-		test('namespace imports override previous imports', () => {
+		test('a namespace import keeps previous imports', () => {
 			const imports = new ImportBuilder();
 
 			imports.add('$lib/module.ts', 'foo');
-			imports.add('$lib/module.ts', '* as module'); // Should override
+			imports.add('$lib/module.ts', '* as module');
 
-			assert.strictEqual(imports.build(), `import * as module from '$lib/module.ts';`);
+			assert.strictEqual(
+				imports.build(),
+				`import * as module from '$lib/module.ts';\nimport {foo} from '$lib/module.ts';`
+			);
 		});
 	});
 
@@ -346,8 +350,10 @@ describe('ImportBuilder', () => {
 
 			imports.add_many('$lib/all.ts', '* as all', 'specific');
 
-			// Only the namespace import should be used
-			assert.strictEqual(imports.build(), `import * as all from '$lib/all.ts';`);
+			assert.strictEqual(
+				imports.build(),
+				`import * as all from '$lib/all.ts';\nimport {specific} from '$lib/all.ts';`
+			);
 		});
 	});
 

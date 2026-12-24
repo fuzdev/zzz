@@ -142,8 +142,8 @@ describe('zzz spec schemas cross-backend', () => {
 				'session_load',
 				'project_find',
 				'account_verify',
-				'account_session_list',
-				'account_token_list'
+				'account_session_find',
+				'account_token_find'
 			],
 			'the void-spec enumeration lost a method'
 		);

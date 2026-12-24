@@ -23,8 +23,8 @@
  * **Audit-read pattern** — each test fires a `/login` 401 under a unique
  * `proxy-test-<label>-<uuid>` username, with crafted `X-Forwarded-For`
  * headers, then reads the resulting `audit_log` row's `ip` through
- * `list_audit_events`: `_testing_drain_effects` awaits the backend's
- * fire-and-forget audit write, then `audit_log_list` runs as the fixture's
+ * `find_audit_events`: `_testing_drain_effects` awaits the backend's
+ * fire-and-forget audit write, then `audit_log_find` runs as the fixture's
  * keeper, which holds the admin role it needs.
  *
  * @module
@@ -36,7 +36,7 @@ import {
 	type ReconstructedBootstrappedBackendHandle,
 	type TestFixture
 } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
-import { list_audit_events } from '@fuzdev/fuz_app/testing/cross_backend/audit_cross_helpers.ts';
+import { find_audit_events } from '@fuzdev/fuz_app/testing/cross_backend/audit_cross_helpers.ts';
 
 import { handle, setup_test } from './zzz_cross_helpers.ts';
 
@@ -76,14 +76,14 @@ const fire_failed_login = async (
 /**
  * The resolved `ip` of the `login` / `failure` audit row whose
  * `metadata.username` is the test-scoped username (`null` if the column is
- * null). `list_audit_events` drains the backend's detached audit writes
+ * null). `find_audit_events` drains the backend's detached audit writes
  * first, so the row is there once the login has answered.
  */
 const read_login_failure_ip = async (
 	fixture: TestFixture,
 	username: string
 ): Promise<string | null> => {
-	const events = await list_audit_events(fixture, { event_type: 'login', outcome: 'failure' });
+	const events = await find_audit_events(fixture, { event_type: 'login', outcome: 'failure' });
 	const matching = events.filter((e) => e.metadata?.username === username);
 	assert.strictEqual(matching.length, 1, `one login failure row for ${username}`);
 	return matching[0]!.ip;
