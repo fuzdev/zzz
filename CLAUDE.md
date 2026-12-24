@@ -225,8 +225,9 @@ The rules code most often trips on; the full ones are ./docs/projects.md
 terminals don't get `SECRET_*`, `FUZ_*`, `ZZZ_*`, `PUBLIC_ZZZ_*`,
 `DATABASE_URL`, or `PORT`. A new variable `zzzd` reads also goes in the CLI's
 lists in `crates/zzz/src/daemon_launch.rs` (`PATH_VARS` if it holds a path,
-`REQUIRED_ENV` if the user must set it, else `ZZZD_ENV`); no test
-checks that. Every variable and its rules:
+`REQUIRED_ENV` if the user must set it, else `ZZZD_ENV`). A test there
+fails on a missing `ZZZ_*`, `PUBLIC_ZZZ_*` or `SECRET_*` name; a `FUZ_*` one
+is kept by hand. Every variable and its rules:
 ./docs/development.md § Environment Variables.
 
 ## The CLI

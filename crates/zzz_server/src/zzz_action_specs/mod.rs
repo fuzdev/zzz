@@ -206,6 +206,24 @@ mod any_credential_surface {
         fuz_testing::assert_rate_limit_census(&specs, super::ZZZ_RATE_LIMIT_EXEMPTIONS);
     }
 
+    /// The cross suite holds its own copy of the exemptions, and runs nightly.
+    #[test]
+    fn the_cross_suite_exempts_the_same_methods() {
+        let suite = include_str!("../../../../src/test/cross_backend/spine_suites.cross.test.ts");
+        let start = "const rate_limit_exemptions: Record<string, string> = {";
+        let (_, rest) = suite.split_once(start).unwrap();
+        let (entries, _) = rest.split_once("};").unwrap();
+        let methods: Vec<&str> = entries
+            .lines()
+            .filter_map(|line| line.trim().split_once(':').map(|(method, _)| method))
+            .collect();
+        let ours: Vec<&str> = super::ZZZ_RATE_LIMIT_EXEMPTIONS
+            .iter()
+            .map(|&(method, _)| method)
+            .collect();
+        assert_eq!(methods, ours);
+    }
+
     /// The id-access census over the same `build_mounted_specs`: every id
     /// field a spec takes declares how its access is checked. The TS
     /// in-process census holds the declared surface to the same rule, and the

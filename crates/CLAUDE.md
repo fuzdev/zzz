@@ -142,7 +142,8 @@ first, `cargo clippy`):
   with its reason. The `spine_suites` cross suite runs the same
   census over `testing_zzzd`'s live manifest, from a copy of the table kept
   by hand (`rate_limit_exemptions` in `spine_suites.cross.test.ts`): change
-  both.
+  both. `the_cross_suite_exempts_the_same_methods` fails when their methods
+  differ, and doesn't compare the reasons.
 - **The pool** — a handler queries through `ctx.db`, never through a pool it
   captured. `the_mounted_specs_pass_the_pool_census` runs
   `fuz_testing::assert_pool_census` over the same specs, on a pool of one

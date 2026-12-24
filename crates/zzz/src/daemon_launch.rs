@@ -48,7 +48,9 @@ use crate::env_file;
 const REQUIRED_ENV: &[&str] = &["DATABASE_URL", "SECRET_FUZ_COOKIE_KEYS"];
 
 /// The env vars `zzzd` reads (besides [`REQUIRED_ENV`] and [`PATH_VARS`]): a
-/// blank inherited value for any of them is removed, not passed on.
+/// blank inherited value for any of them is removed, not passed on. A test holds
+/// the `ZZZ_*`, `PUBLIC_ZZZ_*` and `SECRET_*` ones to `zzz_server`'s source; the
+/// spine's own `FUZ_*` are kept by hand.
 const ZZZD_ENV: &[&str] = &[
     "ZZZ_PORT",
     "FUZ_ALLOWED_ORIGINS",
@@ -528,6 +530,47 @@ mod tests {
             Some("second")
         );
         assert_eq!(lookup("UNSET", process, &overlay), None);
+    }
+
+    /// Every variable `zzz_server` names outside its tests is one the CLI knows.
+    #[test]
+    fn the_cli_knows_each_variable_the_server_names() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../zzz_server/src");
+        let mut named = std::collections::BTreeSet::new();
+        let mut dirs = vec![src];
+        while let Some(dir) = dirs.pop() {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let text = fs::read_to_string(&path).unwrap();
+                    let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+                    named.extend(
+                        code.split('"')
+                            .filter(|s| {
+                                ["ZZZ_", "PUBLIC_ZZZ_", "SECRET_"]
+                                    .iter()
+                                    .any(|p| s.len() > p.len() && s.starts_with(p))
+                                    && s.bytes().all(|b| {
+                                        b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'
+                                    })
+                            })
+                            .map(ToOwned::to_owned),
+                    );
+                }
+            }
+        }
+        // the scan sees the reads
+        assert!(named.contains("ZZZ_PORT"), "{named:?}");
+        for name in named {
+            assert!(
+                REQUIRED_ENV.contains(&name.as_str())
+                    || ZZZD_ENV.contains(&name.as_str())
+                    || PATH_VARS.iter().any(|&(key, _)| key == name),
+                "{name} is missing from the lists above",
+            );
+        }
     }
 
     #[test]
