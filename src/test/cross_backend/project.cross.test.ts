@@ -73,7 +73,7 @@ const close_project = async (fixture: CrossFixture, root: string): Promise<void>
 
 /** The roots of the open projects. */
 const list_roots = async (fixture: CrossFixture): Promise<Array<string>> => {
-	const list = await call(fixture, 'project_list');
+	const list = await call(fixture, 'project_find');
 	assert.ok(list.ok);
 	const projects = (list.result as Record<string, unknown>).projects as Array<
 		Record<string, unknown>
@@ -113,9 +113,9 @@ const result_of = (res: Awaited<ReturnType<typeof call>>, label: string) => {
 };
 
 describe('project cross-backend', () => {
-	test('project_open_and_list', async () => {
+	test('project_open_and_find', async () => {
 		const fixture = await setup_test();
-		const tmp_dir = await create_tmp_project('open_list');
+		const tmp_dir = await create_tmp_project('open_find');
 		try {
 			const result = result_of(await call(fixture, 'project_open', { path: tmp_dir }), 'open');
 			const project = result.project as Record<string, unknown>;

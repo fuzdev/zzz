@@ -481,9 +481,9 @@ orientation; the spine crates are authoritative:
     connections),
     `POST /api/account/password` (change password, revoke all sessions + API
     tokens, close all WS connections). Session and token management are
-    JSON-RPC only — no REST token routes: `account_verify`, `account_session_list`,
+    JSON-RPC only — no REST token routes: `account_verify`, `account_session_find`,
     `account_session_revoke`, `account_session_revoke_all`,
-    `account_token_create`, `account_token_list`, `account_token_revoke`
+    `account_token_create`, `account_token_find`, `account_token_revoke`
     (all scoped to the authenticated account), plus the admin role-gated
     `admin_session_revoke_all` / `admin_token_revoke_all` which target a
     caller-supplied `account_id`.
@@ -1244,7 +1244,7 @@ into zzz's cross-backend projects.
   `parse_strict_params_allowing_null`; nested `optional` fields refuse `null`
   through a `present` deserializer; UUID fields use
   `fuz_http::deserialize_wire_uuid`), and the methods whose TS input is
-  fuz_schema's `void` (`ping`, `session_load`, `project_list`) declare
+  fuz_schema's `void` (`ping`, `session_load`, `project_find`) declare
   `InputShape::Void`, so the dispatcher refuses any declared key before the
   handler runs — an absent `params` and a `{}` are both the no-arg call,
   since fuz_app's WebSocket client sends `{}` for a parameterless request. Every other spec declares
@@ -1638,7 +1638,7 @@ into zzz's cross-backend projects.
   it in one place (`ProjectManager::commit`), which derives the filers to
   ensure, stop, or narrow and the roots to set from the two states — no
   operation does that bookkeeping itself — then publishes the snapshot
-  `project_list` and `session_load` read without the lock. Each runs in its
+  `project_find` and `session_load` read without the lock. Each runs in its
   own task — the spine cancels a socket's
   in-flight handlers when it closes, and a dropped caller can't abandon one
   halfway. `project_open` starts the filers — the initial walks and

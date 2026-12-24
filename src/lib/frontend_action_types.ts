@@ -572,18 +572,18 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'project_close', 'receive_error', 'handling'>
 		) => void | Promise<void>;
 	};
-	project_list?: {
+	project_find?: {
 		send_request?: (
-			action_event: TypedActionEvent<'project_list', 'send_request', 'handling'>
+			action_event: TypedActionEvent<'project_find', 'send_request', 'handling'>
 		) => void | Promise<void>;
 		receive_response?: (
-			action_event: TypedActionEvent<'project_list', 'receive_response', 'handling'>
+			action_event: TypedActionEvent<'project_find', 'receive_response', 'handling'>
 		) => void | Promise<void>;
 		send_error?: (
-			action_event: TypedActionEvent<'project_list', 'send_error', 'handling'>
+			action_event: TypedActionEvent<'project_find', 'send_error', 'handling'>
 		) => void | Promise<void>;
 		receive_error?: (
-			action_event: TypedActionEvent<'project_list', 'receive_error', 'handling'>
+			action_event: TypedActionEvent<'project_find', 'receive_error', 'handling'>
 		) => void | Promise<void>;
 	};
 	repo_focus?: {

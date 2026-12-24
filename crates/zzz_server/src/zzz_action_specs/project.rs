@@ -1,6 +1,6 @@
 //! `ActionSpec` builders for project methods.
 //!
-//! Mirrors the project specs in `src/lib/action_specs.ts`: `project_list`,
+//! Mirrors the project specs in `src/lib/action_specs.ts`: `project_find`,
 //! `repo_files`, and `project_status` (read-only), `project_open`, `project_close`,
 //! `repo_focus`, and `repo_unfocus` (side-effects) — each account-grain
 //! (`account: required, actor: none`) like its TS spec.
@@ -35,7 +35,7 @@ use crate::handlers::project;
 #[must_use]
 pub fn build_project_specs(app: Arc<App>) -> Vec<ActionSpec> {
     vec![
-        project_list_spec(Arc::clone(&app)),
+        project_find_spec(Arc::clone(&app)),
         project_open_spec(Arc::clone(&app)),
         project_close_spec(Arc::clone(&app)),
         repo_focus_spec(Arc::clone(&app)),
@@ -45,13 +45,13 @@ pub fn build_project_specs(app: Arc<App>) -> Vec<ActionSpec> {
     ]
 }
 
-fn project_list_spec(app: Arc<App>) -> ActionSpec {
+fn project_find_spec(app: Arc<App>) -> ActionSpec {
     let handler: NoDbActionHandler = Arc::new(move |params: Value, ctx: NoDbActionContext<'_>| {
         let app = Arc::clone(&app);
-        Box::pin(async move { project::project_list(params, ctx, app).await })
+        Box::pin(async move { project::project_find(params, ctx, app).await })
     });
     ActionSpec::no_db(
-        "project_list",
+        "project_find",
         AuthSpec::account_grain(CredentialGate::Any),
         InputShape::Void,
         false,

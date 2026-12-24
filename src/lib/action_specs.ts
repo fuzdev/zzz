@@ -1136,10 +1136,10 @@ export const RepoFilesOutput = object({
 });
 export type RepoFilesOutput = Infer<typeof RepoFilesOutput>;
 
-export const ProjectListOutput = object({
+export const ProjectFindOutput = object({
 	projects: array(ProjectInfoJson)
 });
-export type ProjectListOutput = Infer<typeof ProjectListOutput>;
+export type ProjectFindOutput = Infer<typeof ProjectFindOutput>;
 
 /**
  * Input for `project_changed`: a project newly `open`, `close`d, or an
@@ -2050,14 +2050,14 @@ export const project_close_action_spec = {
 		'Close a project — stops the file watching no other open project keeps and removes its root from ScopedFs.'
 } satisfies RequestResponseActionSpec;
 
-export const project_list_action_spec = {
-	method: 'project_list',
+export const project_find_action_spec = {
+	method: 'project_find',
 	kind: 'request_response',
 	initiator: 'frontend',
 	auth: { account: 'required', actor: 'none' },
 	side_effects: false,
 	input: fuz_void,
-	output: ProjectListOutput,
+	output: ProjectFindOutput,
 	async: true,
 	description: 'List all open projects.'
 } satisfies RequestResponseActionSpec;
@@ -2205,7 +2205,7 @@ export const all_action_specs: Array<ActionSpecUnion> = [
 	terminal_exited_action_spec,
 	project_open_action_spec,
 	project_close_action_spec,
-	project_list_action_spec,
+	project_find_action_spec,
 	repo_focus_action_spec,
 	repo_unfocus_action_spec,
 	repo_files_action_spec,

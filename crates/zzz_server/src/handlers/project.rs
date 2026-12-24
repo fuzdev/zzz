@@ -1,4 +1,4 @@
-//! Project handlers — `project_open`, `project_close`, `project_list`,
+//! Project handlers — `project_open`, `project_close`, `project_find`,
 //! `repo_focus`, `repo_unfocus`, `repo_files`, and `project_status`.
 //!
 //! Spine signature `(Value, NoDbActionContext<'_>, Arc<App>)` — none touches
@@ -133,7 +133,7 @@ struct ProjectStatusResult {
 // -- Typed response structs --------------------------------------------------
 
 #[derive(Serialize)]
-struct ProjectListResult {
+struct ProjectFindResult {
     projects: Vec<ProjectInfo>,
 }
 
@@ -458,7 +458,7 @@ fn to_open_project(
 
 // -- Handlers ----------------------------------------------------------------
 
-/// `project_list` — read-only snapshot of open projects.
+/// `project_find` — read-only snapshot of open projects.
 ///
 /// Takes no input (a void schema): the spec declares `InputShape::Void`, so the
 /// dispatcher refuses any declared key before this runs. `async` is required
@@ -472,7 +472,7 @@ fn to_open_project(
     clippy::unused_async,
     reason = "kept `async` like every other handler, whose spec builder awaits it"
 )]
-pub async fn project_list(
+pub async fn project_find(
     _params: Value,
     _ctx: NoDbActionContext<'_>,
     app: Arc<App>,
@@ -484,7 +484,7 @@ pub async fn project_list(
         .iter()
         .map(OpenProject::to_info)
         .collect();
-    serde_json::to_value(ProjectListResult { projects })
+    serde_json::to_value(ProjectFindResult { projects })
         .map_err(|e| internal_error_with_source("serialization failed", &e))
 }
 

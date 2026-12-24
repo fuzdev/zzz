@@ -75,7 +75,7 @@ export const ActionMethod = literals([
 	'terminal_exited',
 	'project_open',
 	'project_close',
-	'project_list',
+	'project_find',
 	'repo_focus',
 	'repo_unfocus',
 	'repo_files',
@@ -112,7 +112,7 @@ export const RequestResponseActionMethod = literals([
 	'terminal_close',
 	'project_open',
 	'project_close',
-	'project_list',
+	'project_find',
 	'repo_focus',
 	'repo_unfocus',
 	'repo_files',
@@ -245,7 +245,7 @@ export const FrontendActionMethod = literals([
 	'terminal_exited',
 	'project_open',
 	'project_close',
-	'project_list',
+	'project_find',
 	'repo_focus',
 	'repo_unfocus',
 	'repo_files',
@@ -289,7 +289,7 @@ export const BackendActionMethod = literals([
 	'terminal_exited',
 	'project_open',
 	'project_close',
-	'project_list',
+	'project_find',
 	'repo_focus',
 	'repo_unfocus',
 	'repo_files',
@@ -330,7 +330,7 @@ export const BackendRequestResponseMethod = literals([
 	'terminal_close',
 	'project_open',
 	'project_close',
-	'project_list',
+	'project_find',
 	'repo_focus',
 	'repo_unfocus',
 	'repo_files',
@@ -540,10 +540,10 @@ export interface FrontendActionsApi {
 		input: ActionCallInputs['project_close'],
 		options?: RpcClientCallOptions
 	) => Promise<Result<{ value: ActionOutputs['project_close'] }, { error: JsonrpcErrorObject }>>;
-	project_list: (
+	project_find: (
 		input?: void,
 		options?: RpcClientCallOptions
-	) => Promise<Result<{ value: ActionOutputs['project_list'] }, { error: JsonrpcErrorObject }>>;
+	) => Promise<Result<{ value: ActionOutputs['project_find'] }, { error: JsonrpcErrorObject }>>;
 	repo_focus: (
 		input: ActionCallInputs['repo_focus'],
 		options?: RpcClientCallOptions

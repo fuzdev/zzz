@@ -690,14 +690,14 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 		}
 	},
 
-	project_list: {
+	project_find: {
 		receive_response: ({ data: { output } }) => {
 			for (const project_data of output.projects) {
 				frontend.projects.receive_remote_change(project_data);
 			}
 		},
 		receive_error: ({ data: { error } }) => {
-			console.error('[frontend_action_handlers] project_list failed:', error);
+			console.error('[frontend_action_handlers] project_find failed:', error);
 		}
 	},
 

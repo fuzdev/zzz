@@ -79,7 +79,7 @@ export const ActionSpecs: ActionSpecs = {
 	terminal_exited: specs.terminal_exited_action_spec,
 	project_open: specs.project_open_action_spec,
 	project_close: specs.project_close_action_spec,
-	project_list: specs.project_list_action_spec,
+	project_find: specs.project_find_action_spec,
 	repo_focus: specs.repo_focus_action_spec,
 	repo_unfocus: specs.repo_unfocus_action_spec,
 	repo_files: specs.repo_files_action_spec,
@@ -152,7 +152,7 @@ export type ActionSpecs = {
 	readonly terminal_exited: typeof specs.terminal_exited_action_spec;
 	readonly project_open: typeof specs.project_open_action_spec;
 	readonly project_close: typeof specs.project_close_action_spec;
-	readonly project_list: typeof specs.project_list_action_spec;
+	readonly project_find: typeof specs.project_find_action_spec;
 	readonly repo_focus: typeof specs.repo_focus_action_spec;
 	readonly repo_unfocus: typeof specs.repo_unfocus_action_spec;
 	readonly repo_files: typeof specs.repo_files_action_spec;
@@ -232,7 +232,7 @@ export interface ActionInputs {
 	terminal_exited: Infer<typeof specs.terminal_exited_action_spec.input>;
 	project_open: Infer<typeof specs.project_open_action_spec.input>;
 	project_close: Infer<typeof specs.project_close_action_spec.input>;
-	project_list: Infer<typeof specs.project_list_action_spec.input>;
+	project_find: Infer<typeof specs.project_find_action_spec.input>;
 	repo_focus: Infer<typeof specs.repo_focus_action_spec.input>;
 	repo_unfocus: Infer<typeof specs.repo_unfocus_action_spec.input>;
 	repo_files: Infer<typeof specs.repo_files_action_spec.input>;
@@ -310,7 +310,7 @@ export interface ActionCallInputs {
 	terminal_exited: InferInput<typeof specs.terminal_exited_action_spec.input>;
 	project_open: InferInput<typeof specs.project_open_action_spec.input>;
 	project_close: InferInput<typeof specs.project_close_action_spec.input>;
-	project_list: InferInput<typeof specs.project_list_action_spec.input>;
+	project_find: InferInput<typeof specs.project_find_action_spec.input>;
 	repo_focus: InferInput<typeof specs.repo_focus_action_spec.input>;
 	repo_unfocus: InferInput<typeof specs.repo_unfocus_action_spec.input>;
 	repo_files: InferInput<typeof specs.repo_files_action_spec.input>;
@@ -388,7 +388,7 @@ export interface ActionOutputs {
 	terminal_exited: Infer<typeof specs.terminal_exited_action_spec.output>;
 	project_open: Infer<typeof specs.project_open_action_spec.output>;
 	project_close: Infer<typeof specs.project_close_action_spec.output>;
-	project_list: Infer<typeof specs.project_list_action_spec.output>;
+	project_find: Infer<typeof specs.project_find_action_spec.output>;
 	repo_focus: Infer<typeof specs.repo_focus_action_spec.output>;
 	repo_unfocus: Infer<typeof specs.repo_unfocus_action_spec.output>;
 	repo_files: Infer<typeof specs.repo_files_action_spec.output>;
@@ -700,10 +700,10 @@ export interface ActionEventDatas {
 		ActionInputs['project_close'],
 		ActionOutputs['project_close']
 	>;
-	project_list: ActionEventRequestResponseData<
-		'project_list',
-		ActionInputs['project_list'],
-		ActionOutputs['project_list']
+	project_find: ActionEventRequestResponseData<
+		'project_find',
+		ActionInputs['project_find'],
+		ActionOutputs['project_find']
 	>;
 	repo_focus: ActionEventRequestResponseData<
 		'repo_focus',

@@ -449,7 +449,7 @@ describe('project registry cross-backend', () => {
 			await refused('repo_files', { root, dir }, -32602, 'repo_not_focused');
 		}
 
-		const list = await call(fixture, 'project_list');
+		const list = await call(fixture, 'project_find');
 		assert.ok(list.ok);
 		const projects = (list.result as { projects: Array<{ root: string; focused: Array<string> }> })
 			.projects;
@@ -469,7 +469,7 @@ describe('project registry cross-backend', () => {
 		assert.ok(close.ok, `project_close failed: ${JSON.stringify(close)}`);
 		const after = await call(fixture, 'diskfile_update', { path: scratch_file, content: 'out' });
 		assert.ok(!after.ok, 'out of scope once closed');
-		const list = await call(fixture, 'project_list');
+		const list = await call(fixture, 'project_find');
 		assert.ok(list.ok);
 		assert.deepEqual((list.result as Record<string, unknown>).projects, []);
 	});
@@ -483,7 +483,7 @@ describe('project registry cross-backend', () => {
 		assert.strictEqual(res.error.code, -32002);
 		assert.deepEqual(res.error.data, { reason: 'registry_untrusted' });
 		assert.ok(res.error.message.startsWith('failed to open project: '), res.error.message);
-		const list = await call(fixture, 'project_list');
+		const list = await call(fixture, 'project_find');
 		assert.ok(list.ok);
 		assert.deepEqual((list.result as Record<string, unknown>).projects, [], 'nothing opened');
 	});

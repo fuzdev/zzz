@@ -243,7 +243,7 @@ crates/zzz_server/src/
 │   ├── filesystem.rs # diskfile_read / update / create / delete / rename, directory_create; `scoped_fs_error`
 │   ├── job.rs        # job_cancel
 │   ├── media.rs      # media_finalize, transcription_create; `tool_error` (`ToolError` → JSON-RPC)
-│   ├── project.rs    # project_list / open / close / status, repo_focus / unfocus / files
+│   ├── project.rs    # project_find / open / close / status, repo_focus / unfocus / files
 │   ├── provider.rs   # provider_load_status, completion_create
 │   ├── terminal.rs   # terminal_create / data_send / resize / ack / close; the account-removal listener
 │   └── workspace.rs  # workspace_load, workspace_save

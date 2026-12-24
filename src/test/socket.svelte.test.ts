@@ -328,7 +328,7 @@ describe('Socket', () => {
 			mocks.last().fire_open();
 			assert.isNull(socket.last_send_time);
 
-			const pending = socket.request('project_list', {}, { id: 'req-1' });
+			const pending = socket.request('project_find', {}, { id: 'req-1' });
 			assert.strictEqual(socket.last_send_time, 1_000);
 			assert.isNull(socket.last_receive_time);
 
@@ -367,7 +367,7 @@ describe('Socket', () => {
 			const socket = new Socket({ app });
 			socket.connect(TEST_URLS.BASE);
 			mocks.last().fire_open();
-			const pending = socket.request('project_list', {}, { id: 'req-err' });
+			const pending = socket.request('project_find', {}, { id: 'req-err' });
 
 			vi.setSystemTime(3_000);
 			mocks.last().fire_message(
@@ -384,7 +384,7 @@ describe('Socket', () => {
 		test('a request queued while disconnected does not stamp last send', () => {
 			const socket = new Socket({ app });
 			socket.connect(TEST_URLS.BASE);
-			void socket.request('project_list', {}, { id: 'req-2' }).catch(() => {});
+			void socket.request('project_find', {}, { id: 'req-2' }).catch(() => {});
 			assert.isNull(socket.last_send_time);
 		});
 	});

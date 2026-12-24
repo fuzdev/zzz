@@ -60,7 +60,7 @@ Directory scoping on top of the app directory and the scoped dirs
   **Fallbacks** — a registry found by rule 1 that doesn't root the project
   hands it to rules 2 and 3 and is reported as the project's `fallback`
   (`{kind, registry_path, reason?}`, on the reply, `project_changed`, and
-  `project_list`):
+  `project_find`):
 
   - `unregistered` — the path is under the registry's root in none of its
     present entries (`~/dev/scratch`, a checkout `~/dev/repos.toml`

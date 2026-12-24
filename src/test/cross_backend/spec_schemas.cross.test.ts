@@ -50,7 +50,7 @@ import {
 	ping_action_spec,
 	project_changed_action_spec,
 	project_close_action_spec,
-	project_list_action_spec,
+	project_find_action_spec,
 	project_open_action_spec,
 	provider_load_status_action_spec,
 	repo_files_action_spec,
@@ -140,7 +140,7 @@ describe('zzz spec schemas cross-backend', () => {
 			[
 				'ping',
 				'session_load',
-				'project_list',
+				'project_find',
 				'account_verify',
 				'account_session_list',
 				'account_token_list'
@@ -195,7 +195,7 @@ describe('zzz spec schemas cross-backend', () => {
 				path: dir
 			})) as { project: { root: string } };
 			await wait_for_checked_notification(ws, project_changed_action_spec);
-			await call_and_check(fixture, project_list_action_spec);
+			await call_and_check(fixture, project_find_action_spec);
 			// a plain directory's one focus is its root
 			const { root } = opened.project;
 			await call_and_check(fixture, repo_files_action_spec, { root, dir: root });
@@ -377,8 +377,8 @@ describe('zzz spec schemas cross-backend', () => {
 				assert.ok(ping.ok, `ping over ws: ${JSON.stringify(ping)}`);
 				const session = await api_result.session_load();
 				assert.ok(session.ok, `session_load over ws: ${JSON.stringify(session)}`);
-				const list = await api_result.project_list();
-				assert.ok(list.ok, `project_list over ws: ${JSON.stringify(list)}`);
+				const list = await api_result.project_find();
+				assert.ok(list.ok, `project_find over ws: ${JSON.stringify(list)}`);
 			} finally {
 				client.disconnect();
 			}

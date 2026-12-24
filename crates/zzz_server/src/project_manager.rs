@@ -2,7 +2,7 @@
 //!
 //! [`ProjectManager`] owns which projects are open and what each focuses.
 //! Everything else that follows from that — the filers running for them, the
-//! `ScopedFs` roots admitting them, what `project_list` and `session_load`
+//! `ScopedFs` roots admitting them, what `project_find` and `session_load`
 //! report — is derived from that state in one place, `ProjectManager::commit`:
 //! an open, close, focus, or unfocus computes the next state and commits it,
 //! and the commit starts the filers the next state needs, stops or narrows
