@@ -57,7 +57,8 @@ to a request from any `localhost` port.
   (`5173`), which is the port another project's dev server holds whenever
   zzz's doesn't. That makes the origin zzz's in practice, not by
   construction: any local process can bind `5460` while zzz's dev server is
-  down.
+  down. `src/test/cross_backend/dev_origins.cross.test.ts` runs a backend on
+  the template's list.
 - **Open it as `localhost`.** Vite binds the address `localhost` resolves to,
   often `[::1]` alone, so `http://127.0.0.1:5460` may be another process's
   page and isn't listed.
@@ -65,13 +66,15 @@ to a request from any `localhost` port.
   allowed by default; add `http://localhost:5461` to use it.
 - **Another origin** — a different port, a LAN address, a hostname — goes in
   `FUZ_ALLOWED_ORIGINS`, comma-separated, each an exact `scheme://host[:port]`.
+  The value replaces the list, so name every origin you use.
   `zzzd` refuses to boot on a malformed entry — a trailing slash, a missing
   scheme, a stray comma — naming it. A port wildcard (`http://localhost:*`)
   lets every page served on any local port act with your session, and a host
-  wildcard (`https://*.example.com`) every page on a matching host, so `zzzd`
-  refuses to boot on one unless `FUZ_ALLOW_ORIGIN_WILDCARDS=true` is set — the
-  refusal says what each admits, and with the flag it logs that as a warning
-  on every boot. A plain `http`
+  wildcard (`https://*.example.com`) every page on a matching host, which the
+  `Host` gate then answers to as well (./architecture.md § Security posture),
+  so `zzzd` refuses to boot on one unless `FUZ_ALLOW_ORIGIN_WILDCARDS=true`
+  is set — the refusal says what each admits, and with the flag it logs that
+  as a warning on every boot. A plain `http`
   origin that isn't loopback passes the gates but can't log in: the session
   cookie is `Secure`, which a browser accepts only over `https` or on
   loopback.
@@ -105,7 +108,7 @@ own — see Production build.
 ### PTY terminals
 
 Terminal integration uses the `fuz_pty` Rust crate, a native dependency of
-the `zzz_server` backend (no FFI indirection). Building the backend
+the `zzz_server` backend. Building the backend
 (`cargo build -p zzz_server`) pulls it in. `fuz_pty` lives in a sibling
 Rust workspace, which must be checked out alongside this repo. It is
 Linux-only (kernel 4.13 or newer), so the backend builds on Linux only.
@@ -267,12 +270,8 @@ used. Without that variable naming an existing token file, `zzzd` has no
 way to create the first admin account.
 
 `zzzd` reads its config from the **process environment** — it does _not_
-load `.env.production` itself (unlike `cargo xtask dev`, which loads
-`.env.development` and injects it into the child processes — the file's
-non-blank values winning over any exported one, with a line per overridden
-key — and the
-`zzz` CLI, which supplies `~/.zzz/.env` with the exported values winning —
-see below). Supply the env via your process manager, a systemd
+load `.env.production` itself (§ Environment Variables). Supply the env via
+your process manager, a systemd
 `EnvironmentFile`, or, in a shell, `set -a && . ./.env.production && set +a`
 before running. It requires `DATABASE_URL`, `SECRET_FUZ_COOKIE_KEYS`, and a
 non-empty `FUZ_ALLOWED_ORIGINS` (it hard-fails at boot otherwise) — the
@@ -595,6 +594,9 @@ JSON object is an error (exit 2) even when a daemon is already running.
 - `SECRET_ANTHROPIC_API_KEY` — Claude API key
 - `SECRET_OPENAI_API_KEY` — OpenAI API key
 - `SECRET_GOOGLE_API_KEY` — Google Gemini API key
+- `RUST_LOG` — the log filter, `tracing`'s directives (`debug`,
+  `info,zzz_server=debug`). Unset or empty, or when it doesn't parse (which a
+  line on stderr says), it's `info`
 
 `zzzd` reads a blank (empty or whitespace) value of any of its own path
 vars as unset, the tool variables included — `PUBLIC_ZZZ_DIR` falls back
@@ -687,16 +689,16 @@ Svelte compiler.
 
 ## File Naming
 
-- `snake_case.ts` — TypeScript modules. Example: `helpers.ts`, `frontend_action_handlers.ts`
-- `snake_case.svelte.ts` — Svelte 5 reactive state. Example: `chat.svelte.ts`
-- `PascalCase.svelte` — Svelte components. Example: `ChatView.svelte`
-- `snake_case.test.ts` — Test files (in `src/test/`). Example: `cell.svelte.base.test.ts`
+Files are named as the [fuz-stack skill](https://docs.fuz.dev/skills/fuz-stack)
+says. The suffixes:
+
+- `*.svelte.ts` — Svelte 5 reactive state. Example: `chat.svelte.ts`
 - `*_types.ts` — Type definitions. Example: `cell_types.ts`
 - `*_helpers.ts` — Utility functions. Example: `diskfile_helpers.ts`
 
 ### Component Naming
 
-Components use `PascalCase` with domain prefixes:
+Components take a domain prefix:
 
 - `Chat` — Chat UI. Examples: `ChatView`, `ChatListitem`
 - `Diskfile` — File editor. Examples: `DiskfileEditorView`, `DiskfileExplorer`
@@ -890,6 +892,11 @@ a branch of `Sidebar`), and a route outside the workbench
 
 ## Common Patterns
 
+Components and runes follow the [fuz-stack skill](https://docs.fuz.dev/skills/fuz-stack).
+A Cell's fields are ./architecture.md § Creating a Cell, and what keeps its
+deriveds from freezing is § Cells outlive components there. A Cell class has
+no `$effect`: effects belong in components.
+
 ### State Access
 
 ```svelte
@@ -935,29 +942,6 @@ const result = await app.api.completion_create({
 app.intents.palette_toggle();
 ```
 
-### Component Pattern (Svelte 5)
-
-```svelte
-<script lang="ts">
-	import type { Snippet } from 'svelte';
-
-	const {
-		title,
-		children
-	}: {
-		title: string;
-		children?: Snippet;
-	} = $props();
-</script>
-
-<div class="my-component">
-	<h2>{title}</h2>
-	{#if children}
-		{@render children()}
-	{/if}
-</div>
-```
-
 ### Context Menus
 
 ```svelte
@@ -977,6 +961,8 @@ app.intents.palette_toggle();
 ## Testing
 
 Tests live in `src/test/` (not co-located). Split large suites by aspect with dot-separated names.
+File names, structure, and assertions follow the
+[fuz-stack skill](https://docs.fuz.dev/skills/fuz-stack)'s testing patterns.
 
 `src/test/sveltekit_env_setup.ts`, a vitest setup file, stubs the page global
 that `$app/env/public` reads.
@@ -996,7 +982,7 @@ silence `console.error` with a spy.
 ```bash
 gro test                                    # all tests
 gro test -- --watch                         # watch mode
-gro test -- src/test/cell.svelte.base.test.ts  # specific file
+gro test cell.svelte.base                   # files whose path contains the pattern
 ```
 
 The cross-backend suites (`npm run test:cross`, see ../crates/CLAUDE.md) run
@@ -1029,45 +1015,12 @@ pglet and then on PostgreSQL, with both tools set up. Its model is
 whisper.cpp's own `models/for-tests-ggml-tiny.en.bin`, which has no weights
 and is enough for these tests.
 
-### Test Pattern
-
-Uses Vitest with `test` and `assert` (which narrows types):
-
-```typescript
-import { test, assert } from 'vitest';
-
-import { providers_default, models_default } from '#lib/config_defaults.ts';
-
-test('all model provider_names exist in providers_default', () => {
-	const model_provider_names = new Set(models_default.map((model) => model.provider_name));
-	const provider_names = new Set(providers_default.map((provider) => provider.name));
-
-	for (const provider_name of model_provider_names) {
-		assert.ok(
-			provider_names.has(provider_name),
-			`Provider "${provider_name}" does not exist in providers_default`
-		);
-	}
-});
-```
-
-### Test File Naming
-
-- `module.test.ts` — `action_event.test.ts`; the name matches the module,
-  `.svelte.` included (`reactive_helpers.svelte.test.ts`)
-- `module.aspect.test.ts` — `cell.svelte.base.test.ts`,
-  `cell.svelte.decoders.test.ts`,
-  `indexed_collection.svelte.queries.test.ts`
-
 ## Code Style
 
 ### Naming
 
-- Variables/functions — `snake_case`. Example: `send_message`, `user_input`
-- Classes — `PascalCase`. Example: `ChatView`, `ActionDispatcher`
-- Types/interfaces — `PascalCase`. Example: `ChatOptions`, `ActionSpec`
-- Schemas — `PascalCase`. Example: `ChatJson`, `CompletionRequest`
-- Private fields — `#field`. Example: `#internal_state`
+Names follow the [fuz-stack skill](https://docs.fuz.dev/skills/fuz-stack).
+Private fields are `#field`. Example: `#internal_state`
 
 ### Code Markers
 
@@ -1096,28 +1049,6 @@ import { helper_function } from './helpers.ts';
 Imports use the real source extension (`.ts` / `.svelte.ts` / `.svelte`) —
 library code (`src/lib`) imports relative, while `src/routes` and `src/test`
 use the `#lib/*` / `#routes/*` subpath imports from `package.json`.
-
-### Svelte 5 Runes in State Classes
-
-```typescript
-// Schema fields — $state.raw()! by default, initialized by Cell.init()
-name: string = $state.raw()!;
-
-// $state()! only for arrays/objects mutated in place (push, splice, etc.)
-thread_ids: Array<Uuid> = $state()!;
-
-// Derived values
-readonly doubled = $derived(this.count * 2);
-readonly complex = $derived.by(() => expensiveCalculation(this.count));
-```
-
-No `$effect` in Cell classes — effects belong in Svelte components only.
-
-A Cell's `$derived` fields are owned by the effect running when it's
-constructed, so a Cell that outlives a component is never constructed in its
-init, `onMount`, or an `$effect` directly: wrap the construction in `create_detached`
-(`reactive_helpers.svelte.ts`) — or its deriveds can freeze when the component
-unmounts. Event handlers and async code are safe.
 
 ### Error Handling
 

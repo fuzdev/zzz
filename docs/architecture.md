@@ -18,7 +18,8 @@ subsystems have docs of their own:
   the CLI, environment variables, extension points
 - ./reference.md — every action spec and cell class, generated
 
-Each doc ends with its own limits; § Known Limitations here indexes them.
+Most of these docs list their own limits; § Known Limitations here indexes
+them.
 
 ## Action System
 
@@ -79,9 +80,8 @@ export const completion_create_action_spec = {
 - `kind` (`ActionKind`) — `'request_response'` | `'remote_notification'` | `'local_call'`
 - `initiator` (`ActionInitiator`) — `'frontend'` | `'backend'` | `'both'`
 - `auth` (`RouteAuth | null`) —
-  `{account, actor, roles?, credential_types?, required_scope?}`; required
-  on `request_response` specs, `null` on `remote_notification` /
-  `local_call`
+  `{account, actor, roles?, credential_types?}`; required on
+  `request_response` specs, `null` on `remote_notification` / `local_call`
 - `side_effects` (`boolean`) — Whether action mutates state (also keeps it
   off the side-effect-free `GET /api/rpc` path)
 - `input` (`AnySchema`) — schema for request params (zzz's are fuz_schema)
@@ -187,31 +187,8 @@ MCP-compatible subset, no batching:
 
 ### Actions
 
-Defined in `src/lib/action_specs.ts`. A representative subset below —
-several families are omitted here; see [reference.md](./reference.md)
-(generated from the specs) for the full list:
-
-- `ping` — Health check. Kind: `request_response`. Initiator: `both`
-- `session_load` — Load the session snapshot, at boot and after each
-  reconnect. Kind: `request_response`. Initiator: `frontend`
-- `filer_change` — File system change notification. Kind:
-  `remote_notification`. Initiator: `backend`
-- `diskfile_read` — Read a file's contents as text, with their hash, its
-  size, and timestamps. Kind: `request_response`. Initiator: `frontend`
-- `diskfile_update` — Write file content, only if the file, read again just
-  before, still holds what the edit was based on (`expected_hash`). Kind:
-  `request_response`. Initiator: `frontend`
-- `diskfile_delete` — Delete a file. Kind: `request_response`. Initiator: `frontend`
-- `diskfile_rename` — Rename a file within its directory, carrying its
-  transcript sidecars; a taken name, or a job on the file, is `conflict`.
-  Kind: `request_response`. Initiator: `frontend`
-- `directory_create` — Create a new directory (and missing parents); a taken
-  name is `conflict`. Kind: `request_response`. Initiator: `frontend`
-- `completion_create` — Start AI completion. Kind: `request_response`. Initiator: `frontend`
-- `completion_progress` — Stream completion chunks. Kind:
-  `remote_notification`. Initiator: `backend`
-- `provider_load_status` — Check provider availability. Kind:
-  `request_response`. Initiator: `frontend`
+Every action zzz defines is in ./reference.md, generated from the specs in
+`src/lib/action_specs.ts`.
 
 ### Actions Log
 
@@ -492,7 +469,7 @@ runs inside an effect too). Such state is created with `create_detached`
 (`reactive_helpers.svelte.ts`): editing states
 (`Diskfiles.get_editor_state`), the `Action` cells `app.api` calls create, the
 `App` itself (built per account, `AccountScopedApp`), and the route-cached
-`Browser`.
+`Browser`. Event handlers and async code are safe places to construct it.
 
 ## Content Model
 
@@ -874,6 +851,9 @@ frontend:
   session had ended, the reconnects fail and trigger another recheck. A socket
   revoked again within 30 seconds of such a reconnect waits before the next,
   longer each time up to the reconnect delay cap.
+- **The session limit** — an account keeps at most 5 sessions
+  (`fuz_auth::DEFAULT_MAX_SESSIONS`); a login past it ends the oldest and
+  closes that session's sockets.
 - **The socket limit** — an account holds at most 50 sockets
   (`fuz_realtime::DEFAULT_MAX_CONNECTIONS_PER_ACCOUNT`); one more closes
   its oldest with 4004. A socket closed with 4004 stays closed until the
@@ -956,28 +936,7 @@ page is there. So the allowlist names only origins that are zzz's own:
   on `[::1]` at that port: a process bound there is what the browser reaches
   first as `http://localhost:<port>`, an allowed origin, and it is sent the
   session cookie.
-- **Development** — Vite serves the UI at `http://localhost:5460`, the one
-  origin `.env.development.example` allows. `vite.config.ts` pins the port
-  with `strictPort`, so Vite fails to start rather than move to a port `zzzd`
-  refuses, and the port is zzz's own, not Vite's default — a default port is
-  the one another project's dev server holds whenever zzz's doesn't, and a
-  `zzzd` that allowed it would take that project's page for its UI. This makes
-  the origin zzz's in practice, not by construction: any local process can
-  bind `5460` while zzz's dev server is down. Only `localhost` is listed —
-  Vite binds what that name resolves to, often `[::1]` alone, so
-  `http://127.0.0.1:5460` may be another process's page. `vite preview` is
-  pinned to `5461`, which is allowed only when listed.
-  `src/test/cross_backend/dev_origins.cross.test.ts` runs a backend on the
-  template's list.
-- **Another origin** goes in `FUZ_ALLOWED_ORIGINS` (it replaces the list). A
-  port wildcard (`http://localhost:*`) lets every page served on any local
-  port act with the session, and a host wildcard (`https://*.example.com`)
-  every page on a matching host, which the `Host` gate then answers to as
-  well; `zzzd` refuses to boot on either unless `FUZ_ALLOW_ORIGIN_WILDCARDS=true`
-  is set, which boots it with a warning for each, and refuses to boot on a
-  malformed entry. A plain `http` origin that isn't loopback passes
-  the gates but can't hold a session: the cookie is `Secure`, which a browser
-  accepts only over `https` or on loopback.
+- **Development, and any other origin** — ./development.md § Browser access.
 
 ## Capabilities
 
@@ -1029,9 +988,8 @@ A line per limit, each with the doc that has the detail.
   layout resume from the saved workspace, the last save winning across
   windows (./workbench.md § Known limitations)
 - **WebSocket auth** — at the upgrade only, with event-driven closes and
-  no per-message revalidation; no batch JSON-RPC; `ActionPeer` itself has
-  no auth awareness (./backend.md § Known Issues; the frontend's side is
-  § Sockets and session rechecks)
+  no per-message revalidation; no batch JSON-RPC (./backend.md § Known
+  Issues; the frontend's side is § Sockets and session rechecks)
 - **Bearer auth soft-fails** — a bad token is no early error; the
   per-action check answers `unauthenticated` (./backend.md § Auth, item 4)
 - **16 MiB messages, a 32 MiB outbound queue per socket** — an oversized

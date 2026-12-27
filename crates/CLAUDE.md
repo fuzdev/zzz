@@ -181,7 +181,8 @@ first, `cargo clippy`):
 - `/api/account/login` (POST) — Username/password login → session cookie
 - `/api/account/logout` (POST) — Invalidate session, close its WS connections
 - `/api/account/password` (POST) — Change password, revoke all sessions/tokens
-- `/api/ws` (GET) — JSON-RPC 2.0 (WebSocket, cookie/bearer/daemon)
+- `/api/ws` (GET) — JSON-RPC 2.0 (WebSocket, cookie/bearer; a daemon token
+  only on `testing_zzzd`)
 - `/api/admin/audit/stream` (GET) — Admin-gated audit-log SSE stream (`text/event-stream`)
 - `/api/files/bytes?path=` (GET, HEAD) — a file's bytes, with single-range
   `Range` support; served as an allowlisted media type or as a download (see
@@ -292,11 +293,12 @@ crates/zzz_server/src/
 - § Crates — each crate in full: `run_app`'s options, the test binary's
   actions, xtask's commands, the CLI's modules
 - § Boot and configuration — the command line, each env check, exit codes
-- § Auth — the pipeline, per-action auth, the browser gates, revocation
-- § App state and dispatch — `App`, what the spine owns, audit emission,
-  the auth cleanup
+- § Auth — the pipeline, per-action auth, the browser gates, revocation,
+  signup
+- § App state and dispatch — `App`, what the spine owns, audit emission and
+  the audit stream, the auth cleanup
 - § Known Issues — the wire's limits (message cap, outbound queue, receive
-  timeout), signup, rate limiting, the audit stream, the filer's internals
+  timeout), rate limiting, the filer's internals
 - § Design Decisions — DB, Credentials, Large responses, Strict inputs,
   Filesystem errors, Atomic writes, Text reads, File byte routes, Local
   tools, `ffmpeg` never gets a path, `media_finalize`, Jobs,

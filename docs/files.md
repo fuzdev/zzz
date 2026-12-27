@@ -17,7 +17,7 @@ The app directory stores zzz's own files. Configured via `PUBLIC_ZZZ_DIR`
 is the daemon home `~/.zzz/` (./development.md § The `zzz` CLI lists the
 home's own files).
 
-- `state/` — Persistent data (reserved — nothing writes it; domain state is in memory)
+- `state/` — Persistent data (reserved — nothing writes it)
 - `cache/` — Regenerable data, safe to delete: scratch for tool runs —
   unnamed temp files (unlinked as soon as they're created) and, during a
   transcription, a `.zzz-tmp-<uuid>/` directory removed when it ends
@@ -133,9 +133,9 @@ can't be created under a read-only ancestor reports `permission_denied`
 rather than `directory_not_writable`.
 
 - **Where** — the explorer's header buttons create in the active project
-  (`Project.new_files_dir`: the directory this client's last open of it
-  focused, while still focused, else its root) and are disabled while no
-  project is open; the file tree's folder menu creates in that folder
+  (`Project.new_files_dir`: the directory focused by this client's last
+  open of it that focused one, while still focused, else its root) and are
+  disabled while no project is open; the file tree's folder menu creates in that folder
   (§ Creating in the tree).
 - **Where the index doesn't look** — a new file or folder in a registry
   project where the index doesn't look — an unfocused repo, a directory no
@@ -637,9 +637,11 @@ left:
   refused save's does — a conflict under a draft. A rename made outside
   zzz arrives as a delete plus an add, so an open tab stays on the old
   path, marked deleted, and the new path isn't opened (zzz's own rename
-  moves the tab, § Renaming files).
+  moves the tab, § Renaming files). A file already flagged deleted stays
+  flagged so, not `uncovered`, when its repo is unfocused or its project
+  closes.
 - **Unfocused** — its repo was unfocused: it isn't deleted, and is kept as
-  it is, unflagged (./projects.md § Projects); a refused save whose
+  it is, unflagged (./projects.md § Projects → Focus); a refused save whose
   re-read finds it gone flags it deleted.
 - **Uncovered** — it left the index otherwise (its project closed, its
   repo dropped from the registry): it isn't deleted either, and may still
@@ -733,17 +735,8 @@ open by default and its state is the workspace's
 in it (a failed save, say) shows beside the view instead
 (`DiskfileSaveErrorNotice`). One icon toggle at the end of the group's
 tab strip (`DiskfileTabActions`) writes it, and the drawer
-follows. Toggling resizes the panes beside it once, at the start — its
-wrapper takes the drawer's width in the flow, or gives it up, at once — and
-only its content animates, sliding in from beyond the view's edge or back
-out over the widened panes, at the drawer's width so nothing re-wraps,
-clipped to the drawer's box. Opening mounts the content off the edge first
-and styles it there before the drawer opens, so its move transitions; a
-first render or a remount starts in place, unanimated. Closing, the content
-is inert, and gone once its slide ends (at once with reduced motion). Each
-view's root is a stacking context (`isolation:isolate`), so the drawer's
-`z-index` over the panes, and the markdown source editor's own, stay inside
-the view.
+follows. Toggling resizes the panes beside it once, and only its content
+slides.
 
 ### Compare
 
@@ -801,12 +794,8 @@ before it. With no caret — the preview alone, or before the editor has
 one — it's the topmost heading whose top is in the pane: going down,
 the next takes over as soon as the current one starts to leave the top;
 going up, the previous only once its heading is back in view; with no
-heading in view, the current holds while its section shows. The view
-re-reads the pane on scroll sync's frame (`onframe`) after a scroll, a
-resize, a re-render, a mode switch, or the drawer opening, measuring by
-binary search a few of the preview's cached leaf blocks or the editor's
-characters, each on its line on the backdrop, and nothing while the drawer
-is closed or closing, whose lights clear as it closes.
+heading in view, the current holds while its section shows. Nothing is lit
+while the drawer is closed.
 
 **The source map.** The preview renders with mdz's source offsets
 (`source_offsets`: each
@@ -981,7 +970,8 @@ folder below it or collapses them, and copies its path, relative path, and name
 past `EXPAND_ALL_BELOW_CONFIRM_FILE_COUNT` files below (counted from the index's
 links, not walked) asks first: every file then shows, and each file added
 or removed rederives them all — an unfocused repo isn't focused by it. A
-compact row acts on its innermost folder. A registry's focused repo's menu
+compact row acts on its innermost folder, except that expanding and collapsing
+take the whole chain. A registry's focused repo's menu
 also unfocuses it; an unfocused repo's lazy row has a "repo" menu instead —
 focus it, open a terminal there, copy its path, relative path, and name.
 Rename, move, and deleting a folder wait on backend actions.

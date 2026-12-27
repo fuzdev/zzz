@@ -198,22 +198,11 @@ variables are ./development.md § Environment Variables.
   an error, never a panic (the program name is decoded lossily — argh only
   shows it in help). Usage and config errors — argh parse errors included —
   exit 2; `--help` exits 0. See ./development.md § The `zzz` CLI for the
-  launch rules. Tests: unit tests per module, `tests/cli_daemon.rs`
-  (infra-free: status + stale/reused-pid/older-zzz records (a start refuses to
-  overwrite one), launch validation (ports at every source, `config.json`,
-  env-override notes, never a `zzzd` from
-  the current directory), early child exit, `init` file modes, the opener (a
-  stand-in script recording its arguments: the URL as the single final
-  argument for a project path a shell would mangle, array arguments passed
-  through, config over env, blank values unset, the browser stub as the
-  fallback; a missing or non-executable program,
-  a bare name from either source, and a malformed `opener` exit 2 with nothing
-  launched), full foreground + detached lifecycles and signals during startup
-  against a `sh` + `python3` stand-in daemon — a visible SKIPPED line without
-  `python3` — with a drop guard that kills stand-ins on failure), and
-  `tests/cli_e2e.rs` (full `daemon start` ↔ live `testing_zzzd` lifecycle,
-  gated behind `ZZZ_TEST_E2E=1` + Postgres, self-skips otherwise). Build it
-  with `cargo build -p zzz`.
+  launch rules. `tests/cli_daemon.rs` needs no database or real `zzzd`;
+  without `python3` its lifecycle tests print a SKIPPED line and pass.
+  `tests/cli_e2e.rs` (the full `daemon start` ↔ live `testing_zzzd`
+  lifecycle) runs only with `ZZZ_TEST_E2E=1` and Postgres, and self-skips
+  otherwise. Build it with `cargo build -p zzz`.
 
 ## Boot and configuration
 
@@ -285,8 +274,9 @@ What each variable is for and the values it takes are
   resolved, isn't a directory, or is `/` leaves only this list admitting
   roots, with a boot warning.
 - **`FUZ_TRUSTED_PROXIES`** — parsed eagerly at startup, so an invalid
-  entry (a malformed IP, a non-aligned CIDR, an out-of-range prefix) fails
-  the boot. With it set, the spine's trusted-proxy middleware walks
+  entry (a malformed IP, a non-aligned CIDR, an out-of-range prefix, a `/0`
+  of either family, a range written as IPv4-mapped IPv6) fails the boot.
+  With it set, the spine's trusted-proxy middleware walks
   `X-Forwarded-For` right-to-left and resolves the real client IP for rate
   limiting and `audit_log.ip`; unset, `client_ip` is the TCP peer's on
   every request. Mirrors fuz_app's `http/proxy.ts`.
@@ -362,7 +352,7 @@ orientation; the spine crates are authoritative:
 
 7. **Per-action auth** — these levels are the enforcement shorthand for the
    `auth` record on each TS spec (fuz_app's `RouteAuth`: `{account, actor,
-   roles?, credential_types?, required_scope?}`; see `src/lib/action_specs.ts`
+   roles?, credential_types?}`; see `src/lib/action_specs.ts`
    and the generated `docs/reference.md`):
    - `public` — `{account: 'none', actor: 'none'}`; no auth required (`ping`)
    - `account-grain` — `{account: 'required', actor: 'none'}`; valid session
@@ -434,6 +424,8 @@ orientation; the spine crates are authoritative:
    the `Origin` gate (a disallowed `Origin` → 403 `forbidden_origin` on
    every path; no group is carved out — the spine handlers and the byte
    routes check it again through the `fuz_auth::AuthGate`),
+   the cookie clear (a request under `/api` that passed the origin check with
+   an invalid session cookie is answered with the cookie cleared),
    the simple-request gate (a `POST` with no `Content-Type` or a form
    / text one → 415 `unsupported_content_type` — a request a browser sends
    cross-origin with no preflight, carrying the cookie from any other
@@ -468,8 +460,8 @@ orientation; the spine crates are authoritative:
     close only after their transaction commits
     (`fuz_auth::queue_connection_close`), so a client's recheck on a 4001
     never finds the revoked session still in the table; the REST ones close
-    inline on their autocommit client. The listener chain is § App state
-    and dispatch → Audit emission.
+    inline, right after their transaction commits. The listener chain is
+    § App state and dispatch → Audit emission.
 
 11. **Account status** — `GET /api/account/status` returns account info +
     role grants (200) when authenticated, or 401 with optional
@@ -488,6 +480,12 @@ orientation; the spine crates are authoritative:
     (all scoped to the authenticated account), plus the admin role-gated
     `admin_session_revoke_all` / `admin_token_revoke_all` which target a
     caller-supplied `account_id`.
+
+13. **Signup** — `POST /api/account/signup` is mounted with the spine's auth
+    routes (`auth_rest_routes`). Invite-gated by default
+    (`app_settings.open_signup=false`); admins flip the setting via
+    `app_settings_update` to enable open signup. `app_settings` is loaded
+    from the DB per signup request (no cache).
 
 ## App state and dispatch
 
@@ -563,6 +561,17 @@ path. Listeners hang off its event chain, the spine's registered by
 - `fuz_realtime::register_audit_sse_listener` — the SSE half: fans every
   audit row to the open `GET /api/admin/audit/stream` subscriptions as one
   `data:` frame. It only broadcasts; closing a stream is the guard's.
+  The route is the shared `fuz_realtime::audit_stream_router`, its wire shape
+  fuz_app's `audit_log_sse`, verified by fuz_app's SSE suite (run by
+  `spine_suites.cross.test.ts`). It is session-only
+  (`AuditStreamRouteState::credential_gate`), so a bearer never opens a
+  stream here in the first place. A session holds at most
+  `AUDIT_LOG_SSE_MAX_PER_SCOPE` (10) streams — one more ends its oldest — and
+  a stream registers pending once its gates pass, with the credential, acting
+  actor, and role re-read before it is admitted
+  (`fuz_auth::recheck_admission` — a credential or actor revoked meanwhile
+  gets a 401, a role a 403, or a stream that ends right after its connect
+  comment, never a live one).
 - `handlers::terminal::register_account_removal_listener` — zzz's own:
   a deleted or purged account's terminals are closed and its unfinished
   jobs cancelled.
@@ -645,7 +654,7 @@ commands):
   frontend's recheck-and-reconnect relies on);
   an RPC `account_session_revoke_all` already committed when the socket
   closes.
-- **`project.cross.test.ts`** — project open / list / close on plain
+- **`project.cross.test.ts`** — project open / find / close on plain
   directories and git checkouts under the temp root, idempotency, scope on
   close (closing a project on `zzz_dir`, on a scoped dir via a
   non-canonical spelling, or nested in a scoped dir keeps write access;
@@ -792,9 +801,9 @@ commands):
   RPC, REST, and the WebSocket upgrade.
 - **`media.cross.test.ts`** — the media actions and jobs against the
   daemon's real tools; each test that needs one skips, visibly, without it
-  (`ffmpeg` on `PATH`; for transcription also whisper.cpp and
-  `ZZZ_WHISPER_CPP_MODEL` in the environment the tests run in, which the
-  daemon inherits). `media_finalize`: a
+  (`ffmpeg` on `PATH`; for transcription also whisper.cpp and a model,
+  `ZZZ_WHISPER_CPP_MODEL`, each read from the runner's environment, else the
+  checkout's `.env.development`). `media_finalize`: a
   streamed `.webm` with no duration gets one, replaced in place with its
   mode kept and an output matching the spec; text, a concat script, and a
   playlist dressed as `.webm` are refused (`media_invalid`, with the tool's
@@ -953,31 +962,11 @@ into zzz's cross-backend projects.
   interval the frontend allows (`HEARTBEAT_INTERVAL_BOUNDS.max` in
   `src/lib/socket_helpers.ts`); the spine's 60 s default would drop a
   client whose interval was raised past 30 s.
-- **Signup** — `/api/account/signup` is mounted with the spine's auth
-  routes (`auth_rest_routes`). Invite-gated by default
-  (`app_settings.open_signup=false`); admins flip the setting via
-  `app_settings_update` to enable open signup. `app_settings` is loaded
-  from the DB per signup request (no cache).
-- **Audit stream** — the admin audit-log SSE broadcast is live at
-  `GET /api/admin/audit/stream` — the shared
-  `fuz_realtime::audit_stream_router`, wired to the spine `AuditEmitter`
-  via `fuz_realtime::register_audit_sse_listener`. Wire shape matches
-  fuz_app's `audit_log_sse`; fuz_app's SSE suite (run by
-  `spine_suites.cross.test.ts`) verifies it. Close-on-revoke is the
-  revocation guard's, through the `RealtimeCloser` fan-out, so every
-  revoking event reaches these streams too (§ Auth, item 10). The route
-  itself is session-only (`AuditStreamRouteState::credential_gate`), so a
-  bearer never opens a stream here in the first place. A session holds at
-  most `AUDIT_LOG_SSE_MAX_PER_SCOPE` (10) streams — one more ends its
-  oldest — and a stream registers pending once its gates pass, with the
-  credential, acting actor, and role re-read before it is admitted
-  (`fuz_auth::recheck_admission` — a credential or actor revoked meanwhile
-  gets a 401, a role a 403, or a stream that ends right after its connect
-  comment, never a live one).
 - **Login rate limiting** — login/password rate limiting is **always on** (matching `fuz_forge_server`
   and the other spine servers, and the fuz defaults): per-IP (5 attempts / 15
   min) + per-account (10 / 30 min) sliding windows fire on `/login` and
-  `/password`; 429 carries `{error: 'rate_limit_exceeded', retry_after}` plus
+  `/password`, and `/login` also takes 30 successful logins per account per
+  15 min; 429 carries `{error: 'rate_limit_exceeded', retry_after}` plus
   a `Retry-After` header. Per-IP key is the client IP resolved by
   `fuz_http::compose_stack` — set `FUZ_TRUSTED_PROXIES` when running
   behind a reverse proxy so the bucket keys on the originating client rather
@@ -992,8 +981,7 @@ into zzz's cross-backend projects.
   After that, closes are event-driven: every revocation closes the matching
   connections (`close_connections` on a `ConnectionCloseTarget`), and each
   socket closes at its own credential's deadline (§ Auth, item 10). A
-  message on an open socket never re-checks its session, and the frontend's
-  `ActionPeer` has no auth awareness of its own.
+  message on an open socket never re-checks its session.
 - **error.data omits validation details** — for -32602 (invalid params)
   errors, `error.data` omits the schema issues for security (no schema leak to
   unauthenticated callers).
@@ -1189,16 +1177,15 @@ into zzz's cross-backend projects.
   `diskfile_read` that finds the same text; a write the stamp can't see
   goes unnoticed until it next moves (./projects.md § Known limitations).
   `FilerManager::start_filer` gates starts per path, so concurrent opens of
-  one directory share a single initial scan. On macOS `FSEvents` each watch
-  call restarts notify's stream, so per-directory watching is slow there on
-  large trees.
+  one directory share a single initial scan.
 
 ## Design Decisions
 
 - **DB**: `tokio-postgres` + `deadpool-postgres` pool in `App`. Required at
   startup — server fails fast if `DATABASE_URL` is missing or unreachable.
-  Migrations run on every startup (CREATE TABLE IF NOT EXISTS): the spine's
-  auth namespace, then zzz's own (`zzz`, `migrations.rs`) — today one
+  Migrations run at every startup, applying only what the database's
+  `schema_version` table doesn't record: the spine's auth namespace, then
+  zzz's own (`zzz`, `migrations.rs`) — today one
   table, `zzz_workspace`, an account's saved workspace per project root
   (`NULL` for the window with no project), its snapshot an opaque JSON
   object with the frontend's `version` beside it, cascading with the
@@ -1275,7 +1262,8 @@ into zzz's cross-backend projects.
   existing path, a save whose file was replaced mid-save, or a save whose
   file no longer holds the bytes its `expected_hash` names → `conflict`
   (-32004; `already_exists`, `replaced_during_save`, `disk_changed`, and the
-  byte routes' `offset_mismatch`); any other I/O failure → `internal_error`
+  byte routes' `offset_mismatch`; `diskfile_rename`'s are ./files.md
+  § Renaming files); any other I/O failure → `internal_error`
   (-32603, no reason). Messages keep the `failed to … : …` prefix.
   `project_open` carries the resolver's `ProjectError::reason`
   (`handlers::project::open_error`): missing → `not_found` /
@@ -1420,7 +1408,7 @@ into zzz's cross-backend projects.
   so a write racing the read leaves them older than the contents, never
   newer, and `size` is the contents' length when they're loaded, so the two
   agree. Any regular file in scope is readable, indexed or not, except one in a
-  `.zzz` home, which `ScopedFs` refuses (Filesystem errors above).
+  protected directory, which `ScopedFs` refuses (Filesystem errors above).
 - **File byte routes**: `file_bytes.rs` mounts `GET` / `HEAD` / `POST` /
   `PATCH` on `/api/files/bytes` (`file_bytes::FILE_BYTES_PATH`), taking the
   file as an absolute `?path=`. They exist because the file actions carry
@@ -1706,8 +1694,8 @@ into zzz's cross-backend projects.
   projects snapshot, `ScopedFs` roots); no poisoning. The async managers (filer index,
   PTY terminals, providers) use `tokio::sync::RwLock` — scope sync guards
   before await points.
-- **PTY terminals**: `fuz_pty` as a native crate dependency (no FFI
-  indirection). `PtyManager` in `App` runs one task per terminal that
+- **PTY terminals**: `fuz_pty` as a native crate dependency. `PtyManager`
+  in `App` runs one task per terminal that
   exclusively owns the PTY master (`tokio::io::unix::AsyncFd` over a
   `PtyHandle` newtype — `AsRawFd` is a safe impl, so no `unsafe` here) and the
   child pid. Each entry also keeps its `cwd`, the client's `display`

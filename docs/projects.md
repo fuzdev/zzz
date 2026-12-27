@@ -10,161 +10,163 @@ is ./workbench.md. The limits of projects and the filer close this doc
 ## Projects
 
 Directory scoping on top of the app directory and the scoped dirs
-(./files.md § ScopedFs):
+(./files.md § ScopedFs). A **project** is the root a path opens, which the
+server serves and indexes in part.
 
-- **Project** — the root a path opens, which the server
-  serves and indexes in part. `project_open` takes a file or directory and
-  resolves its project on a blocking thread (`crates/zzz_server/src/project.rs`,
-  `resolve_project` — a file opens its parent):
-  1. **A registry** — a `repos.toml` found walking up by `fuz_repos`'s
-     discovery, rooted where a link above a checkout names it (so
-     `~/dev/repos.toml`, a link to a copy in one of its repos, roots at `~/dev`),
-     else at its own directory. The walk stops below `$HOME` (or within
-     the allowlisted root holding the path), and a candidate must be
-     trusted — the file and every directory from it up to `$HOME` (or the
-     allowlisted root), that one included, owned by the daemon's user or root, never `o+w`, and `g+w`
-     only by the user's private group (Debian sshd's rule,
-     `file_trust.rs`; the owner is read once at boot) — and, when a
-     symlink, confined to the root it would make. Any candidate that fails
-     refuses the open with its reason (`registry_untrusted`,
-     `registry_not_confined`, `registry_changed`, `registry_unreadable`,
-     `registry_invalid`) rather than being skipped, since a skip would widen
-     the root to a registry further up — unless it's kept inside a
-     checkout (below). Each entry is canonicalized and confined to the
-     root: one that escapes it, is protected, can't be resolved, isn't a
-     directory, or is in a git dir (an entry named `.git`) is refused alone
-     (`entry_not_confined`, `entry_in_git_dir`, …), and one not yet cloned
-     is `missing`. The registry roots the project when the path is in one
-     of its present entries, or is its root or outside it (a linked
-     worktree) — unless no entry is present and the root is a checkout; a
-     path under its root in no present entry falls back, as do the root of
-     a checkout with no entry present and a linked worktree of it, so a
-     root has one kind whichever path opens it. A path under a `.git`
-     component opens as the directory holding the outermost one.
-  2. **A git checkout** — the nearest directory at or above the path, inside
-     the same bound, holding a `.git` that is itself a directory or a
-     regular file (a linked worktree's), by `lstat`; anything else named
-     `.git` is ignored — a symlink too, whatever it points at, so a
-     directory whose `.git` is a symlink is no checkout. Rule 1's
-     discovery reads a checkout the same way, runs no git in a directory
-     whose own `.git` is a symlink, and stops git's own search (which
-     passes over a `.git` it can't use and walks on up) below the nearest
-     symlinked `.git` above where it runs, so no git call goes through a
-     symlinked `.git` to a git dir elsewhere — never followed, as
-     `ScopedFs` refuses symlinks. A registry in a directory whose own
-     `.git` is a symlink opens as a registry rooted there, where the
-     `repos` CLI refuses that root (`root_git_symlink`): zzz never clones,
-     so the sync that refusal guards against can't happen.
-  3. **The directory itself.**
+### Resolving a path
 
-  **Fallbacks** — a registry found by rule 1 that doesn't root the project
-  hands it to rules 2 and 3 and is reported as the project's `fallback`
-  (`{kind, registry_path, reason?}`, on the reply, `project_changed`, and
-  `project_find`):
+`project_open` takes a file or directory and resolves its project on a
+blocking thread (`crates/zzz_server/src/project.rs`, `resolve_project` — a
+file opens its parent):
 
-  - `unregistered` — the path is under the registry's root in none of its
-    present entries (`~/dev/scratch`, a checkout `~/dev/repos.toml`
-    doesn't list), or is the root of a checkout holding the registry with
-    no entry present (a repo's own `repos.toml`, nothing cloned), or is a
-    linked worktree of that checkout outside the root, which opens as its
-    own checkout (the one rule 2 alone would find). Otherwise its checkout
-    is looked for at or below the root, never above it, and strictly below
-    it when any entry is present: a root
-    holding clones is a workspace that a checkout there would index whole.
-  - `registry_refused` — a registry kept inside a checkout (the nearest
-    one, with no link above its checkout naming the same file) that is
-    untrusted, unconfined, protected, unreadable, or invalid, carrying that
-    `reason`, falls back to a checkout holding the path at or below the
-    registry's own directory — what the open would root at without the
-    file. A registry outside any checkout, one a link above names (that
-    link would have rooted the open), one whose checkout is above its
-    directory (falling back would widen), and one replaced mid-open still
-    refuse. A root inside a checkout of one of its own entries falls
-    back the same way, at or below its own directory — or, from a linked
-    worktree outside it, that worktree's own checkout, the one rule 2 alone
-    would find (`registry_root_in_entry`).
+1. **A registry** — a `repos.toml` found walking up by `fuz_repos`'s
+   discovery, rooted where a link above a checkout names it (so
+   `~/dev/repos.toml`, a link to a copy in one of its repos, roots at `~/dev`),
+   else at its own directory. The walk stops below `$HOME` (or within
+   the allowlisted root holding the path), and a candidate must be
+   trusted — the file and every directory from it up to `$HOME` (or the
+   allowlisted root), that one included, owned by the daemon's user or root, never `o+w`, and `g+w`
+   only by the user's private group (Debian sshd's rule,
+   `file_trust.rs`; the owner is read once at boot) — and, when a
+   symlink, confined to the root it would make. Any candidate that fails
+   refuses the open with its reason (`registry_untrusted`,
+   `registry_not_confined`, `registry_changed`, `registry_unreadable`,
+   `registry_invalid`) rather than being skipped, since a skip would widen
+   the root to a registry further up — unless it's kept inside a
+   checkout (below). Each entry is canonicalized and confined to the
+   root: one that escapes it, is protected, can't be resolved, isn't a
+   directory, or is in a git dir (an entry named `.git`) is refused alone
+   (`entry_not_confined`, `entry_in_git_dir`, …), and one not yet cloned
+   is `missing`. The registry roots the project when the path is in one
+   of its present entries, or is its root or outside it (a linked
+   worktree) — unless no entry is present and the root is a checkout; a
+   path under its root in no present entry falls back, as do the root of
+   a checkout with no entry present and a linked worktree of it, so a
+   root has one kind whichever path opens it. A path under a `.git`
+   component opens as the directory holding the outermost one.
+2. **A git checkout** — the nearest directory at or above the path, inside
+   the same bound, holding a `.git` that is itself a directory or a
+   regular file (a linked worktree's), by `lstat`; anything else named
+   `.git` is ignored — a symlink too, whatever it points at, so a
+   directory whose `.git` is a symlink is no checkout. Rule 1's
+   discovery reads a checkout the same way, runs no git in a directory
+   whose own `.git` is a symlink, and stops git's own search (which
+   passes over a `.git` it can't use and walks on up) below the nearest
+   symlinked `.git` above where it runs, so no git call goes through a
+   symlinked `.git` to a git dir elsewhere — never followed, as
+   `ScopedFs` refuses symlinks. A registry in a directory whose own
+   `.git` is a symlink opens as a registry rooted there, where the
+   `repos` CLI refuses that root (`root_git_symlink`): zzz never clones,
+   so the sync that refusal guards against can't happen.
+3. **The directory itself.**
 
-  No fallback widens: each root is at or below the root the registry
-  would have made, or, from a linked worktree outside it, the worktree's
-  own checkout, and nothing read from the registry passed over decides
-  it but a root-in-entry registry's entries.
+The opened directory and the root must both pass the root rules (§ Root
+scope) and lie outside every protected directory.
 
-  The opened directory and the root must both pass the root rules (§ Root
-  scope) and lie outside every protected directory. The open **focuses** the
-  repo holding the path — the deepest present registry entry containing it,
-  or a checkout's or directory's root; opening a registry's root itself, or
-  a linked worktree outside it, focuses nothing. Focus is daemon-wide; each
-  open of a path in another repo adds its focus (`project_changed`
-  `update`), and `repo_focus` / `repo_unfocus` add or drop a registry's
-  present entries one by one without resolving the registry again. A
-  registry's focus lasts until it's unfocused, the project closes, or a later
-  open of the project finds it's no longer a present entry. A checkout's or
-  plain directory's one focus is its root
-  (`project_not_registry`), and a registry may keep none, as opening its
-  root alone leaves it. An open may also request more focus
-  (`focus`, the shape a reopen after a restart takes): each requested
-  directory is checked against the fresh resolve as a kept focus is (a
-  present entry; a checkout's or plain directory's root lands, anything else
-  on one is `project_not_registry`) and lands or is refused alone, reported
-  in the reply's `refused` with a code: `repo_focus`'s own
-  (`repo_not_in_project`, `repo_not_present`, `project_not_registry`,
-  `permission_denied`), or `repo_index_failed` for a listing that failed
-  otherwise. A focused
-  directory gets a whole-tree filer; a registry's root gets one at its top
-  level alone (its loose files) — an unfocused repo and an unregistered
-  directory under it aren't indexed by the registry's project (an
-  unregistered directory opened by a path in it is its own project, indexed
-  whole), so a root of hundreds of thousands of files costs only what's
-  focused. Filers are keyed by canonical path, so two entries resolving to
-  one directory share one. The root is one `ScopedFs` root, writable whole.
+### Fallbacks
 
-  The filers start before the project manager's lock is taken (the root or
-  the path's own focus that can't be listed fails the open, with nothing
-  registered, while a requested focus that can't is refused alone; and
-  concurrent opens of one path share a scan), then, under the lock, the
-  project is recorded — merged into an open one with the same root: the
-  fresh kind, entries, and `fallback` (why it's rooted there now — a change
-  counts as one, stamping a new rev), the union of the focus that the fresh
-  resolve still supports (a present entry's dir, or the root of a checkout
-  or plain directory; a whole-tree filer on a root now indexed at its top
-  level is replaced by a top-level one) — the filers re-ensured, the root
-  added to `ScopedFs`, and `project_changed` broadcast (`open`, or `update`
-  when an open project changed) — one commit and one notification for the
-  open and every focus it requested. Each requested focus's filer is ensured
-  again under the lock before the commit, so one stopped since its scan (a
-  racing unfocus or close) is refused alone rather than failing the commit.
-  The reply carries the project, the open's `focus`, every filer's files
-  (each requested focus that landed included), the `watch_status`, and
-  `refused`. `repo_focus` checks the entry is present as the project's last
-  resolve left it (`repo_not_in_project`, or `repo_not_present` for one not
-  cloned or refused), starts its filer before the lock, then under it
-  records the focus, re-ensures the filers, and broadcasts `update`,
-  replying with the project, the focused repo's files alone (the rest of the
-  project is the client's already), and the project's `watch_status`;
-  focusing a focused repo changes and broadcasts nothing. `repo_files` reads
-  a focused directory's files under the lock, so it never sees a filer a
-  commit has stopped or narrowed but not yet published, refusing a root that
-  isn't open (`project_not_open`) and a directory the project doesn't focus
-  (`repo_not_focused`) rather than answering with no files, as an empty repo
-  would. `repo_unfocus` drops the focus under the lock and releases its
-  filer as an open's narrowing does — stopped unless another open project
-  keeps it, narrowed to a top-level one if that's all one keeps (a nested
-  registry's root) — then broadcasts `update`. `project_close` reverses an
-  open, stopping the filers no other open project keeps and narrowing a
-  whole-tree one another keeps at its top level alone — except that the
-  boot-time app directory and `PUBLIC_ZZZ_SCOPED_DIRS` keep their permanent
-  filers and `ScopedFs` roots, so closing a project that overlaps one never
-  revokes its access. Backend state is an in-memory map — a restart forgets
-  all projects, and clients reopen the ones they had when they resync after
-  reconnecting (**Resync and reopen** below). Scoped dirs
-  aren't listed as projects: they're the operator-configured always-on
-  layer; projects are the user-opened runtime layer. A scoped dir (or the
-  app directory) can still be opened, and closing it leaves its permanent
-  access in place.
+A registry found by rule 1 that doesn't root the project
+hands it to rules 2 and 3 and is reported as the project's `fallback`
+(`{kind, registry_path, reason?}`, on the reply, `project_changed`, and
+`project_find`):
+
+- `unregistered` — the path is under the registry's root in none of its
+  present entries (`~/dev/scratch`, a checkout `~/dev/repos.toml`
+  doesn't list), or is the root of a checkout holding the registry with
+  no entry present (a repo's own `repos.toml`, nothing cloned), or is a
+  linked worktree of that checkout outside the root, which opens as its
+  own checkout (the one rule 2 alone would find). Otherwise its checkout
+  is looked for at or below the root, never above it, and strictly below
+  it when any entry is present: a root
+  holding clones is a workspace that a checkout there would index whole.
+- `registry_refused` — a registry kept inside a checkout (the nearest
+  one, with no link above its checkout naming the same file) that is
+  untrusted, unconfined, protected, unreadable, or invalid, carrying that
+  `reason`, falls back to a checkout holding the path at or below the
+  registry's own directory — what the open would root at without the
+  file. A registry outside any checkout, one a link above names (that
+  link would have rooted the open), one whose checkout is above its
+  directory (falling back would widen), and one replaced mid-open still
+  refuse. A root inside a checkout of one of its own entries falls
+  back the same way, at or below its own directory — or, from a linked
+  worktree outside it, that worktree's own checkout, the one rule 2 alone
+  would find (`registry_root_in_entry`).
+
+No fallback widens: each root is at or below the root the registry
+would have made, or, from a linked worktree outside it, the worktree's
+own checkout, and nothing read from the registry passed over decides
+it but a root-in-entry registry's entries.
+
+### Focus
+
+An open **focuses** the repo holding the path — the deepest present registry
+entry containing it, or a checkout's or directory's root; opening a
+registry's root itself, or a linked worktree outside it, focuses nothing.
+Focus is daemon-wide; each open of a path in another repo adds its focus
+(`project_changed` `update`), and `repo_focus` / `repo_unfocus` add or drop a registry's
+present entries one by one without resolving the registry again. A
+registry's focus lasts until it's unfocused, the project closes, or a later
+open of the project finds it's no longer a present entry. A checkout's or
+plain directory's one focus is its root
+(`project_not_registry`), and a registry may keep none, as opening its
+root alone leaves it. An open may also request more focus
+(`focus`, the shape a reopen after a restart takes): each requested
+directory is checked against the fresh resolve as a kept focus is (a
+present entry; a checkout's or plain directory's root lands, anything else
+on one is `project_not_registry`) and lands or is refused alone, reported
+in the reply's `refused` with a code: `repo_focus`'s own
+(`repo_not_in_project`, `repo_not_present`, `project_not_registry`,
+`permission_denied`), or `repo_index_failed` for a listing that failed
+otherwise. A focused
+directory gets a whole-tree filer; a registry's root gets one at its top
+level alone (its loose files) — an unfocused repo and an unregistered
+directory under it aren't indexed by the registry's project (an
+unregistered directory opened by a path in it is its own project, indexed
+whole), so a root of hundreds of thousands of files costs only what's
+focused. Filers are keyed by canonical path, so two entries resolving to
+one directory share one. The root is one `ScopedFs` root, writable whole.
+
+### Opening, focusing, and closing
+
+An open records its project, or merges into an open one with the same root:
+the fresh kind, entries, and `fallback` (why it's rooted there now — a change
+counts as one, stamping a new rev), and the union of the focus that the fresh
+resolve still supports (a present entry's dir, or the root of a checkout or
+plain directory). The root joins `ScopedFs`, and one `project_changed`
+(`open`, or `update` when an open project changed) covers the open and every
+focus it requested. When the root or the path's own focus can't be listed the
+open fails with nothing registered. The reply carries the project, the open's
+`focus`, every filer's files (each requested focus that landed included), the
+`watch_status`, and `refused`.
+
+`repo_focus` checks the entry is present as the project's last resolve left
+it (`repo_not_in_project`, or `repo_not_present` for one not cloned or
+refused), broadcasts `update`, and replies with the project, the focused
+repo's files alone (the rest of the project is the client's already), and the
+project's `watch_status`; focusing a focused repo changes and broadcasts
+nothing. `repo_files` reads a focused directory's files, refusing a root that
+isn't open (`project_not_open`) and a directory the project doesn't focus
+(`repo_not_focused`) rather than answering with no files, as an empty repo
+would. `repo_unfocus` drops the focus and broadcasts `update`.
+`project_close` reverses an open — except that the boot-time app directory
+and `PUBLIC_ZZZ_SCOPED_DIRS` keep their permanent filers and `ScopedFs`
+roots, so closing a project that overlaps one never revokes its access. The
+scans, the locking, and how filers are stopped or narrowed are ./backend.md
+§ Design Decisions → Dispatch is async.
+
+Backend state is an in-memory map — a restart forgets all projects, and
+clients reopen the ones they had when they resync after reconnecting
+(§ Resync and reopen). Scoped dirs aren't listed as projects: they're the
+operator-configured always-on layer; projects are the user-opened runtime
+layer. A scoped dir (or the app directory) can still be opened, and closing
+it leaves its permanent access in place.
+
+### The active project
 
 One open project is the **active** one on each client (`Projects.active`):
-new files and folders default into it (`Project.new_files_dir` — its
-last open's focus while that's still focused, else its root). The window
+new files and folders default into it (`Project.new_files_dir` — the focus
+of this client's last open that focused one, while it's still focused, else
+its root). The window
 shows the active project — its workspace (layout, the explorer's state,
 the panel's shown terminal), its root in the explorer, its terminals in the
 panel — and switching swaps them, a history entry the URL's
@@ -184,12 +186,26 @@ absolute path or one starting `~` or `~/`, expanded to the daemon's home
 (`session_load`'s `home_dir`; the param waits for the session) — `~user`
 is refused. The query param is handled once and then stripped from the
 URL, so a reload doesn't reopen a project the user has since closed. The
-page lists each open project with its kind, and a registry's registry file
-and each of its entries: a present one with a button to focus or unfocus
-it and its git status (§ Repo status below), a missing or refused one with
+projects view lists each open project with its kind, and a registry's
+registry file and each of its entries: a present one with a button to focus or unfocus
+it and its git status (§ Repo status), a missing or refused one with
 why.
 
-**The lifecycle rev.** Every change to the open projects — an open that
+The file tree shows the active project's root as a root row (beside the
+app directory and the scoped directories), and under a
+registry's root its present entries from the project (`Projects.repos`),
+not from the index: a focused repo as a folder row, an unfocused one as a
+dimmed lazy row with nothing under it, which expanding — Right, Enter,
+Space, a click, or its menu's "focus repo" — focuses
+(`DiskfileTreeState.focus_repo`), turning it into its folder row, expanded.
+A missing or refused entry isn't shown (the projects view says why). A
+repo's folder is always a row of its own, never part of a compact one, so
+its row keeps its identity as it's focused or unfocused. A focused repo's
+folder menu unfocuses it.
+
+### The lifecycle rev
+
+Every change to the open projects — an open that
 changed something, a focus, an unfocus, a close — bumps the daemon's
 project rev and stamps it on the project it changed (`ProjectInfoJson.rev`;
 a close's on the closed project), so every reply and every
@@ -202,7 +218,9 @@ so revs keep increasing across a restart; they stay under 2^53, exact as
 JSON numbers. A reply's files are read under the lock its change committed
 under, so they're the index of exactly the state its rev names.
 
-**Ignored paths on the wire.** Each project carries, for each focused
+### Ignored paths on the wire
+
+Each project carries, for each focused
 directory whose filer is on git's rule (§ Filer), what git ignores there
 (`ProjectInfoJson.ignored`, keyed by the directory): `paths`, relative to it
 and sorted — a directory git prunes whole with a trailing `/` (the directory
@@ -243,6 +261,8 @@ indexes reads as indexed. The names are copies of the filer's
 which a test holds to its Rust source. A refresh replaces `ignored`, so
 links, the tree, and the notice follow it.
 
+### How a client applies project state
+
 `Projects` applies project state from the daemon by one rule, whatever
 order replies and notifications arrive in — this client's own
 `project_changed` reaches it before its own reply, an HTTP reply can trail
@@ -263,22 +283,13 @@ a notification, and two clients' changes interleave:
   since a checkout's or plain directory's one focus is its root — releases
   the dropped directories' files here (`Diskfiles.release_uncovered`),
   since stopping a filer deletes nothing on clients: a file still indexed
-  (another focus, another root, a registry root's loose files) stays; any
-  other is forgotten unless a draft or a tab holds it. A held one in a
-  present but unfocused repo is kept as it is, not flagged deleted, since
-  it's still on disk; one already deleted on disk stays flagged so;
-  any other (its repo no longer a present entry, under a root become a
-  registry's, or under a closed project's root) is kept flagged `uncovered`
-  (./files.md § Files that leave the index). A repo that's no longer a
-  present entry releases its files too, focused or not.
-  A kept file isn't watched meanwhile, so a change on disk shows only once
-  the repo is focused again, or as a conflict when it's saved: an
-  uncovered file's save sends the disk version it was based on
-  (`expected_hash`), and a deleted file's creates it exclusively, refused
-  if it's there.
+  (another focus, another root, a registry root's loose files) stays, and
+  any other is kept or forgotten as ./files.md § Files that leave the index
+  says. A repo that's no longer a present entry releases its files too,
+  focused or not.
 - A newer state that widens — a project new here, opened elsewhere
-  (another tab, `zzz <path>`), or a focus added elsewhere — arrives
-  without its files (a filer's initial scan broadcasts nothing). What it
+  (another tab, `zzz <path>`) and unactivated here, or a focus added
+  elsewhere — arrives without its files (a filer's initial scan broadcasts nothing). What it
   needs is held pending, each directory with the state's rev, until no
   open or focus of this client's is in flight; an applied reply at or
   after that rev that carries the directory settles it. Then each repo
@@ -307,7 +318,9 @@ flagged deleted then); `Projects.unfocus_repo` applies its reply by the
 same rule, so a reply older than another client's later focus of the repo
 neither drops that focus nor releases its files.
 
-**Resync and reopen.** After every reconnect the client reloads the
+### Resync and reopen
+
+After every reconnect the client reloads the
 session (./architecture.md § Reconnect resync) and reconciles its projects
 with the snapshot's by their rev (`Projects.reconcile`): each listed one
 applies when it's newer than the state held, and a held one the snapshot
@@ -358,21 +371,9 @@ stamped is forgotten too), and after a restart a
 project another client already reopened gets the rest of its focus when
 a retry of it was pending; otherwise the snapshot's focus stands.
 
-The file tree shows the active project's root as a root row (beside the
-app directory and the scoped directories), and under a
-registry's root its present entries from the project (`Projects.repos`),
-not from the index: a focused repo as a folder row, an unfocused one as a
-dimmed lazy row with nothing under it, which expanding — Right, Enter,
-Space, a click, or its menu's "focus repo" — focuses
-(`DiskfileTreeState.focus_repo`), turning it into its folder row, expanded.
-A missing or refused entry isn't shown (the projects view says why). A
-repo's folder is always a row of its own, never part of a compact one, so
-its row keeps its identity as it's focused or unfocused. A focused repo's
-folder menu unfocuses it. A restart's reopen restores every focus however
-it was made, in one `project_open` of the root with each focused directory
-in its `focus`.
+### Repo status
 
-**Repo status.** The projects view shows each present registry entry's git
+The projects view shows each present registry entry's git
 state from local refs — the branch when it isn't the followed one, an
 operation in progress, uncommitted counts, distance from origin, stashes —
 read as `repos status` reads it, no fetch (`project_status`,
@@ -382,8 +383,8 @@ are neither stamped nor swept), or a checkout's own, read as `git status`
 reports it — the branch, uncommitted counts, stashes, and its distance
 from its upstream, with no reasons and no operation in progress. A poll never waits on git: it
 answers with what the daemon knows and starts probes of the stale entries,
-so the page (`RepoStatusPoll`) polls while it's shown and the tab is
-visible, faster while a probe runs. An entry is stale when something under
+so each view showing it (`RepoStatusPoll`) polls while it's shown and the
+tab is visible, faster while a probe runs. An entry is stale when something under
 its `.git` moved (refs, HEAD, an index, the stash, the config — a stat
 stamp, no git run), when its focused checkout's filer broadcast a change
 (editing a tracked file moves nothing under `.git`; at most every few
@@ -505,22 +506,16 @@ skipped one by one), and prunes the walk by the result. A tracked file is
 never ignored, so a tracked `dist/` is indexed, and so is a `node_modules/`
 no pattern names. A repo of its own below the root — a nested repo, a
 populated submodule, a directory whose `.git` is a symlink — is neither
-walked nor indexed. Every listing is taken twice, around its walk, so what
-was created in between is listed rather than indexed unvetted. Live, a burst
+walked nor indexed. Live, a burst
 of events that adds paths not yet indexed asks one `check-ignore` about them
-before they're indexed — up to 128 paths; git's check costs per path about
-what reading its index does, so past that a rebuild of the set (below) is
-cheaper on a large tree — and a new directory git doesn't ignore has its own
-ignored paths listed before its walk; a `.gitignore` changing anywhere under
-the root or `.git/info/exclude` changing (watched by the filer's own
-watcher, for a root whose `.git` is a directory) rebuilds the set and
-rescans once the changes settle (400 ms of quiet, at most 5 s), so a
+before they're indexed, and a new directory git doesn't ignore has its own
+ignored paths listed before its walk. A `.gitignore` changing anywhere under
+the root, or `.git/info/exclude` changing (for a root whose `.git` is a
+directory), rebuilds the set and rescans once the changes settle, so a
 checkout's intermediate states aren't applied one by one, and lost events do
-so at once — removing what's newly ignored and adding what no longer is. git
-runs with the daemon's allowlisted environment, its discovery ceilinged at
-the root's parent, implicit bare repos refused, and short timeouts (5 s per
-listing call, 2 s per vetting call), after re-checking that the root is
-still the real directory it was. When git is unusable or its first listing
+so at once — removing what's newly ignored and adding what no longer is. The
+limits, the timeouts, and how git is run are ./backend.md § Known Issues →
+Filer ignore rule. When git is unusable or its first listing
 fails, the filer keeps fixed names; a later listing that fails keeps the
 last set until the next rebuild — a `.gitignore` or `info/exclude` change,
 lost events, or, while the last rebuild failed, the next `session_load`
@@ -562,20 +557,12 @@ The limits of projects, focus, and the filer; the app's other limits are
   nothing indexes it is refused, since it would never show; a file another
   tool creates there doesn't appear. A registry's entries are
   resolved when it's opened, again on each later open, never in between —
-  so `repo_focus` of an entry cloned since refuses it until a path in it
-  is opened. A file kept from an unfocused repo for its draft or tab
+  so `repo_focus` of an entry cloned since refuses it until the project is
+  opened again. A file kept from an unfocused repo for its draft or tab
   isn't watched: a change on disk meanwhile shows only when the repo is
   focused again, or as a conflict when it's saved
-- **Project scope** — opening a project makes its root a writable
-  `ScopedFs` root, with filers on what's focused, until it's closed; closing
-  never revokes
-  the permanent roots (`PUBLIC_ZZZ_DIR` and `PUBLIC_ZZZ_SCOPED_DIRS`). A
-  directory strictly inside `$HOME`, or in `ZZZ_ROOTS_OUTSIDE_HOME`, can be
-  opened — never `/`, `$HOME` or an ancestor of it, or a pseudo-filesystem
-  (§ Root scope) — and no root makes a credential directory or a `.zzz`
-  directory other than the app dir readable or writable. A project opened
-  in another tab (or by `zzz <path>`) appears here unactivated, and its files
-  arrive with a session resync
+- **Project scope** — opening a project makes its whole root writable, focused
+  or not, until it's closed (./files.md § ScopedFs)
 - **Large trees cost the client** — every indexed file of a focused repo
   ships in the focus reply and is kept as a metadata record
   (`DiskfileIndex`); a `Diskfile` cell is made only for a file in use
@@ -622,12 +609,11 @@ The limits of projects, focus, and the filer; the app's other limits are
   rebuild whose listing fails or times out leaves the change it was for
   unapplied — and a new file git couldn't vet meanwhile unindexed — until
   the next `session_load` (a reload or a reconnect) or degraded poll
-  rebuilds the set again; three failing in a row that a change on disk
-  asked for (a rule edit, lost events, new files git couldn't vet, a set
-  grown past its budget) fall back to fixed names, but a load's or poll's
-  retry failing doesn't count, so a git that never answers costs a
-  listing's timeout (5 s) per degraded poll and per load until such
-  changes fail too — on a quiet degraded tree, possibly never. Each load
+  rebuilds the set again; a load's or poll's retry doesn't count toward
+  giving the rule up (§ Filer), so a git that never answers costs a
+  listing's timeout (5 s) per degraded poll and per load until enough
+  rebuilds that a change on disk asked for fail too — on a quiet degraded
+  tree, possibly never. Each load
   waits out the 5 s with the filer blocked; polls back off to about 50 s
   apart (ten times their own duration, roughly a 10% duty cycle).
   Any `.git` entry — even one git wouldn't read as a repo — makes its

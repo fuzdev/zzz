@@ -71,6 +71,9 @@ Recording and transcribing audio use `ffmpeg` and
 neither bundled — [docs/development.md](docs/development.md) § Local tools has
 the setup.
 
+Terminals need [Zig](https://ziglang.org/download/) 0.17 to build their
+emulator module; without it everything else runs.
+
 Browse to `http://localhost:5460`.
 
 On first run Zzz has no account yet, so it shows a bootstrap form. Copy the

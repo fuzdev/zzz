@@ -227,20 +227,8 @@ const CompletionResponse = object({
 
 ## Completion Flow
 
-```
-User sends message
-  → Thread.send_message(content)
-    → Build CompletionRequest (provider_name, model, prompt, completion_messages)
-    → app.api.completion_create({completion_request, _meta: {progressToken}})
-      → WS dispatch → backend completion_create handler
-        → ProviderManager looks up the provider by name
-          → provider calls its API (stream: true when a progress token is present
-            and the request came over WebSocket)
-            → For each text chunk:
-              → completion_progress notification to the originating WS connection
-                → Turn content updated incrementally
-        → Return the completion result
-```
+A message's path from `Thread.send_message` to the provider and back is
+./architecture.md § Data Flow → Completion Request.
 
 Streaming progress is socket-scoped — the chunks go only to the originating
 WebSocket connection, never broadcast. Cancellation is supported:
@@ -279,7 +267,14 @@ To add one (§ Provider Architecture):
    `common::ProviderClient::from_api_key`)
 4. Add env var to `.env.development.example` and `.env.production.example`:
    `SECRET_NEWPROVIDER_API_KEY=`, and to `ZZZD_ENV` in
-   `crates/zzz/src/daemon_launch.rs` (so the CLI drops a blank one)
+   `crates/zzz/src/daemon_launch.rs` (so the CLI drops a blank one) and the
+   `.env` that `zzz init` writes (`env_template` in
+   `crates/zzz/src/cli/commands/init.rs`)
 5. Add the provider to `providers_default` and its default models to
    `models_default` in `src/lib/config_defaults.ts` (`config_defaults.test.ts`
    fails on a model whose provider isn't listed)
+6. Name it where the frontend names each provider: `response_helpers.ts`
+   (reply text, stop reason, truncation), `Capabilities.providers`
+   (`capabilities.svelte.ts`), `CapabilitiesView.svelte`,
+   `CapabilityProviderApi.svelte`, and `ProviderLogo.svelte` (its logo in
+   `logos.ts`)
