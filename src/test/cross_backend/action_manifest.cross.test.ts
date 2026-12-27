@@ -7,8 +7,9 @@
  *
  * The frontend never sees a backend's auth shape, so nothing else catches a
  * method one side calls account-grain and the other gates on an actor. zzz's
- * frontend lists only its own specs, so the declared side adds fuz_app's spec
- * modules for the auth set (`build_auth_spec_set` on the Rust side).
+ * frontend lists only its own specs, so the declared side adds fuz_app's
+ * `all_standard_action_specs` for the auth set (`build_auth_spec_set` on the
+ * Rust side).
  *
  * The server's side is `_testing_action_manifest`, which `testing_zzzd` builds
  * over the assembled spec list (its `final_action_specs_factory` seam);
@@ -20,9 +21,7 @@
 
 import { test } from 'vitest';
 import { assert_frontend_specs_registered } from '@fuzdev/fuz_app/testing/cross_backend/action_manifest_parity.ts';
-import { all_account_action_specs } from '@fuzdev/fuz_app/auth/account_action_specs.ts';
-import { all_admin_action_specs } from '@fuzdev/fuz_app/auth/admin_action_specs.ts';
-import { all_role_grant_offer_action_specs } from '@fuzdev/fuz_app/auth/role_grant_offer_action_specs.ts';
+import { all_standard_action_specs } from '@fuzdev/fuz_app/auth/standard_action_specs.ts';
 
 import { all_action_specs } from '#lib/action_specs.ts';
 
@@ -31,12 +30,7 @@ import { handle } from './zzz_cross_helpers.ts';
 test("the request specs match the backend's registered specs", async () => {
 	await assert_frontend_specs_registered(
 		handle,
-		[
-			...all_account_action_specs,
-			...all_admin_action_specs,
-			...all_role_grant_offer_action_specs,
-			...all_action_specs
-		],
+		[...all_standard_action_specs, ...all_action_specs],
 		{ label: 'the TS specs' }
 	);
 });

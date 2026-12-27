@@ -629,9 +629,8 @@ commands):
   input shape, auth axes, role and credential gates, `side_effects`, and
   rate-limit class (fuz_app's `assert_frontend_specs_registered`:
   `_testing_action_manifest` against `all_action_specs` plus fuz_app's
-  account, admin, and role-grant offer spec lists, the auth set zzz
-  mounts). A
-  spec added, dropped, or changed on one side alone fails.
+  `all_standard_action_specs`, the auth set zzz mounts). A spec added,
+  dropped, or changed on one side alone fails.
 - **`spec_schemas.cross.test.ts`** — wire-shape conformance: the responses
   and backend-initiated notifications of zzz's own session, provider-status,
   project, filesystem, and terminal actions parse against their TS
