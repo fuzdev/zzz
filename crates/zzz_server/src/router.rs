@@ -3,7 +3,7 @@
 //! fixed order, outermost first:
 //!
 //! ```text
-//! body cap → Host gate → Origin gate → simple-request gate
+//! body cap → Host gate → Origin gate → cookie clear → simple-request gate
 //!     → client IP resolution → handler
 //! ```
 //!
@@ -42,6 +42,8 @@
 //!   a same-origin `GET` such as a media element's `src`). The spine handlers,
 //!   and the byte routes, check it again in-handler through the
 //!   [`fuz_auth::AuthGate`].
+//! - **Cookie clear** — a request under `/api` that passed the origin check
+//!   with an invalid session cookie is answered with the cookie cleared.
 //! - **CORS simple requests** — every group refuses a `POST` a browser could
 //!   send cross-origin without a preflight (no `Content-Type`, or a form or
 //!   text one: `415 unsupported_content_type`). The session cookie is
