@@ -381,9 +381,6 @@ pub enum LifecycleError {
         #[source]
         source: std::io::Error,
     },
-    /// The change took effect, and its `project_changed` couldn't be built.
-    #[error("notification params serialize failed")]
-    Notify(#[source] serde_json::Error),
 }
 
 /// An open or focus as it landed: the project, and the files its reply
@@ -830,7 +827,7 @@ impl ProjectManager {
     /// # Errors
     ///
     /// [`LifecycleError::Filer`] when the root or the opened path's focus
-    /// can't be listed, leaving nothing new open; [`LifecycleError::Notify`].
+    /// can't be listed, leaving nothing new open.
     pub async fn open(
         &self,
         app: &Arc<App>,
@@ -964,7 +961,9 @@ impl ProjectManager {
     ///
     /// # Errors
     ///
-    /// [`LifecycleError::NotOpen`]; [`LifecycleError::Notify`].
+    /// [`LifecycleError::NotOpen`]; [`LifecycleError::Filer`] if a filer
+    /// another open project keeps was gone and can't start again, leaving
+    /// the project open.
     pub async fn close(&self, app: &Arc<App>, root: &str) -> Result<OpenProject, LifecycleError> {
         let mut key = with_trailing_slash(root.to_owned());
         // resolved before the lock — only consulted if `key` itself isn't open
@@ -1010,7 +1009,8 @@ impl ProjectManager {
     ///
     /// # Errors
     ///
-    /// [`LifecycleError::Notify`] — every project is closed regardless.
+    /// Those of `commit`, whose one failure is a filer that can't start —
+    /// and with no project left, none has to.
     pub async fn close_all(&self, app: &Arc<App>) -> Result<Vec<OpenProject>, LifecycleError> {
         let mut projects = self.projects.lock().await;
         let mut closed: Vec<OpenProject> = projects.values().cloned().collect();
@@ -1046,8 +1046,7 @@ impl ProjectManager {
     /// [`LifecycleError::NotOpen`], [`LifecycleError::NotRegistry`],
     /// [`LifecycleError::RepoNotInProject`], [`LifecycleError::RepoMissing`],
     /// [`LifecycleError::RepoRefused`]; [`LifecycleError::Filer`] when the
-    /// repo can't be listed, leaving the project as it was;
-    /// [`LifecycleError::Notify`].
+    /// repo can't be listed, leaving the project as it was.
     pub async fn focus(
         &self,
         app: &Arc<App>,
@@ -1141,7 +1140,9 @@ impl ProjectManager {
     /// # Errors
     ///
     /// [`LifecycleError::NotOpen`], [`LifecycleError::NotRegistry`],
-    /// [`LifecycleError::RepoNotInProject`]; [`LifecycleError::Notify`].
+    /// [`LifecycleError::RepoNotInProject`]; [`LifecycleError::Filer`] if a
+    /// filer the projects keep was gone and can't start again, leaving the
+    /// project as it was.
     pub async fn unfocus(
         &self,
         app: &Arc<App>,
@@ -1176,7 +1177,7 @@ impl ProjectManager {
     /// # Errors
     ///
     /// [`LifecycleError::Filer`] if a filer the projects keep was gone and
-    /// can't start again; [`LifecycleError::Notify`].
+    /// can't start again.
     pub async fn refresh_ignored(&self, app: &Arc<App>) -> Result<(), LifecycleError> {
         let mut projects = self.projects.lock().await;
         let next = projects.clone();
@@ -1206,9 +1207,7 @@ impl ProjectManager {
     ///
     /// # Errors
     ///
-    /// [`LifecycleError::Filer`], with nothing changed (the rev included);
-    /// [`LifecycleError::Notify`] for the first notification that can't be
-    /// built, with `next` in effect and every other one sent.
+    /// [`LifecycleError::Filer`], with nothing changed (the rev included).
     async fn commit(
         &self,
         app: &Arc<App>,
@@ -1273,16 +1272,10 @@ impl ProjectManager {
         #[cfg(debug_assertions)]
         check_invariants(app, projects, &after).await;
 
-        let mut result = Ok(stamped);
         for (change, project) in changes {
-            let sent = broadcast_project_changed(app, change, &project);
-            if result.is_ok()
-                && let Err(error) = sent
-            {
-                result = Err(error);
-            }
+            broadcast_project_changed(app, change, &project);
         }
-        result
+        Ok(stamped)
     }
 }
 
@@ -1343,18 +1336,14 @@ async fn refresh_ignored_of(
 /// [`ProjectManager::commit`], under the lock, so notifications for one root
 /// go out in the order its changes took effect — a close's `close` can't
 /// land after a racing open's `open`.
-fn broadcast_project_changed(
-    app: &App,
-    change: ProjectChange,
-    project: &OpenProject,
-) -> Result<(), LifecycleError> {
-    let params = serde_json::to_value(ProjectChangedParams {
-        change_type: change,
-        project: project.to_info(),
-    })
-    .map_err(LifecycleError::Notify)?;
-    app.broadcast(&fuz_http::notification("project_changed", &params));
-    Ok(())
+fn broadcast_project_changed(app: &App, change: ProjectChange, project: &OpenProject) {
+    app.broadcast(&fuz_http::notification(
+        "project_changed",
+        &ProjectChangedParams {
+            change_type: change,
+            project: project.to_info(),
+        },
+    ));
 }
 
 /// What a commit leaves true, checked in debug builds: every directory the

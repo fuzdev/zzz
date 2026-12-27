@@ -288,11 +288,10 @@ fn filer_error(failed: &str, dir: &str, error: &std::io::Error) -> JsonrpcError 
 
 /// The JSON-RPC error for a change the project manager refused, carrying
 /// its reason as `data.reason` where there is one (an internal error — a
-/// filer that fails for no nameable cause, a notification that can't be
-/// built — has none). `failed` names what failed (`open project`, `focus
-/// repo`, …); `focusing` is the directory a focus asked for, whose vanishing
-/// since the registry was resolved is `repo_not_present`, as a missing entry
-/// is.
+/// filer that fails for no nameable cause — has none). `failed` names what
+/// failed (`open project`, `focus repo`, …); `focusing` is the directory a
+/// focus asked for, whose vanishing since the registry was resolved is
+/// `repo_not_present`, as a missing entry is.
 fn lifecycle_error(failed: &str, error: &LifecycleError, focusing: Option<&str>) -> JsonrpcError {
     match error {
         LifecycleError::NotOpen { .. } => {
@@ -328,9 +327,6 @@ fn lifecycle_error(failed: &str, error: &LifecycleError, focusing: Option<&str>)
             )
         }
         LifecycleError::Filer { dir, source } => filer_error(failed, dir, source),
-        LifecycleError::Notify(source) => {
-            internal_error_with_source("notification params serialize failed", source)
-        }
     }
 }
 
@@ -359,9 +355,9 @@ fn focus_refusal_reason(error: &LifecycleError) -> &'static str {
             _ => ERROR_REPO_INDEX_FAILED,
         },
         // never a per-focus outcome — an open refuses no focus for these
-        LifecycleError::NotOpen { .. }
-        | LifecycleError::NotFocused { .. }
-        | LifecycleError::Notify(_) => ERROR_REPO_INDEX_FAILED,
+        LifecycleError::NotOpen { .. } | LifecycleError::NotFocused { .. } => {
+            ERROR_REPO_INDEX_FAILED
+        }
     }
 }
 
@@ -539,8 +535,8 @@ pub async fn project_find(
 /// untrusted or unconfined registry; `conflict` for a registry replaced while
 /// it was checked — except a refused registry inside a checkout, which the
 /// open falls back past to that checkout, reporting it as the project's
-/// `fallback` ([`crate::project::Fallback`]); an internal error for an unusable walk bound, a filer
-/// that fails otherwise, or a notification that fails to serialize.
+/// `fallback` ([`crate::project::Fallback`]); an internal error for an unusable walk bound or a
+/// filer that fails otherwise.
 pub async fn project_open(
     params: Value,
     _ctx: ActionContext<'_>,
@@ -665,8 +661,9 @@ const FOCUS_REPO: &str = "focus repo";
 /// # Errors
 ///
 /// `invalid_params` for a malformed input, a relative path, or a root that
-/// names no open project (`project_not_open`); an internal error if the
-/// close notification fails to serialize.
+/// names no open project (`project_not_open`); `filer_error`'s if a filer
+/// another open project keeps was gone and can't start again, leaving the
+/// project open.
 pub async fn project_close(
     params: Value,
     _ctx: NoDbActionContext<'_>,
@@ -710,8 +707,7 @@ pub async fn project_close(
 /// (`repo_not_in_project`); `not_found` for an entry not yet cloned or gone
 /// since the registry was resolved, and `forbidden` for a refused one
 /// (`repo_not_present`); `forbidden` / an internal error for a repo that
-/// can't be listed otherwise, leaving the project as it was; an internal
-/// error if the notification fails to serialize.
+/// can't be listed otherwise, leaving the project as it was.
 pub async fn repo_focus(
     params: Value,
     _ctx: ActionContext<'_>,
@@ -818,8 +814,9 @@ async fn read_repo_files(app: &App, root: &str, dir: &str) -> Result<ActionOutpu
 /// `invalid_params` for a malformed input, a root that names no open project
 /// (`project_not_open`), a project that isn't a registry, whose one
 /// focus is its root (`project_not_registry`), or a directory that's none of
-/// its entries (`repo_not_in_project`); an internal error if the
-/// notification fails to serialize.
+/// its entries (`repo_not_in_project`); `filer_error`'s if a filer the
+/// projects keep was gone and can't start again, leaving the project as it
+/// was.
 pub async fn repo_unfocus(
     params: Value,
     _ctx: NoDbActionContext<'_>,
@@ -901,8 +898,7 @@ pub async fn project_status(
 ///
 /// # Errors
 ///
-/// A JSON-RPC internal error if a notification fails to serialize; every
-/// project is closed regardless.
+/// A JSON-RPC internal error if the closing task panics.
 pub async fn project_close_all(app: &Arc<App>) -> Result<Vec<OpenProject>, JsonrpcError> {
     // in its own task, like every other change: a caller dropped mid-close
     // can't leave the projects half released
@@ -2080,15 +2076,6 @@ purpose = "a reference"
             error.message,
             "failed to open project: can't index /x/: boom"
         );
-    }
-
-    /// Which step failed is for the log: the client gets the spine's fixed message.
-    #[test]
-    fn a_notification_that_fails_to_serialize_answers_the_fixed_message() {
-        let source = serde_json::from_str::<Value>("").unwrap_err();
-        let error = lifecycle_error(OPEN_PROJECT, &LifecycleError::Notify(source), None);
-        assert_eq!(error.code, JsonrpcErrorCode::InternalError);
-        assert_eq!(error.message, fuz_http::INTERNAL_ERROR_MESSAGE);
     }
 
     #[test]
