@@ -28,7 +28,8 @@ pub enum CliError {
         /// Path to the daemon env file.
         env_path: String,
     },
-    /// A daemon config value is malformed (e.g. a non-numeric `ZZZ_PORT`).
+    /// A config value is malformed (e.g. a non-numeric `ZZZ_PORT`), or is a
+    /// `~` path with no usable home to expand it against.
     #[error("invalid config: {0}")]
     InvalidConfig(String),
     /// `~/.zzz/config.json` can't be read, isn't a JSON object, or holds an
@@ -56,10 +57,11 @@ pub enum CliError {
         path: String,
     },
     /// The path given to `zzz open` can't be opened (missing, unreadable,
-    /// or not UTF-8).
+    /// not UTF-8, or a `~` path with no usable home).
     #[error("can't open {path}: {reason}")]
     BadPath {
-        /// The path as resolved (after `~` expansion and cwd join).
+        /// The path as resolved (after `~` expansion and cwd join), or as
+        /// written when its `~` can't be expanded.
         path: String,
         /// Why — e.g. "no such file or directory".
         reason: String,

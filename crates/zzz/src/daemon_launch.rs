@@ -7,7 +7,8 @@
 //! i.e. `~/.zzz/.zzz`), `PUBLIC_ZZZ_SCOPED_DIRS`, `ZZZ_ROOTS_OUTSIDE_HOME`,
 //! `FUZ_BOOTSTRAP_TOKEN_PATH`, `ZZZ_STATIC_DIR`, `ZZZ_FFMPEG_BIN`,
 //! `ZZZ_WHISPER_CPP_BIN`, `ZZZ_WHISPER_CPP_MODEL` — the CLI expands a leading
-//! `~` (in each entry of a list); a relative value from
+//! `~` (in each entry of a list), refusing one when there is no usable home
+//! ([`expand_config_tilde`]); a relative value from
 //! `~/.zzz/.env` stays relative to `~/.zzz`, and a relative value from the
 //! CLI's own environment is made absolute against the directory `zzz` runs
 //! in, where it was written.
@@ -39,6 +40,8 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+use fuz_sys::HomeDirError;
 
 use crate::CliError;
 use crate::daemon_lifecycle::{self as dl, DEFAULT_PORT};
@@ -106,7 +109,13 @@ impl DaemonLaunch {
         let file_keys: Vec<String> = file_env.iter().map(|(key, _)| key.clone()).collect();
         let process_get = |key: &str| std::env::var_os(key);
         let cli_cwd = std::env::current_dir().ok();
-        let overridden = overridden_file_keys(&file_env, process_get, cli_cwd.as_deref(), &cwd);
+        let overridden = overridden_file_keys(
+            &file_env,
+            process_get,
+            cli_cwd.as_deref(),
+            &cwd,
+            fuz_sys::home_dir,
+        )?;
         if !overridden.is_empty() {
             eprintln!(
                 "note: the environment overrides {} from {}",
@@ -115,13 +124,19 @@ impl DaemonLaunch {
             );
         }
         let mut env_overlay = overlay_file_env(file_env, process_get);
-        resolve_path_vars(&mut env_overlay, process_get, cli_cwd.as_deref())?;
+        resolve_path_vars(
+            &mut env_overlay,
+            process_get,
+            cli_cwd.as_deref(),
+            fuz_sys::home_dir,
+        )?;
         let env_remove = drop_blank_values(&mut env_overlay, &file_keys, process_get);
         let get = |key: &str| lookup(key, process_get, &env_overlay);
 
         let config_port = config_port(config)?;
         let port = resolve_port(port_flag, get("ZZZ_PORT").as_deref(), config_port)?;
-        let static_dir = resolve_static_dir(get("ZZZ_STATIC_DIR").as_deref(), &cwd)?;
+        let static_dir =
+            resolve_static_dir(get("ZZZ_STATIC_DIR").as_deref(), &cwd, fuz_sys::home_dir)?;
 
         let missing: Vec<&str> = REQUIRED_ENV
             .iter()
@@ -222,12 +237,17 @@ fn overlay_file_env(
 /// an exported `/home/me/app` are the same, while one relative value is two
 /// different paths — against `cli_cwd` from the environment, against
 /// `zzz_dir` from the file.
+///
+/// # Errors
+///
+/// [`expand_config_tilde`]'s, for a path compared.
 fn overridden_file_keys(
     file_env: &[(String, String)],
     process_get: impl Fn(&str) -> Option<OsString>,
     cli_cwd: Option<&Path>,
     zzz_dir: &Path,
-) -> Vec<String> {
+    home_dir: impl Fn() -> Result<PathBuf, HomeDirError>,
+) -> Result<Vec<String>, CliError> {
     let file_values: BTreeMap<&str, &str> = file_env
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -237,30 +257,35 @@ fn overridden_file_keys(
             .iter()
             .find(|&&(path_key, _)| path_key == key)
             .map_or_else(
-                || value.to_owned(),
+                || Ok(value.to_owned()),
                 |&(_, is_list)| {
                     map_paths(value, is_list, |path| {
-                        base.join(fuz_sys::expand_tilde(path))
-                            .to_string_lossy()
-                            .into_owned()
+                        let expanded = expand_config_tilde(key, path, &home_dir)?;
+                        Ok(base.join(expanded).to_string_lossy().into_owned())
                     })
                 },
             )
     };
-    file_values
-        .into_iter()
-        .filter(|&(_, value)| !value.trim().is_empty())
-        .filter(|&(key, value)| {
-            process_get(key).is_some_and(|current| {
-                !is_blank(&current)
-                    && current.to_str().is_none_or(|current| {
-                        effective(key, current, cli_cwd.unwrap_or(zzz_dir))
-                            != effective(key, value, zzz_dir)
-                    })
-            })
-        })
-        .map(|(key, _)| key.to_owned())
-        .collect()
+    let mut overridden = Vec::new();
+    for (key, value) in file_values {
+        if value.trim().is_empty() {
+            continue;
+        }
+        let Some(current) = process_get(key).filter(|current| !is_blank(current)) else {
+            continue;
+        };
+        let differs = match current.to_str() {
+            Some(current) => {
+                effective(key, current, cli_cwd.unwrap_or(zzz_dir))?
+                    != effective(key, value, zzz_dir)?
+            }
+            None => true,
+        };
+        if differs {
+            overridden.push(key.to_owned());
+        }
+    }
+    Ok(overridden)
 }
 
 /// Make blank values unset: drop them from `overlay`, and list every key —
@@ -295,17 +320,20 @@ fn drop_blank_values(
 /// while `overlay` holds only file values.
 ///
 /// A non-UTF-8 process value is an error — it can't be resolved, and passing
-/// it on relative would resolve against the wrong directory.
+/// it on relative would resolve against the wrong directory. So is a `~` with
+/// no usable home ([`expand_config_tilde`]).
 fn resolve_path_vars(
     overlay: &mut BTreeMap<String, String>,
     process_get: impl Fn(&str) -> Option<OsString>,
     cli_cwd: Option<&Path>,
+    home_dir: impl Fn() -> Result<PathBuf, HomeDirError>,
 ) -> Result<(), CliError> {
     for &(key, is_list) in PATH_VARS {
         let resolved = if let Some(value) = overlay.get(key) {
             map_paths(value, is_list, |path| {
-                fuz_sys::expand_tilde(path).to_string_lossy().into_owned()
-            })
+                let expanded = expand_config_tilde(key, path, &home_dir)?;
+                Ok(expanded.to_string_lossy().into_owned())
+            })?
         } else if let Some(value) = process_get(key)
             .map(|value| {
                 value
@@ -316,12 +344,12 @@ fn resolve_path_vars(
             .filter(|value| !value.trim().is_empty())
         {
             map_paths(&value, is_list, |path| {
-                let expanded = fuz_sys::expand_tilde(path);
-                cli_cwd
+                let expanded = expand_config_tilde(key, path, &home_dir)?;
+                Ok(cli_cwd
                     .map_or_else(|| expanded.clone(), |cwd| cwd.join(&expanded))
                     .to_string_lossy()
-                    .into_owned()
-            })
+                    .into_owned())
+            })?
         } else {
             continue;
         };
@@ -330,17 +358,42 @@ fn resolve_path_vars(
     Ok(())
 }
 
+/// Expand a leading `~` in the path `setting` holds, against the home that
+/// `home_dir` finds.
+///
+/// `setting` names the value for the error: a variable, or where in a file it
+/// is.
+///
+/// # Errors
+///
+/// [`CliError::InvalidConfig`] naming `setting` when the path starts with `~`
+/// and the home is unusable: left literal, `~` would name a directory under a
+/// working directory.
+pub fn expand_config_tilde(
+    setting: &str,
+    path: &str,
+    home_dir: impl FnOnce() -> Result<PathBuf, HomeDirError>,
+) -> Result<PathBuf, CliError> {
+    fuz_sys::expand_tilde_checked(path, home_dir).map_err(|reason| {
+        CliError::InvalidConfig(format!("{setting}: cannot expand `~`: {reason}"))
+    })
+}
+
 /// Apply `resolve` to a path value, or to each entry of a comma-separated
-/// list (entries trimmed, empty ones dropped).
-fn map_paths(value: &str, is_list: bool, resolve: impl Fn(&str) -> String) -> String {
+/// list (entries trimmed, empty ones dropped), stopping at its first error.
+fn map_paths(
+    value: &str,
+    is_list: bool,
+    resolve: impl Fn(&str) -> Result<String, CliError>,
+) -> Result<String, CliError> {
     if is_list {
-        value
+        let entries = value
             .split(',')
             .map(str::trim)
             .filter(|entry| !entry.is_empty())
             .map(resolve)
-            .collect::<Vec<_>>()
-            .join(",")
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(entries.join(","))
     } else {
         resolve(value.trim())
     }
@@ -454,9 +507,13 @@ fn config_port(config: Option<&CliConfig>) -> Result<Option<u16>, CliError> {
 
 /// The UI directory: `ZZZ_STATIC_DIR` (`~`-expanded, relative to `zzz_dir`)
 /// when set — it must be a directory — else `zzz_dir/static`.
-fn resolve_static_dir(env_value: Option<&str>, zzz_dir: &Path) -> Result<PathBuf, CliError> {
+fn resolve_static_dir(
+    env_value: Option<&str>,
+    zzz_dir: &Path,
+    home_dir: impl FnOnce() -> Result<PathBuf, HomeDirError>,
+) -> Result<PathBuf, CliError> {
     if let Some(raw) = env_value.map(str::trim).filter(|raw| !raw.is_empty()) {
-        let path = zzz_dir.join(fuz_sys::expand_tilde(raw));
+        let path = zzz_dir.join(expand_config_tilde("ZZZ_STATIC_DIR", raw, home_dir)?);
         return if path.is_dir() {
             Ok(path)
         } else {
@@ -497,6 +554,15 @@ mod tests {
     /// `zzz_config_port` of the `config.json` in `dir`.
     fn config_port_in(dir: &Path) -> Result<Option<u16>, CliError> {
         config_port(CliConfig::read(dir)?.as_ref())
+    }
+
+    /// A usable home, for the resolvers that take one.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the shape of `fuz_sys::home_dir`, which it stands in for"
+    )]
+    fn home() -> Result<PathBuf, HomeDirError> {
+        Ok(PathBuf::from("/home/u"))
     }
 
     fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -585,7 +651,6 @@ mod tests {
 
     #[test]
     fn path_vars_resolve_by_source() {
-        let tilde = |path: &str| fuz_sys::expand_tilde(path).display().to_string();
         let process = |key: &str| match key {
             "ZZZ_STATIC_DIR" => Some(OsString::from("build")),
             "PUBLIC_ZZZ_SCOPED_DIRS" => Some(OsString::from("a, /abs ,,~/c")),
@@ -601,21 +666,15 @@ mod tests {
             ),
             ("DATABASE_URL".to_owned(), "postgres://x".to_owned()),
         ]);
-        resolve_path_vars(&mut overlay, process, Some(Path::new("/work"))).unwrap();
+        resolve_path_vars(&mut overlay, process, Some(Path::new("/work")), home).unwrap();
 
         // process env: relative to where `zzz` runs, `~` expanded
         assert_eq!(overlay["ZZZ_STATIC_DIR"], "/work/build");
-        assert_eq!(
-            overlay["PUBLIC_ZZZ_SCOPED_DIRS"],
-            format!("/work/a,/abs,{}", tilde("~/c"))
-        );
+        assert_eq!(overlay["PUBLIC_ZZZ_SCOPED_DIRS"], "/work/a,/abs,/home/u/c");
         // file: relative stays relative (to ~/.zzz), `~` expanded
         assert_eq!(overlay["PUBLIC_ZZZ_DIR"], "data");
-        assert_eq!(overlay["FUZ_BOOTSTRAP_TOKEN_PATH"], tilde("~/token"));
-        assert_eq!(
-            overlay["ZZZ_ROOTS_OUTSIDE_HOME"],
-            format!("/srv/w,{}", tilde("~/m"))
-        );
+        assert_eq!(overlay["FUZ_BOOTSTRAP_TOKEN_PATH"], "/home/u/token");
+        assert_eq!(overlay["ZZZ_ROOTS_OUTSIDE_HOME"], "/srv/w,/home/u/m");
         // non-path vars untouched
         assert_eq!(overlay["DATABASE_URL"], "postgres://x");
     }
@@ -669,8 +728,8 @@ mod tests {
         use std::os::unix::ffi::OsStringExt as _;
         let process =
             |key: &str| (key == "PUBLIC_ZZZ_DIR").then(|| OsString::from_vec(vec![b'a', 0xff]));
-        let err =
-            resolve_path_vars(&mut BTreeMap::new(), process, Some(Path::new("/w"))).unwrap_err();
+        let err = resolve_path_vars(&mut BTreeMap::new(), process, Some(Path::new("/w")), home)
+            .unwrap_err();
         assert!(
             err.to_string()
                 .contains("PUBLIC_ZZZ_DIR is not valid UTF-8"),
@@ -756,7 +815,7 @@ mod tests {
         ]);
         let zzz_dir = Path::new("/home/u/.zzz");
         let keys = |file: &[(String, String)]| {
-            overridden_file_keys(file, process, Some(Path::new("/work")), zzz_dir)
+            overridden_file_keys(file, process, Some(Path::new("/work")), zzz_dir, home).unwrap()
         };
         assert_eq!(keys(&file), ["DATABASE_URL"]);
         // the file's last line for a key is its value
@@ -765,10 +824,9 @@ mod tests {
 
     #[test]
     fn path_vars_are_compared_as_resolved_paths() {
-        let home_app = fuz_sys::expand_tilde("~/app").display().to_string();
         let process = |key: &str| match key {
             // the shell expanded `$HOME/app`; the file says `~/app`: the same
-            "PUBLIC_ZZZ_DIR" => Some(OsString::from(home_app.clone())),
+            "PUBLIC_ZZZ_DIR" => Some(OsString::from("/home/u/app")),
             // the same relative value: against /work here, ~/.zzz in the file
             "ZZZ_STATIC_DIR" => Some(OsString::from("static")),
             // the file's relative entry, spelled absolute against ~/.zzz
@@ -782,12 +840,16 @@ mod tests {
         ]);
         let zzz_dir = Path::new("/home/u/.zzz");
         assert_eq!(
-            overridden_file_keys(&file, process, Some(Path::new("/work")), zzz_dir),
+            overridden_file_keys(&file, process, Some(Path::new("/work")), zzz_dir, home).unwrap(),
             ["ZZZ_STATIC_DIR"]
         );
         // with no known cwd, a relative process value resolves against
         // ~/.zzz too (as the daemon would see it)
-        assert!(overridden_file_keys(&file, process, None, zzz_dir).is_empty());
+        assert!(
+            overridden_file_keys(&file, process, None, zzz_dir, home)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -795,35 +857,103 @@ mod tests {
         let dir = temp_dir("static");
 
         // neither
-        let err = resolve_static_dir(None, &dir).unwrap_err();
+        let err = resolve_static_dir(None, &dir, home).unwrap_err();
         assert!(matches!(err, CliError::NoStaticDir { .. }), "{err}");
         assert!(err.to_string().contains("static"), "{err}");
 
         // default
         fs::create_dir_all(dir.join("static")).unwrap();
-        assert_eq!(resolve_static_dir(None, &dir).unwrap(), dir.join("static"));
         assert_eq!(
-            resolve_static_dir(Some(""), &dir).unwrap(),
+            resolve_static_dir(None, &dir, home).unwrap(),
+            dir.join("static")
+        );
+        assert_eq!(
+            resolve_static_dir(Some(""), &dir, home).unwrap(),
             dir.join("static")
         );
 
         // env: relative to the daemon home, and absolute
         fs::create_dir_all(dir.join("build")).unwrap();
         assert_eq!(
-            resolve_static_dir(Some("build"), &dir).unwrap(),
+            resolve_static_dir(Some("build"), &dir, home).unwrap(),
             dir.join("build")
         );
         let absolute = dir.join("build");
         assert_eq!(
-            resolve_static_dir(absolute.to_str(), Path::new("/elsewhere")).unwrap(),
+            resolve_static_dir(absolute.to_str(), Path::new("/elsewhere"), home).unwrap(),
             absolute
         );
 
         // env set but missing: an error, not a silent fallback
-        let err = resolve_static_dir(Some("missing"), &dir).unwrap_err();
+        let err = resolve_static_dir(Some("missing"), &dir, home).unwrap_err();
         assert!(matches!(err, CliError::StaticDirNotFound { .. }), "{err}");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A `~` with no usable home refuses the launch naming the variable,
+    /// whichever source set it and wherever in a list it is; without one, the
+    /// home isn't looked up.
+    #[test]
+    fn a_tilde_needs_a_usable_home() {
+        let no_home = || Err(HomeDirError::Empty);
+        let refused = |setting: &str, err: CliError| {
+            assert!(matches!(err, CliError::InvalidConfig(_)), "{err}");
+            assert_eq!(
+                err.to_string(),
+                format!(
+                    "invalid config: {setting}: cannot expand `~`: \
+                     the home directory (HOME) is empty"
+                )
+            );
+            assert_eq!(err.exit_code(), 2);
+        };
+        let cwd = Some(Path::new("/work"));
+        let unset = |_: &str| None;
+
+        for (key, value) in [
+            ("FUZ_BOOTSTRAP_TOKEN_PATH", "~/token"),
+            ("PUBLIC_ZZZ_SCOPED_DIRS", "/a, ~/b"),
+        ] {
+            // from the file
+            let mut overlay = BTreeMap::from([(key.to_owned(), value.to_owned())]);
+            refused(
+                key,
+                resolve_path_vars(&mut overlay, unset, cwd, no_home).unwrap_err(),
+            );
+            // from the environment
+            let process = |name: &str| (name == key).then(|| OsString::from(value));
+            refused(
+                key,
+                resolve_path_vars(&mut BTreeMap::new(), process, cwd, no_home).unwrap_err(),
+            );
+            // compared, to name what the environment overrides
+            refused(
+                key,
+                overridden_file_keys(
+                    &pairs(&[(key, "/file")]),
+                    process,
+                    cwd,
+                    Path::new("/home/u/.zzz"),
+                    no_home,
+                )
+                .unwrap_err(),
+            );
+        }
+        refused(
+            "ZZZ_STATIC_DIR",
+            resolve_static_dir(Some("~/static"), Path::new("/home/u/.zzz"), no_home).unwrap_err(),
+        );
+
+        let unreachable = || -> Result<PathBuf, HomeDirError> {
+            panic!("home consulted for a path with no leading `~`")
+        };
+        let mut overlay = BTreeMap::from([(
+            "PUBLIC_ZZZ_SCOPED_DIRS".to_owned(),
+            "/a,b,~other/c".to_owned(),
+        )]);
+        resolve_path_vars(&mut overlay, unset, cwd, unreachable).unwrap();
+        assert_eq!(overlay["PUBLIC_ZZZ_SCOPED_DIRS"], "/a,b,~other/c");
     }
 
     #[test]

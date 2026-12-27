@@ -27,10 +27,11 @@
 //!      for `project_open`).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use argh::FromArgs;
+use fuz_sys::HomeDirError;
 
 use crate::CliError;
 use crate::daemon_launch::{CliConfig, DaemonLaunch};
@@ -56,7 +57,11 @@ pub async fn cmd_open(args: &Open) -> Result<(), CliError> {
     let opener = Opener::resolve(config.as_ref(), &zzz_dir)?;
 
     let target = match args.path.as_deref() {
-        Some(raw) => Some(resolve_target(raw, &std::env::current_dir()?)?),
+        Some(raw) => Some(resolve_target(
+            raw,
+            &std::env::current_dir()?,
+            fuz_sys::home_dir,
+        )?),
         None => None,
     };
 
@@ -83,9 +88,19 @@ pub async fn cmd_open(args: &Open) -> Result<(), CliError> {
 }
 
 /// Resolve a path argument: expand `~`, join onto `cwd`, and canonicalize —
-/// a directory with a trailing `/`, a file without.
-fn resolve_target(raw: &str, cwd: &Path) -> Result<String, CliError> {
-    let absolute = cwd.join(fuz_sys::expand_tilde(raw));
+/// a directory with a trailing `/`, a file without. A `~` with no usable home
+/// is refused, never a `~` directory under `cwd`.
+fn resolve_target(
+    raw: &str,
+    cwd: &Path,
+    home_dir: impl FnOnce() -> Result<PathBuf, HomeDirError>,
+) -> Result<String, CliError> {
+    let expanded =
+        fuz_sys::expand_tilde_checked(raw, home_dir).map_err(|reason| CliError::BadPath {
+            path: raw.to_owned(),
+            reason: format!("cannot expand `~`: {reason}"),
+        })?;
+    let absolute = cwd.join(expanded);
     let bad_path = |reason: String| CliError::BadPath {
         path: absolute.display().to_string(),
         reason,
@@ -295,9 +310,12 @@ async fn open_browser(url: &str) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
+
+    /// [`resolve_target`] for paths with no leading `~`, which look up no home.
+    fn resolve(raw: &str, cwd: &Path) -> Result<String, CliError> {
+        resolve_target(raw, cwd, || panic!("home consulted for {raw}"))
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -318,12 +336,12 @@ mod tests {
         let root = temp_dir("dirs");
         fs::create_dir_all(root.join("a/b")).unwrap();
         let expected = dir_string(&root.join("a/b"));
-        assert_eq!(resolve_target("a/b", &root).unwrap(), expected);
-        assert_eq!(resolve_target("a/b/", &root).unwrap(), expected);
-        assert_eq!(resolve_target("./a/./b/../b", &root).unwrap(), expected);
+        assert_eq!(resolve("a/b", &root).unwrap(), expected);
+        assert_eq!(resolve("a/b/", &root).unwrap(), expected);
+        assert_eq!(resolve("./a/./b/../b", &root).unwrap(), expected);
         let absolute = root.join("a/b");
         assert_eq!(
-            resolve_target(absolute.to_str().unwrap(), Path::new("/elsewhere")).unwrap(),
+            resolve(absolute.to_str().unwrap(), Path::new("/elsewhere")).unwrap(),
             expected
         );
         let _ = fs::remove_dir_all(&root);
@@ -335,7 +353,7 @@ mod tests {
         fs::create_dir_all(root.join("real")).unwrap();
         std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
         assert_eq!(
-            resolve_target("link", &root).unwrap(),
+            resolve("link", &root).unwrap(),
             dir_string(&root.join("real"))
         );
         let _ = fs::remove_dir_all(&root);
@@ -349,7 +367,7 @@ mod tests {
         std::os::unix::fs::symlink(root.join("src/main.ts"), root.join("link.ts")).unwrap();
         for raw in ["src/main.ts", "link.ts"] {
             assert_eq!(
-                resolve_target(raw, &root).unwrap(),
+                resolve(raw, &root).unwrap(),
                 root.join("src/main.ts").display().to_string(),
                 "{raw}"
             );
@@ -360,7 +378,7 @@ mod tests {
     #[test]
     fn a_missing_path_is_an_error_naming_the_resolved_path() {
         let root = temp_dir("missing");
-        let err = resolve_target("nope", &root).unwrap_err();
+        let err = resolve("nope", &root).unwrap_err();
         assert!(matches!(err, CliError::BadPath { .. }), "{err}");
         let message = err.to_string();
         assert!(
@@ -372,8 +390,40 @@ mod tests {
     }
 
     #[test]
+    fn a_tilde_expands_against_the_home() {
+        let root = temp_dir("tilde");
+        fs::create_dir_all(root.join("a")).unwrap();
+        let home = || Ok(root.clone());
+        let elsewhere = Path::new("/elsewhere");
+        assert_eq!(
+            resolve_target("~/a", elsewhere, home).unwrap(),
+            dir_string(&root.join("a"))
+        );
+        assert_eq!(
+            resolve_target("~", elsewhere, home).unwrap(),
+            dir_string(&root)
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Refused even when the working directory holds a literal `~`.
+    #[test]
+    fn a_tilde_with_no_usable_home_is_an_error() {
+        let root = temp_dir("nohome");
+        fs::create_dir_all(root.join("~/a")).unwrap();
+        let err = resolve_target("~/a", &root, || Err(HomeDirError::Empty)).unwrap_err();
+        assert!(matches!(err, CliError::BadPath { .. }), "{err}");
+        assert_eq!(
+            err.to_string(),
+            "can't open ~/a: cannot expand `~`: the home directory (HOME) is empty"
+        );
+        assert_eq!(err.exit_code(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn root_keeps_a_single_slash() {
-        assert_eq!(resolve_target("/", Path::new("/")).unwrap(), "/");
+        assert_eq!(resolve("/", Path::new("/")).unwrap(), "/");
     }
 
     #[test]

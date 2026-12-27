@@ -16,8 +16,8 @@
 //! `ZZZ_OPENER` is the program alone, never split. Arguments are passed on
 //! verbatim, blank ones included.
 //!
-//! **Program.** Surrounding whitespace is trimmed and a leading `~` expands;
-//! a relative path resolves against `~/.zzz` when it comes from `config.json`
+//! **Program.** Surrounding whitespace is trimmed and a leading `~` expands
+//! (an error naming the source when there is no usable home); a relative path resolves against `~/.zzz` when it comes from `config.json`
 //! and against the directory `zzz` runs in when it comes from `ZZZ_OPENER`
 //! (where each was written, as for the daemon's path-valued variables). A
 //! **bare name** — no `/` (`~` alone aside), so `~name` too, since only `~`
@@ -42,8 +42,10 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use fuz_sys::HomeDirError;
+
 use crate::CliError;
-use crate::daemon_launch::CliConfig;
+use crate::daemon_launch::{CliConfig, expand_config_tilde};
 use crate::daemon_lifecycle as dl;
 
 /// The env var naming an opener program.
@@ -69,7 +71,8 @@ impl Opener {
     ///
     /// [`CliError::ConfigFile`] for a malformed `opener`;
     /// [`CliError::OpenerNotExecutable`] when the program is a bare name or
-    /// isn't an executable file.
+    /// isn't an executable file; [`CliError::InvalidConfig`] when it starts
+    /// with `~` and there is no usable home.
     pub fn resolve(config: Option<&CliConfig>, zzz_dir: &Path) -> Result<Option<Self>, CliError> {
         find_opener(
             config,
@@ -77,6 +80,7 @@ impl Opener {
             zzz_dir,
             std::env::current_dir().ok().as_deref(),
             dl::is_executable_file,
+            fuz_sys::home_dir,
         )
     }
 
@@ -117,18 +121,20 @@ fn find_opener(
     zzz_dir: &Path,
     cli_cwd: Option<&Path>,
     is_executable: impl Fn(&Path) -> bool,
+    home_dir: impl Fn() -> Result<PathBuf, HomeDirError>,
 ) -> Result<Option<Opener>, CliError> {
     let checked = |raw: &OsStr, base: Option<&Path>, args: Vec<String>, origin: String| {
-        let refused = |path: String| Err(CliError::OpenerNotExecutable { origin, path });
+        let refused =
+            |origin: String, path: String| Err(CliError::OpenerNotExecutable { origin, path });
         if is_bare_name(raw) {
             // as written: it names no path
-            return refused(raw.to_string_lossy().trim().to_owned());
+            return refused(origin, raw.to_string_lossy().trim().to_owned());
         }
-        let program = resolve_program(raw, base);
+        let program = resolve_program(&origin, raw, base, &home_dir)?;
         if program.is_absolute() && is_executable(&program) {
             Ok(Some(Opener { program, args }))
         } else {
-            refused(program.display().to_string())
+            refused(origin, program.display().to_string())
         }
     };
     if let Some(config) = config
@@ -192,13 +198,19 @@ fn is_bare_name(raw: &OsStr) -> bool {
 /// The opener program as an absolute path, where `base` is known: a leading
 /// `~` expanded (surrounding whitespace dropped), then joined onto `base`,
 /// the directory a relative value was written against. A non-UTF-8 value is
-/// taken as is — no `~`, no trimming.
-fn resolve_program(raw: &OsStr, base: Option<&Path>) -> PathBuf {
+/// taken as is — no `~`, no trimming. `origin` names the source for
+/// [`expand_config_tilde`]'s error.
+fn resolve_program(
+    origin: &str,
+    raw: &OsStr,
+    base: Option<&Path>,
+    home_dir: impl FnOnce() -> Result<PathBuf, HomeDirError>,
+) -> Result<PathBuf, CliError> {
     let expanded = raw.to_str().map_or_else(
-        || PathBuf::from(raw),
-        |raw| fuz_sys::expand_tilde(raw.trim()),
-    );
-    base.map_or_else(|| expanded.clone(), |base| base.join(&expanded))
+        || Ok(PathBuf::from(raw)),
+        |raw| expand_config_tilde(origin, raw.trim(), home_dir),
+    )?;
+    Ok(base.map_or_else(|| expanded.clone(), |base| base.join(&expanded)))
 }
 
 #[cfg(test)]
@@ -222,6 +234,15 @@ mod tests {
         }
     }
 
+    /// A usable home.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the shape of `fuz_sys::home_dir`, which it stands in for"
+    )]
+    fn home() -> Result<PathBuf, HomeDirError> {
+        Ok(PathBuf::from("/home/u"))
+    }
+
     /// `find_opener` where every absolute path is executable.
     fn find(
         opener: Option<&serde_json::Value>,
@@ -236,6 +257,7 @@ mod tests {
                 assert!(path.is_absolute(), "asked about {}", path.display());
                 true
             },
+            home,
         )
     }
 
@@ -254,7 +276,14 @@ mod tests {
             path: PathBuf::from("/c.json"),
             object: serde_json::Map::new(),
         };
-        let found = find_opener(Some(&no_key), None, Path::new(ZZZ_DIR), None, |_| true);
+        let found = find_opener(
+            Some(&no_key),
+            None,
+            Path::new(ZZZ_DIR),
+            None,
+            |_| true,
+            home,
+        );
         assert_eq!(found.unwrap(), None);
     }
 
@@ -431,17 +460,48 @@ mod tests {
 
     #[test]
     fn a_tilde_expands_from_both_sources() {
-        let home_app = fuz_sys::expand_tilde("~/bin/app");
-        let expected = Some(Opener {
-            program: Path::new(ZZZ_DIR).join(&home_app),
-            args: Vec::new(),
-        });
+        let expected = Some(opener("/home/u/bin/app", &[]));
         assert_eq!(find(Some(&json!("~/bin/app")), None).unwrap(), expected);
-        let expected = Some(Opener {
-            program: Path::new(CLI_CWD).join(&home_app),
-            args: Vec::new(),
-        });
         assert_eq!(find(None, Some("~/bin/app")).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_tilde_with_no_usable_home_is_an_error_naming_the_source() {
+        let find = |opener: Option<&serde_json::Value>, env_value: Option<&str>| {
+            find_opener(
+                opener.map(config).as_ref(),
+                env_value.map(OsString::from),
+                Path::new(ZZZ_DIR),
+                Some(Path::new(CLI_CWD)),
+                |_| true,
+                || Err(HomeDirError::Empty),
+            )
+        };
+        for (value, env_value, origin) in [
+            // no fallback from the config to the environment
+            (
+                Some(json!(["~/bin/app", "-x"])),
+                Some("/env/app"),
+                "`opener` in /home/u/.zzz/config.json",
+            ),
+            (None, Some("~/bin/app"), "ZZZ_OPENER"),
+        ] {
+            let err = find(value.as_ref(), env_value).unwrap_err();
+            assert!(matches!(err, CliError::InvalidConfig(_)), "{err}");
+            assert_eq!(
+                err.to_string(),
+                format!(
+                    "invalid config: {origin}: cannot expand `~`: \
+                     the home directory (HOME) is empty"
+                )
+            );
+            assert_eq!(err.exit_code(), 2);
+        }
+        // a path without one needs no home
+        assert_eq!(
+            find(None, Some("./app")).unwrap(),
+            Some(opener("/work/./app", &[]))
+        );
     }
 
     #[test]
@@ -453,6 +513,7 @@ mod tests {
                 Path::new(ZZZ_DIR),
                 Some(Path::new(CLI_CWD)),
                 |_| false,
+                home,
             )
         };
         let err = find(Some(&json!(["bin/app", "-x"])), Some("/env/app")).unwrap_err();
@@ -480,6 +541,7 @@ mod tests {
                 assert!(path.is_absolute(), "asked about {}", path.display());
                 true
             },
+            home,
         );
         assert!(
             matches!(found, Err(CliError::OpenerNotExecutable { .. })),
