@@ -1183,11 +1183,7 @@ purpose = "a reference"
 
     /// [`inert_app`] broadcasting over `realtime`.
     fn app_over(realtime: Arc<fuz_realtime::ConnectionRegistry>) -> Arc<App> {
-        let pool = fuz_db::create_pool(
-            "postgres://localhost:1/project_test_unused",
-            &fuz_db::PoolOptions::default(),
-        )
-        .expect("a lazy pool builds without connecting");
+        let pool = fuz_testing::unreachable_pool();
         Arc::new(App::new(
             pool,
             crate::scoped_fs::ScopedFs::without_roots(),

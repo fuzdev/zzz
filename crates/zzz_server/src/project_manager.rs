@@ -1410,11 +1410,7 @@ mod tests {
     }
 
     fn app_value(realtime: Arc<fuz_realtime::ConnectionRegistry>) -> App {
-        let pool = fuz_db::create_pool(
-            "postgres://localhost:1/project_manager_test_unused",
-            &fuz_db::PoolOptions::default(),
-        )
-        .expect("a lazy pool builds without connecting");
+        let pool = fuz_testing::unreachable_pool();
         App::new(
             pool,
             crate::scoped_fs::ScopedFs::without_roots(),

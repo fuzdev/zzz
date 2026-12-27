@@ -1765,11 +1765,7 @@ mod config_paths {
         let dir = |rel: &str| format!("{}/", home.join(rel).display());
         let zzz_dir = format!("{}/", tmp.path("app").display());
 
-        let pool = fuz_db::create_pool(
-            "postgres://localhost:1/filers_unused",
-            &fuz_db::PoolOptions::default(),
-        )
-        .expect("a lazy pool builds without connecting");
+        let pool = fuz_testing::unreachable_pool();
         let mut app = handlers::App::new(
             pool,
             scoped_fs::ScopedFs::without_roots(),
