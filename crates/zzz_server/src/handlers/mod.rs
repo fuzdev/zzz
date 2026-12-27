@@ -101,7 +101,7 @@ pub struct App {
     /// shim below.
     pub realtime: Arc<ConnectionRegistry>,
     /// Compiled spine action registry. Holds the protocol specs +
-    /// `auth_adapter::build_auth_spec_set` plus the zzz-specific specs from
+    /// `AppBackend::auth_spec_set` plus the zzz-specific specs from
     /// `zzz_action_specs::build_*_specs`.
     ///
     /// **Wrapped in `OnceLock`** so it can be set after `Arc<App>` is

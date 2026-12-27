@@ -65,23 +65,16 @@ pub fn build_zzz_owned_specs(
 ///
 /// The protocol specs (heartbeat + `peer/ping`), the spine's auth families
 /// (account + admin + role-grant offer) over the builtin roles, then
-/// [`build_zzz_owned_specs`]. `audit`, `connection_closer` and
-/// `login_account_rate_limiter` are the backend's (`AppBackend::audit_emitter`,
-/// `AppBackend::connection_closer`, `AppBackend::login_account_rate_limiter`).
-/// The rate and pool censuses below run over this set.
+/// [`build_zzz_owned_specs`]. The `the_mounted_specs_*` tests below run over
+/// this set.
 pub fn build_mounted_specs(
     app: &std::sync::Arc<crate::handlers::App>,
-    audit: std::sync::Arc<fuz_auth::AuditEmitter>,
-    connection_closer: std::sync::Arc<dyn fuz_auth::ConnectionCloser>,
-    login_account_rate_limiter: Option<std::sync::Arc<fuz_auth::RateLimiter>>,
+    backend: &fuz_actions::server::AppBackend,
 ) -> Vec<fuz_actions::ActionSpec> {
     let mut specs = fuz_actions::PROTOCOL_ACTION_SPECS();
-    specs.extend(fuz_actions::auth_adapter::build_auth_spec_set(
-        audit,
-        connection_closer,
+    specs.extend(backend.auth_spec_set(
         std::sync::Arc::new(fuz_auth::AdminOfferAuthorize),
         std::sync::Arc::new(fuz_auth::RoleRegistry::default()),
-        login_account_rate_limiter,
     ));
     specs.extend(build_zzz_owned_specs(app));
     specs
@@ -166,6 +159,11 @@ mod any_credential_surface {
         ))
     }
 
+    /// A spine core whose pool never connects.
+    fn inert_backend() -> fuz_actions::server::AppBackend {
+        fuz_testing::inert_app_backend(&crate::zzz_backend_spec(0), "http://localhost")
+    }
+
     /// The registry's boot-time invariants hold over every spec `run_app`
     /// mounts (`build_mounted_specs`: protocol, the spine's auth set, zzz's
     /// own), so a spec the registry refuses, or a method two of them share,
@@ -173,15 +171,7 @@ mod any_credential_surface {
     #[test]
     fn the_mounted_specs_compile_into_a_registry() {
         let app = inert_app();
-        let specs = super::build_mounted_specs(
-            &app,
-            Arc::new(fuz_auth::AuditEmitter::new(
-                fuz_testing::unreachable_pool(),
-                Arc::default(),
-            )),
-            Arc::new(fuz_auth::NoopConnectionCloser),
-            None,
-        );
+        let specs = super::build_mounted_specs(&app, &inert_backend());
         let count = specs.len();
         let registry = fuz_actions::ActionRegistry::compile(specs)
             .unwrap_or_else(|e| panic!("the zzz spec set must compile: {e}"));
@@ -194,15 +184,7 @@ mod any_credential_surface {
     #[test]
     fn the_mounted_specs_pass_the_rate_census() {
         let app = inert_app();
-        let specs = super::build_mounted_specs(
-            &app,
-            Arc::new(fuz_auth::AuditEmitter::new(
-                fuz_testing::unreachable_pool(),
-                Arc::default(),
-            )),
-            Arc::new(fuz_auth::NoopConnectionCloser),
-            None,
-        );
+        let specs = super::build_mounted_specs(&app, &inert_backend());
         fuz_testing::assert_rate_limit_census(&specs, super::ZZZ_RATE_LIMIT_EXEMPTIONS);
     }
 
@@ -231,16 +213,29 @@ mod any_credential_surface {
     #[test]
     fn the_mounted_specs_pass_the_id_access_census() {
         let app = inert_app();
-        let specs = super::build_mounted_specs(
-            &app,
-            Arc::new(fuz_auth::AuditEmitter::new(
-                fuz_testing::unreachable_pool(),
-                Arc::default(),
-            )),
-            Arc::new(fuz_auth::NoopConnectionCloser),
-            None,
-        );
+        let specs = super::build_mounted_specs(&app, &inert_backend());
         fuz_testing::assert_id_access_census(&specs);
+    }
+
+    /// zzz's own `*_find` methods and how each pages; the census inherits the
+    /// spine's (`fuz_testing::SPINE_FIND_PAGING`).
+    const ZZZ_FIND_PAGING: &[(&str, fuz_testing::FindPagingEntry)] = &[(
+        "project_find",
+        fuz_testing::FindPagingEntry {
+            shape: fuz_testing::FindPagingShape::Unbounded,
+            reason: "every open project, held in memory",
+            tags: &[],
+        },
+    )];
+
+    /// The find-paging census over the same `build_mounted_specs`: every
+    /// `*_find` method declares how it pages.
+    #[test]
+    fn the_mounted_specs_pass_the_find_paging_census() {
+        let app = inert_app();
+        let specs = super::build_mounted_specs(&app, &inert_backend());
+        let methods: Vec<&str> = specs.iter().map(|spec| spec.method).collect();
+        fuz_testing::assert_find_paging_census(&methods, ZZZ_FIND_PAGING);
     }
 
     /// The pool census over the same `build_mounted_specs`, built over a
@@ -270,12 +265,7 @@ mod any_credential_surface {
                     crate::provider::ProviderManager::new(),
                     Arc::clone(&backend.realtime),
                 ));
-                super::build_mounted_specs(
-                    &app,
-                    Arc::clone(&backend.audit_emitter),
-                    backend.connection_closer(),
-                    None,
-                )
+                super::build_mounted_specs(&app, backend)
             },
             &fuz_testing::PoolCensusOptions {
                 exemptions: ZZZ_POOL_CENSUS_EXEMPTIONS,
@@ -480,12 +470,7 @@ mod any_credential_surface {
                     crate::provider::ProviderManager::new(),
                     Arc::clone(&backend.realtime),
                 ));
-                super::build_mounted_specs(
-                    &app,
-                    Arc::clone(&backend.audit_emitter),
-                    backend.connection_closer(),
-                    None,
-                )
+                super::build_mounted_specs(&app, backend)
             },
             &fuz_testing::IdSeedingOptions {
                 seeders: ZZZ_ID_SEEDERS,

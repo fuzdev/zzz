@@ -27,7 +27,7 @@ serves all dispatch:
   `handlers/`, which also holds `App` state and a `broadcast` shim over
   `App.realtime`.
 - **fuz_auth's standard bundle** comes from fuz_actions'
-  `auth_adapter::build_auth_spec_set`: account self-service, admin
+  `AppBackend::auth_spec_set`: account self-service, admin
   revocation and management, `app_settings_*`, and the `role_grant_*` /
   `role_grant_offer_*` flow with its notifications — live though zzz ships
   no UI for it (zzz's forms use the REST `/api/account/*` routes); the spine
@@ -156,6 +156,10 @@ first, `cargo clippy`):
   `src/test/id_access_census.test.ts` and the `spine_suites` cross suite,
   with the tables in `src/test/cross_backend/zzz_id_access_tables.ts`; the
   `action_manifest` cross suite holds the Rust and TS declarations equal.
+- **Find paging** — `the_mounted_specs_pass_the_find_paging_census` runs
+  `fuz_testing::assert_find_paging_census` over the same specs: every
+  `*_find` method declares how it pages. zzz's own are in `ZZZ_FIND_PAGING`,
+  each with its shape and reason; the spine's are inherited.
 - **Id seeding** — `the_mounted_specs_pass_id_seeding` runs the spine's
   seeded-foreign runner over the same specs: for each id field whose access
   kind hides rows from other callers (zzz's `own:account` ids do), a call

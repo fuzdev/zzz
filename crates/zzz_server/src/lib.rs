@@ -399,12 +399,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     // peer/ping), then the spine's auth families (account + admin
     // self-service), then zzz-specific specs, then the test binary's extras,
     // then its final specs over the assembled list.
-    let all_specs = zzz_action_specs::build_mounted_specs(
-        &app_state,
-        Arc::clone(&backend.audit_emitter),
-        backend.connection_closer(),
-        backend.login_account_rate_limiter.clone(),
-    );
+    let all_specs = zzz_action_specs::build_mounted_specs(&app_state, &backend);
     let action_registry = assemble_action_registry(
         all_specs,
         &backend,
