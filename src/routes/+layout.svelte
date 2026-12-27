@@ -119,12 +119,16 @@
 	// to another identity. Only a definitive answer counts (a 401, or a 200
 	// naming another account), so a daemon restart doesn't log anyone out.
 	// A session still valid after a revoked socket means an account-wide
-	// revocation left this session alive (an API-token revoke-all) — so
-	// reconnect.
+	// revocation left this session alive (an API-token revoke-all), so
+	// reconnect. Reconnect too when the answer couldn't tell (a timeout, a 5xx,
+	// a network error), since nothing else reopens a revoked socket: if the
+	// session did end, the new socket's upgrades are refused, and its failing
+	// reconnects recheck.
 	const recheck_session = create_session_recheck({
-		recheck: (signal) => auth_state.recheck_session(signal),
-		on_valid: () => {
-			app?.socket.reconnect_revoked();
+		recheck: async (signal) => {
+			const answer = await auth_state.recheck_session(signal);
+			if (answer === 'valid' || answer === 'unknown') app?.socket.reconnect_revoked();
+			return answer;
 		}
 	});
 

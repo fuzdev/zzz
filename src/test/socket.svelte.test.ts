@@ -454,6 +454,104 @@ describe('Socket', () => {
 			mocks.last().fire_open();
 			assert.ok(socket.connected);
 		});
+
+		/** Opens the newest WebSocket and has the server revoke it, then asks for a reopen. */
+		const revoke_and_reopen = (socket: Socket): void => {
+			mocks.last().fire_open();
+			mocks.last().fire_close(WS_CLOSE_SESSION_REVOKED);
+			assert.ok(socket.reconnect_revoked());
+		};
+
+		test('reconnect_revoked waits, longer each time, when the last reopen was just revoked too', () => {
+			const socket = new Socket({ app });
+			socket.connect(TEST_URLS.BASE);
+			const constructed = () => mocks.instances.length;
+
+			revoke_and_reopen(socket);
+			assert.strictEqual(constructed(), 2, 'the first reopen is immediate');
+
+			let expected = 2;
+			for (const delay of [1_000, 1_500, 2_250]) {
+				revoke_and_reopen(socket);
+				assert.strictEqual(constructed(), expected, `not before ${delay}ms`);
+				vi.advanceTimersByTime(delay - 1);
+				// asking again while one waits neither restarts nor skips the wait
+				assert.ok(socket.reconnect_revoked());
+				assert.strictEqual(constructed(), expected, `not before ${delay}ms`);
+				vi.advanceTimersByTime(1);
+				assert.strictEqual(constructed(), ++expected, `after ${delay}ms`);
+			}
+		});
+
+		test('the wait is capped at reconnect_delay_max', () => {
+			const socket = new Socket({ app });
+			socket.reconnect_delay_max = 1_200;
+			socket.connect(TEST_URLS.BASE);
+			revoke_and_reopen(socket);
+			revoke_and_reopen(socket);
+			vi.advanceTimersByTime(1_000);
+			revoke_and_reopen(socket);
+			vi.advanceTimersByTime(1_199);
+			assert.strictEqual(mocks.instances.length, 3);
+			vi.advanceTimersByTime(1);
+			assert.strictEqual(mocks.instances.length, 4);
+		});
+
+		test('a revocation long after a reopen is answered at once', () => {
+			const socket = new Socket({ app });
+			socket.connect(TEST_URLS.BASE);
+			revoke_and_reopen(socket);
+			revoke_and_reopen(socket);
+			vi.advanceTimersByTime(1_000);
+			assert.strictEqual(mocks.instances.length, 3);
+			mocks.last().fire_open();
+			// kept alive by the server's frames, past the heartbeat's receive timeout
+			for (let i = 0; i < 3; i++) {
+				vi.advanceTimersByTime(10_000);
+				mocks.last().fire_message('{}');
+			}
+			mocks.last().fire_close(WS_CLOSE_SESSION_REVOKED);
+			assert.ok(socket.reconnect_revoked());
+			assert.strictEqual(mocks.instances.length, 4);
+		});
+
+		test('a disconnect or a connect while a reopen waits replaces it', () => {
+			const socket = new Socket({ app });
+			socket.connect(TEST_URLS.BASE);
+			revoke_and_reopen(socket);
+			revoke_and_reopen(socket);
+			socket.disconnect();
+			vi.advanceTimersByTime(60_000);
+			assert.strictEqual(mocks.instances.length, 2, 'disconnected, so nothing reopens');
+
+			socket.connect();
+			revoke_and_reopen(socket);
+			revoke_and_reopen(socket);
+			const constructed = mocks.instances.length;
+			socket.connect();
+			mocks.last().fire_open();
+			vi.advanceTimersByTime(10_000);
+			assert.strictEqual(mocks.instances.length, constructed + 1);
+			assert.ok(socket.connected);
+		});
+
+		test('a wait that ends with no URL to open leaves the next reopen free', () => {
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const socket = new Socket({ app });
+			socket.connect(TEST_URLS.BASE);
+			revoke_and_reopen(socket);
+			revoke_and_reopen(socket);
+			socket.url_input = '';
+			vi.advanceTimersByTime(1_000);
+			assert.strictEqual(mocks.instances.length, 2, 'nothing to open');
+			assert.ok(socket.revoked);
+
+			socket.url_input = TEST_URLS.BASE;
+			vi.advanceTimersByTime(30_000);
+			assert.ok(socket.reconnect_revoked());
+			assert.strictEqual(mocks.instances.length, 3);
+			error.mockRestore();
+		});
 	});
 
 	describe('Connection limit', () => {

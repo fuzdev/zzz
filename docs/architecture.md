@@ -868,9 +868,12 @@ frontend:
   `AuthState.recheck_session`, which applies the answer it reads). Only a
   definitive 401 from the account status route drops the App and shows the
   login gate, so a daemon restart doesn't log anyone out, and a live
-  session of another account moves the tab to it. A recheck that finds the
-  session still valid after a revoked close reconnects the socket
-  (`Socket.reconnect_revoked`).
+  session of another account moves the tab to it. After a revoked close, a
+  recheck that finds the session still valid, or can't tell (a timeout, a 5xx,
+  a network error), reconnects the socket (`Socket.reconnect_revoked`). If the
+  session had ended, the reconnects fail and trigger another recheck. A socket
+  revoked again within 30 seconds of such a reconnect waits before the next,
+  longer each time up to the reconnect delay cap.
 - **The socket limit** — an account holds at most 50 sockets
   (`fuz_realtime::DEFAULT_MAX_CONNECTIONS_PER_ACCOUNT`); one more closes
   its oldest with 4004. A socket closed with 4004 stays closed until the

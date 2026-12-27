@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { AsyncStatus } from '@fuzdev/fuz_util/async.ts';
 import {
+	DEFAULT_BACKOFF_FACTOR,
 	DEFAULT_HEARTBEAT_INTERVAL,
 	DEFAULT_RECONNECT_DELAY,
 	DEFAULT_RECONNECT_DELAY_MAX,
@@ -23,6 +24,12 @@ import {
 	to_bounded_ms
 } from './socket_helpers.ts';
 import type { Frontend } from './frontend.svelte.ts';
+
+/**
+ * How soon after `Socket.reconnect_revoked` reopened a socket another
+ * revocation counts as a repeat, in ms, so that the next reopen waits.
+ */
+const REVOKED_REOPEN_WINDOW = 30_000;
 
 export interface SocketOptions {
 	app: Frontend;
@@ -120,6 +127,12 @@ export class Socket implements WebsocketRpcConnection {
 
 	#client_message_unsubscribe: (() => void) | null = null;
 	#client_error_unsubscribe: (() => void) | null = null;
+
+	/** When `reconnect_revoked` last reopened the socket, on `performance.now`'s clock. */
+	#revoked_reopened_at: number | null = null;
+	/** Revocations in a row that each came soon after a reopen. */
+	#revoked_repeats = 0;
+	#revoked_reopen_timeout: ReturnType<typeof setTimeout> | null = null;
 
 	message_queue: Array<QueuedMessage> = $state([]);
 	failed_messages: SvelteMap<string, FailedMessage> = new SvelteMap();
@@ -252,19 +265,52 @@ export class Socket implements WebsocketRpcConnection {
 	/**
 	 * Reconnect after the server closed the socket as revoked — a revoked
 	 * client never reconnects on its own, so this replaces it with a fresh
-	 * one. Call only once a session recheck finds the session still valid:
-	 * some revocations close every socket of the account while leaving its
-	 * sessions valid (an API-token revoke-all).
+	 * one. Call it after a session recheck, unless that found the session ended
+	 * or another account's: some revocations close every socket of the account
+	 * while leaving its sessions valid (an API-token revoke-all). After a recheck
+	 * that couldn't tell, a session that did end has the new client's upgrade
+	 * refused, so its reconnects keep failing.
 	 *
-	 * @returns whether the socket was revoked, so `connect` was called
+	 * The first reopen is immediate. A socket revoked again within 30 seconds of
+	 * one waits, longer each time, from `reconnect_delay` up to
+	 * `reconnect_delay_max`, so a server that keeps closing it isn't met with a
+	 * loop. A `connect` or `disconnect` meanwhile cancels the wait; calling this
+	 * again leaves it as it is.
+	 *
+	 * @returns whether the socket was revoked, so it was reopened or a reopen waits
 	 */
 	reconnect_revoked(): boolean {
 		if (!this.revoked) return false;
-		this.connect();
+		if (this.#revoked_reopen_timeout !== null) return true;
+		const repeated =
+			this.#revoked_reopened_at !== null &&
+			performance.now() - this.#revoked_reopened_at < REVOKED_REOPEN_WINDOW;
+		this.#revoked_repeats = repeated ? this.#revoked_repeats + 1 : 0;
+		if (!repeated) {
+			this.#reopen_revoked();
+			return true;
+		}
+		const delay = Math.min(
+			this.reconnect_delay_max,
+			this.reconnect_delay * DEFAULT_BACKOFF_FACTOR ** (this.#revoked_repeats - 1)
+		);
+		this.#revoked_reopen_timeout = setTimeout(() => {
+			this.#revoked_reopen_timeout = null;
+			this.#reopen_revoked();
+		}, delay);
 		return true;
 	}
 
+	#reopen_revoked(): void {
+		this.#revoked_reopened_at = performance.now();
+		this.connect();
+	}
+
 	#teardown_client(): void {
+		if (this.#revoked_reopen_timeout !== null) {
+			clearTimeout(this.#revoked_reopen_timeout);
+			this.#revoked_reopen_timeout = null;
+		}
 		this.#client_message_unsubscribe?.();
 		this.#client_message_unsubscribe = null;
 		this.#client_error_unsubscribe?.();
