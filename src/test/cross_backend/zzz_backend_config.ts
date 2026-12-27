@@ -59,6 +59,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse_dotenv } from '@fuzdev/fuz_app/env/dotenv.ts';
 import type { BackendConfig } from '@fuzdev/fuz_app/testing/cross_backend/backend_config.ts';
+import {
+	with_backend_log_allowances,
+	type BackendLogAllowance
+} from '@fuzdev/fuz_app/testing/cross_backend/backend_log.ts';
 import type { ConsumerCapabilities } from '@fuzdev/fuz_app/testing/cross_backend/capabilities.ts';
 import {
 	resolve_cargo_binary_path,
@@ -239,6 +243,15 @@ interface MakeZzzRustBackendOptions {
 	extra_env?: Record<string, string>;
 }
 
+/** The error lines zzz's own cross suites provoke on purpose, each with the test and why. */
+const ZZZ_SUITE_BACKEND_ERRORS: ReadonlyArray<BackendLogAllowance> = [
+	{
+		pattern: 'failed to create terminal: PTY cwd change failed',
+		reason:
+			'`terminal_create_bad_cwd_fails`: a `cwd` that does not exist fails the spawn, which answers and logs as an internal error'
+	}
+];
+
 /**
  * Rust-family wrapper that threads the zzz-specific env vars + port
  * variable name through the upstream builder. It spawns the built
@@ -258,7 +271,7 @@ const make_zzz_rust_backend_config = ({
 	// the daemon starts its scoped-dir watcher once at boot and never retries,
 	// so a missing dir leaves the scoped root unregistered for the whole run
 	mkdirSync(paths.scoped_dir, { recursive: true });
-	return make_default_rust_backend_config({
+	const config = make_default_rust_backend_config({
 		name,
 		port,
 		start_command: [resolve_cargo_binary_path(ZZZ_CARGO_BINARY)],
@@ -299,6 +312,7 @@ const make_zzz_rust_backend_config = ({
 			...extra_env
 		}
 	});
+	return with_backend_log_allowances(config, ZZZ_SUITE_BACKEND_ERRORS);
 };
 
 /**
