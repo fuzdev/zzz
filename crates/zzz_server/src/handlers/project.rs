@@ -249,11 +249,17 @@ fn open_error(error: &ProjectError) -> JsonrpcError {
         | ProjectError::RegistryNotConfined { .. }
         | ProjectError::RegistryLinkIndirect { .. } => forbidden(&message, Some(reason)),
         ProjectError::RegistryReplaced { .. } => fuz_http::conflict(&message, Some(reason)),
-        ProjectError::BoundUnusable { .. } => JsonrpcError {
-            code: JsonrpcErrorCode::InternalError,
-            message,
-            data: Some(serde_json::json!({ "reason": reason })),
-        },
+        ProjectError::BoundUnusable { .. } => {
+            tracing::error!(
+                error = %fuz_sys::cli::format_error_chain(error),
+                "failed to open project"
+            );
+            JsonrpcError {
+                code: JsonrpcErrorCode::InternalError,
+                message,
+                data: Some(serde_json::json!({ "reason": reason })),
+            }
+        }
     }
 }
 
@@ -2028,6 +2034,31 @@ purpose = "a reference"
                 mapped.message
             );
         }
+    }
+
+    /// Only the unusable bound is the server's fault, so only it is logged.
+    #[test]
+    fn an_unusable_bound_is_logged_once_as_an_error() {
+        let log = fuz_testing::LogCapture::start();
+        let refused = ProjectError::Unresolvable {
+            path: PathBuf::from("/x"),
+            source: std::io::Error::other("refused"),
+        };
+        let _ = open_error(&refused);
+        assert_eq!(log.events(), []);
+        let fault = ProjectError::BoundUnusable {
+            dir: PathBuf::from("/x"),
+            source: std::io::Error::other("gone"),
+        };
+        let _ = open_error(&fault);
+        let events = log.events();
+        assert_eq!(events.len(), 1, "{events:#?}");
+        assert_eq!(events[0].level, tracing::Level::ERROR);
+        assert_eq!(events[0].message, "failed to open project");
+        assert_eq!(
+            events[0].field("error"),
+            Some("the walk can't be bounded at /x: gone")
+        );
     }
 
     #[test]

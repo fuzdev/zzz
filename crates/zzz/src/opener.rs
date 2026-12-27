@@ -17,16 +17,17 @@
 //! verbatim, blank ones included.
 //!
 //! **Program.** Surrounding whitespace is trimmed and a leading `~` expands
-//! (an error naming the source when there is no usable home); a relative path resolves against `~/.zzz` when it comes from `config.json`
-//! and against the directory `zzz` runs in when it comes from `ZZZ_OPENER`
-//! (where each was written, as for the daemon's path-valued variables). A
-//! **bare name** — no `/` (`~` alone aside), so `~name` too, since only `~`
-//! and `~/…` expand — is refused from both sources: `$PATH` is not searched,
-//! and resolving it as a relative path would run whatever executable of that
-//! name sits in the directory `zzz` happens to run in (an untrusted checkout,
-//! say). A file there is written `./name`. The program must be an executable
-//! file: one that isn't is an error ([`CliError::OpenerNotExecutable`], as is
-//! a bare name), never a fallback to the browser.
+//! (an error naming the source when there is no usable home); a relative path
+//! resolves against `~/.zzz` when it comes from `config.json` and against the
+//! directory `zzz` runs in when it comes from `ZZZ_OPENER` (where each was
+//! written, as for the daemon's path-valued variables). A **bare name** — no
+//! `/` (`~` alone aside), so `~name` too, since only `~` and `~/…` expand — is
+//! refused from both sources: `$PATH` is not searched, and resolving it as a
+//! relative path would run whatever executable of that name sits in the
+//! directory `zzz` happens to run in (an untrusted checkout, say). A file
+//! there is written `./name`. The program must be an executable file: one that
+//! isn't is an error ([`CliError::OpenerNotExecutable`], as is a bare name),
+//! never a fallback to the browser.
 //!
 //! **Launch.** The URL is appended as the final argument and the program is
 //! executed directly — no shell ever sees the URL or the arguments. The URL

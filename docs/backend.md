@@ -1259,7 +1259,8 @@ into zzz's cross-backend projects.
   which logs the cause: why a project or repo couldn't be indexed, a file's
   I/O failure, or a tool or terminal that couldn't start. `media_finalize` and
   `transcription_create` log the failed step themselves and send which action
-  failed, through `internal_error`. Every one of these logs at `error`.
+  failed, through `internal_error`. An unusable walk bound logs itself too,
+  since its answer carries a `data.reason`. Every one of these logs at `error`.
 - **Filesystem errors**: `handlers::filesystem::scoped_fs_error` maps each
   `ScopedFsError` by cause, with `data.reason` set to an `ERROR_*` constant:
   a relative / NUL path, a directory or special file where a file was
