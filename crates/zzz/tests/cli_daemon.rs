@@ -468,6 +468,8 @@ fn a_port_in_use_hints_only_at_flags_the_command_has() {
         "{err}"
     );
     assert!(err.contains("`--port`"), "{err}");
+    // the hint is a line of its own, labeled
+    assert!(err.lines().any(|line| line.starts_with("hint: ")), "{err}");
     assert!(!daemon_json(&home).exists());
 
     // `zzz` has no --port: the hint doesn't offer one

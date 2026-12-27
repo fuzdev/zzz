@@ -67,13 +67,7 @@ enum Subcommand {
 async fn main() -> ExitCode {
     match run().await {
         Ok(code) => code,
-        Err(e) => {
-            eprintln!("error: {}", fuz_sys::cli::format_error_chain(&e));
-            if let Some(hint) = e.hint() {
-                eprintln!("{hint}");
-            }
-            ExitCode::from(e.exit_code())
-        }
+        Err(e) => fuz_sys::cli::report_failure(&e, e.hint(), e.exit_code()),
     }
 }
 
