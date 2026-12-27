@@ -446,7 +446,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     let gate = backend.auth_gate();
     let dispatch = backend.action_dispatch(gate.clone(), action_registry, &limits)?;
     let surfaces = router::SurfaceRouters {
-        rpc: fuz_actions::create_rpc_router(dispatch.clone()),
+        rpc: fuz_actions::rpc_router(dispatch.clone()),
         // `WS_OPTIONS`: the `/api/rpc` body's inbound cap, and an outbound
         // queue budget sized for bursts of `filer_change` frames.
         ws: fuz_actions::register_action_ws_with_options(

@@ -79,7 +79,7 @@ use crate::static_files;
 /// The surfaces `run_app` builds, each a router carrying its own state and no
 /// layers — [`compose_router`] puts them in their groups.
 pub struct SurfaceRouters {
-    /// `fuz_actions::create_rpc_router` — `/rpc`, nested at `/api`.
+    /// `fuz_actions::rpc_router` — `/rpc`, nested at `/api`.
     pub rpc: Router,
     /// `fuz_actions::register_action_ws_with_options` — `/ws`, nested at `/api`.
     pub ws: Router,
@@ -220,7 +220,7 @@ mod tests {
             .action_dispatch(gate.clone(), registry, &limits)
             .expect("the dispatcher assembles");
         SurfaceRouters {
-            rpc: fuz_actions::create_rpc_router(dispatch.clone()),
+            rpc: fuz_actions::rpc_router(dispatch.clone()),
             ws: fuz_actions::register_action_ws_with_options(
                 backend.ws_route_state(dispatch, fuz_actions::WsRoleGate::AnyAccount),
                 crate::WS_OPTIONS,

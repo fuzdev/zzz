@@ -66,7 +66,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use fuz_auth::{AuthGate, OriginChecked};
-use fuz_http::{ClientIp, assert_known_query_keys, query_first, read_query_pairs};
+use fuz_http::{ClientIp, query_first, read_query_pairs, reject_unknown_query_keys};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 
 use crate::handlers::App;
@@ -271,7 +271,7 @@ struct FileBytesQuery {
 fn parse_query(query: Option<&str>, allowed: &[&str]) -> Result<FileBytesQuery, Response> {
     let query_pairs =
         read_query_pairs(query).map_err(|_| fuz_http::invalid_query_params_response())?;
-    assert_known_query_keys(&query_pairs, allowed)?;
+    reject_unknown_query_keys(&query_pairs, allowed)?;
     let Some(path) = query_first(&query_pairs, "path") else {
         return Err(fuz_http::invalid_query_params_response());
     };

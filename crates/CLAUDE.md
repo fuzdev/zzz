@@ -20,7 +20,7 @@ a single JSON-RPC 2.0 API over HTTP + WebSocket.
 The spine crates (`fuz_db`, `fuz_auth`, `fuz_http`, `fuz_realtime`,
 `fuz_actions`) own auth, HTTP, realtime, the DB pool and migrations, and
 the boot-compiled `ActionRegistry`. One `/api/rpc` + `/api/ws`
-(`fuz_actions::create_rpc_router` / `register_action_ws_with_options`)
+(`fuz_actions::rpc_router` / `register_action_ws_with_options`)
 serves all dispatch:
 
 - **zzz's specs** come from `zzz_action_specs/`, their handlers in

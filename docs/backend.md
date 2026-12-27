@@ -535,7 +535,7 @@ fan-out) / `WsRouteState` (which wraps it), and
 `fuz_realtime::AuditStreamRouteState`) — not fields on `App`.
 
 **Dispatch + auth run in the spine.** A single `/api/rpc` (via
-`fuz_actions::create_rpc_router`) and `/api/ws` (via
+`fuz_actions::rpc_router`) and `/api/ws` (via
 `register_action_ws_with_options` → `fuz_realtime::run_ws_connection`) drive the `ActionRegistry`;
 `fuz_actions::perform_action` owns the spec lookup, per-action auth
 (credential + role gates — keeper actions require the `DaemonToken`
