@@ -135,8 +135,7 @@ impl DaemonLaunch {
 
         let config_port = config_port(config)?;
         let port = resolve_port(port_flag, get("ZZZ_PORT").as_deref(), config_port)?;
-        let static_dir =
-            resolve_static_dir(get("ZZZ_STATIC_DIR").as_deref(), &cwd, fuz_sys::home_dir)?;
+        let static_dir = resolve_static_dir(get("ZZZ_STATIC_DIR").as_deref(), &cwd)?;
 
         let missing: Vec<&str> = REQUIRED_ENV
             .iter()
@@ -505,15 +504,12 @@ fn config_port(config: Option<&CliConfig>) -> Result<Option<u16>, CliError> {
         })
 }
 
-/// The UI directory: `ZZZ_STATIC_DIR` (`~`-expanded, relative to `zzz_dir`)
-/// when set — it must be a directory — else `zzz_dir/static`.
-fn resolve_static_dir(
-    env_value: Option<&str>,
-    zzz_dir: &Path,
-    home_dir: impl FnOnce() -> Result<PathBuf, HomeDirError>,
-) -> Result<PathBuf, CliError> {
+/// The UI directory: `ZZZ_STATIC_DIR` (relative to `zzz_dir`) when set — it
+/// must be a directory — else `zzz_dir/static`. `env_value` arrives as
+/// [`resolve_path_vars`] left it, its `~` already expanded.
+fn resolve_static_dir(env_value: Option<&str>, zzz_dir: &Path) -> Result<PathBuf, CliError> {
     if let Some(raw) = env_value.map(str::trim).filter(|raw| !raw.is_empty()) {
-        let path = zzz_dir.join(expand_config_tilde("ZZZ_STATIC_DIR", raw, home_dir)?);
+        let path = zzz_dir.join(raw);
         return if path.is_dir() {
             Ok(path)
         } else {
@@ -857,35 +853,32 @@ mod tests {
         let dir = temp_dir("static");
 
         // neither
-        let err = resolve_static_dir(None, &dir, home).unwrap_err();
+        let err = resolve_static_dir(None, &dir).unwrap_err();
         assert!(matches!(err, CliError::NoStaticDir { .. }), "{err}");
         assert!(err.to_string().contains("static"), "{err}");
 
         // default
         fs::create_dir_all(dir.join("static")).unwrap();
+        assert_eq!(resolve_static_dir(None, &dir).unwrap(), dir.join("static"));
         assert_eq!(
-            resolve_static_dir(None, &dir, home).unwrap(),
-            dir.join("static")
-        );
-        assert_eq!(
-            resolve_static_dir(Some(""), &dir, home).unwrap(),
+            resolve_static_dir(Some(""), &dir).unwrap(),
             dir.join("static")
         );
 
         // env: relative to the daemon home, and absolute
         fs::create_dir_all(dir.join("build")).unwrap();
         assert_eq!(
-            resolve_static_dir(Some("build"), &dir, home).unwrap(),
+            resolve_static_dir(Some("build"), &dir).unwrap(),
             dir.join("build")
         );
         let absolute = dir.join("build");
         assert_eq!(
-            resolve_static_dir(absolute.to_str(), Path::new("/elsewhere"), home).unwrap(),
+            resolve_static_dir(absolute.to_str(), Path::new("/elsewhere")).unwrap(),
             absolute
         );
 
         // env set but missing: an error, not a silent fallback
-        let err = resolve_static_dir(Some("missing"), &dir, home).unwrap_err();
+        let err = resolve_static_dir(Some("missing"), &dir).unwrap_err();
         assert!(matches!(err, CliError::StaticDirNotFound { .. }), "{err}");
 
         let _ = fs::remove_dir_all(&dir);
@@ -912,6 +905,7 @@ mod tests {
         let unset = |_: &str| None;
 
         for (key, value) in [
+            ("ZZZ_STATIC_DIR", "~/static"),
             ("FUZ_BOOTSTRAP_TOKEN_PATH", "~/token"),
             ("PUBLIC_ZZZ_SCOPED_DIRS", "/a, ~/b"),
         ] {
@@ -940,10 +934,6 @@ mod tests {
                 .unwrap_err(),
             );
         }
-        refused(
-            "ZZZ_STATIC_DIR",
-            resolve_static_dir(Some("~/static"), Path::new("/home/u/.zzz"), no_home).unwrap_err(),
-        );
 
         let unreachable = || -> Result<PathBuf, HomeDirError> {
             panic!("home consulted for a path with no leading `~`")
