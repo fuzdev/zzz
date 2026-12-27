@@ -459,7 +459,7 @@ mod tests {
             Some(json!({ "reason": ERROR_TERMINAL_COMMAND_NOT_FOUND }))
         );
         assert_eq!(
-            fuz_http::error_code_to_http_status(error.code),
+            fuz_http::jsonrpc_error_code_to_http_status(error.code),
             axum::http::StatusCode::BAD_REQUEST
         );
 

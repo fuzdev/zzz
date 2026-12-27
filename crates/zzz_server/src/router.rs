@@ -3,8 +3,8 @@
 //! fixed order, outermost first:
 //!
 //! ```text
-//! body cap → host_layer → origin_layer → simple_request_layer
-//!     → client_ip_middleware → handler
+//! body cap → Host gate → Origin gate → simple-request gate
+//!     → client IP resolution → handler
 //! ```
 //!
 //! ## Groups
@@ -203,7 +203,7 @@ mod tests {
         let gate = backend.auth_gate();
         let limits = fuz_actions::ActionRateLimits::defaults(backend.rate_limiters);
         let registry = Arc::new(
-            fuz_actions::ActionRegistry::compile(fuz_actions::PROTOCOL_ACTION_SPECS())
+            fuz_actions::ActionRegistry::compile(fuz_actions::protocol_action_specs())
                 .expect("the protocol specs compile"),
         );
         let app = Arc::new(App::new(
@@ -220,7 +220,7 @@ mod tests {
         SurfaceRouters {
             rpc: fuz_actions::create_rpc_router(dispatch.clone()),
             ws: fuz_actions::register_action_ws_with_options(
-                backend.ws_route_state(dispatch, Vec::new()),
+                backend.ws_route_state(dispatch, fuz_actions::WsRoleGate::AnyAccount),
                 crate::WS_OPTIONS,
             ),
             account: backend.auth_rest_routes(gate.clone()).into_router(),

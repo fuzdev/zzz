@@ -1,7 +1,7 @@
 /**
  * Trusted-proxy + client IP resolution cross-process tests (Rust-only).
  *
- * Exercises Rust's `proxy::client_ip_middleware` behind
+ * Exercises the client IP resolution `fuz_http::compose_stack` mounts, behind
  * `FUZ_TRUSTED_PROXIES=127.0.0.1`.
  *
  * **Wiring constraint** — this suite must run against a Rust backend

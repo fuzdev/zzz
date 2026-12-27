@@ -416,7 +416,7 @@ mod tests {
         assert_eq!(needs_key.message, "claude: needs API key");
         assert!(needs_key.data.is_none());
         assert_eq!(
-            fuz_http::error_code_to_http_status(needs_key.code),
+            fuz_http::jsonrpc_error_code_to_http_status(needs_key.code),
             StatusCode::BAD_GATEWAY
         );
         assert_eq!(
@@ -427,7 +427,7 @@ mod tests {
         let http = ai_provider_http_error("gemini", "model not found", 404);
         assert_eq!(http.code.as_i32(), -32020);
         assert_eq!(
-            fuz_http::error_code_to_http_status(http.code),
+            fuz_http::jsonrpc_error_code_to_http_status(http.code),
             StatusCode::BAD_GATEWAY
         );
         assert_eq!(

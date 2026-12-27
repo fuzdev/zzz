@@ -344,7 +344,7 @@ fn size_response(status: StatusCode, size: u64) -> Response {
 /// the path) is logged, not sent.
 fn scoped_fs_error_response(action: &str, error: &ScopedFsError) -> Response {
     let jsonrpc_error = scoped_fs_error(action, error);
-    let status = fuz_http::error_code_to_http_status(jsonrpc_error.code);
+    let status = fuz_http::jsonrpc_error_code_to_http_status(jsonrpc_error.code);
     let reason = jsonrpc_error
         .data
         .as_ref()

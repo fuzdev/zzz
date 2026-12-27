@@ -71,7 +71,7 @@ pub fn build_mounted_specs(
     app: &std::sync::Arc<crate::handlers::App>,
     backend: &fuz_actions::server::AppBackend,
 ) -> Vec<fuz_actions::ActionSpec> {
-    let mut specs = fuz_actions::PROTOCOL_ACTION_SPECS();
+    let mut specs = fuz_actions::protocol_action_specs();
     specs.extend(backend.auth_spec_set(
         std::sync::Arc::new(fuz_auth::AdminOfferAuthorize),
         std::sync::Arc::new(fuz_auth::RoleRegistry::default()),

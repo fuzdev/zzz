@@ -86,7 +86,7 @@ async fn main() -> ExitCode {
     // The factory closes over `Arc<App>` so the `_testing_reset`
     // domain-state reset closure can close zzz projects + kill terminals +
     // wipe the optional scratch dir.
-    let extra_specs_factory: zzz_server::ExtraActionSpecsFactory = Box::new(move |app, runtime| {
+    let extra_specs_factory: zzz_server::ExtraActionSpecsFactory = Box::new(move |app, backend| {
         let app_for_reset = Arc::clone(&app);
         // zzz's reset state is in memory (projects + terminals + scratch
         // dir), so the in-tx `ActionDb` handed in by the spine reset is
@@ -131,7 +131,7 @@ async fn main() -> ExitCode {
                 Ok(())
             })
         });
-        testing_standard_specs(&runtime, Some(reset_state))
+        testing_standard_specs(backend, Some(reset_state))
     });
 
     match zzz_server::run_app(zzz_server::RunAppOptions {

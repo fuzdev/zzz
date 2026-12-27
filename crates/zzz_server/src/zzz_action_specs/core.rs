@@ -1,7 +1,7 @@
 //! Core `ActionSpec` builders — `ping` (public) and `session_load`
 //! (account-grain).
 //!
-//! Both methods are zzz-namespaced (not in `fuz_actions::PROTOCOL_ACTION_SPECS`
+//! Both methods are zzz-namespaced (not in `fuz_actions::protocol_action_specs`
 //! / `auth_adapter`), so they ship here.
 
 use std::sync::Arc;

@@ -32,7 +32,7 @@ serves all dispatch:
   `role_grant_offer_*` flow with its notifications — live though zzz ships
   no UI for it (zzz's forms use the REST `/api/account/*` routes); the spine
   crates are its source of truth.
-- **Protocol specs**: `fuz_actions::PROTOCOL_ACTION_SPECS` (`heartbeat`,
+- **Protocol specs**: `fuz_actions::protocol_action_specs` (`heartbeat`,
   `peer/ping`; `cancel` is a client notification the WS read loop handles,
   not a spec).
 - No `_testing_*` spec: `zzzd` answers `method_not_found` for every one,

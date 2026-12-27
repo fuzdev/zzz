@@ -429,15 +429,15 @@ orientation; the spine crates are authoritative:
    `fuz_http::DEFAULT_BODY_LIMIT_BYTES` — and every group, the fallback
    included, behind the same gates, outermost first: the group's body cap (a
    declared `Content-Length` over it is a 413 ahead of every other refusal),
-   `fuz_http::host_layer` (a `Host` that isn't loopback
+   the `Host` gate (a `Host` that isn't loopback
    or named by an allowed origin → 403 `forbidden_host` — DNS rebinding),
-   `fuz_http::origin_layer` (a disallowed `Origin` → 403 `forbidden_origin` on
+   the `Origin` gate (a disallowed `Origin` → 403 `forbidden_origin` on
    every path; no group is carved out — the spine handlers and the byte
    routes check it again through the `fuz_auth::AuthGate`),
-   `fuz_http::simple_request_layer` (a `POST` with no `Content-Type` or a form
+   the simple-request gate (a `POST` with no `Content-Type` or a form
    / text one → 415 `unsupported_content_type` — a request a browser sends
    cross-origin with no preflight, carrying the cookie from any other
-   `localhost` port), then `fuz_http::client_ip_middleware`. Request tracing
+   `localhost` port), then the client IP resolution. Request tracing
    is off. The `router.rs` tests pin each gate on every group through the
    composed router. The spine's JSON handlers (RPC
    POST, login, logout, password, bootstrap, signup) also require
@@ -859,9 +859,9 @@ commands):
   and asserts the resulting `audit_log.ip` matches the expected resolved client
   IP for a given `X-Forwarded-For` + connection-IP combination (no-XFF,
   trusted/untrusted hops, malformed entries, IPv6, IPv4-mapped normalization,
-  leftmost fallback). The resolution itself is `fuz_http::client_ip_middleware`
-  (spine crate), where the pure functions carry their own `#[cfg(test)]` unit
-  tests.
+  leftmost fallback). The resolution itself is `fuz_http`'s, mounted by
+  `compose_stack`; its pure functions carry their own `#[cfg(test)]` unit
+  tests there.
 
 A schema-parity snapshot gate exists as a fuz_app capability
 (`query_schema_snapshot` + `assert_schema_snapshots_equal`) but isn't wired
@@ -978,8 +978,8 @@ into zzz's cross-backend projects.
   and the other spine servers, and the fuz defaults): per-IP (5 attempts / 15
   min) + per-account (10 / 30 min) sliding windows fire on `/login` and
   `/password`; 429 carries `{error: 'rate_limit_exceeded', retry_after}` plus
-  a `Retry-After` header. Per-IP key is the resolved client IP from
-  `fuz_http::client_ip_middleware` — set `FUZ_TRUSTED_PROXIES` when running
+  a `Retry-After` header. Per-IP key is the client IP resolved by
+  `fuz_http::compose_stack` — set `FUZ_TRUSTED_PROXIES` when running
   behind a reverse proxy so the bucket keys on the originating client rather
   than the proxy. The `testing_zzz_server` binary disables it via
   `SpineBackendOptions::rate_limiters: RateLimiterMode::DisabledForTesting` so

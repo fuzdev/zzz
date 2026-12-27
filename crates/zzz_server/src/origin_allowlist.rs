@@ -9,9 +9,9 @@
 //!   otherwise, and warns what it admits when admitted, in the text
 //!   [`ZZZ_BROWSER_GATES`] shapes.
 //!
-//! The list also decides which `Host` headers the daemon answers to
-//! (`fuz_http::host_layer`): loopback names at any port, plus the hosts these
-//! entries name. A wildcard widens both checks.
+//! The list also decides which `Host` headers the daemon answers to (the
+//! `Host` gate `fuz_http::compose_stack` mounts): loopback names at any port,
+//! plus the hosts these entries name. A wildcard widens both checks.
 
 use fuz_http::{ALLOWED_ORIGINS_VAR, AllowedOrigins};
 

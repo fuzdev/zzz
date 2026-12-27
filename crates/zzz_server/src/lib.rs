@@ -380,7 +380,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
     // HTTP RPC and WS transports, one budget per caller, as fuz_app threads
     // one set of limiters through `create_app_server`.
     //
-    // The IP axis is live: `peer/ping` (from `PROTOCOL_ACTION_SPECS`) and
+    // The IP axis is live: `peer/ping` (from `protocol_action_specs`) and
     // zzz's public `ping` declare `RateLimitClass::Ip`. zzz is local-first on
     // a loopback-fixed bind, so that budget is per-machine and the axis
     // carries little signal until a zzz grows a reverse proxy or a second
@@ -465,7 +465,7 @@ pub async fn run_app(options: RunAppOptions) -> Result<(), StartupError> {
                 // narrowing that census (a second account, a reverse proxy). Zzz has
                 // no TS server to twin against (Rust-only), so this preserves the
                 // shipped behavior exactly.
-                Vec::new(),
+                fuz_actions::WsRoleGate::AnyAccount,
             ),
             WS_OPTIONS,
         ),

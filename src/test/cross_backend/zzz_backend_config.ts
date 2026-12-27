@@ -137,7 +137,7 @@ export const read_dev_allowed_origins = (): string => {
  * Every mount flag `zzz_server` has, stated: `/api/ws` (`ws`), the
  * admin-gated audit stream `GET /api/admin/audit/stream`
  * (`fuz_realtime::audit_stream_router`, `sse`), and one action registry
- * serving `/api/rpc` and `/api/ws` with `PROTOCOL_ACTION_SPECS` (`peer/ping`
+ * serving `/api/rpc` and `/api/ws` with `protocol_action_specs` (`peer/ping`
  * on both, so an HTTP call refuses `peer_no_transport` — `peer_request`) and
  * `build_auth_spec_set` (the self-service account actions on the socket —
  * `ws_account_actions`). No cell, fact-serving or `/ready` mounts, and the
