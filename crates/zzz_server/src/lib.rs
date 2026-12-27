@@ -37,6 +37,8 @@ pub mod root_policy;
 mod router;
 pub mod scoped_fs;
 pub mod static_files;
+#[cfg(test)]
+mod test_support;
 pub mod tool;
 pub mod transcription;
 pub mod utf8_stream;
@@ -1320,6 +1322,7 @@ mod config_paths {
     //! `resolve_dir` errors rather than falling back to an empty string.
 
     use super::*;
+    use crate::test_support::TempDir;
 
     #[test]
     fn empty_and_whitespace_values_read_as_unset() {
@@ -1506,7 +1509,7 @@ mod config_paths {
     #[test]
     fn resolve_dir_refuses_a_missing_path_spelled_with_dotdot() {
         let tmp = TempDir::new();
-        let home = &tmp.0;
+        let home = &tmp.dir;
         std::fs::create_dir(home.join("sub")).unwrap();
         let resolve = |rel: &str| resolve_dir(&home.join(rel));
         // `missing` would read as the home or its parent once it exists; and
@@ -1566,30 +1569,12 @@ mod config_paths {
         assert_eq!(resolve_dir(Path::new("/")).unwrap(), "/");
     }
 
-    /// A unique temp dir removed on drop.
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("zzz_config_test_{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir.canonicalize().unwrap())
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn ensure_app_dir_creates_a_missing_app_dir_with_parents() {
         use std::os::unix::fs::PermissionsExt;
 
         let tmp = TempDir::new();
-        let dir = tmp.0.join("a/b/app");
+        let dir = tmp.path("a/b/app");
         let resolved = ensure_app_dir(&dir).unwrap();
         assert_eq!(resolved, format!("{}/", dir.display()));
         let meta = std::fs::metadata(&dir).unwrap();
@@ -1603,16 +1588,16 @@ mod config_paths {
     #[test]
     fn ensure_app_dir_resolves_through_symlinked_parents() {
         let tmp = TempDir::new();
-        std::fs::create_dir(tmp.0.join("real")).unwrap();
-        std::os::unix::fs::symlink(tmp.0.join("real"), tmp.0.join("link")).unwrap();
-        let resolved = ensure_app_dir(&tmp.0.join("link/app")).unwrap();
-        assert_eq!(resolved, format!("{}/", tmp.0.join("real/app").display()));
+        std::fs::create_dir(tmp.path("real")).unwrap();
+        std::os::unix::fs::symlink(tmp.path("real"), tmp.path("link")).unwrap();
+        let resolved = ensure_app_dir(&tmp.path("link/app")).unwrap();
+        assert_eq!(resolved, format!("{}/", tmp.path("real/app").display()));
     }
 
     #[test]
     fn the_app_dir_must_not_be_the_working_directory() {
         let tmp = TempDir::new();
-        let home = tmp.0.join(".zzz");
+        let home = tmp.path(".zzz");
         let app = ensure_app_dir(&home.join(".zzz")).unwrap();
         let home_dir = ensure_app_dir(&home).unwrap();
 
@@ -1624,7 +1609,7 @@ mod config_paths {
         // a subdirectory, the default, is fine
         assert!(check_app_dir_is_not_cwd(&app, &home).is_ok());
         // so is an unrelated directory
-        assert!(check_app_dir_is_not_cwd(&app, &tmp.0).is_ok());
+        assert!(check_app_dir_is_not_cwd(&app, &tmp.dir).is_ok());
     }
 
     /// The root rule for a home of `/home/u`, with `/w` allowlisted.
@@ -1710,16 +1695,16 @@ mod config_paths {
         use std::os::unix::fs::symlink;
 
         let tmp = TempDir::new();
-        let home = tmp.0.join("home");
+        let home = tmp.path("home");
         for dir in ["home/dev", "home/real/x", "home/.ssh", "outside/x", "app"] {
-            std::fs::create_dir_all(tmp.0.join(dir)).unwrap();
+            std::fs::create_dir_all(tmp.path(dir)).unwrap();
         }
-        symlink(&tmp.0, home.join("tmp_link")).unwrap();
+        symlink(&tmp.dir, home.join("tmp_link")).unwrap();
         symlink(&home, home.join("home_link")).unwrap();
         symlink(home.join("real"), home.join("real_link")).unwrap();
         symlink(home.join(".ssh"), home.join("ssh_link")).unwrap();
         let policy = build_root_policy(Some(home.clone()), None).unwrap();
-        let zzz_dir = format!("{}/", tmp.0.join("app").display());
+        let zzz_dir = format!("{}/", tmp.path("app").display());
         let dir = |rel: &str| format!("{}/", home.join(rel).display());
         let recheck = |rel: &str| {
             let dir = dir(rel);
@@ -1770,15 +1755,15 @@ mod config_paths {
     #[tokio::test]
     async fn permanent_filers_start_only_on_scoped_dirs_that_pass_again() {
         let tmp = TempDir::new();
-        let home = tmp.0.join("home");
+        let home = tmp.path("home");
         for dir in ["home/dev", "home/real/x", "home/appeared", "app"] {
-            std::fs::create_dir_all(tmp.0.join(dir)).unwrap();
+            std::fs::create_dir_all(tmp.path(dir)).unwrap();
         }
         std::fs::write(home.join("dev/a.txt"), "a").unwrap();
         std::fs::write(home.join("secret.txt"), "not for a scoped dir").unwrap();
         std::os::unix::fs::symlink(home.join("real"), home.join("real_link")).unwrap();
         let dir = |rel: &str| format!("{}/", home.join(rel).display());
-        let zzz_dir = format!("{}/", tmp.0.join("app").display());
+        let zzz_dir = format!("{}/", tmp.path("app").display());
 
         let pool = fuz_db::create_pool(
             "postgres://localhost:1/filers_unused",
@@ -1855,7 +1840,7 @@ mod config_paths {
     #[test]
     fn ensure_app_dir_errors_clearly_when_the_path_is_a_file() {
         let tmp = TempDir::new();
-        let file = tmp.0.join("file");
+        let file = tmp.path("file");
         std::fs::write(&file, "x").unwrap();
         let Err(StartupError::Config(message)) = ensure_app_dir(&file) else {
             panic!("expected a config error");

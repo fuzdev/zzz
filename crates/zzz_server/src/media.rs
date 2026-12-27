@@ -324,6 +324,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::tool::{Tools, is_executable_file};
+    use fuz_testing::TestDir;
 
     /// The `ffmpeg` on this machine, or `None` after printing a visible skip.
     pub fn ffmpeg_or_skip(test: &str) -> Option<PathBuf> {
@@ -383,22 +384,6 @@ pub(crate) mod tests {
         String::from_utf8_lossy(&output.stdout).trim().parse().ok()
     }
 
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir = std::env::temp_dir().join(format!("zzz-media-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn containers_come_from_the_extension_alone() {
         assert_eq!(
@@ -450,8 +435,8 @@ pub(crate) mod tests {
 
     #[test]
     fn an_unnamed_temp_file_leaves_nothing_in_its_directory() {
-        let tmp = TempDir::new();
-        let dir = tmp.0.join("cache");
+        let tmp = TestDir::new("zzz_media");
+        let dir = tmp.path().join("cache");
         let mut file = create_unnamed_temp_file(&dir).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         file.write_all(b"scratch").unwrap();
@@ -466,10 +451,10 @@ pub(crate) mod tests {
         let Some(ffmpeg) = ffmpeg_or_skip("a_remux_gives_a_streamed_recording_its_duration") else {
             return;
         };
-        let tmp = TempDir::new();
-        let source = tmp.0.join("live.webm");
+        let tmp = TestDir::new("zzz_media");
+        let source = tmp.path().join("live.webm");
         std::fs::write(&source, streamed_webm(&ffmpeg)).unwrap();
-        let remuxed = tmp.0.join("final.webm");
+        let remuxed = tmp.path().join("final.webm");
 
         remux(
             &ffmpeg,
@@ -499,7 +484,7 @@ pub(crate) mod tests {
         let Some(ffmpeg) = ffmpeg_or_skip("every_container_remuxes_through_handles") else {
             return;
         };
-        let tmp = TempDir::new();
+        let tmp = TestDir::new("zzz_media");
         // streamed the way a recorder writes each: Ogg pages, fragmented MP4
         for (name, encode) in [
             ("clip.ogg", &["-c:a", "libopus", "-f", "ogg"][..]),
@@ -523,9 +508,9 @@ pub(crate) mod tests {
                 .output()
                 .unwrap();
             assert!(streamed.status.success(), "{name}: {streamed:?}");
-            let source = tmp.0.join(name);
+            let source = tmp.path().join(name);
             std::fs::write(&source, &streamed.stdout).unwrap();
-            let remuxed = tmp.0.join(format!("final-{name}"));
+            let remuxed = tmp.path().join(format!("final-{name}"));
 
             let container = MediaContainer::from_path(source.to_str().unwrap()).unwrap();
             remux(
@@ -592,10 +577,10 @@ pub(crate) mod tests {
         let Some(ffmpeg) = ffmpeg_or_skip("a_decode_writes_speech_pcm") else {
             return;
         };
-        let tmp = TempDir::new();
-        let source = tmp.0.join("live.webm");
+        let tmp = TestDir::new("zzz_media");
+        let source = tmp.path().join("live.webm");
         std::fs::write(&source, streamed_webm(&ffmpeg)).unwrap();
-        let wav = tmp.0.join("speech.wav");
+        let wav = tmp.path().join("speech.wav");
         decode_speech(
             &ffmpeg,
             MediaContainer::Webm,
@@ -618,12 +603,12 @@ pub(crate) mod tests {
         else {
             return;
         };
-        let tmp = TempDir::new();
-        std::fs::write(tmp.0.join("real.webm"), streamed_webm(&ffmpeg)).unwrap();
+        let tmp = TestDir::new("zzz_media");
+        std::fs::write(tmp.path().join("real.webm"), streamed_webm(&ffmpeg)).unwrap();
         // a concat script: unrestricted, ffmpeg would open `real.webm` for it
-        let script = tmp.0.join("evil.webm");
+        let script = tmp.path().join("evil.webm");
         std::fs::write(&script, "ffconcat version 1.0\nfile 'real.webm'\n").unwrap();
-        let output = tmp.0.join("out.webm");
+        let output = tmp.path().join("out.webm");
 
         let result = remux(
             &ffmpeg,
@@ -644,14 +629,14 @@ pub(crate) mod tests {
         else {
             return;
         };
-        let tmp = TempDir::new();
-        let source = tmp.0.join("text.webm");
+        let tmp = TestDir::new("zzz_media");
+        let source = tmp.path().join("text.webm");
         std::fs::write(&source, "just some text\n").unwrap();
         let result = remux(
             &ffmpeg,
             MediaContainer::Webm,
             std::fs::File::open(&source).unwrap(),
-            std::fs::File::create(tmp.0.join("out.webm")).unwrap(),
+            std::fs::File::create(tmp.path().join("out.webm")).unwrap(),
         )
         .await;
         let Err(ToolError::Failed { stderr, .. }) = result else {

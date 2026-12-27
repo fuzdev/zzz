@@ -196,6 +196,7 @@ fn with_cache_control(path: &str, mut response: Response) -> Response {
 mod tests {
     use super::*;
     use axum::routing::{get, post};
+    use fuz_testing::TestDir;
     use std::fs;
     use std::path::PathBuf;
 
@@ -211,16 +212,15 @@ mod tests {
     const WASM: &str = "\0asm\u{1}\0\0\0";
 
     /// A temp root holding `static/` (a miniature adapter-static build) plus
-    /// sibling files outside it for the traversal cases. Removed on drop.
+    /// sibling files outside it for the traversal cases.
     struct Fixture {
-        root: PathBuf,
+        root: TestDir,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let root = std::env::temp_dir()
-                .join(format!("zzz_static_files_test_{}", uuid::Uuid::new_v4()));
-            let dir = root.join("static");
+            let root = TestDir::new("zzz_static_files_test");
+            let dir = root.path().join("static");
             fs::create_dir_all(dir.join("_app/immutable")).unwrap();
             fs::create_dir_all(dir.join("docs")).unwrap();
             fs::write(dir.join("index.html"), INDEX).unwrap();
@@ -234,13 +234,13 @@ mod tests {
             fs::write(dir.join("_app/immutable/y.js"), IMMUTABLE_JS).unwrap();
             fs::create_dir_all(dir.join("fuz_terminal")).unwrap();
             fs::write(dir.join("fuz_terminal/module.wasm"), WASM).unwrap();
-            fs::write(root.join("secret.txt"), SECRET).unwrap();
-            fs::write(root.join("secret.html"), SECRET).unwrap();
+            fs::write(root.path().join("secret.txt"), SECRET).unwrap();
+            fs::write(root.path().join("secret.html"), SECRET).unwrap();
             Self { root }
         }
 
         fn dir(&self) -> PathBuf {
-            self.root.join("static")
+            self.root.path().join("static")
         }
 
         /// The static router composed the way `run_app` mounts it — behind a
@@ -253,12 +253,6 @@ mod tests {
                     Router::new().route("/rpc", post(|| async { "rpc" })),
                 )
                 .fallback_service(static_router(&self.dir()))
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.root);
         }
     }
 

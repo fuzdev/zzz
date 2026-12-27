@@ -234,6 +234,7 @@ pub fn resolve_home(home: Result<PathBuf, fuz_sys::HomeDirError>) -> Result<Path
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::TempDir;
 
     fn policy(home: Option<&str>, outside_home: &[&str]) -> RootPolicy {
         RootPolicy::new(
@@ -400,40 +401,22 @@ mod tests {
         assert!(!RootRefusal::PseudoFilesystem { dir: "/proc" }.is_outside_home());
     }
 
-    /// A temp dir, canonical, removed on drop.
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("zzz_root_policy_test_{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir.canonicalize().unwrap())
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn symlinked_spellings_resolve_before_the_check() {
         let tmp = TempDir::new();
-        let home = tmp.0.join("home");
+        let home = tmp.path("home");
         std::fs::create_dir_all(home.join("dev")).unwrap();
-        std::os::unix::fs::symlink(&home, tmp.0.join("home_link")).unwrap();
-        std::os::unix::fs::symlink(&tmp.0, tmp.0.join("tmp_link")).unwrap();
-        std::os::unix::fs::symlink("/proc/self", tmp.0.join("proc_link")).unwrap();
-        std::os::unix::fs::symlink("/", tmp.0.join("slash_link")).unwrap();
+        std::os::unix::fs::symlink(&home, tmp.path("home_link")).unwrap();
+        std::os::unix::fs::symlink(&tmp.dir, tmp.path("tmp_link")).unwrap();
+        std::os::unix::fs::symlink("/proc/self", tmp.path("proc_link")).unwrap();
+        std::os::unix::fs::symlink("/", tmp.path("slash_link")).unwrap();
 
         // a home spelled through a symlink resolves to the directory
-        let resolved = resolve_home(Ok(tmp.0.join("home_link"))).unwrap();
+        let resolved = resolve_home(Ok(tmp.path("home_link"))).unwrap();
         assert_eq!(resolved, home);
         let p = RootPolicy::new(Some(resolved), vec![]).unwrap();
 
-        let canonical = |rel: &str| tmp.0.join(rel).canonicalize().unwrap();
+        let canonical = |rel: &str| tmp.path(rel).canonicalize().unwrap();
         // the home and its parent, through symlinks, are still refused
         for (rel, ok) in [
             ("home_link", false),
@@ -452,19 +435,19 @@ mod tests {
     #[test]
     fn unusable_homes_are_no_home() {
         let tmp = TempDir::new();
-        std::fs::write(tmp.0.join("file"), "x").unwrap();
-        std::os::unix::fs::symlink("/", tmp.0.join("slash_link")).unwrap();
+        std::fs::write(tmp.path("file"), "x").unwrap();
+        std::os::unix::fs::symlink("/", tmp.path("slash_link")).unwrap();
         for home in [
             Err(fuz_sys::HomeDirError::NotFound),
             Err(fuz_sys::HomeDirError::Empty),
-            Ok(tmp.0.join("missing")),
-            Ok(tmp.0.join("file")),
+            Ok(tmp.path("missing")),
+            Ok(tmp.path("file")),
             Ok(PathBuf::from("/")),
-            Ok(tmp.0.join("slash_link")),
+            Ok(tmp.path("slash_link")),
         ] {
             let label = format!("{home:?}");
             assert!(resolve_home(home).is_err(), "{label}");
         }
-        assert_eq!(resolve_home(Ok(tmp.0.clone())), Ok(tmp.0.clone()));
+        assert_eq!(resolve_home(Ok(tmp.dir.clone())).as_ref(), Ok(&tmp.dir));
     }
 }

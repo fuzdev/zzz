@@ -406,11 +406,10 @@ mod tests {
         let owner = TrustedOwner::current();
         assert_eq!(owner.uid(), nix::unistd::geteuid().as_raw());
         // whatever the machine's groups, a file this process creates is its own
-        let path =
-            std::env::temp_dir().join(format!("zzz_file_trust_test_{}", uuid::Uuid::new_v4()));
+        let dir = fuz_testing::TestDir::new("zzz_file_trust_test");
+        let path = dir.path().join("file");
         std::fs::write(&path, "x").unwrap();
         let meta = std::fs::metadata(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
         assert_eq!(Inode::from(&meta).uid, owner.uid());
     }
 }

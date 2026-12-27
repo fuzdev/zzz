@@ -653,17 +653,8 @@ mod tests {
     fn text_reads_say_why_they_declined() {
         use std::io::Write as _;
 
-        /// A unique temp dir removed on drop.
-        struct TempDir(std::path::PathBuf);
-        impl Drop for TempDir {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let tmp =
-            TempDir(std::env::temp_dir().join(format!("zzz_text_read_{}", uuid::Uuid::new_v4())));
-        std::fs::create_dir_all(&tmp.0).unwrap();
-        let path = |rel: &str| tmp.0.join(rel);
+        let tmp = fuz_testing::TestDir::new("zzz_text_read");
+        let path = |rel: &str| tmp.path().join(rel);
 
         let max = usize::try_from(MAX_TEXT_READ_SIZE).unwrap();
         std::fs::write(path("ok.txt"), "ok").unwrap();

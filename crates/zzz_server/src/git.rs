@@ -159,8 +159,7 @@ mod tests {
     /// runner's own hardening: read back through a `!env` alias.
     #[test]
     fn the_runner_passes_nothing_outside_the_allowlist() {
-        let tmp = std::env::temp_dir().join(format!("zzz_git_env_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&tmp).unwrap();
+        let tmp = fuz_testing::TestDir::new("zzz_git_env");
         // each value carries a marker no line git sees may hold
         let mut input = vars(&[
             ("ZZZ_GIT_ENV_PROBE", "zzzprobe"),
@@ -172,12 +171,11 @@ mod tests {
         let git = Git::with_clean_env(git_env(input));
         let seen = git
             .output_string(
-                &tmp,
+                tmp.path(),
                 &["-c", "alias.zzz-env=!env", "zzz-env"],
                 fuz_git::CallOptions::default(),
             )
             .unwrap();
-        std::fs::remove_dir(&tmp).unwrap();
         assert!(!seen.contains("zzzprobe"), "{seen}");
         let names: Vec<&str> = seen
             .lines()

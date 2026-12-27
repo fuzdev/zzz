@@ -472,10 +472,11 @@ mod tests {
     use crate::filer::event_loop::FilerState;
     use crate::filer::test_support::settled;
     use crate::filer::test_support::{
-        TempDir, factory_into, indexed, keys_of, lock_dir, pending_of, start, state_for,
-        wait_for_keys, watched_dirs,
+        factory_into, indexed, keys_of, lock_dir, pending_of, start, state_for, wait_for_keys,
+        watched_dirs,
     };
     use crate::filer::{ChangeType, DEGRADED_RESCAN_INTERVAL, WatchStatus, dir_prefix};
+    use crate::test_support::TempDir;
     use notify::event::{CreateKind, DataChange, RemoveKind};
     use parking_lot::Mutex;
     use std::time::Duration;
@@ -695,7 +696,7 @@ mod tests {
         ] {
             std::fs::create_dir_all(tmp.path(dir)).unwrap();
         }
-        std::fs::create_dir_all(tmp.0.join(OsStr::from_bytes(b"bad\xff/inner"))).unwrap();
+        std::fs::create_dir_all(tmp.dir.join(OsStr::from_bytes(b"bad\xff/inner"))).unwrap();
         symlink(tmp.path("src"), tmp.path("linked")).unwrap();
         let config = FilerConfig::tree(&tmp.root(), &dir_prefix(&tmp.key("app/data")));
         let filer = start(&tmp, config).await;
@@ -777,7 +778,7 @@ mod tests {
         };
         let filer = start(&tmp, config).await;
 
-        std::fs::remove_dir_all(&tmp.0).unwrap();
+        std::fs::remove_dir_all(&tmp.dir).unwrap();
         wait_for_keys(&filer, &[]).await;
         let deadline = Instant::now() + Duration::from_secs(10);
         while filer.watch_status() == WatchStatus::Full {
@@ -785,7 +786,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
 
-        std::fs::create_dir_all(&tmp.0).unwrap();
+        std::fs::create_dir_all(&tmp.dir).unwrap();
         std::fs::write(tmp.path("b.txt"), "b").unwrap();
         wait_for_keys(&filer, &[tmp.key("b.txt")]).await;
         assert_eq!(filer.watch_status(), WatchStatus::Full);

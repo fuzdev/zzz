@@ -1392,12 +1392,12 @@ async fn check_invariants(app: &App, projects: &Projects, desired: &Filers) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::time::Duration;
 
     use serde_json::Value;
 
     use super::*;
+    use crate::test_support::TempDir;
 
     /// Inert handles: a lazy pool that never connects, no roots, no sockets.
     fn inert_app() -> Arc<App> {
@@ -1493,33 +1493,6 @@ mod tests {
             }
         }
         changes
-    }
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("zzz_project_manager_{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir.canonicalize().unwrap())
-        }
-
-        fn key(&self, rel: &str) -> String {
-            format!("{}/{rel}", self.0.display())
-        }
-
-        fn write(&self, rel: &str) {
-            let path = self.0.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "x").unwrap();
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
     }
 
     /// A registry project at `root` (a key) with an entry per `keys` — each
@@ -1656,7 +1629,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_open_holds_its_status_source_until_its_close_or_a_plain_reopen() {
         let tmp = TempDir::new();
-        tmp.write("w/README.md");
+        tmp.write("w/README.md", "x");
         let app = inert_app();
         let root = tmp.key("w/");
         let source = || StatusSource::registry(Path::new(&root), &[]);
@@ -1692,7 +1665,7 @@ mod tests {
     async fn a_close_narrows_a_root_another_project_keeps_at_its_top_level() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir) = (tmp.key("w/"), tmp.key("w/app/"));
@@ -1726,7 +1699,7 @@ mod tests {
     async fn a_focus_refused_under_the_lock_narrows_what_its_scan_widened() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir) = (tmp.key("w/"), tmp.key("w/app/"));
@@ -1759,7 +1732,7 @@ mod tests {
     async fn a_focused_files_read_holds_the_lock_while_it_reads() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir) = (tmp.key("w/"), tmp.key("w/app/"));
@@ -1796,7 +1769,7 @@ mod tests {
     async fn an_open_and_a_focus_read_their_reply_files_under_the_lock() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir) = (tmp.key("w/"), tmp.key("w/app/"));
@@ -1857,7 +1830,7 @@ mod tests {
     async fn a_focused_files_read_waits_out_a_commit_partway() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir) = (tmp.key("w/"), tmp.key("w/app/"));
@@ -1911,7 +1884,7 @@ mod tests {
     async fn each_change_is_broadcast_once_and_a_change_of_nothing_never() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/b.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir, site_dir) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/site/"));
@@ -1973,7 +1946,7 @@ mod tests {
     async fn every_changing_commit_bumps_the_rev_and_stamps_it_and_a_no_op_never() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/b.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir, site_dir) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/site/"));
@@ -2033,7 +2006,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_commit_that_fails_bumps_no_rev() {
         let tmp = TempDir::new();
-        tmp.write("w/README.md");
+        tmp.write("w/README.md", "x");
         let app = inert_app();
         let seed = app.projects.published().rev;
         // the root can't be listed, so the open fails before anything commits
@@ -2069,7 +2042,7 @@ mod tests {
     async fn a_later_boot_starts_above_every_rev_an_earlier_boot_stamped() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/b.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (root, site_dir) = (tmp.key("w/"), tmp.key("w/site/"));
         let booted = SystemTime::now();
@@ -2108,7 +2081,7 @@ mod tests {
     async fn a_commit_whose_filer_cant_start_leaves_everything_as_it_was() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir, gone) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/gone/"));
@@ -2152,7 +2125,7 @@ mod tests {
     async fn a_focus_whose_repo_vanished_after_its_scan_fails_and_broadcasts_nothing() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir) = (tmp.key("w/"), tmp.key("w/app/"));
@@ -2167,7 +2140,7 @@ mod tests {
         let started = Filers::from([(app_dir.clone(), FilerDepth::Tree)]);
         ensure_filers(&app, &started).await.unwrap();
         app.filer_manager.stop_filer(&app_dir).await;
-        std::fs::remove_dir_all(tmp.0.join("w/app")).unwrap();
+        std::fs::remove_dir_all(tmp.path("w/app")).unwrap();
         let failed = app
             .projects
             .land_focus(&app, &root, &app_dir, &started)
@@ -2200,7 +2173,7 @@ mod tests {
     async fn an_open_lands_every_requested_focus_in_one_commit() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/b.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir, site_dir) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/site/"));
@@ -2254,7 +2227,7 @@ mod tests {
     async fn an_open_refuses_each_requested_focus_that_isnt_a_present_entry_alone() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/b.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir, site_dir, keys_dir, nope) = (
@@ -2303,7 +2276,7 @@ mod tests {
     async fn an_unlistable_requested_focus_is_refused_alone_and_leaves_no_filer() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir, gone) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/gone/"));
@@ -2340,7 +2313,7 @@ mod tests {
             "w/app/sub/c.txt",
             "w/site/b.txt",
         ] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let (root, app_dir, site_dir) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/site/"));
@@ -2397,7 +2370,7 @@ mod tests {
             .await
             .unwrap();
         assert!(app.filer_manager.depth_of(&app_dir).await.is_none());
-        std::fs::remove_dir_all(tmp.0.join("w/app")).unwrap();
+        std::fs::remove_dir_all(tmp.path("w/app")).unwrap();
         drop(projects);
 
         let opened = opening.await.unwrap().unwrap();
@@ -2422,7 +2395,7 @@ mod tests {
     async fn a_requested_focus_refused_before_the_lock_and_focused_since_isnt_refused() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, app_dir, site_dir) = (tmp.key("w/"), tmp.key("w/app/"), tmp.key("w/site/"));
@@ -2462,7 +2435,7 @@ mod tests {
         assert!(app.filer_manager.depth_of(&site_dir).await.is_none());
 
         // meanwhile `site` appears, and another client's focus of it commits
-        tmp.write("w/site/b.txt");
+        tmp.write("w/site/b.txt", "x");
         let started = Filers::from([(site_dir.clone(), FilerDepth::Tree)]);
         ensure_filers(&app, &started).await.unwrap();
         let mut next = projects.clone();
@@ -2486,7 +2459,7 @@ mod tests {
     async fn a_requested_focus_the_fresh_resolve_drops_is_refused_though_focused_before() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/b.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (root, site_dir) = (tmp.key("w/"), tmp.key("w/site/"));
@@ -2518,7 +2491,7 @@ mod tests {
     async fn a_checkout_or_plain_dir_lands_a_requested_root_and_refuses_any_other_focus() {
         let tmp = TempDir::new();
         for rel in ["p/x.txt", "p/deep/y.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (plain, deep) = (tmp.key("p/"), tmp.key("p/deep/"));
@@ -2566,9 +2539,9 @@ mod tests {
         std::fs::create_dir_all(tmp.key("repo")).unwrap();
         git_init(Path::new(&tmp.key("repo")));
         std::fs::write(tmp.key("repo/.gitignore"), "*.log\n").unwrap();
-        tmp.write("repo/a.log");
-        tmp.write("repo/b.txt");
-        tmp.write("plain/c.txt");
+        tmp.write("repo/a.log", "x");
+        tmp.write("repo/b.txt", "x");
+        tmp.write("plain/c.txt", "x");
         let realtime = Arc::new(fuz_realtime::ConnectionRegistry::new());
         let (sender, mut rx) = fuz_realtime::connection_channel(1 << 20);
         let _connection = realtime.add_connection(
@@ -2664,7 +2637,7 @@ mod tests {
             "p/x.txt",
             "p/deep/y.txt",
         ] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         // a checkout, so its filer re-prunes and asks for refreshes, each
         // taking the projects lock on a task of its own, among the rest
@@ -2760,7 +2733,7 @@ mod tests {
         std::fs::create_dir_all(tmp.key("repo")).unwrap();
         git_init(Path::new(&tmp.key("repo")));
         std::fs::write(tmp.key("repo/.gitignore"), "*.log\n").unwrap();
-        tmp.write("repo/a.log");
+        tmp.write("repo/a.log", "x");
         let app = app_with_git(Arc::new(fuz_realtime::ConnectionRegistry::new()));
         let root = tmp.key("repo/");
         app.projects

@@ -1228,9 +1228,8 @@ mod tests {
     use super::*;
     use crate::filer::index::system_time_to_ms;
     use crate::filer::test_support::settled;
-    use crate::filer::test_support::{
-        TempDir, event, indexed, node, pending_of, state_for, state_on,
-    };
+    use crate::filer::test_support::{event, indexed, node, pending_of, state_for, state_on};
+    use crate::test_support::TempDir;
     use notify::EventKind;
     use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode};
     use serde_json::Value;
@@ -1526,7 +1525,7 @@ mod tests {
 
         assert!(is_ignored(
             &tmp.path(&temp_name),
-            &tmp.0,
+            &tmp.dir,
             &[],
             &IgnoreRule::FixedNames
         ));
@@ -1772,7 +1771,7 @@ mod tests {
         assert!(state.pending.is_empty());
         assert!(is_ignored(
             &tmp.path("node_modules/x/y.js"),
-            &tmp.0,
+            &tmp.dir,
             &[],
             &IgnoreRule::FixedNames
         ));

@@ -345,8 +345,9 @@ mod tests {
     use crate::filer::ignore::is_ignored;
     use crate::filer::test_support::settled;
     use crate::filer::test_support::{
-        TempDir, event, indexed, pending_of, scan_into, state_for, state_with, watches_for,
+        event, indexed, pending_of, scan_into, state_for, state_with, watches_for,
     };
+    use crate::test_support::TempDir;
     use notify::EventKind;
     use notify::event::CreateKind;
     use std::path::Path;
@@ -376,7 +377,7 @@ mod tests {
         symlink(".", tmp.path("self")).unwrap(); // loop
         symlink("/", tmp.path("root")).unwrap(); // `dosdevices/z:`-style
         symlink(outside.path("secret.txt"), tmp.path("linked.txt")).unwrap();
-        symlink(&outside.0, tmp.path("linked_dir")).unwrap();
+        symlink(&outside.dir, tmp.path("linked_dir")).unwrap();
 
         let files = scan(&tmp.root()).await;
         let keys: Vec<&str> = files.keys().map(String::as_str).collect();
@@ -392,7 +393,7 @@ mod tests {
         let bad = OsStr::from_bytes(b"bad\xff");
         let tmp = TempDir::new();
         std::fs::write(tmp.path("a.txt"), "a").unwrap();
-        std::fs::write(tmp.0.join(bad), "x").unwrap();
+        std::fs::write(tmp.dir.join(bad), "x").unwrap();
         let bad_dir = tmp.path("sub").join(bad);
         std::fs::create_dir_all(bad_dir.join("inner")).unwrap();
         std::fs::write(bad_dir.join("ok_name.txt"), "x").unwrap();
@@ -404,14 +405,14 @@ mod tests {
         // events inside the non-UTF-8 directory, or for the entry itself,
         // are filtered like ignored paths — no lossy keys, no flapping
         let paths = [
-            tmp.0.join(bad),
+            tmp.dir.join(bad),
             bad_dir.clone(),
             bad_dir.join("ok_name.txt"),
             bad_dir.join("inner/deep.txt"),
         ];
         for path in &paths {
             assert!(
-                is_ignored(path, &tmp.0, &[], &IgnoreRule::FixedNames),
+                is_ignored(path, &tmp.dir, &[], &IgnoreRule::FixedNames),
                 "{}",
                 path.display()
             );

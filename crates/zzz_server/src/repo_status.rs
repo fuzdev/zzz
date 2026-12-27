@@ -1015,6 +1015,7 @@ mod tests {
     use fuz_repos::registry::ValidRegistry;
 
     use super::*;
+    use crate::test_support::TempDir;
 
     const REGISTRY: &str = r#"owners = ["me"]
 
@@ -1032,17 +1033,15 @@ purpose = "a site"
     /// A registry root with `app` a checkout (one commit on `main`) and
     /// `site` missing.
     struct Fixture {
-        root: PathBuf,
+        root: TempDir,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let root =
-                std::env::temp_dir().join(format!("zzz_repo_status_{}", uuid::Uuid::new_v4()));
-            fs::create_dir_all(root.join("home")).unwrap();
-            fs::create_dir_all(root.join("app")).unwrap();
-            let root = root.canonicalize().unwrap();
-            fs::write(root.join("repos.toml"), REGISTRY).unwrap();
+            let root = TempDir::new();
+            fs::create_dir(root.path("home")).unwrap();
+            fs::create_dir(root.path("app")).unwrap();
+            root.write("repos.toml", REGISTRY);
             let f = Self { root };
             f.git(&["init", "-q"]);
             fs::write(f.app().join("a.txt"), "one\n").unwrap();
@@ -1052,13 +1051,13 @@ purpose = "a site"
         }
 
         fn app(&self) -> PathBuf {
-            self.root.join("app")
+            self.root.path("app")
         }
 
         fn env(&self) -> Vec<(OsString, OsString)> {
             vec![
                 ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
-                ("HOME".into(), self.root.join("home").into()),
+                ("HOME".into(), self.root.path("home").into()),
                 ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
             ]
         }
@@ -1094,7 +1093,7 @@ purpose = "a site"
         }
 
         fn source(&self) -> StatusSource {
-            let path = self.root.join("repos.toml");
+            let path = self.root.path("repos.toml");
             let registry = ValidRegistry::parse(REGISTRY, &path).unwrap();
             let entries: Vec<ProjectEntry> = registry
                 .entries()
@@ -1108,17 +1107,11 @@ purpose = "a site"
                     ProjectEntry { entry, dir }
                 })
                 .collect();
-            StatusSource::registry(&self.root, &entries)
+            StatusSource::registry(&self.root.dir, &entries)
         }
 
         fn key(&self) -> String {
-            format!("{}/", self.root.display())
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.root);
+            self.root.key("")
         }
     }
 
@@ -1179,14 +1172,14 @@ purpose = "a site"
     #[test]
     fn no_stamp_without_a_git_dir() {
         let f = Fixture::new();
-        fs::create_dir_all(f.root.join("plain")).unwrap();
-        assert_eq!(stat_stamp(&f.root.join("plain")), None);
+        fs::create_dir_all(f.root.path("plain")).unwrap();
+        assert_eq!(stat_stamp(&f.root.path("plain")), None);
     }
 
     #[test]
     fn a_gitfile_checkout_is_stamped_from_its_git_dir() {
         let f = Fixture::new();
-        let linked = f.root.join("linked");
+        let linked = f.root.path("linked");
         f.git(&[
             "worktree",
             "add",
@@ -1335,7 +1328,7 @@ purpose = "a site"
     #[test]
     fn a_reftable_repo_is_stamped_from_its_table_list() {
         let f = Fixture::new();
-        let rt = f.root.join("rt");
+        let rt = f.root.path("rt");
         fs::create_dir_all(&rt).unwrap();
         let git = |args: &[&str]| {
             let out = Command::new("git")
@@ -1367,7 +1360,7 @@ purpose = "a site"
     #[test]
     fn an_oversized_gitfile_makes_no_stamp() {
         let f = Fixture::new();
-        let dir = f.root.join("big");
+        let dir = f.root.path("big");
         fs::create_dir_all(&dir).unwrap();
         let text = format!("gitdir: {}\n", "x".repeat(8192));
         fs::write(dir.join(".git"), text).unwrap();
@@ -1430,7 +1423,7 @@ purpose = "a site"
         let root = f.key();
         manager.set_source(&root, f.source());
         // cloned after the resolve: still reported as the resolve found it
-        fs::create_dir_all(f.root.join("site")).unwrap();
+        fs::create_dir_all(f.root.path("site")).unwrap();
         let polled = manager.poll(&git, &root, false).await.unwrap();
         assert_eq!(find(&polled, "site").state, RepoStatusState::Missing);
     }
@@ -1459,7 +1452,7 @@ purpose = "a site"
         );
 
         // and one in a linked worktree too: that one is the reason
-        let linked = f.root.join("linked");
+        let linked = f.root.path("linked");
         f.git(&[
             "worktree",
             "add",
@@ -1699,7 +1692,7 @@ purpose = "a site"
         settle(&manager, &git, &root).await;
         // the root's checkout, keyed `app` too: its slot isn't the entry's
         let mut checkout = StatusSource::checkout(&f.app());
-        checkout.root.clone_from(&f.root);
+        checkout.root.clone_from(&f.root.dir);
         manager.set_source(&root, checkout);
         let infos = manager.poll(&git, &root, false).await.unwrap();
         let app = find(&infos, "app");
@@ -1713,11 +1706,11 @@ purpose = "a site"
     fn a_checkout_probe_says_what_isnt_a_repo() {
         let f = Fixture::new();
         let git = f.runner();
-        let plain = f.root.join("plain");
+        let plain = f.root.path("plain");
         fs::create_dir_all(&plain).unwrap();
         let info = probe_checkout(&git, &plain, "plain", 1);
         assert_eq!(info.state, RepoStatusState::NotARepo);
-        let gone = probe_checkout(&git, &f.root.join("gone"), "gone", 1);
+        let gone = probe_checkout(&git, &f.root.path("gone"), "gone", 1);
         assert_eq!(gone.state, RepoStatusState::Missing);
         // a `.git` that isn't a repo fails rather than reading a parent's
         fs::write(plain.join(".git"), "gitdir: /nowhere\n").unwrap();

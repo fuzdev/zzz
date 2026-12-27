@@ -987,6 +987,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::*;
+    use crate::test_support::TempDir;
 
     /// Two repos and two references, every dir a plain name.
     const REGISTRY: &str = r#"owners = ["me"]
@@ -1019,20 +1020,17 @@ purpose = "a reference"
     }
 
     /// A scratch tree with a home directory at `home`, every mode set
-    /// explicitly (the umask may leave dirs group-writable), removed on drop.
+    /// explicitly (the umask may leave dirs group-writable).
     struct Fixture {
-        tmp: PathBuf,
+        tmp: TempDir,
         allowed: Vec<PathBuf>,
         owner: TrustedOwner,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let tmp =
-                std::env::temp_dir().join(format!("zzz_project_test_{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&tmp).unwrap();
             let fixture = Self {
-                tmp: tmp.canonicalize().unwrap(),
+                tmp: TempDir::new(),
                 allowed: Vec::new(),
                 owner: TrustedOwner::new(uid(), None),
             };
@@ -1048,13 +1046,13 @@ purpose = "a reference"
         }
 
         fn path(&self, rel: &str) -> PathBuf {
-            self.tmp.join(rel)
+            self.tmp.path(rel)
         }
 
         /// Makes `rel` and each missing dir above it, `0755`.
         fn mkdir(&self, rel: &str) -> PathBuf {
             let path = self.path(rel);
-            let mut dir = self.tmp.clone();
+            let mut dir = self.tmp.dir.clone();
             for part in Path::new(rel).components() {
                 dir.push(part);
                 if !dir.exists() {
@@ -1139,18 +1137,12 @@ purpose = "a reference"
 
         /// The gid the fixture's files are made with.
         fn gid(&self) -> u32 {
-            std::fs::metadata(&self.tmp).unwrap().gid()
+            std::fs::metadata(&self.tmp.dir).unwrap().gid()
         }
     }
 
     fn set_mode(path: &Path, mode: u32) {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.tmp);
-        }
     }
 
     /// The registry's path and entries, or a panic naming the kind.
@@ -1241,7 +1233,7 @@ purpose = "a reference"
         assert_eq!(path, f.path("home"));
         // nothing above the home directory is checked
         f.chmod("home", 0o755);
-        set_mode(&f.tmp, 0o777);
+        set_mode(&f.tmp.dir, 0o777);
         assert!(f.resolve("home/dev/ws/app").is_ok());
     }
 

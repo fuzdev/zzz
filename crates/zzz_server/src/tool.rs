@@ -475,6 +475,7 @@ impl LineSplitter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fuz_testing::TestDir;
 
     fn resolve(
         override_bin: Option<&str>,
@@ -616,17 +617,15 @@ mod tests {
 
     #[tokio::test]
     async fn stdin_and_stdout_are_the_given_handles() {
-        let dir = std::env::temp_dir().join(format!("zzz-tool-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let input = dir.join("in");
-        let output = dir.join("out");
+        let dir = TestDir::new("zzz_tool");
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
         std::fs::write(&input, "through").unwrap();
         let mut run = sh("cat", LONG);
         run.stdin = Some(std::fs::File::open(&input).unwrap());
         run.stdout = Some(std::fs::File::create(&output).unwrap());
         run_tool(run).await.unwrap();
         assert_eq!(std::fs::read_to_string(&output).unwrap(), "through");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -711,9 +710,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_child_gets_a_scrubbed_environment_and_the_root_as_its_directory() {
-        let dir = std::env::temp_dir().join(format!("zzz-tool-env-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let output = dir.join("out");
+        let dir = TestDir::new("zzz_tool_env");
+        let output = dir.path().join("out");
         // `DATABASE_URL` is set for every test process that reaches the DB
         // config; the names below are scrubbed whether or not they're set
         let mut run = sh("pwd; env", LONG);
@@ -731,6 +729,5 @@ mod tests {
                 "{name} leaked into a tool's environment"
             );
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

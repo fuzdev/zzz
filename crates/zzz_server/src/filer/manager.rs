@@ -492,7 +492,7 @@ pub struct FilerSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filer::test_support::TempDir;
+    use crate::test_support::TempDir;
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_tree_request_replaces_a_top_level_filer_and_not_the_reverse() {

@@ -1425,6 +1425,7 @@ mod tests {
     use std::os::unix::fs::FileTypeExt;
 
     use super::*;
+    use crate::test_support::TempDir;
 
     /// A `ScopedFs` whose app dir is the first path, scoping the rest too.
     fn scoped(paths: &[&str]) -> ScopedFs {
@@ -1621,39 +1622,19 @@ mod tests {
         assert_eq!(fs.permanent_paths, vec!["/z/zzz/".to_owned()]);
     }
 
-    /// A unique canonical temp dir, removed on drop.
-    struct TempDir(PathBuf);
-
     impl TempDir {
-        fn new() -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("zzz_scoped_fs_test_{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir.canonicalize().unwrap())
-        }
-
-        fn path(&self, rel: &str) -> PathBuf {
-            self.0.join(rel)
-        }
-
         /// The temp dir as the app dir and only root.
         fn fs(&self) -> ScopedFs {
-            ScopedFs::new(self.0.clone(), &[])
+            ScopedFs::new(self.dir.clone(), &[])
         }
 
         /// Entries left behind by staged writes.
         fn temp_files(&self) -> Vec<String> {
-            std::fs::read_dir(&self.0)
+            std::fs::read_dir(&self.dir)
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
                 .filter(|name| is_temp_file_name(name))
                 .collect()
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 
@@ -2705,7 +2686,7 @@ mod tests {
         let app_dir = tmp.path("home/.zzz/.zzz");
         std::fs::create_dir_all(&app_dir).unwrap();
         std::fs::write(tmp.path("home/.zzz/.env"), "SECRET=x").unwrap();
-        let fs = ScopedFs::new(app_dir, std::slice::from_ref(&tmp.0));
+        let fs = ScopedFs::new(app_dir, std::slice::from_ref(&tmp.dir));
         (tmp, fs)
     }
 
@@ -2765,8 +2746,8 @@ mod tests {
     #[tokio::test]
     async fn every_operation_refuses_a_zzz_home_under_a_root() {
         let (tmp, fs) = daemon_home();
-        let root = tmp.0.to_str().unwrap();
-        let before = tree(&tmp.0);
+        let root = tmp.dir.to_str().unwrap();
+        let before = tree(&tmp.dir);
         for path in [
             // the daemon home's files, existing or not, and the home itself
             format!("{root}/home/.zzz/.env"),
@@ -2784,7 +2765,7 @@ mod tests {
         ] {
             assert_every_op_refused(&fs, &path).await;
         }
-        assert_eq!(tree(&tmp.0), before, "nothing created or removed");
+        assert_eq!(tree(&tmp.dir), before, "nothing created or removed");
         assert_eq!(
             std::fs::read_to_string(tmp.path("home/.zzz/.env")).unwrap(),
             "SECRET=x",
@@ -2795,7 +2776,7 @@ mod tests {
     #[tokio::test]
     async fn a_zzz_home_is_refused_before_the_filesystem_is_touched() {
         let (tmp, fs) = daemon_home();
-        let root = tmp.0.to_str().unwrap();
+        let root = tmp.dir.to_str().unwrap();
 
         // an existing file and a missing one answer alike, naming the
         // normalized path
@@ -2872,17 +2853,17 @@ mod tests {
             std::fs::create_dir_all(tmp.path(&format!("home/{name}"))).unwrap();
             std::fs::write(tmp.path(&format!("home/{name}/key")), "SECRET").unwrap();
         }
-        let fs = ScopedFs::new(app_dir, std::slice::from_ref(&tmp.0));
+        let fs = ScopedFs::new(app_dir, std::slice::from_ref(&tmp.dir));
         (tmp, fs)
     }
 
     #[tokio::test]
     async fn every_operation_refuses_a_credential_dir_under_a_root() {
         let (tmp, fs) = credential_dirs();
-        let root = tmp.0.to_str().unwrap();
+        let root = tmp.dir.to_str().unwrap();
         std::fs::write(tmp.path("file.txt"), "f").unwrap();
         std::os::unix::fs::symlink(tmp.path("home"), tmp.path("home_link")).unwrap();
-        let before = tree(&tmp.0);
+        let before = tree(&tmp.dir);
         for name in CREDENTIAL_DIR_NAMES {
             let expected = ProtectedDir::Credentials(name);
             for path in [
@@ -2907,7 +2888,7 @@ mod tests {
                 assert_every_op_refused_for(&fs, &path, expected).await;
             }
         }
-        assert_eq!(tree(&tmp.0), before, "nothing created or removed");
+        assert_eq!(tree(&tmp.dir), before, "nothing created or removed");
         for name in CREDENTIAL_DIR_NAMES {
             assert_eq!(
                 std::fs::read_to_string(tmp.path(&format!("home/{name}/key"))).unwrap(),
@@ -2935,7 +2916,7 @@ mod tests {
     #[tokio::test]
     async fn names_like_a_credential_dir_stay_usable() {
         let (tmp, fs) = credential_dirs();
-        let root = tmp.0.to_str().unwrap();
+        let root = tmp.dir.to_str().unwrap();
         for dir in [".sshx", "ssh", "x.ssh", "docker", ".aws-notes"] {
             fs.create_dir(&format!("{root}/{dir}")).await.unwrap();
             let file = format!("{root}/{dir}/a.txt");
@@ -3028,21 +3009,15 @@ mod tests {
 
     #[tokio::test]
     async fn write_file_after_closing_a_project_on_permanent_root() {
-        let dir = std::env::temp_dir().join(format!("zzz_scoped_fs_test_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let dir = dir.canonicalize().unwrap();
-        let fs = ScopedFs::new(dir.clone(), &[]);
+        let tmp = TempDir::new();
+        let fs = tmp.fs();
 
-        fs.add_path(&dir);
-        fs.remove_path(&dir);
-        let file = dir.join("a.txt");
-        let result = fs
-            .write_file(file.to_str().unwrap(), "content".to_owned(), None)
-            .await;
-        let contents = std::fs::read_to_string(&file);
-        std::fs::remove_dir_all(&dir).unwrap();
-
-        result.unwrap();
-        assert_eq!(contents.unwrap(), "content");
+        fs.add_path(&tmp.dir);
+        fs.remove_path(&tmp.dir);
+        let file = tmp.path("a.txt");
+        fs.write_file(file.to_str().unwrap(), "content".to_owned(), None)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "content");
     }
 }

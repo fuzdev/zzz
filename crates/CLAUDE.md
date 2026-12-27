@@ -278,6 +278,7 @@ crates/zzz_server/src/
 ├── scoped_fs.rs      # the scoped filesystem: roots, protected directories, atomic writes, exclusive create, append
 ├── router.rs         # the served router: capped route groups behind the host, origin, and simple-request gates
 ├── static_files.rs   # the built-frontend fallback: exact file → prerendered page → `200.html`
+├── test_support.rs   # `#[cfg(test)]`: `TempDir`, a canonical `fuz_testing::TestDir`
 ├── tool.rs           # local tools run as subprocesses
 ├── transcription/    # speech to timed text
 ├── workspace_queries.rs # `zzz_workspace` queries

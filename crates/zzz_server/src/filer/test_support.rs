@@ -7,6 +7,7 @@ use super::index::{FileIndex, apply_subtree, make_disknode};
 use super::walk::scan_directory;
 use super::watches::{DirWatches, WatcherFactory, is_indexable_kind};
 use super::{ChangeType, Clock, DEGRADED_RESCAN_INTERVAL, SerializableDisknode, dir_prefix};
+use crate::test_support::TempDir;
 use notify::{EventKind, RecommendedWatcher, Watcher};
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -18,36 +19,6 @@ use tokio::time::Instant;
 
 pub(super) fn node(path: &str, size: u64, mtime: u64) -> SerializableDisknode {
     make_disknode(path.to_owned(), "/w/", Some(size), None, Some(mtime), None)
-}
-
-/// A unique temp dir removed on drop.
-pub(super) struct TempDir(pub(super) PathBuf);
-
-impl TempDir {
-    pub(super) fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!("zzz_filer_test_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        // canonical, so paths match what the walker yields
-        Self(dir.canonicalize().unwrap())
-    }
-
-    pub(super) fn root(&self) -> String {
-        dir_prefix(&self.0.to_string_lossy())
-    }
-
-    pub(super) fn path(&self, rel: &str) -> PathBuf {
-        self.0.join(rel)
-    }
-
-    pub(super) fn key(&self, rel: &str) -> String {
-        self.path(rel).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 /// A factory of real watchers whose events go to `sink`.
@@ -273,11 +244,9 @@ pub(super) fn run_git(dir: &Path, args: &[&str]) {
 }
 
 impl TempDir {
-    /// Write `text` to `rel`, making its directories.
-    pub(super) fn write(&self, rel: &str, text: &str) {
-        let path = self.path(rel);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+    /// The directory as a filer's root, with its trailing `/`.
+    pub(super) fn root(&self) -> String {
+        dir_prefix(&self.dir.to_string_lossy())
     }
 
     /// The index keys of `rels`, sorted as the index holds them.
@@ -291,7 +260,7 @@ impl TempDir {
 /// A checkout at a fresh temp dir, its files written from `files`.
 pub(super) fn checkout(files: &[(&str, &str)]) -> TempDir {
     let tmp = TempDir::new();
-    run_git(&tmp.0, &["init", "-q"]);
+    run_git(&tmp.dir, &["init", "-q"]);
     for (rel, text) in files {
         tmp.write(rel, text);
     }
@@ -400,7 +369,7 @@ if [ -f "$d/$k.$n" ] && ! sh "$d/$k.$n" >/dev/null 2>&1 </dev/null; then
 fi
 cat "$d/out.$$"; rm -f "$d/out.$$"; exit $rc
 "#,
-            d = dir.0.display(),
+            d = dir.dir.display(),
             git = real.display(),
         );
         std::fs::create_dir(dir.path("bin")).unwrap();

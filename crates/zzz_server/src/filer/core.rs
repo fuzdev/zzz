@@ -617,9 +617,8 @@ pub(super) async fn initial_rule(
 mod tests {
     use super::*;
     use crate::filer::dir_prefix;
-    use crate::filer::test_support::{
-        TempDir, keys_of, lock_dir, start, wait_for_keys, watched_dirs,
-    };
+    use crate::filer::test_support::{keys_of, lock_dir, start, wait_for_keys, watched_dirs};
+    use crate::test_support::TempDir;
 
     #[test]
     fn tree_config_ignores_zzz_dir_only_when_nested() {
@@ -707,7 +706,7 @@ mod tests {
     async fn an_unreadable_or_missing_root_fails_to_start() {
         let missing = TempDir::new();
         let root = missing.root();
-        std::fs::remove_dir(&missing.0).unwrap();
+        std::fs::remove_dir(&missing.dir).unwrap();
         let error = start_filer(&root, Arc::new(|_: &str| {}), FilerConfig::zzz_dir())
             .await
             .expect_err("a missing root fails");
@@ -715,7 +714,7 @@ mod tests {
 
         let tmp = TempDir::new();
         std::fs::write(tmp.path("a.txt"), "a").unwrap();
-        let Some(_unlock) = lock_dir(&tmp.0) else {
+        let Some(_unlock) = lock_dir(&tmp.dir) else {
             return;
         };
         let error = start_filer(&tmp.root(), Arc::new(|_: &str| {}), FilerConfig::zzz_dir())

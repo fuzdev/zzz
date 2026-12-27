@@ -11,9 +11,10 @@ use super::event_loop::{
 };
 use super::ignore::GitRoot;
 use super::test_support::{
-    GitCall, HookedGit, TempDir, checkout, config_with_git, event, git_state, indexed, keys_of,
-    run_git, start, start_git, state_for, test_git, wait_for_keys, watched_dirs,
+    GitCall, HookedGit, checkout, config_with_git, event, git_state, indexed, keys_of, run_git,
+    start, start_git, state_for, test_git, wait_for_keys, watched_dirs,
 };
+use crate::test_support::TempDir;
 use notify::EventKind;
 use notify::event::{CreateKind, RemoveKind};
 use std::sync::Arc;
@@ -250,7 +251,7 @@ async fn an_overflow_re_prunes_rather_than_rescans() {
     let excludes = elsewhere.path("excludes");
     std::fs::write(&excludes, "").unwrap();
     run_git(
-        &tmp.0,
+        &tmp.dir,
         &["config", "core.excludesFile", excludes.to_str().unwrap()],
     );
     let filer = start_git(&tmp).await;
@@ -831,15 +832,21 @@ async fn a_gitignore_a_degraded_poll_finds_re_prunes() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unpopulated_submodule_is_left_unindexed_without_a_re_prune() {
     let source = checkout(&[("lib.rs", "x")]);
-    run_git(&source.0, &["add", "."]);
-    run_git(&source.0, &["commit", "-qm", "init"]);
+    run_git(&source.dir, &["add", "."]);
+    run_git(&source.dir, &["commit", "-qm", "init"]);
     let tmp = checkout(&[(".gitignore", "*.log\n")]);
     run_git(
-        &tmp.0,
-        &["submodule", "add", "-q", source.0.to_str().unwrap(), "sub"],
+        &tmp.dir,
+        &[
+            "submodule",
+            "add",
+            "-q",
+            source.dir.to_str().unwrap(),
+            "sub",
+        ],
     );
-    run_git(&tmp.0, &["commit", "-qm", "sub"]);
-    run_git(&tmp.0, &["submodule", "deinit", "-q", "-f", "sub"]);
+    run_git(&tmp.dir, &["commit", "-qm", "sub"]);
+    run_git(&tmp.dir, &["submodule", "deinit", "-q", "-f", "sub"]);
     let git = HookedGit::new();
     let filer = start(&tmp, config_with_git(&tmp, Arc::clone(&git.git))).await;
     let listed = git.calls(GitCall::LsFiles);
@@ -868,18 +875,18 @@ async fn an_unpopulated_submodule_is_left_unindexed_without_a_re_prune() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn several_unpopulated_submodules_in_one_burst_are_left_unindexed() {
     let source = checkout(&[("lib.rs", "x")]);
-    run_git(&source.0, &["add", "."]);
-    run_git(&source.0, &["commit", "-qm", "init"]);
+    run_git(&source.dir, &["add", "."]);
+    run_git(&source.dir, &["commit", "-qm", "init"]);
     let tmp = checkout(&[(".gitignore", "*.log\n")]);
     for sub in ["s1", "s2", "s3"] {
         run_git(
-            &tmp.0,
-            &["submodule", "add", "-q", source.0.to_str().unwrap(), sub],
+            &tmp.dir,
+            &["submodule", "add", "-q", source.dir.to_str().unwrap(), sub],
         );
     }
-    run_git(&tmp.0, &["commit", "-qm", "subs"]);
+    run_git(&tmp.dir, &["commit", "-qm", "subs"]);
     for sub in ["s1", "s2", "s3"] {
-        run_git(&tmp.0, &["submodule", "deinit", "-q", "-f", sub]);
+        run_git(&tmp.dir, &["submodule", "deinit", "-q", "-f", sub]);
     }
     let git = HookedGit::new();
     let mut state = git_state(&tmp, Arc::clone(&git.git)).await;
@@ -906,15 +913,21 @@ async fn several_unpopulated_submodules_in_one_burst_are_left_unindexed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_repeated_submodule_refusal_fails_without_asking_again() {
     let source = checkout(&[("lib.rs", "x")]);
-    run_git(&source.0, &["add", "."]);
-    run_git(&source.0, &["commit", "-qm", "init"]);
+    run_git(&source.dir, &["add", "."]);
+    run_git(&source.dir, &["commit", "-qm", "init"]);
     let tmp = checkout(&[(".gitignore", "*.log\n")]);
     run_git(
-        &tmp.0,
-        &["submodule", "add", "-q", source.0.to_str().unwrap(), "sub"],
+        &tmp.dir,
+        &[
+            "submodule",
+            "add",
+            "-q",
+            source.dir.to_str().unwrap(),
+            "sub",
+        ],
     );
-    run_git(&tmp.0, &["commit", "-qm", "sub"]);
-    run_git(&tmp.0, &["submodule", "deinit", "-q", "-f", "sub"]);
+    run_git(&tmp.dir, &["commit", "-qm", "sub"]);
+    run_git(&tmp.dir, &["submodule", "deinit", "-q", "-f", "sub"]);
     let git = HookedGit::new();
     let root = GitRoot::at(&tmp.root(), Arc::clone(&git.git)).unwrap();
     let checked = git.calls(GitCall::CheckIgnore);
@@ -935,7 +948,7 @@ async fn a_repeated_submodule_refusal_fails_without_asking_again() {
 async fn a_dir_under_a_symlinked_ancestor_is_refused() {
     let tmp = checkout(&[("a.txt", "a")]);
     let elsewhere = checkout(&[("b/c.txt", "c")]);
-    std::os::unix::fs::symlink(&elsewhere.0, tmp.path("link")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere.dir, tmp.path("link")).unwrap();
     let root = GitRoot::at(&tmp.root(), test_git()).unwrap();
     let error = root.prune(tmp.path("link/b")).await.unwrap_err();
     assert!(
@@ -953,7 +966,7 @@ async fn a_planted_git_dir_arriving_is_not_read_as_a_repo() {
     let tmp = checkout(&[(".gitignore", "*.log\n"), ("a.txt", "a")]);
     let filer = start_git(&tmp).await;
     let staging = TempDir::new();
-    run_git(&staging.0, &["init", "-q", "--bare", "pkg"]);
+    run_git(&staging.dir, &["init", "-q", "--bare", "pkg"]);
     let pkg = staging.path("pkg");
     let final_pkg = tmp.path("pkg");
     std::fs::write(

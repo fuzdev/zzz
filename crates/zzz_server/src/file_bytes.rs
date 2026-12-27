@@ -720,9 +720,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_body_streams_exactly_the_requested_bytes() {
-        let dir = std::env::temp_dir().join(format!("zzz-file-bytes-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("data.bin");
+        let dir = fuz_testing::TestDir::new("zzz_file_bytes");
+        let path = dir.path().join("data.bin");
         // longer than one read, so the stream takes several
         let content: Vec<u8> = (0..READ_CHUNK_BYTES * 2 + 100)
             .map(|i| u8::try_from(i % 251).unwrap())
@@ -744,7 +743,5 @@ mod tests {
         // a file shorter than promised fails the body rather than padding it
         let short = collect(file_body(open().await, 0, content.len() as u64 + 1)).await;
         assert!(short.is_err());
-
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

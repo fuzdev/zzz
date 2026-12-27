@@ -562,6 +562,7 @@ fn tool_failure(action: &str, error: ToolError) -> JobFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fuz_testing::TestDir;
 
     #[test]
     fn sidecars_are_named_for_the_source_and_the_model() {
@@ -697,9 +698,8 @@ mod tests {
     fn files_hash_from_their_start_whatever_the_handle_position() {
         use std::io::{Seek as _, Write as _};
 
-        let dir = std::env::temp_dir().join(format!("zzz-transcription-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("data");
+        let dir = TestDir::new("zzz_transcription");
+        let path = dir.path().join("data");
         let mut file = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -717,13 +717,13 @@ mod tests {
         assert_eq!(hash_model(&path).unwrap(), first);
         std::fs::write(&path, b"hello, again").unwrap();
         assert_ne!(hash_model(&path).unwrap(), first);
-
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_scratch_directory_removes_itself() {
-        let cache = std::env::temp_dir().join(format!("zzz-scratch-{}", uuid::Uuid::new_v4()));
+        let dir = TestDir::new("zzz_scratch");
+        // missing: making a scratch directory makes the cache directory
+        let cache = dir.path().join("cache");
         let path = {
             let scratch = ScratchDir::create(&cache).unwrap();
             std::fs::write(scratch.path.join("out.json"), "{}").unwrap();
@@ -733,6 +733,5 @@ mod tests {
             scratch.path.clone()
         };
         assert!(!path.exists());
-        std::fs::remove_dir_all(&cache).unwrap();
     }
 }

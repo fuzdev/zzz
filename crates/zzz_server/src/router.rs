@@ -177,11 +177,11 @@ mod tests {
     //! answered) before anything reads the database.
 
     use std::fs;
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
+    use fuz_testing::TestDir;
 
     use super::*;
     use crate::file_bytes::{FILE_BYTES_PATH, FileBytesRouteState};
@@ -233,25 +233,11 @@ mod tests {
 
     /// A built frontend in a temporary directory: a prerendered root and the
     /// SPA shell.
-    struct StaticDir {
-        root: PathBuf,
-    }
-
-    impl StaticDir {
-        fn new() -> Self {
-            let root =
-                std::env::temp_dir().join(format!("zzz_router_test_{}", uuid::Uuid::new_v4()));
-            fs::create_dir_all(&root).unwrap();
-            fs::write(root.join("index.html"), "<!doctype html>index").unwrap();
-            fs::write(root.join(static_files::SPA_FALLBACK_FILE), SPA_SHELL).unwrap();
-            Self { root }
-        }
-    }
-
-    impl Drop for StaticDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.root);
-        }
+    fn static_dir() -> TestDir {
+        let dir = TestDir::new("zzz_router_test");
+        fs::write(dir.path().join("index.html"), "<!doctype html>index").unwrap();
+        fs::write(dir.path().join(static_files::SPA_FALLBACK_FILE), SPA_SHELL).unwrap();
+        dir
     }
 
     fn router(static_dir: Option<&Path>) -> GatedRouter {
@@ -261,13 +247,13 @@ mod tests {
     }
 
     /// Both fallbacks — no static dir (dev) and a built frontend —
-    /// labelled for the assertion messages. The `StaticDir` lives as long as
+    /// labelled for the assertion messages. The directory lives as long as
     /// the routers.
-    fn both_routers() -> (StaticDir, [(&'static str, GatedRouter); 2]) {
-        let dir = StaticDir::new();
+    fn both_routers() -> (TestDir, [(&'static str, GatedRouter); 2]) {
+        let dir = static_dir();
         let routers = [
             ("no static dir", router(None)),
-            ("static", router(Some(&dir.root))),
+            ("static", router(Some(dir.path()))),
         ];
         (dir, routers)
     }
@@ -406,11 +392,11 @@ mod tests {
 
     #[tokio::test]
     async fn the_built_frontend_is_the_fallback_behind_the_gates() {
-        let dir = StaticDir::new();
-        let (status, body) = send(router(Some(&dir.root)), Probe::new("GET", "/chats/x")).await;
+        let dir = static_dir();
+        let (status, body) = send(router(Some(dir.path())), Probe::new("GET", "/chats/x")).await;
         assert_eq!((status, body.as_str()), (StatusCode::OK, SPA_SHELL));
         let probe = Probe::new("GET", "/chats/x").origin(ALLOWED_ORIGIN);
-        let (status, body) = send(router(Some(&dir.root)), probe).await;
+        let (status, body) = send(router(Some(dir.path())), probe).await;
         assert_eq!((status, body.as_str()), (StatusCode::OK, SPA_SHELL));
         // without a static dir, an unrouted path is the spine's 404
         let (status, body) = send(router(None), Probe::new("GET", "/chats/x")).await;

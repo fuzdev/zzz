@@ -776,9 +776,10 @@ mod tests {
     use crate::filer::core::FilerConfig;
     use crate::filer::dir_prefix;
     use crate::filer::test_support::{
-        TempDir, checkout, keys_of, lock_dir, run_git, start, start_git, test_git, wait_for_keys,
+        checkout, keys_of, lock_dir, run_git, start, start_git, test_git, wait_for_keys,
         watched_dirs,
     };
+    use crate::test_support::TempDir;
 
     fn git_rule(dirs: &[&str], files: &[&str]) -> IgnoreRule {
         IgnoreRule::Git(IgnoredSet::of(dirs, files))
@@ -946,7 +947,7 @@ mod tests {
         std::fs::create_dir_all(tmp.path("plain/.git")).unwrap();
         std::fs::create_dir_all(tmp.path("plain/sub/deeper")).unwrap();
         std::fs::create_dir_all(tmp.path("other")).unwrap();
-        let in_repo = |rel: &str| is_in_nested_repo(&tmp.path(rel), &tmp.0);
+        let in_repo = |rel: &str| is_in_nested_repo(&tmp.path(rel), &tmp.dir);
         assert!(in_repo("plain/x"));
         assert!(in_repo("plain/sub/x"));
         assert!(in_repo("plain/sub/deeper/x"));
@@ -987,7 +988,7 @@ mod tests {
     async fn a_non_utf8_dir_fails_to_prune() {
         use std::os::unix::ffi::OsStrExt;
         let tmp = checkout(&[]);
-        let dir = tmp.0.join(std::ffi::OsStr::from_bytes(b"bad\xff"));
+        let dir = tmp.dir.join(std::ffi::OsStr::from_bytes(b"bad\xff"));
         std::fs::create_dir(&dir).unwrap();
         let root = GitRoot::at(&tmp.root(), test_git()).unwrap();
         let error = root.prune(dir).await.unwrap_err();
@@ -1066,7 +1067,7 @@ mod tests {
             ("node_modules/dep/x.js", "untracked, not ignored"),
             ("target/debug/out", "untracked, not ignored"),
         ]);
-        run_git(&tmp.0, &["add", "-f", "vendor/lib.js", "dist/app.js"]);
+        run_git(&tmp.dir, &["add", "-f", "vendor/lib.js", "dist/app.js"]);
         let filer = start_git(&tmp).await;
         assert_eq!(
             keys_of(&filer).await,
@@ -1102,13 +1103,19 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn nested_repos_and_submodules_are_not_indexed() {
         let source = checkout(&[("lib.rs", "x")]);
-        run_git(&source.0, &["add", "."]);
-        run_git(&source.0, &["commit", "-qm", "init"]);
+        run_git(&source.dir, &["add", "."]);
+        run_git(&source.dir, &["commit", "-qm", "init"]);
         let tmp = checkout(&[("a.txt", "a"), ("inner/b.txt", "b"), ("plain/c.txt", "c")]);
         run_git(&tmp.path("inner"), &["init", "-q"]);
         run_git(
-            &tmp.0,
-            &["submodule", "add", "-q", source.0.to_str().unwrap(), "sub"],
+            &tmp.dir,
+            &[
+                "submodule",
+                "add",
+                "-q",
+                source.dir.to_str().unwrap(),
+                "sub",
+            ],
         );
         // a `.git` symlinked to a repo elsewhere: git lists nothing in it
         std::fs::create_dir(tmp.path("linked")).unwrap();
@@ -1307,33 +1314,33 @@ mod tests {
     async fn a_root_swapped_for_a_symlink_falls_back_to_fixed_names() {
         let tmp = checkout(&[(".gitignore", "*.log\n"), ("a.log", "a"), ("b.txt", "b")]);
         let root = GitRoot::at(&tmp.root(), test_git()).unwrap();
-        assert!(root.prune(tmp.0.clone()).await.is_ok());
+        assert!(root.prune(tmp.dir.clone()).await.is_ok());
 
         let elsewhere = checkout(&[("c.txt", "c")]);
         let moved = TempDir::new();
-        std::fs::remove_dir(&moved.0).unwrap();
-        std::fs::rename(&tmp.0, &moved.0).unwrap();
-        std::os::unix::fs::symlink(&elsewhere.0, &tmp.0).unwrap();
-        let error = root.prune(tmp.0.clone()).await.unwrap_err();
+        std::fs::remove_dir(&moved.dir).unwrap();
+        std::fs::rename(&tmp.dir, &moved.dir).unwrap();
+        std::os::unix::fs::symlink(&elsewhere.dir, &tmp.dir).unwrap();
+        let error = root.prune(tmp.dir.clone()).await.unwrap_err();
         assert!(matches!(error, IgnoreError::Unconfined(_)), "{error}");
         let error = root.check(vec![tmp.key("b.txt")]).await.unwrap_err();
         assert!(matches!(error, IgnoreError::Unconfined(_)), "{error}");
-        std::fs::remove_file(&tmp.0).unwrap();
-        std::fs::rename(&moved.0, &tmp.0).unwrap();
+        std::fs::remove_file(&tmp.dir).unwrap();
+        std::fs::rename(&moved.dir, &tmp.dir).unwrap();
 
         // a running filer whose re-prune finds it swapped: its watch on
         // the moved root still reports the `.gitignore` edit
         let filer = start_git(&tmp).await;
         assert_eq!(keys_of(&filer).await, tmp.keys(&[".gitignore", "b.txt"]));
-        std::fs::rename(&tmp.0, &moved.0).unwrap();
-        std::os::unix::fs::symlink(&elsewhere.0, &tmp.0).unwrap();
+        std::fs::rename(&tmp.dir, &moved.dir).unwrap();
+        std::os::unix::fs::symlink(&elsewhere.dir, &tmp.dir).unwrap();
         std::fs::write(moved.path(".gitignore"), "*.txt\n").unwrap();
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         while filer.ignored_paths().is_some() {
             assert!(tokio::time::Instant::now() < deadline, "no fallback");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        std::fs::remove_file(&tmp.0).unwrap();
-        std::fs::rename(&moved.0, &tmp.0).unwrap();
+        std::fs::remove_file(&tmp.dir).unwrap();
+        std::fs::rename(&moved.dir, &tmp.dir).unwrap();
     }
 }

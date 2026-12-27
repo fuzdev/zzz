@@ -918,6 +918,7 @@ mod tests {
     use crate::project::{EntryRefusal, ProjectEntry};
     use crate::project_manager::{filers_of, merge_project};
     use crate::root_policy::{ERROR_ROOT_NOT_ALLOWED, ERROR_ROOT_OUTSIDE_HOME};
+    use crate::test_support::TempDir;
 
     const REGISTRY: &str = r#"owners = ["me"]
 
@@ -1224,33 +1225,6 @@ purpose = "a reference"
         changes
     }
 
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("zzz_project_handler_{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir.canonicalize().unwrap())
-        }
-
-        fn key(&self, rel: &str) -> String {
-            format!("{}/{rel}", self.0.display())
-        }
-
-        fn write(&self, rel: &str) {
-            let path = self.0.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "x").unwrap();
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// A registry project at `tmp/w/` with `app` and `site` present,
     /// focusing `focus`.
     fn registry_info(tmp: &TempDir, focus: &[&str]) -> OpenProject {
@@ -1336,7 +1310,7 @@ purpose = "a reference"
             "w/site/s.txt",
             "w/scratch/x.txt",
         ] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let root = tmp.key("w/");
@@ -1429,7 +1403,7 @@ purpose = "a reference"
     async fn a_plain_root_turned_registry_narrows_its_whole_tree_filer() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/scratch/x.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let root = tmp.key("w/");
@@ -1465,7 +1439,7 @@ purpose = "a reference"
     async fn an_open_reports_each_requested_focus_that_didnt_land_with_its_reason() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/site/s.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let (app_dir, site_dir) = (tmp.key("w/app/"), tmp.key("w/site/"));
@@ -1581,7 +1555,7 @@ purpose = "a reference"
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_open_whose_focus_cant_be_indexed_leaves_nothing_new_open() {
         let tmp = TempDir::new();
-        tmp.write("w/README.md");
+        tmp.write("w/README.md", "x");
         let app = inert_app();
         // `site` is gone by the time its filer starts
         let info = registry_info(&tmp, &["site"]);
@@ -1635,7 +1609,7 @@ purpose = "a reference"
             "w/app/src/b.txt",
             "w/site/s.txt",
         ] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let (app, _connection, mut rx) = app_with_socket();
         let root = tmp.key("w/");
@@ -1719,7 +1693,7 @@ purpose = "a reference"
             "w/site/s.txt",
             "p/x.txt",
         ] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let root = tmp.key("w/");
@@ -1796,7 +1770,7 @@ purpose = "a reference"
     async fn an_unfocus_keeps_a_filer_another_project_keeps() {
         let tmp = TempDir::new();
         for rel in ["w/README.md", "w/app/a.txt", "w/app/sub/c.txt"] {
-            tmp.write(rel);
+            tmp.write(rel, "x");
         }
         let app = inert_app();
         let root = tmp.key("w/");
@@ -1848,8 +1822,8 @@ purpose = "a reference"
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_focus_or_unfocus_refuses_what_isnt_a_present_entry() {
         let tmp = TempDir::new();
-        tmp.write("w/README.md");
-        tmp.write("p/x.txt");
+        tmp.write("w/README.md", "x");
+        tmp.write("p/x.txt", "x");
         let (app, _connection, mut rx) = app_with_socket();
         let root = tmp.key("w/");
         let mut info = registry_info(&tmp, &[]);
@@ -1948,7 +1922,7 @@ purpose = "a reference"
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_focus_that_cant_be_indexed_leaves_the_project_as_it_was() {
         let tmp = TempDir::new();
-        tmp.write("w/README.md");
+        tmp.write("w/README.md", "x");
         let (app, _connection, mut rx) = app_with_socket();
         let root = tmp.key("w/");
         // `app` is present as resolved, then gone by the time it's focused
