@@ -23,7 +23,8 @@
  * declare what genuinely differs: zzz-specific env vars (`PUBLIC_ZZZ_*`,
  * `ZZZ_ROOTS_OUTSIDE_HOME`, `ZZZ_PORT`), the per-port session cookie name
  * (`zzz_session_cookie_name`), the Rust binary's preferred `RUST_LOG`
- * filter, and (proxy variant) `FUZ_TRUSTED_PROXIES`.
+ * filter, and `FUZ_TRUSTED_PROXIES` (`,`, which trusts none, except in the
+ * proxy variant).
  *
  * **Port assignments** — fixed-but-distinct, no collision with the
  * production daemon (zzz on `4460`, dev on `4461`):
@@ -293,6 +294,8 @@ const make_zzz_rust_backend_config = ({
 			// `http://localhost:*`; these lists have none, so boot as the CLI
 			// and `cargo xtask dev` do, refusing one
 			FUZ_ALLOW_ORIGIN_WILDCARDS: 'false',
+			// zzz has no proxy in front of it; the proxy variant names one
+			FUZ_TRUSTED_PROXIES: ',',
 			...extra_env
 		}
 	});
