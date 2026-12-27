@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use fuz_actions::NoDbActionContext;
 use fuz_http::{
-    JsonrpcError, JsonrpcErrorCode, conflict, internal_error, invalid_params, parse_strict_params,
+    JsonrpcError, JsonrpcErrorCode, conflict, internal_error, internal_error_with_public_message,
+    invalid_params, parse_strict_params,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,7 +62,8 @@ const CACHE_DIR: &str = "cache";
 /// - the tool is missing → `service_unavailable` (-32007)
 /// - it refused the file → `invalid_params` (-32602), with its stderr tail
 /// - it timed out → `timeout` (-32008)
-/// - it couldn't be run → `internal_error` (-32603, no reason)
+/// - it couldn't be run → `internal_error` (-32603, no reason), logged at
+///   `error`
 pub fn tool_error(action: &str, error: &ToolError) -> JsonrpcError {
     let message = format!("{action}: {error}");
     let with_data = |code, data| JsonrpcError {
@@ -86,10 +88,7 @@ pub fn tool_error(action: &str, error: &ToolError) -> JsonrpcError {
             JsonrpcErrorCode::Timeout,
             serde_json::json!({ "reason": ERROR_TOOL_TIMED_OUT }),
         ),
-        ToolError::Spawn { .. } => {
-            tracing::warn!("{message}");
-            internal_error(&message)
-        }
+        ToolError::Spawn { .. } => internal_error_with_public_message(&message, error),
     }
 }
 
@@ -150,7 +149,7 @@ pub async fn media_finalize(
         .map_err(|e| scoped_fs_error(ACTION, &e))?;
     // a second handle on the same open file, to check for changes afterward
     let source_check = source.try_clone().map_err(|e| {
-        tracing::warn!(
+        tracing::error!(
             error = %fuz_sys::cli::format_error_chain(&e),
             "{ACTION}: clone the source handle"
         );
@@ -167,7 +166,7 @@ pub async fn media_finalize(
     .map_err(std::io::Error::other)
     .and_then(|result| result);
     let (scratch, scratch_writer) = scratch.map_err(|e| {
-        tracing::warn!(
+        tracing::error!(
             error = %fuz_sys::cli::format_error_chain(&e),
             "{ACTION}: create a scratch file"
         );
@@ -181,7 +180,7 @@ pub async fn media_finalize(
     let (now_len, scratch_len) = match (source_check.metadata(), scratch.metadata()) {
         (Ok(now), Ok(scratch)) => (now.len(), scratch.len()),
         (Err(e), _) | (_, Err(e)) => {
-            tracing::warn!(
+            tracing::error!(
                 error = %fuz_sys::cli::format_error_chain(&e),
                 "{ACTION}: stat after the remux"
             );
@@ -201,7 +200,7 @@ pub async fn media_finalize(
         .map_err(|e| scoped_fs_error(ACTION, &e))?;
 
     serde_json::to_value(MediaFinalizeOutput { size: scratch_len }).map_err(|e| {
-        tracing::warn!(
+        tracing::error!(
             error = %fuz_sys::cli::format_error_chain(&e),
             "{ACTION}: serialize the output"
         );
@@ -311,10 +310,48 @@ pub async fn transcription_create(
         .submit(&app, owner, JobKind::Transcription, input.path, work);
 
     serde_json::to_value(TranscriptionCreateOutput { job_id: job.job_id }).map_err(|e| {
-        tracing::warn!(
+        tracing::error!(
             error = %fuz_sys::cli::format_error_chain(&e),
             "{ACTION}: serialize the output"
         );
         internal_error(ACTION)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tool that couldn't be started is the server's fault, so it is logged;
+    /// a missing tool isn't.
+    #[test]
+    fn a_tool_that_cannot_start_is_logged_as_an_error() {
+        let log = fuz_testing::LogCapture::start();
+        let missing = tool_error(
+            "failed to finalize media",
+            &ToolError::Unavailable { tool: "ffmpeg" },
+        );
+        assert_eq!(missing.code, JsonrpcErrorCode::ServiceUnavailable);
+        assert_eq!(log.events(), []);
+
+        let error = ToolError::Spawn {
+            program: "/opt/ffmpeg".to_owned(),
+            source: std::io::Error::other("exec refused"),
+        };
+        let mapped = tool_error("failed to finalize media", &error);
+        assert_eq!(mapped.code, JsonrpcErrorCode::InternalError);
+        assert_eq!(
+            mapped.message,
+            "failed to finalize media: failed to run /opt/ffmpeg: exec refused"
+        );
+        assert_eq!(mapped.data, None);
+        let events = log.events();
+        assert_eq!(events.len(), 1, "{events:#?}");
+        assert_eq!(events[0].level, tracing::Level::ERROR);
+        assert_eq!(
+            events[0].field("error"),
+            Some("failed to run /opt/ffmpeg: exec refused")
+        );
+        assert_eq!(events[0].field("context"), Some(mapped.message.as_str()));
+    }
 }

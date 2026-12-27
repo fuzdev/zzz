@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
 use fuz_http::{
-    JsonrpcError, conflict, forbidden, internal_error, internal_error_with_source, invalid_params,
-    parse_strict_params,
+    JsonrpcError, conflict, forbidden, internal_error_with_public_message,
+    internal_error_with_source, invalid_params, parse_strict_params,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -92,7 +92,7 @@ pub const ERROR_PROTECTED_DIR_NOT_ALLOWED: &str = "protected_dir_not_allowed";
 /// - `diskfile_create` / `directory_create` over an existing path, a save
 ///   whose file was replaced mid-save or no longer holds the bytes it
 ///   expected, or an append at the wrong offset → `conflict` (-32004)
-/// - any other I/O failure → `internal_error` (-32603)
+/// - any other I/O failure → `internal_error` (-32603), logged at `error`
 ///
 /// Each carries its `ERROR_*` constant as `data.reason`, except
 /// `internal_error`.
@@ -133,11 +133,7 @@ pub fn scoped_fs_error(action: &str, error: &ScopedFsError) -> JsonrpcError {
                 invalid_params(&message, Some(ERROR_NOT_A_DIRECTORY))
             }
             ErrorKind::InvalidFilename => invalid_params(&message, Some(ERROR_INVALID_PATH)),
-            _ => {
-                // not the chain: `ScopedFsError::Io`'s message already carries its cause
-                tracing::warn!(error = %error, "{action}");
-                internal_error(&message)
-            }
+            _ => internal_error_with_public_message(&message, error),
         },
     }
 }
@@ -820,6 +816,32 @@ mod tests {
                 mapped.message
             );
         }
+    }
+
+    /// Only the I/O fallback is the server's fault, so only it is logged.
+    #[test]
+    fn an_unexpected_io_failure_is_logged_once_as_an_error() {
+        let log = fuz_testing::LogCapture::start();
+        for refusal in [
+            ScopedFsError::PathNotAllowed("/x".to_owned()),
+            io(io::ErrorKind::NotFound),
+        ] {
+            let _ = scoped_fs_error("failed to write file", &refusal);
+        }
+        assert_eq!(log.events(), []);
+        let fault = io(io::ErrorKind::StorageFull);
+        let mapped = scoped_fs_error("failed to write file", &fault);
+        assert_eq!(mapped.message, format!("failed to write file: {fault}"));
+        let events = log.events();
+        assert_eq!(events.len(), 1, "{events:#?}");
+        assert_eq!(events[0].level, tracing::Level::ERROR);
+        assert_eq!(events[0].field("context"), Some(mapped.message.as_str()));
+        assert!(
+            events[0]
+                .field("error")
+                .is_some_and(|error| error.starts_with(&fault.to_string())),
+            "{events:#?}"
+        );
     }
 
     #[test]

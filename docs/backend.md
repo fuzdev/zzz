@@ -1253,10 +1253,13 @@ into zzz's cross-backend projects.
   `InputShape::Object`.
 - **Internal errors**: a failed step answers `internal_error` (-32603) with
   the spine's fixed message, `internal server error`, and logs which step and
-  why (`fuz_http::internal_error_with_source`). A text the UI shows is sent on
-  purpose, through `internal_error_with_public_message` or `internal_error`,
-  such as why a project or repo couldn't be indexed, a file's I/O failure, or
-  a tool or terminal that couldn't start.
+  why (`fuz_http::internal_error_with_source`, or
+  `internal_error_with_logged_context` when there is no error to log). A text
+  the UI shows is sent on purpose, through `internal_error_with_public_message`,
+  which logs the cause: why a project or repo couldn't be indexed, a file's
+  I/O failure, or a tool or terminal that couldn't start. `media_finalize` and
+  `transcription_create` log the failed step themselves and send which action
+  failed, through `internal_error`. Every one of these logs at `error`.
 - **Filesystem errors**: `handlers::filesystem::scoped_fs_error` maps each
   `ScopedFsError` by cause, with `data.reason` set to an `ERROR_*` constant:
   a relative / NUL path, a directory or special file where a file was

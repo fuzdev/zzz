@@ -9,7 +9,9 @@ use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::http::StatusCode;
-use fuz_http::{ConsumerErrorCode, JsonrpcError, consumer_error, internal_error};
+use fuz_http::{
+    ConsumerErrorCode, JsonrpcError, consumer_error, internal_error_with_logged_context,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -279,10 +281,12 @@ impl ProviderManager {
     ///
     /// # Errors
     ///
-    /// An internal error when no provider is registered under `name`.
+    /// An internal error with the spine's fixed message when no provider is
+    /// registered under `name`, which the log names.
     pub fn require(&self, name: ProviderName) -> Result<&Provider, JsonrpcError> {
-        self.get(name)
-            .ok_or_else(|| internal_error(&format!("provider not found: {name}")))
+        self.get(name).ok_or_else(|| {
+            internal_error_with_logged_context(&format!("provider not found: {name}"))
+        })
     }
 
     /// Iterate all providers (for `session_load` status collection).
@@ -373,6 +377,26 @@ fn now_millis() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A provider missing from the manager is a wiring fault: the caller gets
+    /// the fixed message, and the log names the provider.
+    #[test]
+    fn a_missing_provider_is_logged_and_answers_the_fixed_message() {
+        let log = fuz_testing::LogCapture::start();
+        let error = ProviderManager::new()
+            .require(ProviderName::Claude)
+            .unwrap_err();
+        assert_eq!(error.code, fuz_http::JsonrpcErrorCode::InternalError);
+        assert_eq!(error.message, fuz_http::INTERNAL_ERROR_MESSAGE);
+        assert_eq!(error.data, None);
+        let events = log.events();
+        assert_eq!(events.len(), 1, "{events:#?}");
+        assert_eq!(events[0].level, tracing::Level::ERROR);
+        assert_eq!(
+            events[0].field("context"),
+            Some("provider not found: claude")
+        );
+    }
 
     #[test]
     fn api_key_empty_or_whitespace_is_absent() {

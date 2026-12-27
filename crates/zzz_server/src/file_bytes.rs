@@ -359,7 +359,10 @@ fn scoped_fs_error_response(action: &str, error: &ScopedFsError) -> Response {
         (Some(reason), _) => (status, Json(serde_json::json!({ "error": reason }))).into_response(),
         (None, _) => fuz_http::internal_error_response(),
     };
-    tracing::debug!(status = %response.status(), "{}", jsonrpc_error.message);
+    // an error with no reason is internal, and `scoped_fs_error` logged it
+    if reason.is_some() {
+        tracing::debug!(status = %response.status(), "{}", jsonrpc_error.message);
+    }
     apply_security_headers(&mut response);
     response
 }
@@ -710,6 +713,34 @@ mod tests {
             );
             assert_eq!(get(headers, "cache-control").as_deref(), Some("no-store"));
         }
+    }
+
+    /// An unexpected I/O failure answers the bare envelope, never its path,
+    /// and logs one error line.
+    #[tokio::test]
+    async fn an_unexpected_io_failure_answers_the_bare_envelope_and_logs_once() {
+        let log = fuz_testing::LogCapture::start();
+        let response = scoped_fs_error_response(
+            "failed to read file",
+            &ScopedFsError::Io {
+                path: "/a/voice.ogg".to_owned(),
+                source: std::io::ErrorKind::StorageFull.into(),
+            },
+        );
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            collect(response.into_body()).await.unwrap(),
+            br#"{"error":"internal_error"}"#
+        );
+        let events = log.events();
+        assert_eq!(events.len(), 1, "{events:#?}");
+        assert_eq!(events[0].level, tracing::Level::ERROR);
+        assert!(
+            events[0]
+                .field("context")
+                .is_some_and(|context| context.contains("/a/voice.ogg")),
+            "{events:#?}"
+        );
     }
 
     async fn collect(body: Body) -> Result<Vec<u8>, axum::Error> {

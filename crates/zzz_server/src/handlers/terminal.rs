@@ -9,7 +9,7 @@ use std::sync::Arc;
 use fuz_actions::NoDbActionContext;
 use fuz_auth::{AuditEmitter, AuditEventType, AuditLogEvent};
 use fuz_http::{
-    JsonrpcError, deserialize_wire_int, deserialize_wire_uuid, internal_error,
+    JsonrpcError, deserialize_wire_int, deserialize_wire_uuid, internal_error_with_public_message,
     invalid_input_params, invalid_params, not_found, parse_strict_params, queue_overflow,
     serialize_result,
 };
@@ -203,9 +203,10 @@ fn terminal_spawn_error(error: &TerminalSpawnError, command: &str) -> JsonrpcErr
             &format!("command not found: {command:?}"),
             Some(ERROR_TERMINAL_COMMAND_NOT_FOUND),
         ),
-        TerminalSpawnError::Failed(message) => {
-            internal_error(&format!("failed to create terminal: {message}"))
-        }
+        TerminalSpawnError::Failed(message) => internal_error_with_public_message(
+            &format!("failed to create terminal: {message}"),
+            error,
+        ),
     }
 }
 
@@ -469,6 +470,27 @@ mod tests {
         );
         assert_eq!(error.code, JsonrpcErrorCode::InternalError);
         assert_eq!(error.message, "failed to create terminal: PTY spawn failed");
+    }
+
+    /// An internal spawn failure is logged; a command that doesn't exist is
+    /// the caller's input, so it isn't.
+    #[test]
+    fn an_internal_spawn_failure_is_logged_as_an_error() {
+        let log = fuz_testing::LogCapture::start();
+        let _ = terminal_spawn_error(&TerminalSpawnError::CommandNotFound, "nope");
+        assert_eq!(log.events(), []);
+        let _ = terminal_spawn_error(
+            &TerminalSpawnError::Failed("PTY spawn failed".to_owned()),
+            "sh",
+        );
+        let events = log.events();
+        assert_eq!(events.len(), 1, "{events:#?}");
+        assert_eq!(events[0].level, tracing::Level::ERROR);
+        assert_eq!(events[0].field("error"), Some("PTY spawn failed"));
+        assert_eq!(
+            events[0].field("context"),
+            Some("failed to create terminal: PTY spawn failed")
+        );
     }
 
     #[test]
