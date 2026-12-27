@@ -13,7 +13,7 @@ a single JSON-RPC 2.0 API over HTTP + WebSocket.
   that mounts a `_testing_*` action. **Never ships in a release**
   (`fuz_release`'s `testing_` filter and `cargo xtask check-release`).
 - `xtask/` — `cargo xtask dev`, `dev-setup` / `prod-setup`, `install`, `check-release`,
-  `ghostty-vt`; pure `std` + `fuz_audit`, marked `dev_only`.
+  `ghostty-vt`; `std` + `fuz_audit` + `fuz_sys`, marked `dev_only`.
 - `zzz/` — the CLI; its rules are ../docs/development.md § The `zzz` CLI, its
   modules ../docs/backend.md § Crates.
 

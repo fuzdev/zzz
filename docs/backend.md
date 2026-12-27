@@ -72,12 +72,12 @@ variables are ./development.md § Environment Variables.
   ships in a release** — enforced by `fuz_release`'s `testing_` manifest
   filter and the `cargo xtask check-release` dep-graph audit. It is zzz's test
   binary, spawned by the cross-process integration tests.
-- `xtask/` — dev automation (`cargo xtask <cmd>`, pure `std` + `fuz_audit`, no
-  extra deps). `dev` loads `.env.development`, runs the `ghostty-vt` step
-  below (a no-op when the module is current, a build when it's missing or
-  stale; when it fails — no Zig, no network, a failed build — it warns, saying
-  whether terminals will use the installed module or show it missing, and
-  carries on: `ghostty_vt_dev_step`, `ghostty_vt_dev_warning`), builds
+- `xtask/` — dev automation (`cargo xtask <cmd>`, `std` + `fuz_audit` +
+  `fuz_sys`, no other deps). `dev` loads `.env.development`, runs the
+  `ghostty-vt` step below (a no-op when the module is current, a build when
+  it's missing or stale; when it fails — no Zig, no network, a failed build —
+  it warns, saying whether terminals will use the installed module or show it
+  missing, and carries on: `ghostty_vt_dev_step`, `ghostty_vt_dev_warning`), builds
   `zzz_server`, checks port 4461 is free, then runs `zzzd` (port 4461) + the
   Vite frontend (`node_modules/.bin/vite dev` run directly — `npx` doesn't
   forward signals; 5460, proxying `/api`), with the inherited env overlaid by
@@ -101,7 +101,8 @@ variables are ./development.md § Environment Variables.
   `.example` templates (mode `0600`, `create_new`) with a freshly generated
   `SECRET_FUZ_COOKIE_KEYS` — the templates ship the key empty — and
   `prod-setup` creates the bootstrap token `.env.production`'s
-  `FUZ_BOOTSTRAP_TOKEN_PATH` names when missing (`run_prod_setup`);
+  `FUZ_BOOTSTRAP_TOKEN_PATH` names when missing (`run_prod_setup`), a leading
+  `~` expanded as `zzzd` expands it, as `dev` does for its own;
   `install` (`run_install`) builds a release — the `ghostty-vt` step as
   `dev` runs it, `gro build --force_build` (the workspace's `gro`, else
   `PATH`'s), `cargo build --release -p zzz -p zzz_server` — and installs

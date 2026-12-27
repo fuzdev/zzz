@@ -36,7 +36,7 @@
 //! The workspace builds and runs entirely on `cargo` + `npm`, no Deno.
 
 // The CLI's dotenv parser, compiled in here too so both read `.env` files
-// identically (xtask stays std-only; no shared crate needed for one file).
+// identically (no shared crate needed for one file).
 #[path = "../../zzz/src/env_file.rs"]
 mod env_file;
 mod ghostty_vt;
@@ -1014,8 +1014,7 @@ impl Drop for ChildGuard {
         if !matches!(self.child.try_wait(), Ok(None)) {
             return; // already exited (and now reaped), or unknowable
         }
-        // `kill(1)` rather than a signal crate: xtask stays std-only. The
-        // child is unreaped, so its pid can't have been reused.
+        // The child is unreaped, so its pid can't have been reused.
         let _ = Command::new("kill")
             .args(["-TERM", &self.child.id().to_string()])
             .status();
@@ -1049,13 +1048,25 @@ fn wait_for_server(server: &mut ChildGuard, port: u16, timeout: Duration) -> Res
     Err(format!("zzz_server never listened on {port}").into())
 }
 
-/// Create a 32-byte hex bootstrap token at `path` (mode `0600`) if absent.
+/// Create a 32-byte hex bootstrap token (mode `0600`) at `path`, a
+/// `FUZ_BOOTSTRAP_TOKEN_PATH` value, if absent. A leading `~` is expanded, as
+/// `zzzd` expands it, so the token is where `zzzd` reads it.
 fn ensure_bootstrap_token(path: &str) -> Result<()> {
-    let path = Path::new(path);
+    ensure_bootstrap_token_with(path, fuz_sys::home_dir)
+}
+
+/// The core of `ensure_bootstrap_token`, with the home-directory lookup
+/// injected.
+fn ensure_bootstrap_token_with(
+    path: &str,
+    home_dir: impl FnOnce() -> std::result::Result<PathBuf, fuz_sys::HomeDirError>,
+) -> Result<()> {
+    let path = fuz_sys::expand_tilde_checked(path, home_dir)
+        .map_err(|reason| format!("FUZ_BOOTSTRAP_TOKEN_PATH: cannot expand `~`: {reason}"))?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    if create_private_file(path, &random_hex(32)?)? {
+    if create_private_file(&path, &random_hex(32)?)? {
         println!("[xtask] created bootstrap token at {}", path.display());
     }
     Ok(())
@@ -1144,6 +1155,35 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_tilde_bootstrap_token_path_is_under_the_home() {
+        let dir = scratch("bootstrap_token");
+        ensure_bootstrap_token_with("~/t/token", || Ok(dir.clone())).unwrap();
+        assert!(
+            dir.join("t/token").is_file(),
+            "the token is where `zzzd` reads it"
+        );
+        assert!(
+            !Path::new("~").exists(),
+            "no directory named `~` under the working directory"
+        );
+        // the home is asked for only when the path needs it
+        let plain = dir.join("plain/token");
+        ensure_bootstrap_token_with(plain.to_str().unwrap(), || panic!("not asked")).unwrap();
+        assert!(plain.is_file());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_tilde_bootstrap_token_path_with_no_usable_home_is_refused() {
+        let error = ensure_bootstrap_token_with("~/t/token", || Err(fuz_sys::HomeDirError::Empty))
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "FUZ_BOOTSTRAP_TOKEN_PATH: cannot expand `~`: the home directory (HOME) is empty"
+        );
     }
 
     #[test]
