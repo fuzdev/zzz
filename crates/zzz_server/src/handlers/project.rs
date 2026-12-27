@@ -27,8 +27,8 @@ use std::sync::Arc;
 
 use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
 use fuz_http::{
-    JsonrpcError, JsonrpcErrorCode, forbidden, internal_error_with_source, invalid_params,
-    parse_strict_params, serialize_result,
+    JsonrpcError, JsonrpcErrorCode, forbidden, internal_error_with_public_message,
+    internal_error_with_source, invalid_params, parse_strict_params, serialize_result,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -267,7 +267,8 @@ fn with_trailing_slash(mut key: String) -> String {
 
 /// The error for a focused or root directory whose filer can't start: its
 /// listing refused (`forbidden`), gone (`not_found`), or anything else.
-/// `failed` names what failed (`open project`, `focus repo`).
+/// `failed` names what failed (`open project`, `focus repo`). The message says
+/// why in every case, an internal error's included: the UI shows it.
 fn filer_error(failed: &str, dir: &str, error: &std::io::Error) -> JsonrpcError {
     let message = format!("failed to {failed}: can't index {dir}: {error}");
     match error.kind() {
@@ -275,7 +276,7 @@ fn filer_error(failed: &str, dir: &str, error: &std::io::Error) -> JsonrpcError 
         std::io::ErrorKind::NotFound => {
             not_found_error(&message, crate::handlers::filesystem::ERROR_PATH_NOT_FOUND)
         }
-        _ => internal_error_with_source(&message, error),
+        _ => internal_error_with_public_message(&message, error),
     }
 }
 
@@ -557,7 +558,7 @@ pub async fn project_open(
         )
     })
     .await
-    .map_err(|e| internal_error_with_source("failed to open project", &e))?
+    .map_err(|e| internal_error_with_public_message("failed to open project", &e))?
     .map_err(|e| open_error(&e))?;
 
     let focus = match focus_of(&project) {
@@ -578,7 +579,7 @@ pub async fn project_open(
     // can't leave filers running for a project that never opened.
     tokio::spawn(open_project(app, fresh, focus, requested, status))
         .await
-        .map_err(|e| internal_error_with_source("failed to open project", &e))?
+        .map_err(|e| internal_error_with_public_message("failed to open project", &e))?
 }
 
 /// The body of `project_open` once the path is resolved.
@@ -2071,10 +2072,22 @@ purpose = "a reference"
             JsonrpcErrorCode::NotFound
         );
         let other = std::io::Error::other("boom");
+        let error = filer_error(OPEN_PROJECT, "/x/", &other);
+        assert_eq!(error.code, JsonrpcErrorCode::InternalError);
+        // the person reads why, as for the kinds above
         assert_eq!(
-            filer_error(OPEN_PROJECT, "/x/", &other).code,
-            JsonrpcErrorCode::InternalError
+            error.message,
+            "failed to open project: can't index /x/: boom"
         );
+    }
+
+    /// Which step failed is for the log: the client gets the spine's fixed message.
+    #[test]
+    fn a_notification_that_fails_to_serialize_answers_the_fixed_message() {
+        let source = serde_json::from_str::<Value>("").unwrap_err();
+        let error = lifecycle_error(OPEN_PROJECT, &LifecycleError::Notify(source), None);
+        assert_eq!(error.code, JsonrpcErrorCode::InternalError);
+        assert_eq!(error.message, fuz_http::INTERNAL_ERROR_MESSAGE);
     }
 
     #[test]
