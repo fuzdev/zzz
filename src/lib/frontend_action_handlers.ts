@@ -492,13 +492,8 @@ export const create_frontend_action_handlers = (frontend: Frontend): FrontendAct
 
 	group_focus: {
 		execute: ({ data: { input } }) => {
-			if ((input.group === undefined) === (input.index === undefined)) {
-				throw new ThrownJsonrpcError(
-					JSONRPC_ERROR_CODES.invalid_params,
-					'group_focus takes a group or an index: exactly one'
-				);
-			}
 			const { workspace } = frontend;
+			// the input schema takes exactly one of the two
 			const group =
 				input.group === undefined
 					? workspace.groups[input.index!]

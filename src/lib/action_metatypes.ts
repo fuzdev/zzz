@@ -474,7 +474,7 @@ export interface FrontendActionsApi {
 		input?: ActionCallInputs['tab_reopen_closed']
 	) => ActionOutputs['tab_reopen_closed'];
 	group_split: (input?: ActionCallInputs['group_split']) => ActionOutputs['group_split'];
-	group_focus: (input?: ActionCallInputs['group_focus']) => ActionOutputs['group_focus'];
+	group_focus: (input: ActionCallInputs['group_focus']) => ActionOutputs['group_focus'];
 	group_resize: (input: ActionCallInputs['group_resize']) => ActionOutputs['group_resize'];
 	explorer_mode_set: (
 		input: ActionCallInputs['explorer_mode_set']

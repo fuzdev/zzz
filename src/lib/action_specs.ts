@@ -387,17 +387,23 @@ export type CompletionCreateOutput = Infer<typeof CompletionCreateOutput>;
 // TODO improve the `chunk` schema: add `done_reason`, timing fields (`total_duration`,
 // `load_duration`, `prompt_eval_*`, `eval_*`), `thinking`, `images`, and `tool_calls` as more
 // provider streams land
-export const CompletionProgressInput = object({
-	chunk: optional(
-		loose_object({
-			model: optional(string),
-			created_at: optional(string),
-			done: optional(boolean),
-			message: optional(CompletionMessage)
-		})
-	),
-	_meta: optional(ProgressMeta)
-});
+export const CompletionProgressInput = pipe(
+	object({
+		chunk: optional(
+			loose_object({
+				model: optional(string),
+				created_at: optional(string),
+				done: optional(boolean),
+				message: optional(CompletionMessage)
+			})
+		),
+		_meta: optional(ProgressMeta)
+	}),
+	message(
+		check((v) => v.chunk !== undefined || v._meta !== undefined),
+		'must provide chunk or _meta'
+	)
+);
 export type CompletionProgressInput = Infer<typeof CompletionProgressInput>;
 
 /** Input for the show / hide intents, such as `nav_toggle`: omit it to toggle, pass `{show}` to set. */
@@ -687,10 +693,16 @@ export type GroupSplitOutput = Infer<typeof GroupSplitOutput>;
  * Input for `group_focus`: the group, by its id or by its place in the row
  * from the left (`0` the first) — exactly one of the two.
  */
-export const GroupFocusInput = object({
-	group: optional(Uuid),
-	index: optional(pipe(number, integer, min_value(0)))
-});
+export const GroupFocusInput = pipe(
+	object({
+		group: optional(Uuid),
+		index: optional(pipe(number, integer, min_value(0)))
+	}),
+	message(
+		check((v) => (v.group === undefined) !== (v.index === undefined)),
+		'group_focus takes a group or an index: exactly one'
+	)
+);
 export type GroupFocusInput = Infer<typeof GroupFocusInput>;
 
 /** Output for `group_focus`: whether the group was there to focus. */
@@ -846,18 +858,21 @@ export const ProviderLoadStatusOutput = object({
 });
 export type ProviderLoadStatusOutput = Infer<typeof ProviderLoadStatusOutput>;
 
-export const TerminalCreateInput = object({
-	/**
-	 * The program to run; absent, the user's shell — the daemon's `$SHELL`
-	 * when it's an absolute path to an executable file, else `sh`.
-	 */
-	command: optional(string),
-	args: with_default_fn(array(string), () => []),
-	/** The working directory, absolute. Omitted, it's the daemon's own. */
-	cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path'))),
-	/** What the client calls the terminal, which the daemon keeps and lists (`session_load`). */
-	display: optional(TerminalDisplay)
-});
+export const TerminalCreateInput = with_default_fn(
+	object({
+		/**
+		 * The program to run; absent, the user's shell — the daemon's `$SHELL`
+		 * when it's an absolute path to an executable file, else `sh`.
+		 */
+		command: optional(string),
+		args: with_default_fn(array(string), () => []),
+		/** The working directory, absolute. Omitted, it's the daemon's own. */
+		cwd: optional(pipe(string, message(check(is_path_absolute), 'cwd must be an absolute path'))),
+		/** What the client calls the terminal, which the daemon keeps and lists (`session_load`). */
+		display: optional(TerminalDisplay)
+	}),
+	() => ({ args: [] })
+);
 export type TerminalCreateInput = Infer<typeof TerminalCreateInput>;
 
 export const TerminalCreateOutput = object({
