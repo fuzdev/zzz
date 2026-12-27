@@ -14,9 +14,7 @@
 use std::sync::Arc;
 
 use fuz_actions::NoDbActionContext;
-use fuz_http::{
-    JsonrpcError, internal_error_with_source, invalid_params, notification, parse_strict_params,
-};
+use fuz_http::{JsonrpcError, invalid_params, notification, parse_strict_params, serialize_result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -96,8 +94,7 @@ pub async fn provider_load_status(
     let provider = app.provider_manager.require(provider_name)?;
     let status = provider.load_status(reload).await;
 
-    serde_json::to_value(ProviderStatusResult { status })
-        .map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(ProviderStatusResult { status })
 }
 
 /// Start an AI completion, streaming progress to the originating WS socket.

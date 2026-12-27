@@ -28,7 +28,7 @@ use std::sync::Arc;
 use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
 use fuz_http::{
     JsonrpcError, JsonrpcErrorCode, forbidden, internal_error_with_source, invalid_params,
-    parse_strict_params,
+    parse_strict_params, serialize_result,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -484,8 +484,7 @@ pub async fn project_find(
         .iter()
         .map(OpenProject::to_info)
         .collect();
-    serde_json::to_value(ProjectFindResult { projects })
-        .map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(ProjectFindResult { projects })
 }
 
 /// `project_open` — open the project a path belongs to, focusing the repo
@@ -681,8 +680,7 @@ pub async fn project_close(
         .await
         .map_err(|e| internal_error_with_source("failed to close project", &e))?
         .map_err(|e| lifecycle_error("close project", &e, None))?;
-    serde_json::to_value(ProjectCloseResult { rev: closed.rev })
-        .map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(ProjectCloseResult { rev: closed.rev })
 }
 
 /// `repo_focus` — focus a registry entry of an open project
@@ -829,10 +827,9 @@ pub async fn repo_unfocus(
         .await
         .map_err(|e| internal_error_with_source("failed to unfocus repo", &e))?
         .map_err(|e| lifecycle_error("unfocus repo", &e, None))?;
-    serde_json::to_value(RepoUnfocusResult {
+    serialize_result(RepoUnfocusResult {
         project: project.to_info(),
     })
-    .map_err(|e| internal_error_with_source("serialization failed", &e))
 }
 
 /// `project_status` — the tier-1 git status of the open project at `root`
@@ -886,8 +883,7 @@ pub async fn project_status(
                 Some(ERROR_REPO_NOT_IN_PROJECT),
             ),
         })?;
-    serde_json::to_value(ProjectStatusResult { entries })
-        .map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(ProjectStatusResult { entries })
 }
 
 /// Close every open project through the same path as `project_close` —

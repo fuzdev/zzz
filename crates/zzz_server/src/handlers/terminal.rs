@@ -10,8 +10,8 @@ use fuz_actions::NoDbActionContext;
 use fuz_auth::{AuditEmitter, AuditEventType, AuditLogEvent};
 use fuz_http::{
     JsonrpcError, deserialize_wire_int, deserialize_wire_uuid, internal_error,
-    internal_error_with_source, invalid_input_params, invalid_params, not_found,
-    parse_strict_params, queue_overflow,
+    invalid_input_params, invalid_params, not_found, parse_strict_params, queue_overflow,
+    serialize_result,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -301,8 +301,7 @@ pub async fn terminal_create(
     .await
     .map_err(|e| terminal_spawn_error(&e, &command))?;
 
-    serde_json::to_value(TerminalCreateResult { terminal_id })
-        .map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(TerminalCreateResult { terminal_id })
 }
 
 /// `terminal_data_send` — write input to one of the caller's terminals.
@@ -413,8 +412,7 @@ pub async fn terminal_close(
         .await
         .map_err(terminal_not_found)?;
 
-    serde_json::to_value(TerminalCloseResult { exit_code })
-        .map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(TerminalCloseResult { exit_code })
 }
 
 #[cfg(test)]

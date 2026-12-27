@@ -15,7 +15,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fuz_actions::{ActionContext, ActionOutput, NoDbActionContext};
-use fuz_http::{JsonrpcError, internal_error_with_source};
+use fuz_http::{JsonrpcError, serialize_result};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -113,7 +113,7 @@ pub async fn ping(
     let result = PingResult {
         ping_id: ctx.request_id.clone(),
     };
-    serde_json::to_value(result).map_err(|e| internal_error_with_source("serialization failed", &e))
+    serialize_result(result)
 }
 
 /// `session_load` — authenticated initial-state load. Takes no input
