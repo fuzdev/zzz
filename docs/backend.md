@@ -454,8 +454,9 @@ orientation; the spine crates are authoritative:
     end matching audit streams the same way.
     Invoked by the spine's revocation-emitting handlers and, again, by its
     audit-event listener, for every event whose `RevocationScope` isn't
-    `None` (`fuz_auth`'s `AUDIT_EVENT_SPECS`): `session_revoke` and `logout`
-    (per-session), `token_revoke` / `account_token_revoke` (per-token),
+    `None` (`fuz_auth`'s `AuditEventType::revocation_scope`): `session_revoke`
+    and `logout` (per-session), `token_revoke` / `account_token_revoke`
+    (per-token),
     `session_revoke_all` / `token_revoke_all` / `password_change` /
     `account_delete` / `account_purge` (account-wide — so an API-token
     revoke-all closes a tab's socket while its session stays valid), and
@@ -554,10 +555,11 @@ path. Listeners hang off its event chain, the spine's registered by
 - `fuz_auth::register_revocation_guard` — closes matching connections
   through the bound `RealtimeCloser` (WS sockets and audit streams) on
   every revoking event (§ Auth, item 10, has the list and each one's
-  scope). Revocation-emitting handlers also close directly — the RPC ones
-  on the post-commit queue, the REST `/logout` / `/password` inline before
-  their audit write — so revocation lands on sockets and audit streams
-  alike even if a pool-routed audit INSERT later fails.
+  scope). Revocation-emitting handlers also close directly, a role revoke
+  excepted — the RPC ones on the post-commit queue, the REST `/logout` /
+  `/password` right after their commit. The audit row is written in the
+  revocation's transaction, so a refused INSERT rolls the revocation back
+  and closes nothing.
 - `fuz_realtime::register_audit_sse_listener` — the SSE half: fans every
   audit row to the open `GET /api/admin/audit/stream` subscriptions as one
   `data:` frame. It only broadcasts; closing a stream is the guard's.
