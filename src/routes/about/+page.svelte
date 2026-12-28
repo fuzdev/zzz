@@ -135,10 +135,6 @@
 				it's a noncommercial project and its official home is
 				<ExternalLink href="https://github.com/fuzdev/zzz">github.com/fuzdev/zzz</ExternalLink>
 			</li>
-			<li>
-				I'm looking for <ExternalLink href="https://www.ryanatkn.com/funding">funding</ExternalLink>
-				to sustain my continued work on it
-			</li>
 		</ul>
 	</section>
 	<hr />
