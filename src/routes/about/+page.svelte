@@ -135,6 +135,14 @@
 				it's a noncommercial project and its official home is
 				<ExternalLink href="https://github.com/fuzdev/zzz">github.com/fuzdev/zzz</ExternalLink>
 			</li>
+			<li>
+				it's part of Fuz, a free software stack for human agency -- see the
+				<ExternalLink
+					href="https://www.fuz.dev/blog/1-fuz-is-a-free-software-stack-for-human-agency"
+				>
+					intro post
+				</ExternalLink>
+			</li>
 		</ul>
 	</section>
 	<hr />
