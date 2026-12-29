@@ -408,7 +408,7 @@ mechanics). What a client can rely on:
   a process further. Input, resize, and close still work while it's
   blocked
 - **A stalled tab blocks what it alone shows** — nothing times a stalled
-  client out: a tab that stays connected and stops acking (its JavaScript
+  client out: a tab that stays connected and stops acking (its JS
   frozen) keeps the terminals it alone shows blocked until it resumes or
   its socket closes
 - **Unpaced output** — a client that never acks (a raw API client, not

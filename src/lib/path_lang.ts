@@ -21,7 +21,7 @@ export const to_path_extension = (path: string): string | null => {
 /**
  * File extensions (lowercase, without the dot) and the fuz_code language each
  * is highlighted as — a primary id registered on fuz_code's
- * `syntax_styler_global`. JavaScript is highlighted by the TypeScript lexer
+ * `syntax_styler_global`. JS is highlighted by the TypeScript lexer
  * (it registers `js` as an alias); JSX and TSX are left out, since that lexer
  * doesn't read their markup.
  */

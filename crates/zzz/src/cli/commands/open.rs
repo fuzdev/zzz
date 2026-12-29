@@ -262,7 +262,7 @@ pub async fn start_daemon_detached(config: Option<&CliConfig>) -> Result<DaemonI
     Ok(info)
 }
 
-/// Percent-encode a string the way JavaScript's `encodeURIComponent` does:
+/// Percent-encode a string the way JS's `encodeURIComponent` does:
 /// every byte except the unreserved set `A-Za-z0-9-_.!~*'()` is escaped.
 fn encode_uri_component(input: &str) -> String {
     let mut out = String::with_capacity(input.len());

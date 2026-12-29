@@ -20,7 +20,7 @@
 //! asset under `ASSET_PATH_PREFIXES` 404s too instead of answering with
 //! HTML: a tab left open across a rebuild fails an `_app/` chunk load (which
 //! `SvelteKit` turns into a full reload) rather than executing the shell as
-//! JavaScript, and a missing terminal emulator module
+//! JS, and a missing terminal emulator module
 //! (`fuz_terminal/ghostty-vt.wasm`, which `cargo xtask ghostty-vt` builds and
 //! a checkout may lack) is an honest 404 rather than a page that isn't wasm.
 //! Other methods get `405`.

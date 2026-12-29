@@ -1736,7 +1736,7 @@ into zzz's cross-backend projects.
     - `terminal_ack` over HTTP is checked and otherwise ignored — there is no
       connection to pace against.
     - There is no stall timeout. A terminal's only consumer — or its fastest
-      one — that stays connected and stops acking (a tab whose JavaScript is
+      one — that stays connected and stops acking (a tab whose JS is
       frozen) holds the terminal paused until its socket closes; a slower
       consumer that stops doesn't, since the terminal follows the highest ack.
   - **Input**: `terminal_data_send` enqueues onto a bounded per-terminal queue
