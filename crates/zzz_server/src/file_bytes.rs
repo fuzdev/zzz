@@ -360,7 +360,11 @@ fn scoped_fs_error_response(action: &str, error: &ScopedFsError) -> Response {
     };
     // an error with no reason is internal, and `scoped_fs_error` logged it
     if reason.is_some() {
-        tracing::debug!(status = %response.status(), "{}", jsonrpc_error.message);
+        tracing::debug!(
+            status = %response.status(),
+            error = jsonrpc_error.message,
+            "refused a file byte request"
+        );
     }
     apply_security_headers(&mut response);
     response

@@ -891,7 +891,7 @@ impl PreparedRename {
             for (link, _) in linked.iter().zip(made).filter(|(_, made)| **made) {
                 if let Err(e) = std::fs::remove_file(&link.to) {
                     tracing::warn!(
-                        path = %link.to.display(),
+                        path = ?link.to,
                         error = %fuz_sys::cli::format_error_chain(&e),
                         "failed to remove a companion's link after a refused rename"
                     );
@@ -933,7 +933,7 @@ impl PreparedRename {
         for companion in &linked {
             if let Err(e) = std::fs::remove_file(&companion.from) {
                 tracing::warn!(
-                    path = %companion.from.display(),
+                    path = ?companion.from,
                     error = %fuz_sys::cli::format_error_chain(&e),
                     "failed to remove a renamed companion's old name"
                 );
@@ -941,7 +941,7 @@ impl PreparedRename {
         }
         if let Err(e) = std::fs::File::open(&dir).and_then(|d| d.sync_all()) {
             tracing::debug!(
-                dir = %dir.display(),
+                dir = ?dir,
                 error = %fuz_sys::cli::format_error_chain(&e),
                 "failed to fsync directory after a rename"
             );
@@ -1079,7 +1079,7 @@ fn write_file_atomic_with(
     // place, so a failure here is logged rather than failing the write.
     if let Err(e) = std::fs::File::open(dir).and_then(|d| d.sync_all()) {
         tracing::debug!(
-            dir = %dir.display(),
+            dir = ?dir,
             error = %fuz_sys::cli::format_error_chain(&e),
             "failed to fsync directory after write"
         );
@@ -1158,7 +1158,7 @@ fn write_in_place(
             path,
         )));
     }
-    tracing::debug!(path = %path.display(), "writing in place, not atomically");
+    tracing::debug!(path = ?path, "writing in place, not atomically");
     file.set_len(0)
         .and_then(|()| write(&mut file))
         .and_then(|()| file.sync_all())
@@ -1228,7 +1228,7 @@ fn is_rename_refused(error: &std::io::Error) -> bool {
 fn remove_temp_file(temp_path: &Path) {
     if let Err(e) = std::fs::remove_file(temp_path) {
         tracing::warn!(
-            path = %temp_path.display(),
+            path = ?temp_path,
             error = %fuz_sys::cli::format_error_chain(&e),
             "failed to remove temp file"
         );
@@ -1295,7 +1295,7 @@ fn create_file_exclusive(path: &Path, content: &[u8]) -> Result<(), ScopedFsErro
         // ours — created just above, so nothing else is lost
         if let Err(cleanup) = std::fs::remove_file(path) {
             tracing::warn!(
-                path = %path.display(),
+                path = ?path,
                 error = %fuz_sys::cli::format_error_chain(&cleanup),
                 "failed to remove a partly written new file"
             );
@@ -1306,7 +1306,7 @@ fn create_file_exclusive(path: &Path, content: &[u8]) -> Result<(), ScopedFsErro
         && let Err(e) = std::fs::File::open(dir).and_then(|d| d.sync_all())
     {
         tracing::debug!(
-            dir = %dir.display(),
+            dir = ?dir,
             error = %fuz_sys::cli::format_error_chain(&e),
             "failed to fsync directory after create"
         );
@@ -1379,7 +1379,7 @@ fn append_at(path: &Path, expected_size: u64, content: &[u8]) -> Result<u64, Sco
         // drop the partial chunk, so a retry at the same offset can succeed
         if let Err(cleanup) = file.set_len(expected_size) {
             tracing::warn!(
-                path = %path.display(),
+                path = ?path,
                 error = %fuz_sys::cli::format_error_chain(&cleanup),
                 "failed to truncate a partly appended file"
             );

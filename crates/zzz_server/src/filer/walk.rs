@@ -89,7 +89,7 @@ fn walk_blocking(
                     unreadable.insert(dir.clone());
                 } else if is_transient_list_error(&e) {
                     tracing::warn!(
-                        path = %dir,
+                        path = dir,
                         error = %fuz_sys::cli::format_error_chain(&e),
                         "failed to list a directory; retrying later"
                     );
@@ -189,10 +189,10 @@ fn sweep_orphaned_temp_file(entry: &std::fs::DirEntry) {
     }
     let path = entry.path();
     match std::fs::remove_file(&path) {
-        Ok(()) => tracing::info!(path = %path.display(), "removed an orphaned staged-write file"),
+        Ok(()) => tracing::info!(path = ?path, "removed an orphaned staged-write file"),
         Err(e) => {
             tracing::debug!(
-                path = %path.display(),
+                path = ?path,
                 error = %fuz_sys::cli::format_error_chain(&e),
                 "failed to remove an orphaned staged-write file"
             );

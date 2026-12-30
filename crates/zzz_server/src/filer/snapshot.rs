@@ -111,8 +111,8 @@ impl Serialize for FileTuples<'_> {
             // as a file that isn't indexed would be
             let Some(rel) = node.id.strip_prefix(node.source_dir.as_str()) else {
                 tracing::error!(
-                    id = %node.id,
-                    source_dir = %node.source_dir,
+                    id = node.id,
+                    source_dir = node.source_dir,
                     "an indexed file outside its filer dir, left out of a snapshot"
                 );
                 continue;

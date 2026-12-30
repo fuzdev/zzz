@@ -86,7 +86,7 @@ fn app_ignored_change(app: &Arc<App>) -> FilerIgnoredChange {
         tokio::spawn(async move {
             if let Err(e) = app.projects.refresh_ignored(&app).await {
                 tracing::warn!(
-                    error = %fuz_sys::cli::format_error_chain(&e),
+                    error = fuz_sys::cli::format_error_chain(&e),
                     "failed to republish a filer's ignored paths"
                 );
             }

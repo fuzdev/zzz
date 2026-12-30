@@ -133,7 +133,8 @@ pub fn scoped_fs_error(action: &str, error: &ScopedFsError) -> JsonrpcError {
                 invalid_params(&message, Some(ERROR_NOT_A_DIRECTORY))
             }
             ErrorKind::InvalidFilename => invalid_params(&message, Some(ERROR_INVALID_PATH)),
-            _ => internal_error_with_public_message(&message, error),
+            // the message names the path; the source alone, whose text holds none, is the cause
+            _ => internal_error_with_public_message(&message, source),
         },
     }
 }
@@ -836,12 +837,8 @@ mod tests {
         assert_eq!(events.len(), 1, "{events:#?}");
         assert_eq!(events[0].level, tracing::Level::ERROR);
         assert_eq!(events[0].field("context"), Some(mapped.message.as_str()));
-        assert!(
-            events[0]
-                .field("error")
-                .is_some_and(|error| error.starts_with(&fault.to_string())),
-            "{events:#?}"
-        );
+        // the cause alone: the path is outside text, and `error` prints as given
+        assert_eq!(events[0].field("error"), Some("no storage space"));
     }
 
     #[test]

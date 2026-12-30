@@ -251,7 +251,7 @@ fn open_error(error: &ProjectError) -> JsonrpcError {
         ProjectError::RegistryReplaced { .. } => fuz_http::conflict(&message, Some(reason)),
         ProjectError::BoundUnusable { .. } => {
             tracing::error!(
-                error = %fuz_sys::cli::format_error_chain(error),
+                error = fuz_sys::cli::format_error_chain(error),
                 "failed to open project"
             );
             JsonrpcError {
@@ -603,8 +603,8 @@ async fn open_project(
         .map_err(|e| lifecycle_error(OPEN_PROJECT, &e, None))?;
     for FocusRefused { dir, error } in &refused {
         tracing::debug!(
-            path = %dir,
-            error = %fuz_sys::cli::format_error_chain(error),
+            path = dir,
+            error = fuz_sys::cli::format_error_chain(error),
             "a requested focus of an open didn't land"
         );
     }

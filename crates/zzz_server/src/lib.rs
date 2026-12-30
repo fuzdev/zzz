@@ -577,7 +577,7 @@ async fn start_permanent_filers(app_state: &Arc<handlers::App>) {
             &app_state.zzz_dir,
             &app_state.root_policy,
         ) {
-            tracing::warn!(path = %dir, "not indexing a scoped dir: {why}");
+            tracing::warn!(path = %dir, why, "not indexing a scoped dir");
             continue;
         }
         match app_state

@@ -77,7 +77,7 @@ pub fn tool_error(action: &str, error: &ToolError) -> JsonrpcError {
             serde_json::json!({ "reason": ERROR_TOOL_UNAVAILABLE }),
         ),
         ToolError::Failed { stderr, .. } => {
-            tracing::debug!(%stderr, "{message}");
+            tracing::debug!(stderr, "{message}");
             let stderr: String = stderr.chars().take(ERROR_STDERR_MAX_CHARS).collect();
             with_data(
                 JsonrpcErrorCode::InvalidParams,

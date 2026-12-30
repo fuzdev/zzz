@@ -644,8 +644,8 @@ impl FilerState {
                 Ok(checked) => checked,
                 Err(e) => {
                     tracing::debug!(
-                        path = %self.source_dir,
-                        error = %fuz_sys::cli::format_error_chain(&e),
+                        path = self.source_dir,
+                        error = fuz_sys::cli::format_error_chain(&e),
                         "git couldn't vet a burst of new paths; re-pruning"
                     );
                     return false;
@@ -693,8 +693,8 @@ impl FilerState {
                 }
                 Err(e) => {
                     tracing::debug!(
-                        path = %dir,
-                        error = %fuz_sys::cli::format_error_chain(&e),
+                        path = dir,
+                        error = fuz_sys::cli::format_error_chain(&e),
                         "git couldn't list a new directory's ignored paths; re-pruning"
                     );
                     return false;
@@ -779,8 +779,8 @@ impl FilerState {
             }
             Err(e) => {
                 tracing::debug!(
-                    path = %self.source_dir,
-                    error = %fuz_sys::cli::format_error_chain(&e),
+                    path = self.source_dir,
+                    error = fuz_sys::cli::format_error_chain(&e),
                     "git couldn't vet a scan's new files; re-pruning"
                 );
                 // unvetted, they stay out until a pass vets them: the
@@ -813,8 +813,8 @@ impl FilerState {
             Ok(second) => second,
             Err(e) => {
                 tracing::debug!(
-                    path = %prefix,
-                    error = %fuz_sys::cli::format_error_chain(&e),
+                    path = prefix,
+                    error = fuz_sys::cli::format_error_chain(&e),
                     "git couldn't list a walked directory's ignored paths again; re-pruning"
                 );
                 self.request_reprune(false);
@@ -926,8 +926,8 @@ impl FilerState {
                 let unconfined = matches!(e, IgnoreError::Unconfined(_));
                 if unconfined || git.failures >= REPRUNE_MAX_FAILURES {
                     tracing::warn!(
-                        path = %self.source_dir,
-                        error = %fuz_sys::cli::format_error_chain(&e),
+                        path = self.source_dir,
+                        error = fuz_sys::cli::format_error_chain(&e),
                         "git can't answer what this root ignores any more; ignoring by fixed names"
                     );
                     self.rule.set(IgnoreRule::FixedNames);
@@ -935,8 +935,8 @@ impl FilerState {
                     Vetting::Off
                 } else {
                     tracing::warn!(
-                        path = %self.source_dir,
-                        error = %fuz_sys::cli::format_error_chain(&e),
+                        path = self.source_dir,
+                        error = fuz_sys::cli::format_error_chain(&e),
                         failures = git.failures,
                         "git couldn't list what this root ignores; keeping the last listing until the next re-prune"
                     );
@@ -1002,7 +1002,7 @@ impl FilerState {
     pub(super) fn queue_or_resync(&mut self, changes: Vec<Change>) {
         if changes.len() > REPRUNE_BROADCAST_MAX && self.wire.on_wire.load(Ordering::Acquire) {
             tracing::debug!(
-                path = %self.source_dir,
+                path = self.source_dir,
                 changes = changes.len(),
                 "a re-prune changed too many files to send each; clients pull the dir instead"
             );
@@ -1165,7 +1165,7 @@ pub(super) async fn filer_event_loop(
             // Below `rx` so an overflow rescan runs once the backlog drains.
             () = signal.notify.notified() => {
                 if signal.take() {
-                    tracing::debug!(path = %state.source_dir, "file watcher overflowed, rescanning");
+                    tracing::debug!(path = state.source_dir, "file watcher overflowed, rescanning");
                     // events were lost, so the watch state may be stale too,
                     // and a git root's set: a re-prune (a rescan without git)
                     state.request_reprune(true);

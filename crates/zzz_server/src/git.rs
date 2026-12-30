@@ -111,7 +111,7 @@ pub fn check_git(git: &Git, dir: &Path) -> GitUsability {
         }
         Err(e) => {
             let reason = fuz_sys::cli::format_error_chain(&e);
-            tracing::warn!(error = %reason, "git is unusable; zzz goes without it");
+            tracing::warn!(error = reason, "git is unusable; zzz goes without it");
             GitUsability::Unusable { reason }
         }
     }

@@ -508,7 +508,7 @@ pub async fn start_filer(
             Err(e) => {
                 tracing::debug!(
                     path,
-                    error = %fuz_sys::cli::format_error_chain(&e),
+                    error = fuz_sys::cli::format_error_chain(&e),
                     "git couldn't list this checkout's ignored paths again; re-pruning"
                 );
                 reprune = Some(PendingReprune::now(false));
@@ -605,7 +605,7 @@ pub(super) async fn initial_rule(
         Err(e) => {
             tracing::warn!(
                 path,
-                error = %fuz_sys::cli::format_error_chain(&e),
+                error = fuz_sys::cli::format_error_chain(&e),
                 "git couldn't list what this checkout ignores; ignoring by fixed names"
             );
             (None, IgnoreRule::FixedNames)

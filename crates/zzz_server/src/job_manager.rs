@@ -464,7 +464,7 @@ impl JobManager {
                 () = cancel.cancelled() => None,
                 result = run => Some(result.unwrap_or_else(|panic| {
                     let message = fuz_http::panic_message(panic.as_ref());
-                    tracing::error!(%job_id, %message, "job panicked");
+                    tracing::error!(%job_id, panic = message, "job panicked");
                     Err(JobFailure::new(format!("the job panicked: {message}")))
                 })),
             };

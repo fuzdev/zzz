@@ -662,8 +662,8 @@ async fn release(app: &Arc<App>, was: &Filers, now: &Filers) {
                     .await
                 {
                     tracing::warn!(
-                        path = %dir,
-                        error = %fuz_sys::cli::format_error_chain(&e),
+                        path = dir,
+                        error = fuz_sys::cli::format_error_chain(&e),
                         "failed to narrow a root's filer to its top level; it stays whole"
                     );
                 }

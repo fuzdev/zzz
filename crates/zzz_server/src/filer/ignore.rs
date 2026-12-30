@@ -539,6 +539,9 @@ pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 const CHECK_MAX_SUBMODULES: usize = 8;
 
 /// Why git couldn't answer for a git root.
+///
+/// Its text holds paths and git's stderr as they came, so a log line takes its
+/// chain as a plain string field, which prints escaped, never with `%`.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum IgnoreError {
     /// The dir git would run in isn't the real directory it was — swapped
@@ -679,7 +682,7 @@ impl GitRoot {
                         && !submodules.contains(&submodule) =>
                 {
                     tracing::debug!(
-                        path = %submodule,
+                        path = submodule,
                         git = %args,
                         "git refused a path in an unpopulated submodule; leaving it unindexed"
                     );

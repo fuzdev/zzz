@@ -245,7 +245,7 @@ impl DirWatches {
                 }
             }
             Err(e) => tracing::debug!(
-                path = %info.display(),
+                path = ?info,
                 error = %fuz_sys::cli::format_error_chain(&e),
                 "failed to watch a repo's info/; its exclude file takes effect at the next re-prune"
             ),
@@ -308,7 +308,7 @@ impl DirWatches {
                 }
                 _ => {
                     tracing::debug!(
-                        path = %dir,
+                        path = dir,
                         error = %fuz_sys::cli::format_error_chain(&e),
                         "failed to watch a directory"
                     );
@@ -334,7 +334,7 @@ impl DirWatches {
     /// Record `dir` as unreadable, logging it the first time.
     pub(super) fn note_unreadable(&mut self, dir: &str) {
         if self.unreadable.insert(dir.to_owned()) {
-            tracing::warn!(path = %dir, "skipping an unreadable directory");
+            tracing::warn!(path = dir, "skipping an unreadable directory");
         }
     }
 
@@ -379,7 +379,10 @@ impl DirWatches {
         });
         self.unwatched.extend(kept.iter().cloned());
         if keep_root && self.unwatched.insert(source_dir) {
-            tracing::warn!(path = %self.source_dir, "the watched directory can't be listed; polling it");
+            tracing::warn!(
+                path = self.source_dir,
+                "the watched directory can't be listed; polling it"
+            );
         }
         self.publish();
     }
@@ -453,14 +456,17 @@ impl DirWatches {
         let previous = self.unwatched_count.swap(count, Ordering::Relaxed);
         if previous == 0 && count > 0 {
             tracing::warn!(
-                path = %self.source_dir,
+                path = self.source_dir,
                 unwatched_dirs = count,
                 "file watching degraded: some directories have no watch (the OS watch limit, \
                  inotify's max_user_watches, was reached, no watcher could be created, or a \
                  listing failed); rescanning them periodically"
             );
         } else if previous > 0 && count == 0 {
-            tracing::info!(path = %self.source_dir, "file watching restored for every directory");
+            tracing::info!(
+                path = self.source_dir,
+                "file watching restored for every directory"
+            );
         }
     }
 }
