@@ -1336,9 +1336,8 @@ into zzz's cross-backend projects.
 - **Log fields**: a file name, a tool's or git's output, and a panic's text
   are outside text, so a log line takes them as plain string fields or with
   `?`, which print escaped, never with `%` or in the message, where a newline
-  passes. The same goes for the chain of an error whose own text holds a path
-  or git's stderr raw (`IgnoreError`, `LifecycleError`, `ProjectError`,
-  `ScopedFsError`): `format_error_chain` escapes the causes alone.
+  passes. An error's chain is safe in any of them: `format_error_chain` escapes
+  the whole of it, an own text that holds a path or git's stderr raw included.
 - **Atomic writes**: `ScopedFs::write_file` stages content in a hidden
   `.zzz-tmp-<uuid>` file beside the target (`O_EXCL | O_NOFOLLOW`), gives it
   the replaced file's mode minus setuid/setgid (zzz always drops them — the
