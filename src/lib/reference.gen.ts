@@ -2,18 +2,25 @@ import type { Gen } from '@fuzdev/gro/gen.ts';
 import { is_protocol_action_method } from '@fuzdev/fuz_app/actions/action_codegen.ts';
 import { fs } from '@fuzdev/gro/fs.ts';
 
-import { all_action_specs, all_intent_specs } from './action_specs.ts';
+import {
+	all_action_specs,
+	all_intent_specs,
+	role_grant_revoked_action_spec
+} from './action_specs.ts';
 import { is_intent_action_spec, type IntentActionSpec } from './intent_spec.ts';
 
 /** Read as text, not imported, so it's declared in `inputs`. */
 const cell_classes_path = 'src/lib/cell_classes.ts';
 
 /**
- * zzz's own action specs: `all_action_specs` without the fuz_app protocol
- * actions it folds in, and without the intents, which have their own list.
+ * zzz's own action specs: `all_action_specs` without the fuz_app specs it
+ * folds in, and without the intents, which have their own list.
  */
 const domain_specs = all_action_specs.filter(
-	(spec) => !is_protocol_action_method(spec.method) && !is_intent_action_spec(spec)
+	(spec) =>
+		!is_protocol_action_method(spec.method) &&
+		spec.method !== role_grant_revoked_action_spec.method &&
+		!is_intent_action_spec(spec)
 );
 
 /**
@@ -42,9 +49,9 @@ Run \`gro gen\` to refresh it; \`gro check\` fails if it drifts. Don't edit by h
 
 ## Action specs (${domain_specs.length})
 
-The fuz_app protocol actions \`heartbeat\`, \`cancel\`, and \`peer/ping\` are in
-\`all_action_specs\` too but omitted here — they belong to the shared runtime,
-not zzz.
+The fuz_app protocol actions \`heartbeat\`, \`cancel\`, and \`peer/ping\`, and its
+\`role_grant_revoked\` notification, are in \`all_action_specs\` too but omitted
+here — they belong to the shared runtime, not zzz.
 
 ${to_action_bullets(domain_specs)}
 

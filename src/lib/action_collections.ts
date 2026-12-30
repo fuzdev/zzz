@@ -17,6 +17,7 @@ export const ActionSpecs: ActionSpecs = {
 	heartbeat: specs.heartbeat_action_spec,
 	cancel: specs.cancel_action_spec,
 	'peer/ping': specs.peer_ping_action_spec,
+	role_grant_revoked: specs.role_grant_revoked_action_spec,
 	ping: specs.ping_action_spec,
 	session_load: specs.session_load_action_spec,
 	filer_change: specs.filer_change_action_spec,
@@ -90,6 +91,7 @@ export type ActionSpecs = {
 	readonly heartbeat: typeof specs.heartbeat_action_spec;
 	readonly cancel: typeof specs.cancel_action_spec;
 	readonly 'peer/ping': typeof specs.peer_ping_action_spec;
+	readonly role_grant_revoked: typeof specs.role_grant_revoked_action_spec;
 	readonly ping: typeof specs.ping_action_spec;
 	readonly session_load: typeof specs.session_load_action_spec;
 	readonly filer_change: typeof specs.filer_change_action_spec;
@@ -170,6 +172,7 @@ export interface ActionInputs {
 	heartbeat: Infer<typeof specs.heartbeat_action_spec.input>;
 	cancel: Infer<typeof specs.cancel_action_spec.input>;
 	'peer/ping': Infer<typeof specs.peer_ping_action_spec.input>;
+	role_grant_revoked: Infer<typeof specs.role_grant_revoked_action_spec.input>;
 	ping: Infer<typeof specs.ping_action_spec.input>;
 	session_load: Infer<typeof specs.session_load_action_spec.input>;
 	filer_change: Infer<typeof specs.filer_change_action_spec.input>;
@@ -248,6 +251,7 @@ export interface ActionCallInputs {
 	heartbeat: InferInput<typeof specs.heartbeat_action_spec.input>;
 	cancel: InferInput<typeof specs.cancel_action_spec.input>;
 	'peer/ping': InferInput<typeof specs.peer_ping_action_spec.input>;
+	role_grant_revoked: InferInput<typeof specs.role_grant_revoked_action_spec.input>;
 	ping: InferInput<typeof specs.ping_action_spec.input>;
 	session_load: InferInput<typeof specs.session_load_action_spec.input>;
 	filer_change: InferInput<typeof specs.filer_change_action_spec.input>;
@@ -326,6 +330,7 @@ export interface ActionOutputs {
 	heartbeat: Infer<typeof specs.heartbeat_action_spec.output>;
 	cancel: Infer<typeof specs.cancel_action_spec.output>;
 	'peer/ping': Infer<typeof specs.peer_ping_action_spec.output>;
+	role_grant_revoked: Infer<typeof specs.role_grant_revoked_action_spec.output>;
 	ping: Infer<typeof specs.ping_action_spec.output>;
 	session_load: Infer<typeof specs.session_load_action_spec.output>;
 	filer_change: Infer<typeof specs.filer_change_action_spec.output>;
@@ -412,6 +417,10 @@ export interface ActionEventDatas {
 		'peer/ping',
 		ActionInputs['peer/ping'],
 		ActionOutputs['peer/ping']
+	>;
+	role_grant_revoked: ActionEventRemoteNotificationData<
+		'role_grant_revoked',
+		ActionInputs['role_grant_revoked']
 	>;
 	ping: ActionEventRequestResponseData<'ping', ActionInputs['ping'], ActionOutputs['ping']>;
 	session_load: ActionEventRequestResponseData<

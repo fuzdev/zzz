@@ -38,12 +38,19 @@ import { heartbeat_action_spec } from '@fuzdev/fuz_app/actions/heartbeat.ts';
 import { cancel_action_spec } from '@fuzdev/fuz_app/actions/cancel.ts';
 import { peer_ping_action_spec } from '@fuzdev/fuz_app/actions/peer_ping.ts';
 import { protocol_action_specs } from '@fuzdev/fuz_app/actions/protocol.ts';
+import { role_grant_revoked_action_spec } from '@fuzdev/fuz_app/auth/role_grant_offer_notifications.ts';
 
 // Generated code reads each spec as `specs.<method>_action_spec` from this module's
-// namespace (`peer/ping` becomes `peer_ping`), so fuz_app's protocol specs are
-// re-exported here, and one added to `protocol_action_specs` must be too.
+// namespace (`peer/ping` becomes `peer_ping`), so the fuz_app specs in
+// `all_action_specs` are re-exported here, and one added to `protocol_action_specs`
+// must be too.
 // TODO a helper in fuz_app's codegen could make this list unnecessary
-export { heartbeat_action_spec, cancel_action_spec, peer_ping_action_spec };
+export {
+	heartbeat_action_spec,
+	cancel_action_spec,
+	peer_ping_action_spec,
+	role_grant_revoked_action_spec
+};
 
 import {
 	DiskfileChange,
@@ -2185,12 +2192,14 @@ export const all_intent_specs: Array<IntentActionSpec> = [
 
 /**
  * Canonical action spec list — fuz_app's protocol actions (`heartbeat`,
- * `cancel`, `peer/ping`) plus zzz-owned specs. Single source of truth for codegen and
+ * `cancel`, `peer/ping`) and its `role_grant_revoked` notification, plus
+ * zzz-owned specs. Single source of truth for codegen and
  * the frontend's registry (`Frontend.action_registry`); the Rust backend
  * registers its own specs, held to these by the cross-backend suites.
  */
 export const all_action_specs: Array<ActionSpecUnion> = [
 	...protocol_action_specs,
+	role_grant_revoked_action_spec,
 	ping_action_spec,
 	session_load_action_spec,
 	filer_change_action_spec,

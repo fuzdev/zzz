@@ -58,6 +58,11 @@ export interface FrontendActionHandlers {
 			action_event: TypedActionEvent<'peer/ping', 'send_response', 'handling'>
 		) => void | Promise<void>;
 	};
+	role_grant_revoked?: {
+		receive?: (
+			action_event: TypedActionEvent<'role_grant_revoked', 'receive', 'handling'>
+		) => void | Promise<void>;
+	};
 	ping?: {
 		send_request?: (
 			action_event: TypedActionEvent<'ping', 'send_request', 'handling'>

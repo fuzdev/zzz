@@ -68,7 +68,8 @@ export const completion_create_action_spec = {
   connection registry's `send_to_account(account_id, …)`. Used for what
   belongs to the account that created it: a terminal's output and exit
   (`terminal_data`, `terminal_exited`) and a job's state and preview
-  (`job_changed`, `transcription_progress`).
+  (`job_changed`, `transcription_progress`), and for the spine's
+  `role_grant_revoked`, sent to the account that lost the role.
 - **Broadcast** (`App::broadcast` in the Rust backend) — fanned out to all
   connected sockets. Used for server-wide events that every client needs:
   `filer_change`, and `project_changed` on a project's open, update (a
@@ -850,7 +851,9 @@ frontend:
   a network error), reconnects the socket (`Socket.reconnect_revoked`). If the
   session had ended, the reconnects fail and trigger another recheck. A socket
   revoked again within 30 seconds of such a reconnect waits before the next,
-  longer each time up to the reconnect delay cap.
+  longer each time up to the reconnect delay cap. A pushed
+  `role_grant_revoked`, which leaves the session live, reads the account
+  status too, so `AuthState` drops the grant.
 - **The session limit** — an account keeps at most 5 sessions
   (`fuz_auth::DEFAULT_MAX_SESSIONS`); a login past it ends the oldest and
   closes that session's sockets.

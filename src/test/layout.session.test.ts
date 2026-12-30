@@ -2,15 +2,18 @@
 
 /**
  * The root layout's session wiring: what a socket the daemon closed as revoked
- * leads to, for each answer of the session recheck.
+ * leads to, for each answer of the session recheck, and what a pushed
+ * `role_grant_revoked` does.
  */
 
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { describe, test, assert, afterEach, beforeEach, vi } from 'vitest';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import { create_jsonrpc_notification } from '@fuzdev/fuz_app/http/jsonrpc_helpers.ts';
 import { WS_CLOSE_SESSION_REVOKED } from '@fuzdev/fuz_app/actions/transports.ts';
 import {
 	ACCOUNT_STATUS_PATH,
+	auth_state_context,
 	SESSION_RECHECK_TIMEOUT_MS
 } from '@fuzdev/fuz_app/ui/auth_state.svelte.ts';
 import { HEALTH_PATH } from '@fuzdev/fuz_app/http/health_schema.ts';
@@ -136,6 +139,47 @@ describe('a socket closed as revoked', () => {
 		answer_status = () => json(401, { bootstrap_available: false });
 		revoke();
 		await vi.waitFor(() => assert.ok(document.body.textContent.includes('No account yet?')));
+		assert.strictEqual(mocks.instances.length, 1);
+	});
+});
+
+describe('a pushed role_grant_revoked', () => {
+	test('rechecks the session, dropping the grant and keeping the socket', async () => {
+		const grant = {
+			id: create_uuid(),
+			role: 'admin',
+			scope_kind: null,
+			scope_id: null,
+			created_at: '2026-01-01T00:00:00Z',
+			expires_at: null,
+			granted_by: null
+		};
+		answer_status = () =>
+			json(200, {
+				account: { id: ACCOUNT_ID, username: 'me' },
+				actor: { id: create_uuid(), name: 'me' },
+				role_grants: [grant]
+			});
+		const set_auth_state = vi.spyOn(auth_state_context, 'set');
+		await mount_signed_in();
+		const auth_state = set_auth_state.mock.calls[0]![0];
+		assert.lengthOf(auth_state.role_grants, 1);
+
+		answer_status = live_session;
+		mocks.last().fire_message(
+			JSON.stringify(
+				create_jsonrpc_notification('role_grant_revoked', {
+					role_grant_id: grant.id,
+					role: grant.role,
+					scope_kind: null,
+					scope_id: null,
+					reason: null
+				})
+			)
+		);
+		await vi.waitFor(() => assert.lengthOf(auth_state.role_grants, 0));
+		assert.strictEqual(status_reads, 1);
+		assert.isTrue(auth_state.verified);
 		assert.strictEqual(mocks.instances.length, 1);
 	});
 });

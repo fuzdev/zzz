@@ -140,6 +140,10 @@
 			// detached from the effect that runs this — the app outlives it (see `create_detached`)
 			const new_app = create_detached(() => {
 				const created = new App({ on_unauthenticated: () => void recheck_session() });
+				// not the shared `recheck_session`, which could join a read sent before the revoke
+				created.action_handlers.role_grant_revoked = {
+					receive: () => void auth_state.recheck_session()
+				};
 				created.add_providers(zzz_config.providers.map((p) => parse_or_throw(ProviderJson, p))); // TODO handle errors
 				created.models.add_many(zzz_config.models.map((m) => parse_or_throw(ModelJson, m))); // TODO handle errors
 				return created;

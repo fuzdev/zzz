@@ -13,6 +13,7 @@ export const ActionMethod = literals([
 	'heartbeat',
 	'cancel',
 	'peer/ping',
+	'role_grant_revoked',
 	'ping',
 	'session_load',
 	'filer_change',
@@ -125,6 +126,7 @@ export type RequestResponseActionMethod = Infer<typeof RequestResponseActionMeth
  */
 export const RemoteNotificationActionMethod = literals([
 	'cancel',
+	'role_grant_revoked',
 	'filer_change',
 	'transcription_progress',
 	'job_changed',
@@ -183,6 +185,7 @@ export const FrontendActionMethod = literals([
 	'heartbeat',
 	'cancel',
 	'peer/ping',
+	'role_grant_revoked',
 	'ping',
 	'session_load',
 	'filer_change',
@@ -261,6 +264,7 @@ export const BackendActionMethod = literals([
 	'heartbeat',
 	'cancel',
 	'peer/ping',
+	'role_grant_revoked',
 	'ping',
 	'session_load',
 	'filer_change',
@@ -342,6 +346,7 @@ export type BackendRequestResponseMethod = Infer<typeof BackendRequestResponseMe
  * Names of remote_notification actions exposed by the broadcast API (backend-initiated, excluding request-scoped progress notifications named by another action's `streams`).
  */
 export const BroadcastActionMethod = literals([
+	'role_grant_revoked',
 	'filer_change',
 	'transcription_progress',
 	'job_changed',
