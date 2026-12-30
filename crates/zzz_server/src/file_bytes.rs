@@ -58,7 +58,6 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use axum::Json;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{Extension, RawQuery, Request, State};
@@ -66,7 +65,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use fuz_auth::{AuthGate, OriginChecked};
-use fuz_http::{ClientIp, query_first, read_query_pairs, reject_unknown_query_keys};
+use fuz_http::{ClientIp, Json, query_first, read_query_pairs, reject_unknown_query_keys};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 
 use crate::handlers::App;

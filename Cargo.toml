@@ -22,7 +22,11 @@ fuz_audit = { path = "../fuz/crates/fuz_audit" }
 fuz_repos = { path = "../fuz_repos/crates/fuz_repos" }
 fuz_git = { path = "../fuz_repos/crates/fuz_git" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "io-util", "process", "sync", "time"] }
-axum = { version = "0.8", features = ["ws"] }
+# axum's default features but `json`, which turns on `serde_json`'s `raw_value`
+# for the whole build, and `fuz_http::compose_stack` refuses to start a server
+# built with that. JSON answers go through `fuz_http::Json`, JSON bodies through
+# `fuz_http::parse_json_body`.
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "matched-path", "original-uri", "query", "tokio", "tower-log", "tracing", "ws"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
