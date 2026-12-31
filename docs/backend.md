@@ -1218,8 +1218,9 @@ into zzz's cross-backend projects.
   before `Diskfiles.reconcile` / `add_initial`; `filer_change` keeps the
   disknode object. A snapshot clones the index's nodes (metadata only — the
   index holds no file text). An HTTP response costs about its own size in
-  memory, and a WebSocket one about twice that (tungstenite copies each
-  outgoing frame into its write buffer). Keys come out in struct
+  memory, and so does a WebSocket one: the spine sends a large message as
+  fragments (`fuz_realtime::WsSocket`), so the socket's write buffer holds a
+  fragment at a time and keeps little once the message is sent. Keys come out in struct
   declaration order rather than the sorted order of a `Value` rendering —
   the same JSON, which no client may depend on the key order of. Responses
   aren't capped: a project of many indexed files is a large response.
