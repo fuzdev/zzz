@@ -74,25 +74,19 @@ const fire_failed_login = async (
 };
 
 /**
- * The resolved `ip` of the `login` / `failure` audit row whose
- * `metadata.username` is the test-scoped username (`null` if the column is
- * null). `find_audit_events` drains the backend's detached audit writes
- * first, so the row is there once the login has answered.
+ * The resolved `ip` of the one `login` / `failure` audit row (`null` if the
+ * column is null). Each case resets the database and fails one login, and the
+ * row holds nothing that was typed to find it by. `find_audit_events` drains
+ * the backend's detached audit writes first, so the row is there once the
+ * login has answered.
  */
-const read_login_failure_ip = async (
-	fixture: TestFixture,
-	username: string
-): Promise<string | null> => {
+const read_login_failure_ip = async (fixture: TestFixture): Promise<string | null> => {
 	const events = await find_audit_events(fixture, { event_type: 'login', outcome: 'failure' });
-	const matching = events.filter((e) => e.metadata?.username === username);
-	assert.strictEqual(matching.length, 1, `one login failure row for ${username}`);
-	return matching[0]!.ip;
+	assert.strictEqual(events.length, 1, 'one login failure row');
+	return events[0]!.ip;
 };
 
-/**
- * Build a unique test-scoped username, so each test's username filter
- * matches exactly one row.
- */
+/** A username no account has. */
 const unique_username = (label: string): string =>
 	`proxy-test-${label}-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -111,7 +105,7 @@ const assert_resolved_ip = async (
 	const fixture = await setup_test();
 	const username = unique_username(label);
 	await fire_failed_login(handle, username, xff);
-	const resolved_ip = await read_login_failure_ip(fixture, username);
+	const resolved_ip = await read_login_failure_ip(fixture);
 	assert.strictEqual(resolved_ip, expected_ip, message);
 };
 
