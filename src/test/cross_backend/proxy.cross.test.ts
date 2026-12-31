@@ -32,9 +32,9 @@
 
 import { describe, test, assert } from 'vitest';
 
-import {
-	type ReconstructedBootstrappedBackendHandle,
-	type TestFixture
+import type {
+	ReconstructedBootstrappedBackendHandle,
+	TestFixture
 } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { find_audit_events } from '@fuzdev/fuz_app/testing/cross_backend/audit_cross_helpers.ts';
 

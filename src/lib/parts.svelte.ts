@@ -1,5 +1,5 @@
 import { array, with_default_fn, type Infer, type InferInput } from '@fuzdev/fuz_schema/schema.ts';
-import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import { Part, PartJson, type PartJsonInput, type PartUnion } from './part.svelte.ts';

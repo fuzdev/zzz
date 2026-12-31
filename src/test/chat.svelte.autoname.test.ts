@@ -4,7 +4,7 @@ import { test, describe, beforeEach, assert } from 'vitest';
 import { wait } from '@fuzdev/fuz_util/async.ts';
 import { allow_logged_error, expect_logged_error } from '@fuzdev/fuz_app/testing/logged_errors.ts';
 import type { JsonrpcErrorCode } from '@fuzdev/fuz_app/http/jsonrpc.ts';
-import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { get_datetime_now } from '#lib/datetime.ts';
 import { JSONRPC_ERROR_CODES } from '#lib/zzz_jsonrpc_errors.ts';

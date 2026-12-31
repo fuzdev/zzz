@@ -6,7 +6,7 @@ import {
 	type Infer,
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
-import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { get_datetime_now } from './datetime.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';

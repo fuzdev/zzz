@@ -15,7 +15,7 @@
 import { readFile } from 'node:fs/promises';
 import { describe, test, assert } from 'vitest';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { type WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import type { WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import { wait } from '@fuzdev/fuz_util/async.ts';
 
 import {

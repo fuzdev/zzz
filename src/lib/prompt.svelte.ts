@@ -6,7 +6,7 @@ import {
 	type Infer,
 	type InferInput
 } from '@fuzdev/fuz_schema/schema.ts';
-import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { to_preview, estimate_token_count } from './helpers.ts';
 import { Part, PartJson, type PartUnion } from './part.svelte.ts';

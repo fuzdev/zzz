@@ -124,7 +124,10 @@ describe('a socket closed as revoked', () => {
 		answer_status = (signal) =>
 			new Promise((_, reject) => {
 				assert.ok(signal);
-				signal.addEventListener('abort', () => reject(signal.reason as Error));
+				signal.addEventListener('abort', () => {
+					const reason: Error = signal.reason;
+					reject(reason);
+				});
 			});
 		vi.useFakeTimers();
 		revoke();

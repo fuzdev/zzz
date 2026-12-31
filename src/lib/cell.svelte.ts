@@ -7,7 +7,7 @@ import {
 	type SchemaNode,
 	type SchemaResult
 } from '@fuzdev/fuz_schema/schema.ts';
-import { type Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
+import type { Uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';
 
 import { get_datetime_now, type Datetime } from './datetime.ts';
 import type { Frontend } from './frontend.svelte.ts';

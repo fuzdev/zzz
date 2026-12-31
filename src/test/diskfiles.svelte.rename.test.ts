@@ -18,7 +18,7 @@ import {
 	open_file_tab,
 	type FakeDisk
 } from './diskfile_test_helpers.ts';
-import { type ApiResult } from './api_test_helpers.ts';
+import type { ApiResult } from './api_test_helpers.ts';
 
 /**
  * A rename moves everything here that follows a file — its cell, draft,

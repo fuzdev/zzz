@@ -16,7 +16,7 @@ import type { DiskfileEditorState } from '#lib/diskfile_editor_state.svelte.ts';
 import { Part } from '#lib/part.svelte.ts';
 import { to_diskfile_index_mismatches } from '#lib/diskfiles.svelte.ts';
 
-import { type ApiResult } from './api_test_helpers.ts';
+import type { ApiResult } from './api_test_helpers.ts';
 import { flush_reads, install_fake_disk, type FakeDisk } from './diskfile_test_helpers.ts';
 import { read_in_derived, run_in_effect } from './reactive_test_helpers.svelte.ts';
 

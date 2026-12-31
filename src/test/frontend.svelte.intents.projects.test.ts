@@ -15,7 +15,7 @@ import {
 } from './diskfile_test_helpers.ts';
 import { create_project_info } from './project_test_helpers.ts';
 import { flush } from './test_helpers.ts';
-import { type ApiResult } from './api_test_helpers.ts';
+import type { ApiResult } from './api_test_helpers.ts';
 
 const navigation = vi.hoisted(() => ({ goto: vi.fn((_url: string) => Promise.resolve()) }));
 vi.mock('$app/navigation', () => navigation);

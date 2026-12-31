@@ -25,7 +25,7 @@ import {
 	tree_el
 } from './diskfile_tree_test_helpers.ts';
 import { open_file_tab, seed_diskfile } from './diskfile_test_helpers.ts';
-import { type MountedInApp } from './mount_test_helpers.ts';
+import type { MountedInApp } from './mount_test_helpers.ts';
 
 /**
  * The file explorer's tree mode, driven as a user would: the mode switch in

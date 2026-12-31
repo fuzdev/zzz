@@ -1,7 +1,7 @@
 import type { Result } from '@fuzdev/fuz_util/result.ts';
 import type { JsonrpcErrorObject } from '@fuzdev/fuz_app/http/jsonrpc.ts';
 
-import { type Datetime } from './datetime.ts';
+import type { Datetime } from './datetime.ts';
 import { Cell, type CellOptions } from './cell.svelte.ts';
 import type { DiskfileDirectoryPath, DiskfilePath } from './diskfile_types.ts';
 import { to_home_path, type FileIndexIgnoreRule } from './diskfile_helpers.ts';

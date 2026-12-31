@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert } from 'vitest';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
-import { type WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import type { WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { blake3_ready, hash_blake3 } from '@fuzdev/fuz_util/hash_blake3.ts';
 import { create_uuid } from '@fuzdev/fuz_app/primitive_schemas.ts';

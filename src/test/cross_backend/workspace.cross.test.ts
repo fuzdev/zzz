@@ -11,7 +11,7 @@
 
 import { describe, test, assert } from 'vitest';
 import { parse_or_throw } from '@fuzdev/fuz_schema/schema.ts';
-import { type TestFixture } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
+import type { TestFixture } from '@fuzdev/fuz_app/testing/cross_backend/setup.ts';
 import { rpc_call } from '@fuzdev/fuz_app/testing/rpc_helpers.ts';
 import { JSONRPC_ERROR_CODES } from '@fuzdev/fuz_app/http/jsonrpc_errors.ts';
 import { ERROR_PARAMS_NUL } from '@fuzdev/fuz_app/http/error_schemas.ts';

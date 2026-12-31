@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { describe, test, assert, afterEach, afterAll, beforeAll, vi } from 'vitest';
-import { type WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
+import type { WsTransportClient } from '@fuzdev/fuz_app/testing/transports/ws_transport.ts';
 import type {
 	RemoteNotificationActionSpec,
 	RequestResponseActionSpec
