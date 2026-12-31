@@ -36,7 +36,7 @@
 
 <!-- `Contextmenu`'s element is `display: contents`, so the panel is an inner element -->
 <ModelContextmenu tag="div" {model}>
-	<div {...attrs} class="panel p_lg {attrs?.class}">
+	<div {...attrs} class={['panel p_lg', attrs?.class]}>
 		<section class="row mb_xl3">
 			<div class="icon-container">
 				<Svg data={icon_model} size="var(--icon_size_xl)" />

@@ -47,7 +47,7 @@
 		</ConfirmButton>
 	</small>
 
-	<menu {...attrs} class="unstyled {attrs?.class ?? 'max-height-sm'}">
+	<menu {...attrs} class={['unstyled', attrs?.class ?? 'max-height-sm']}>
 		{#each editor_state.content_history as entry (entry.id)}
 			{@const selected = entry.id === editor_state.selected_history_entry_id}
 			{@const content_matches = editor_state.content_matching_entry_ids.includes(entry.id)}

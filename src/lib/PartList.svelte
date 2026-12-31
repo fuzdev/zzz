@@ -44,13 +44,13 @@
 {:else if reorderable && onreorder}
 	<ul
 		{...attrs}
-		class="unstyled column gap_xs5 {attrs?.class}"
+		class={['unstyled column gap_xs5', attrs?.class]}
 		{@attach reorderable.list({ onreorder })}
 	>
 		{#each parts as part, i (part.id)}
 			<li
 				{...item_attrs}
-				class="border_radius_xs {item_attrs?.class}"
+				class={['border_radius_xs', item_attrs?.class]}
 				{@attach reorderable.item({ index: i })}
 				transition:slide
 			>
@@ -59,9 +59,9 @@
 		{/each}
 	</ul>
 {:else}
-	<ul {...attrs} class="unstyled column gap_xs5 {attrs?.class}">
+	<ul {...attrs} class={['unstyled column gap_xs5', attrs?.class]}>
 		{#each parts as part (part.id)}
-			<li {...item_attrs} class="border_radius_xs {item_attrs?.class}" transition:slide>
+			<li {...item_attrs} class={['border_radius_xs', item_attrs?.class]} transition:slide>
 				<PartSummary {part} owner={prompt} />
 			</li>
 		{/each}

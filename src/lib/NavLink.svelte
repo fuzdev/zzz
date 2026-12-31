@@ -40,7 +40,7 @@
 <a
 	{...rest}
 	{href}
-	class="nav-link {rest.class}"
+	class={['nav-link', rest.class]}
 	class:selected
 	class:selected-descendent={selected_descendent}
 >

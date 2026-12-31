@@ -21,7 +21,7 @@
 
 <div
 	{...attrs}
-	class="turn-list {attrs?.class}"
+	class={['turn-list', attrs?.class]}
 	{@attach scrollable.container}
 	{@attach scrollable.target}
 >

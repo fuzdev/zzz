@@ -26,7 +26,7 @@
 	);
 </script>
 
-<div {...attrs} class="panel p_lg {attrs?.class}">
+<div {...attrs} class={['panel p_lg', attrs?.class]}>
 	<section class="flex mb_lg">
 		<div class="flex">
 			<ProviderLogo name={provider.name} size="var(--icon_size_xl)" fill={null} />

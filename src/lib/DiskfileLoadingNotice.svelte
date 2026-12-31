@@ -48,7 +48,7 @@ Mount it only while the content is loading, since its timers start at mount.
 </script>
 
 {#if phase !== 'hidden'}
-	<p {...attrs} class="text_50 {attrs?.class}" aria-live="polite">
+	<p {...attrs} class={['text_50', attrs?.class]} aria-live="polite">
 		<span aria-hidden="true"><PendingAnimation inline /></span>
 		{#if phase === 'slow'}
 			{#if small}<small>{message}</small>{:else}{message}{/if}

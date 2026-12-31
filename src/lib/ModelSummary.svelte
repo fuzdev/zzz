@@ -24,7 +24,7 @@
 </script>
 
 <ModelContextmenu {model}>
-	<div {...attrs} class="panel p_lg {attrs?.class}">
+	<div {...attrs} class={['panel p_lg', attrs?.class]}>
 		<div class="font_size_xl mb_lg">
 			<ModelLink {model} class="row">
 				<div class="flex-shrink:0">

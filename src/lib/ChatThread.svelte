@@ -76,7 +76,7 @@
 	<ThreadContextmenu {thread}>
 		<div
 			{...attrs}
-			class="chat-thread column gap_md shade_00 border_radius_xs {attrs?.class}"
+			class={['chat-thread column gap_md shade_00 border_radius_xs', attrs?.class]}
 			class:empty
 			class:dormant={!thread.enabled}
 		>

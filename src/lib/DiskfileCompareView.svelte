@@ -105,7 +105,7 @@
 	};
 </script>
 
-<div {...attrs} class="column {attrs?.class ?? ''}">
+<div {...attrs} class={['column', attrs?.class]}>
 	<div class="row_wrap gap_xs px_md py_xs">
 		<label class="row gap_xs mb_0">
 			<small class="white-space:nowrap">changes from</small>

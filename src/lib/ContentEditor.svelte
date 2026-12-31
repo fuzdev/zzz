@@ -67,7 +67,7 @@
 	<div class="flex flex:1 gap_xs2 width:100%">
 		<textarea
 			{...attrs}
-			class="plain mb_0 width:100% flex:1 {attrs?.class}"
+			class={['plain mb_0 width:100% flex:1', attrs?.class]}
 			bind:this={textarea_el}
 			bind:value={content}
 			{placeholder}

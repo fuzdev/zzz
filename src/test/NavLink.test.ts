@@ -44,3 +44,14 @@ test('home is never a descendant’s parent', () => {
 	page.url = new URL('http://localhost/jobs?project=~/w');
 	assert.isFalse(mount_link('/?project=~/w').classList.contains('selected-descendent'));
 });
+
+test('a passed class can be an array or an object, and adds to its own', () => {
+	mounted = mount(NavLink, {
+		target,
+		props: { href: '/other', children, class: ['a', { b: true, c: false }] }
+	});
+	flushSync();
+	const { classList } = target.querySelector('a')!;
+	for (const name of ['nav-link', 'a', 'b']) assert.isTrue(classList.contains(name), name);
+	assert.isFalse(classList.contains('c'));
+});

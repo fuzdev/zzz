@@ -148,7 +148,7 @@
 </script>
 
 {#if show_sort_controls && sortable.sorters.length > 1}
-	<label transition:slide {...label_attrs} class="p_xs row gap_xs2 mb_0 {label_attrs?.class}">
+	<label transition:slide {...label_attrs} class={['p_xs row gap_xs2 mb_0', label_attrs?.class]}>
 		<small class="pr_xs3 white-space:nowrap">sort by</small>
 		<select bind:value={sortable.active_key} class="sized_sm plain font_size_sm">
 			{#each sortable.sorters as sorter (sorter.key)}
@@ -172,7 +172,7 @@
 		id={listbox?.id ?? list_attrs?.id}
 		role={listbox ? 'listbox' : list_attrs?.role}
 		aria-label={listbox?.label ?? list_attrs?.['aria-label']}
-		class="unstyled {list_attrs?.class}"
+		class={['unstyled', list_attrs?.class]}
 		{@attach windowed && viewport.measure}
 		style:padding-top={list_window ? `${list_window.start * viewport.row_height}px` : undefined}
 		style:padding-bottom={list_window

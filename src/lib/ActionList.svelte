@@ -32,7 +32,7 @@
 	const items = $derived(limit > 0 ? actions.items.values.slice(-limit) : []);
 </script>
 
-<div {...attrs} class="flex:1 unstyled overflow:auto scrollbar-width:thin {attrs?.class}">
+<div {...attrs} class={['flex:1 unstyled overflow:auto scrollbar-width:thin', attrs?.class]}>
 	<!-- TODO @many more efficient array? maybe add `all` back to the base IndexedCollection? -->
 	<SortableList
 		{items}
