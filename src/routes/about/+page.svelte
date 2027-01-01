@@ -72,8 +72,8 @@
 				<!-- TODO @db -->
 				persisting your domain data (chats, projects, prompts) --
 				<ExternalLink href="https://www.postgresql.org/">Postgres</ExternalLink> is already
-				integrated for auth (the Rust backend requires it), and your other data is in-memory until
-				this lands, see
+				integrated for auth and saved workspaces (the Rust backend requires it), and your other data
+				is in-memory until this lands, see
 				<ExternalLink href="https://github.com/fuzdev/zzz/issues/7">issue #7</ExternalLink>
 			</li>
 			<li>

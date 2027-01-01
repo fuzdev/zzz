@@ -234,27 +234,35 @@ There are two production targets:
 - **Static-only** — `gro build` prerenders the SPA into `build/`, and `gro deploy`
   publishes it to a static host. adapter-static prerenders the
   fixed routes (`chats.html`, `about.html`, …) and writes `200.html`, an SPA
-  shell for everything else (dynamic routes like `/chats/<id>` are never
-  prerendered). With no Rust backend it renders only the about page;
+  shell for everything else. Dynamic routes like `/chats/<id>` are never
+  prerendered. With no Rust backend it renders only the about page;
   every other route says it needs the zzz daemon.
 - **Full self-hosted** — the same `build/` SPA served by the Rust `zzz_server`
   daemon, which also serves `/api`. This is the complete app, and needs **both**
   a frontend build and a backend build (`gro build` only does the SPA).
 
-The terminal emulator's module ships in `build/` only when it was built:
-`gro build` copies `static/`, and `static/fuz_terminal/ghostty-vt.wasm` is
-gitignored output of `cargo xtask ghostty-vt`. So whoever builds a release
-needs Zig 0.17 and runs that step first; a build without it works, and its
-terminals say the module is missing. `gro build`'s cache is keyed on the
-commit, and the module is gitignored, so building it doesn't invalidate a
-cached build: run `gro build --force_build` after building the module.
-`zzzd` serves it as `application/wasm` (so the browser compiles it as it
-downloads), and a missing one is a 404, never the SPA shell.
+The terminal emulator's module ships in `build/` only when it was built
+first. `gro build` copies `static/`, where the module
+(`static/fuz_terminal/ghostty-vt.wasm`) is gitignored output of
+`cargo xtask ghostty-vt`. Before building a release, run that step, which
+needs Zig 0.17. A build without the module works, and its terminals say the
+module is missing.
 
-The `zzz` CLI is the way to run it on your own machine — it supplies the
-environment, the bootstrap token, and the daemon's lifecycle (§ Through the
-`zzz` CLI, next). Running `zzzd` bare, say under a process manager, is the
-same build with those left to you:
+After building the module, run `gro build --force_build`. `gro build`'s cache
+is keyed on the commit, and the module is gitignored, so building it doesn't
+invalidate a cached build.
+
+`zzzd` serves the module as `application/wasm`, so the browser compiles it as
+it downloads. A missing module is a 404, never the SPA shell.
+
+On your own machine, run the full build with the `zzz` CLI (§ Through the
+`zzz` CLI). It supplies the environment, the bootstrap token, and the daemon's
+lifecycle.
+
+### Running `zzzd` directly
+
+Running `zzzd` bare, say under a process manager, is the same build with the
+environment, the token, and the lifecycle left to you:
 
 ```bash
 cargo xtask prod-setup                      # .env.production (fresh cookie key) + .zzz/bootstrap_token — edit its other secrets
@@ -264,34 +272,48 @@ cargo build -p zzz_server --release         # backend  → target/release/zzzd
 ./target/release/zzzd --static-dir build    # serve SPA + /api (port 4460; --port/ZZZ_PORT overrides)
 ```
 
-`prod-setup` creates the one-shot admin token `FUZ_BOOTSTRAP_TOKEN_PATH`
-names when it's missing — a re-run recreates one the daemon deleted once
-used. Without that variable naming an existing token file, `zzzd` has no
-way to create the first admin account.
+**The first admin.** `zzzd` creates the first admin account only with a
+one-shot token, in the file `FUZ_BOOTSTRAP_TOKEN_PATH` names. `prod-setup`
+creates that file when it's missing. The daemon deletes the token once it's
+used, and running `prod-setup` again recreates it.
 
-`zzzd` reads its config from the **process environment** — it does _not_
-load `.env.production` itself (§ Environment Variables). Supply the env via
-your process manager, a systemd
-`EnvironmentFile`, or, in a shell, `set -a && . ./.env.production && set +a`
-before running. It requires `DATABASE_URL`, `SECRET_FUZ_COOKIE_KEYS`, and a
-non-empty `FUZ_ALLOWED_ORIGINS` (it hard-fails at boot otherwise) — the
-template lists `zzzd`'s own two origins, `http://localhost:4460` and
-`http://127.0.0.1:4460`, which are the page it serves; change both with the
-port. `--static-dir` (or `ZZZ_STATIC_DIR`) points it at the built frontend;
-CLI flags win over env. It serves the exact file, then the prerendered
-`{path}.html`, then the `200.html` shell, so reloads, deep links, and
-dynamic routes load; `/api` and `/health` paths and missing `_app/` and
-`fuz_terminal/` assets 404 instead. In production the SPA and API share one
-origin, so `.env.production` leaves the `PUBLIC_ZZZ_SERVER_*` host/port and
-`PUBLIC_ZZZ_WEBSOCKET_URL` empty: the UI derives its API and WebSocket URLs
-from the page's origin, so one build works on whatever port `zzzd` serves it
-from. `gro build` reads `.env.production` — the `PUBLIC_ZZZ_*` vars
-(declared in `src/env.ts`) are baked in at build time, and each is optional:
-unset reads as empty. Leave `PUBLIC_ZZZ_SERVER_PROTOCOL`,
-`PUBLIC_ZZZ_SERVER_HOST`, `PUBLIC_ZZZ_SERVER_PORT`, and
-`PUBLIC_ZZZ_WEBSOCKET_URL` empty or unset: a `PUBLIC_ZZZ_SERVER_PORT` that
-isn't blank, or a non-empty `PUBLIC_ZZZ_WEBSOCKET_URL`, pins the build to
-that fixed server instead of the page's origin.
+**The server's environment.** `zzzd` reads its config from the **process
+environment**, and does _not_ load `.env.production` itself (§ Environment
+Variables). Supply the variables from your process manager or a systemd
+`EnvironmentFile`. In a shell, run
+`set -a && . ./.env.production && set +a` first. `zzzd` fails at boot without:
+
+- `DATABASE_URL`
+- `SECRET_FUZ_COOKIE_KEYS`
+- a non-empty `FUZ_ALLOWED_ORIGINS`. The template lists `zzzd`'s own two
+  origins, `http://localhost:4460` and `http://127.0.0.1:4460`, which are the
+  page it serves. If you change the port, change both.
+
+**The built frontend.** `--static-dir` (or `ZZZ_STATIC_DIR`) points `zzzd` at
+it. CLI flags win over env. For each path, `zzzd` serves the first of these
+that exists, so reloads, deep links, and dynamic routes load:
+
+1. the exact file
+2. the prerendered `{path}.html`
+3. the `200.html` shell
+
+Unknown paths under `/api` and `/health`, and missing `_app/` and
+`fuz_terminal/` assets, 404 instead of getting the shell.
+
+**The frontend's variables.** `gro build` reads `.env.production` and bakes in
+the `PUBLIC_ZZZ_*` vars that `src/env.ts` declares. Each is optional, and unset
+reads as empty. In production the SPA and API share one origin, so leave these
+empty or unset, as the template does:
+
+- `PUBLIC_ZZZ_SERVER_PROTOCOL`
+- `PUBLIC_ZZZ_SERVER_HOST`
+- `PUBLIC_ZZZ_SERVER_PORT`
+- `PUBLIC_ZZZ_WEBSOCKET_URL`
+
+The UI then derives its API and WebSocket URLs from the page's origin, and one
+build works on whatever port `zzzd` serves it from. A `PUBLIC_ZZZ_SERVER_PORT`
+that isn't blank, or a non-empty `PUBLIC_ZZZ_WEBSOCKET_URL`, pins the build to
+that fixed server instead.
 
 ### Through the `zzz` CLI
 
@@ -303,36 +325,41 @@ cargo xtask install     # build a release, install zzz + zzzd and the UI, then `
 zzz                     # start the daemon (detached) and open zzz (the browser, or a configured opener)
 ```
 
-`cargo xtask install` builds the terminal emulator module when it can (as
-`cargo xtask dev` does — without Zig 0.17 it warns, and the release's
-terminals say the module is missing), then the UI (`gro build
---force_build`, which needs no `.env.production`: unset, every
-`PUBLIC_ZZZ_*` var reads as empty, which is what a UI served by `zzzd`
-wants) and `zzz` + `zzzd` (`cargo build --release`). It installs both
-binaries into `~/.local/bin`, side by side since `zzz` finds `zzzd` beside
-itself, and the UI into `~/.zzz/static`, each staged and renamed into place,
-then runs `zzz init`, which creates `~/.zzz/`'s `config.json`, `.env` (with
-a fresh cookie key), and `bootstrap_token` when missing and never touches
-existing ones. It says so when `~/.local/bin` isn't on your `PATH`. The
-installed copies stay apart from whatever you build next. On first run,
-create the admin account with the token in `~/.zzz/bootstrap_token`.
+On first run, create the admin account with the token in
+`~/.zzz/bootstrap_token`.
 
-`~/.zzz/.env` names `postgres://localhost/zzz`, and `.env.development`
-`zzz_dev`, so dev's accounts and migrations never reach the daemon you use.
-A `.env.development` whose `DATABASE_URL` names `zzz` shares the CLI
-daemon's database; point it at `zzz_dev` (and `createdb zzz_dev`) to keep
-them apart.
+`cargo xtask install` takes these steps:
 
-To upgrade, run `cargo xtask install` again, then `zzz daemon restart`: a
+1. It builds the terminal emulator module when it can, as `cargo xtask dev`
+   does. Without Zig 0.17 it warns, and the release's terminals say the module
+   is missing.
+2. It builds the UI with `gro build --force_build`. This needs no
+   `.env.production`: unset, every `PUBLIC_ZZZ_*` var reads as empty, which is
+   what a UI served by `zzzd` wants.
+3. It builds `zzz` and `zzzd` with `cargo build --release`.
+4. It installs both binaries into `~/.local/bin`, side by side since `zzz`
+   finds `zzzd` beside itself, and the UI into `~/.zzz/static`. Each is staged
+   and renamed into place.
+5. It runs `zzz init`, which creates `config.json`, `.env` (with a fresh cookie
+   key), and `bootstrap_token` in `~/.zzz/` when they're missing. It never
+   touches existing ones.
+
+The command says so when `~/.local/bin` isn't on your `PATH`. The installed
+copies stay apart from whatever you build next.
+
+**Separate databases.** `~/.zzz/.env` names `postgres://localhost/zzz`, and
+`.env.development` names `zzz_dev`, so dev's accounts and migrations never
+reach the daemon you use. A `.env.development` whose `DATABASE_URL` names `zzz`
+shares the CLI daemon's database. To keep them apart, point it at `zzz_dev` and
+run `createdb zzz_dev`.
+
+**Upgrading.** Run `cargo xtask install` again, then `zzz daemon restart`. A
 running daemon keeps serving the binary it started from, and `zzz` reuses
-whatever daemon is recorded — it notes when that daemon's binary has been
-replaced since it started, as `zzz daemon status` does.
+whatever daemon is recorded. Both `zzz` and `zzz daemon status` note when that
+daemon's binary has been replaced since it started.
 
-The CLI passes `zzzd` its own environment with `~/.zzz/.env` filling the
-gaps, runs it in `~/.zzz` (relative paths in `~/.zzz/.env` resolve there;
-relative paths in the CLI's own environment resolve against where `zzz` runs), and
-serves the UI from `ZZZ_STATIC_DIR` if set, else `~/.zzz/static` — the full
-rules are in § The `zzz` CLI below.
+The rules for the daemon's environment, working directory, port, and UI are in
+§ The `zzz` CLI below.
 
 ## The `zzz` CLI
 
@@ -352,159 +379,244 @@ zzz open [path]              # the same as `zzz [path]`
 zzz version                  # print the CLI's version (also --version / -v)
 ```
 
+### The daemon's home
+
 The global daemon runs on port 4460 with `~/.zzz/` as its home and working
-directory. `zzz init` creates it (mode `0700`) with `config.json` (the port),
-`.env` (the daemon's environment, mode `0600`, with a generated cookie key),
-`bootstrap_token` (the one-shot admin token), `run/` (mode `0700`), and the
-app directory `.zzz/` (so `~/.zzz/.zzz/`) — never overwriting an existing
-file. The home also holds `static/` (the installed UI build), an optional
-`bin/` (searched for `zzzd`), and in `run/` the daemon's record
-(`daemon.json`), its log (`daemon.log`), and an opener's `opener.log`. The
-daemon deletes
-the token once the first admin exists; a later `zzz init` recreates it when
-missing (say the database was dropped), and a running daemon picks it up on
-restart, since it checks bootstrap availability once at boot. The CLI spawns
-and discovers the `zzzd` daemon binary (the `[[bin]]` target of the
-`zzz_server` crate) — `ZZZ_SERVER_BIN` (a relative value resolves against
-the directory `zzz` runs in; one that isn't an executable file is an error,
-not a fallback), else beside the resolved CLI executable (symlinks followed,
-so a symlinked `zzz` finds the `zzzd` beside its target; this covers a dev
-build: `target/debug/zzz` runs `target/debug/zzzd`), else `~/.zzz/bin/zzzd`,
-then `zzzd` on `$PATH` — a candidate that isn't an executable file is skipped.
-Never from the current directory (relative `$PATH` entries are skipped), so
-running `zzz` inside an untrusted checkout can't execute its
-`target/debug/zzzd` with your database URL and cookie key; finding none is an
-error (`ZZZ_SERVER_BIN` must `exec` the server, not fork it — the listening socket
-is checked on the spawned pid). Build both
-with `cargo`: `cargo build -p zzz` (CLI) and `cargo build -p zzz_server`
-(daemon → `zzzd`).
+directory. `zzz init` creates the home (mode `0700`), never overwriting an
+existing file, with:
 
-When the CLI starts `zzzd` it:
+- `config.json` — the port
+- `.env` — the daemon's environment, mode `0600`, with a generated cookie key
+- `bootstrap_token` — the one-shot admin token
+- `run/` — mode `0700`
+- `.zzz/` — the app directory (so `~/.zzz/.zzz/`)
 
-- **env** — passes its own environment, with `~/.zzz/.env` filling any
-  variable that environment doesn't set (or sets blank — a blank value of
-  a variable `zzzd` reads, or of a key `~/.zzz/.env` names, is never
-  passed on: the CLI removes it from the child's env; so to disable a key
-  `~/.zzz/.env` sets, comment it out there — an empty exported value
-  doesn't override it), and
-  `FUZ_ALLOWED_ORIGINS` defaulting to
-  `http://localhost:<port>,http://127.0.0.1:<port>`. `DATABASE_URL` and
-  `SECRET_FUZ_COOKIE_KEYS` must be set in one or the other. `.env` lines
-  that aren't assignments are skipped with a warning naming their line
-  numbers. When the environment overrides a `.env` key with a different
-  value, a note names the key (never the value).
-- **cwd** — runs it in `~/.zzz`. For the path-valued vars (`PUBLIC_ZZZ_DIR`,
-  `PUBLIC_ZZZ_SCOPED_DIRS`, `ZZZ_ROOTS_OUTSIDE_HOME`,
-  `FUZ_BOOTSTRAP_TOKEN_PATH`, `ZZZ_STATIC_DIR`,
-  `ZZZ_FFMPEG_BIN`, `ZZZ_WHISPER_CPP_BIN`, `ZZZ_WHISPER_CPP_MODEL`) the
-  CLI expands `~`; a relative value from `~/.zzz/.env` resolves against
-  `~/.zzz`, and one from the CLI's own environment against the directory
-  `zzz` runs in. The three tool vars are the exception to the first half:
-  `zzzd` requires them absolute, so a relative one in `~/.zzz/.env` (which
-  the CLI passes through as written) refuses to boot — write `~/…` or a full
-  path there.
-- **port** — `--port` (only `zzz daemon start` takes it: `zzz` reuses
-  whatever daemon is recorded) > `ZZZ_PORT` > `zzz_config_port` in
-  `~/.zzz/config.json` (written by `zzz init`, whose `--port` chooses it,
-  only when the file is new) > 4460, passed as `--port`; the port must be free.
-  Every source must be a port in `1..=65535`, and a `config.json` that
-  exists must parse as a JSON object — otherwise it's an error naming the
-  source (the file, for `config.json`), never a fallback.
-- **UI** — `ZZZ_STATIC_DIR` if set (must be a directory), else
-  `~/.zzz/static`, passed as `--static-dir`; neither is an error.
+The home also holds:
 
-A daemon counts as started once the spawned process itself holds the
-listening socket and answers `/health` (probed on `127.0.0.1`, bypassing any
-`HTTP(S)_PROXY`); one that exits first fails the start at once (the detached
-`zzz` start shows the tail of `~/.zzz/run/daemon.log`, mode `0600`). Until it
-serves, a timeout or SIGINT/SIGTERM/SIGHUP stops the child (`SIGTERM`, then
-`SIGKILL` after 10s) — no unrecorded daemon is left behind — and
-`daemon.json` is written, atomically, only once it serves. `~/.zzz/run/daemon.json`
-identifies the daemon by boot id, pid, **and** kernel start time, so a pid
-reused by another process (or a record from before a reboot) is treated as
-gone — never signalled — and the file is removed only while it still
-records the same process: by `zzz daemon start` when its foreground daemon
-exits, by `stop` (after stopping it, or once it's stale), by `zzz` (once it's
-stale, or after stopping an unresponsive one), or by `status` once it's
-stale. A `daemon.json` this zzz can't read — an older or newer zzz's, or a
-corrupt one — is reported (with its pid, "stop it manually", when it names
-one; a corrupt one usually doesn't, so "remove it once no daemon is running")
-and never signalled, removed, or overwritten: `zzz` and `zzz daemon start`
-refuse to start a daemon while it's there, `zzz daemon stop` refuses to
-signal, and `status` reports the state unknown (exit 4). Once serving, foreground
-`zzz daemon start` exits with zzzd's own status (0 on a clean stop, 128 + the
-signal if one killed it); a signal during startup exits 128 + that signal, and
-a startup failure exits 1. On a CPU the TLS provider can't run on, every
-command that probes `/health` — `zzz`, `zzz <path>`, `daemon start`,
-`restart`, and `status` — refuses before touching the daemon and exits 1
-(for `status`, the same 1 as a daemon that isn't responding; the message
-tells them apart): the probe is an HTTP client, and reqwest needs the
-provider even for plain `http`. A usage or config error — a bad argument, a
-non-UTF-8 one, an invalid port, a bad `config.json`, missing env, no `zzzd` —
-exits 2 before any daemon is started (bare `zzz` looks for the recorded
-daemon first, so it may already have stopped one that wasn't responding);
-`--help` exits 0.
+- `static/` — the installed UI build
+- `bin/` — optional, searched for `zzzd`
+- in `run/`, the daemon's record (`daemon.json`), its log (`daemon.log`), and
+  an opener's `opener.log`
 
-`zzz daemon restart` stops the recorded daemon as `stop` does (nothing, when
-none runs), then starts one detached as `zzz` does — on the port `zzz` would
-choose, so a daemon run with `zzz daemon start --port` may come back on
-another. It checks the config, the env, and the `zzzd` binary first, so an
-error there leaves the running daemon alone. `zzz` and `zzz daemon status`
-note a daemon whose binary was replaced on disk since it started (a rebuild
-or `cargo xtask install`), which keeps serving the old one until restarted.
+The daemon deletes the token once the first admin exists. If you need another,
+say because the database was dropped, `zzz init` recreates a missing one. A
+running daemon picks it up on restart, since it checks bootstrap availability
+once at boot.
 
-`zzz <path>` expands `~`, resolves the path against the current directory,
-and canonicalizes it before building the `/projects?open=<path>` URL —
-a directory with a trailing `/`, a file as itself; a missing path is an
-error. A load's `?open=` (`LocationSync`) opens it with
-`path_open`, which calls `project_open`: the daemon resolves the
-project holding it (a file, its parent's) — a trusted `repos.toml` above
-it, else its git checkout, else the directory, with a path in none of the
-registry's repos opening as its checkout or directory — says where it
-rooted and why, and focuses the repo
-holding the path (./projects.md § Projects). A file the
-open indexed then opens in a tab; a directory, or a file the index skips
-(an ignored one), shows the sidebar's projects view saying where it
-landed. The daemon holds the opened directory and the project's root to its
-root rules (§ Environment Variables → `ZZZ_ROOTS_OUTSIDE_HOME`): `zzz ~`, a
-file directly in `~`, `/`, an ancestor of `$HOME`, or anything under
-`/proc`, `/sys`, or `/dev` is refused (`root_not_allowed`), and any other
-directory outside `$HOME` needs that list (`root_outside_home` without it).
+### Finding `zzzd`
 
-`zzz` opens that URL in the browser (`xdg-open` / `open` / `start`) unless an
-**opener** — an open command to run instead — is configured:
+The CLI spawns the `zzzd` daemon binary, the `[[bin]]` target of the
+`zzz_server` crate. It looks for it in this order:
 
-- **sources** — `opener` in `~/.zzz/config.json`, then `ZZZ_OPENER` in the
-  CLI's own environment (`~/.zzz/.env` is the daemon's and isn't read for
-  it). A blank value (or a config `null`) reads as unset and falls through to
-  the next source, then to the browser.
-- **shape** — in `config.json`, a string is the program alone (never split)
-  and an array of strings is the program followed by its arguments, so flags
-  need no shell parsing: `"opener": ["~/bin/my-opener", "--new-window"]`.
-  Any other JSON type, an empty array, a non-string element, or a blank
-  program (the array's first element) is an error naming the file.
-  `ZZZ_OPENER` is the program alone.
-- **program** — surrounding whitespace is trimmed and `~` expands; a relative
-  path resolves against `~/.zzz` from `config.json` and against the directory
-  `zzz` runs in from `ZZZ_OPENER`. A bare name (no `/` — `~name` included, as
-  only `~` and `~/…` expand) is refused from both sources: `$PATH` isn't
-  searched, and `zzz` never runs a same-named executable from whatever
-  directory it's in — write `./name` for a file in that directory, or an
-  absolute path. A bare name, or a program that isn't an executable file, is
-  an error (exit 2), checked before any daemon is started — never a fallback
-  to the browser, and a bad `config.json` opener doesn't fall back to
-  `ZZZ_OPENER`.
-- **launch** — the URL is the final argument, after the configured ones, and
-  the program is executed directly: no shell sees the URL or the arguments.
-  The URL is always its own argument, so a `--flag=<url>` form needs a
-  wrapper script. It runs detached (its own process group, output in
-  `~/.zzz/run/opener.log`, mode `0600`, emptied at each launch) in the
-  directory `zzz` runs in, with the CLI's environment; the daemon's
-  `~/.zzz/.env` values aren't added. `zzz` doesn't wait for it, so the opener's own exit status isn't
-  checked; only a failure to start it is an error (exit 1).
+1. `ZZZ_SERVER_BIN`. A relative value resolves against the directory `zzz` runs
+   in. One that isn't an executable file is an error, not a fallback.
+2. Beside the resolved CLI executable. Symlinks are followed, so a symlinked
+   `zzz` finds the `zzzd` beside its target. This covers a dev build:
+   `target/debug/zzz` runs `target/debug/zzzd`.
+3. `~/.zzz/bin/zzzd`.
+4. `zzzd` on `$PATH`.
 
-`zzz` reads `config.json` for the opener on every run, so a file that isn't a
-JSON object is an error (exit 2) even when a daemon is already running.
+After `ZZZ_SERVER_BIN`, a candidate that isn't an executable file is skipped.
+Finding none is an error.
+
+The CLI never searches the current directory, and skips relative `$PATH`
+entries. So running `zzz` inside an untrusted checkout can't execute its
+`target/debug/zzzd` with your database URL and cookie key.
+
+`ZZZ_SERVER_BIN` must `exec` the server, not fork it, since the listening
+socket is checked on the spawned pid.
+
+Build both with `cargo`: `cargo build -p zzz` (CLI) and
+`cargo build -p zzz_server` (daemon → `zzzd`).
+
+### What the daemon starts with
+
+**Environment.** The CLI passes `zzzd` its own environment, and `~/.zzz/.env`
+fills in any variable that environment doesn't set or sets blank.
+
+- `DATABASE_URL` and `SECRET_FUZ_COOKIE_KEYS` must be set in one or the other.
+- `FUZ_ALLOWED_ORIGINS` defaults to
+  `http://localhost:<port>,http://127.0.0.1:<port>`.
+- A blank value is never passed on for a variable `zzzd` reads or a key
+  `~/.zzz/.env` names: the CLI removes it from the child's env. An empty
+  exported value therefore doesn't override a key `~/.zzz/.env` sets. To
+  disable that key, comment it out there.
+- When the environment overrides a `.env` key with a different value, a note
+  names the key, never the value.
+- `.env` lines that aren't assignments are skipped, with a warning naming their
+  line numbers.
+
+**Working directory and paths.** The CLI runs `zzzd` in `~/.zzz`. It expands
+`~` in the path-valued vars: `PUBLIC_ZZZ_DIR`, `PUBLIC_ZZZ_SCOPED_DIRS`,
+`ZZZ_ROOTS_OUTSIDE_HOME`, `FUZ_BOOTSTRAP_TOKEN_PATH`, `ZZZ_STATIC_DIR`,
+`ZZZ_FFMPEG_BIN`, `ZZZ_WHISPER_CPP_BIN`, and `ZZZ_WHISPER_CPP_MODEL`. A relative
+value resolves by where it was written:
+
+- from the CLI's own environment, against the directory `zzz` runs in
+- from `~/.zzz/.env`, against `~/.zzz`
+
+The last three, the local tools, are the exception in `~/.zzz/.env`. `zzzd`
+requires them absolute, and the CLI passes a relative one from that file through
+as written, so the daemon refuses to boot. Write `~/…` or a full path there.
+
+**Port.** The CLI passes `--port` to `zzzd`, from the first of these that's
+set:
+
+1. `--port`, which only `zzz daemon start` takes, since `zzz` reuses whatever
+   daemon is recorded
+2. `ZZZ_PORT`
+3. `zzz_config_port` in `~/.zzz/config.json`. `zzz init` writes it, from its own
+   `--port` when given, only when the file is new.
+4. 4460
+
+The port must be free. Every source must be a port in `1..=65535`, and a
+`config.json` that exists must parse as a JSON object. Otherwise it's an error
+naming the source (the file, for `config.json`), never a fallback.
+
+**UI.** The CLI passes `--static-dir`: `ZZZ_STATIC_DIR` if set, which must be a
+directory, else `~/.zzz/static`. Having neither is an error.
+
+### Startup and the daemon's record
+
+A daemon counts as started once the spawned process itself holds the listening
+socket and answers `/health`. The CLI probes `/health` on `127.0.0.1`,
+bypassing any `HTTP(S)_PROXY`. Until the daemon serves:
+
+- A daemon that exits fails the start at once. The detached `zzz` start shows
+  the tail of `~/.zzz/run/daemon.log` (mode `0600`).
+- A timeout, or SIGINT, SIGTERM, or SIGHUP, stops the child: `SIGTERM`, then
+  `SIGKILL` after 10s. No unrecorded daemon is left behind.
+
+Once the daemon serves, the CLI writes `~/.zzz/run/daemon.json`, atomically. It
+identifies the daemon by boot id, pid, **and** kernel start time. A pid reused
+by another process, or a record from before a reboot, is treated as gone and
+never signalled.
+
+The file is removed only while it still records the same process:
+
+- by `zzz daemon start`, when its foreground daemon exits
+- by `zzz daemon stop`, after stopping the daemon, or once the record is stale
+- by `zzz`, once the record is stale, or after stopping an unresponsive daemon
+- by `status`, once the record is stale
+
+A `daemon.json` this zzz can't read, an older or newer zzz's or a corrupt one,
+is never signalled, removed, or overwritten. The CLI reports it, with its pid
+and "stop it manually" when it names one. A corrupt one usually doesn't, and
+the report says "remove it once no daemon is running". While the file is there:
+
+- `zzz` and `zzz daemon start` refuse to start a daemon
+- `zzz daemon stop` refuses to signal
+- `status` reports the state unknown (exit 4)
+
+### Exit codes
+
+`--help` exits 0. `zzz daemon status` has codes of its own, in the command list
+above.
+
+- **2** — a usage or config error: a bad argument, a non-UTF-8 one, an invalid
+  port, a bad `config.json`, missing env, no `zzzd`. It exits before any daemon
+  is started. Bare `zzz` looks for the recorded daemon first, so it may already
+  have stopped one that wasn't responding.
+- **1** — any other failure, a failed start among them.
+- **128 + the signal** — a signal during startup.
+- **`zzzd`'s own status** — foreground `zzz daemon start`, once serving: 0 on a
+  clean stop, 128 + the signal if one killed it.
+
+On a CPU the TLS provider can't run on, every command that probes `/health`
+refuses before touching the daemon and exits 1: `zzz`, `zzz <path>`,
+`daemon start`, `restart`, and `status`. The probe is an HTTP client, and
+reqwest needs the provider even for plain `http`. For `status`, 1 is also the
+code for a daemon that isn't responding; the message tells them apart.
+
+### Restarting
+
+`zzz daemon restart` stops the recorded daemon as `stop` does, or does nothing
+when none runs. It then starts one detached, as `zzz` does. It checks the
+config, the env, and the `zzzd` binary first, so an error there leaves the
+running daemon alone.
+
+The new daemon takes the port `zzz` would choose. A daemon run with
+`zzz daemon start --port` may come back on another.
+
+`zzz` and `zzz daemon status` note a daemon whose binary was replaced on disk
+since it started, by a rebuild or `cargo xtask install`. That daemon keeps
+serving the old binary until restarted.
+
+### Opening a path
+
+`zzz <path>` expands `~`, resolves the path against the current directory, and
+canonicalizes it. A missing path is an error. It then builds the
+`/projects?open=<path>` URL, a directory with a trailing `/` and a file as
+itself.
+
+When the page loads, `LocationSync` opens the `?open=` path with `path_open`,
+which calls `project_open`. The daemon resolves the project holding the path (a
+file, its parent's):
+
+1. a trusted `repos.toml` above it, unless the path is below the registry's
+   root but in none of its repos
+2. else its git checkout
+3. else the directory
+
+It says where it rooted and why, and focuses the repo holding the path. The full
+rules, including when a registry refuses the open, are in ./projects.md
+§ Projects.
+
+A file the open indexed then opens in a tab. A directory, or a file the index
+skips (an ignored one), shows the sidebar's projects view saying where it
+landed.
+
+The daemon holds the opened directory and the project's root to its root rules
+(§ Environment Variables → `ZZZ_ROOTS_OUTSIDE_HOME`):
+
+- `zzz ~`, a file directly in `~`, `/`, an ancestor of `$HOME`, or anything
+  under `/proc`, `/sys`, or `/dev` is refused (`root_not_allowed`).
+- Any other directory outside `$HOME` needs that list (`root_outside_home`
+  without it).
+
+### The opener
+
+`zzz` opens the daemon's URL, with any `?open=` path, in the browser
+(`xdg-open` / `open` / `start`) unless an **opener**, an open command to run
+instead, is configured.
+
+**Sources.** `zzz` takes `opener` in `~/.zzz/config.json`, then `ZZZ_OPENER` in
+the CLI's own environment. `~/.zzz/.env` is the daemon's and isn't read for it.
+A blank value, or a config `null`, reads as unset and falls through to the next
+source, then to the browser.
+
+**Shape.** In `config.json`, a string is the program alone, never split. An
+array of strings is the program followed by its arguments, so flags need no
+shell parsing: `"opener": ["~/bin/my-opener", "--new-window"]`. Any other JSON
+type, an empty array, a non-string element, or a blank program (the array's
+first element) is an error naming the file. `ZZZ_OPENER` is the program alone.
+
+**Program.** Surrounding whitespace is trimmed and `~` expands. A relative path
+resolves against `~/.zzz` from `config.json`, and against the directory `zzz`
+runs in from `ZZZ_OPENER`.
+
+A bare name, one with no `/`, is refused from both sources. `~name` counts as
+one, since only `~` and `~/…` expand. `$PATH` isn't searched, and `zzz` never
+runs a same-named executable from whatever directory it's in. Write `./name`
+for a file in that directory, or an absolute path.
+
+A bare name, or a program that isn't an executable file, is an error (exit 2),
+checked before any daemon is started. It never falls back to the browser, and a
+bad `config.json` opener doesn't fall back to `ZZZ_OPENER`.
+
+**Launch.** The URL is the final argument, after the configured ones. The
+program is executed directly, so no shell sees the URL or the arguments. The
+URL is always its own argument, so a `--flag=<url>` form needs a wrapper
+script.
+
+The opener runs detached, in its own process group and in the directory `zzz`
+runs in. It gets the CLI's environment, without the daemon's `~/.zzz/.env`
+values. Its output goes to `~/.zzz/run/opener.log` (mode `0600`), emptied at
+each launch. `zzz` doesn't wait for it, so the opener's own exit status isn't
+checked; only a failure to start it is an error (exit 1).
+
+`zzz` reads `config.json` for the opener on every run. A file that isn't a JSON
+object is therefore an error (exit 2) even when a daemon is already running.
 
 ## Environment Variables
 
