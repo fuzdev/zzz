@@ -28,7 +28,7 @@ AI disclosure: much of this codebase is LLM-generated with uneven human review.
 This project is in its early stages, and installing it
 currently requires some basic technical skills.
 Eventually there will be a desktop app but
-for now you'll need Node (>=24.14), the Rust toolchain pinned in
+for now you'll need Node (>=26.15), the Rust toolchain pinned in
 `rust-toolchain.toml` (for the backend; rustup installs it automatically),
 PostgreSQL, and Git to clone the repo.
 

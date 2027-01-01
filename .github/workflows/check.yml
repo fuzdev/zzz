@@ -62,7 +62,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: ['24.14']
+        node-version: ['26.15']
 
     # The Zig release `cargo xtask ghostty-vt` builds libghostty-vt with (it
     # accepts only this minor), and the sha256 of its official x86_64 Linux

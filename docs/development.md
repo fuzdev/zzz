@@ -4,7 +4,7 @@ Development workflow, extension points, and common patterns.
 
 ## Setup
 
-Requires Node (>=24.14), the Rust toolchain pinned in `rust-toolchain.toml`
+Requires Node (>=26.15), the Rust toolchain pinned in `rust-toolchain.toml`
 (rustup installs it automatically), PostgreSQL, and the sibling
 [fuz](https://github.com/fuzdev/fuz) and
 [fuz_repos](https://github.com/fuzdev/fuz_repos) Rust workspaces checked out
